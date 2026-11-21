@@ -58,63 +58,36 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         if original["tool"] != tool {
             return Err("operation differs from assignment".into());
         }
-        let exchanges = crate::journal::file::exchanges(
+        let exchanges = crate::journal::file::descriptor_exchanges(
             frames,
+            (file, owner),
             |f| {
-                (f.direction(file, owner)
-                    && matches!(
-                        f.logical_label,
-                        protocol::LABEL_WASI_PATH_OPEN
-                            | protocol::LABEL_WASI_FD_WRITE_OBJECT
-                            | protocol::LABEL_WASI_FD_CLOSE
-                    ))
-                    || (f.direction(file, control)
-                        && f.logical_label == protocol::LABEL_WASI_FD_CLOSE_OBJECT)
+                f.direction(file, control)
+                    && f.logical_label == protocol::LABEL_WASI_FD_CLOSE_OBJECT
             },
             |f| {
-                (f.direction(owner, file)
+                f.direction(control, file)
                     && matches!(
                         f.logical_label,
-                        protocol::LABEL_WASI_PATH_OPEN_RET
-                            | protocol::LABEL_WASI_FD_WRITE_OBJECT_RET
-                            | protocol::LABEL_WASI_FD_CLOSE_RET
-                    ))
-                    || (f.direction(control, file)
-                        && matches!(
-                            f.logical_label,
-                            protocol::LABEL_WASI_FD_CLOSE_OBJECT_RET
-                                | protocol::LABEL_WASI_FD_CLOSE_REJECTED
-                        ))
+                        protocol::LABEL_WASI_FD_CLOSE_OBJECT_RET
+                            | protocol::LABEL_WASI_FD_CLOSE_REJECTED
+                    )
             },
         )?;
         if exchanges.len() == 0 {
             return Err("no file operations".into());
         }
         let mut contents = FileContents::new(fd);
-        for ((request_id, request), (reply_id, reply)) in exchanges {
+        for ((_, request), (_, reply)) in exchanges {
             let request_at = request.received;
-            let reply_at = frames[&reply_id].first_poll;
-            if journal.frames[&request_id].receipt["send_actor"] != guest
-                || journal.frames[&request_id].receipt["receive_commit"]["actor"] != owner
-                || journal.frames[&reply_id].receipt["send_actor"] != owner
-                || journal.frames[&reply_id].receipt["receive_commit"]["actor"] != guest
+            let reply_at = reply.first_poll;
+            if !request.actors(guest, owner)
+                || !reply.actors(owner, guest)
                 || reply_at <= request_at
             {
                 return Err("operation file request/reply actor or occurrence differs".into());
             }
             match (request.logical_label, reply.logical_label) {
-                (protocol::LABEL_WASI_PATH_OPEN, protocol::LABEL_WASI_PATH_OPEN_RET) => {
-                    contents.open(request, reply, |actual| same_path(actual, path))?;
-                }
-                (
-                    protocol::LABEL_WASI_FD_WRITE_OBJECT,
-                    protocol::LABEL_WASI_FD_WRITE_OBJECT_RET,
-                ) => {
-                    contents.write(request, reply)?;
-                }
-                (protocol::LABEL_WASI_FD_CLOSE, protocol::LABEL_WASI_FD_CLOSE_RET) => {
-                    contents.close(request, reply)?;
-                }
                 (protocol::LABEL_WASI_FD_CLOSE_OBJECT, protocol::LABEL_WASI_FD_CLOSE_REJECTED) => {
                     request.validate::<protocol::FdCloseObjectReq>()?;
                     reply.validate::<protocol::FdCloseRejectedRet>()?;
@@ -193,7 +166,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     }
                     accepted += 1;
                 }
-                _ => return Err("file request/reply contract differs".into()),
+                _ => {
+                    contents.observe(request, reply, |actual| same_path(actual, path))?;
+                }
             }
         }
         let exit = one(frames

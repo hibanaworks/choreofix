@@ -5,6 +5,7 @@ use hibana_wasip1_runtime::protocol;
 use std::collections::BTreeMap;
 
 type ObservedFrame<'a> = (u64, &'a Frame<'a>);
+type Observations<'a> = std::vec::IntoIter<ObservedFrame<'a>>;
 
 /// Pair a descriptor's requests and replies in receive-commit order on each side.
 /// The caller selects the file's projected operations and checks each pair.
@@ -12,7 +13,7 @@ pub(crate) fn exchanges<'a>(
     frames: &'a BTreeMap<u64, Frame<'a>>,
     request: impl Fn(&Frame) -> bool,
     reply: impl Fn(&Frame) -> bool,
-) -> Result<impl ExactSizeIterator<Item = (ObservedFrame<'a>, ObservedFrame<'a>)>> {
+) -> Result<std::iter::Zip<Observations<'a>, Observations<'a>>> {
     let mut requests = Vec::new();
     let mut replies = Vec::new();
     for (&id, frame) in frames {
@@ -29,6 +30,39 @@ pub(crate) fn exchanges<'a>(
     requests.sort_by_key(|(_, f)| f.received);
     replies.sort_by_key(|(_, f)| f.received);
     Ok(requests.into_iter().zip(replies))
+}
+
+/// Include open, write and close on the metadata edge alongside the file's
+/// projected application request and response. Some files use a separate
+/// logical view for the application operation.
+pub(crate) fn descriptor_exchanges<'a>(
+    frames: &'a BTreeMap<u64, Frame<'a>>,
+    (file, metadata): (u64, u64),
+    request: impl Fn(&Frame) -> bool,
+    reply: impl Fn(&Frame) -> bool,
+) -> Result<std::iter::Zip<Observations<'a>, Observations<'a>>> {
+    use protocol::*;
+    exchanges(
+        frames,
+        |f| {
+            request(f)
+                || (f.direction(file, metadata)
+                    && matches!(
+                        f.logical_label,
+                        LABEL_WASI_PATH_OPEN | LABEL_WASI_FD_WRITE_OBJECT | LABEL_WASI_FD_CLOSE
+                    ))
+        },
+        |f| {
+            reply(f)
+                || (f.direction(metadata, file)
+                    && matches!(
+                        f.logical_label,
+                        LABEL_WASI_PATH_OPEN_RET
+                            | LABEL_WASI_FD_WRITE_OBJECT_RET
+                            | LABEL_WASI_FD_CLOSE_RET
+                    ))
+        },
+    )
 }
 
 pub(crate) fn same_path(bytes: &[u8], path: &str) -> bool {
@@ -58,7 +92,27 @@ impl FileContents {
         }
     }
 
-    pub(crate) fn open(
+    pub(crate) fn observe(
+        &mut self,
+        request: &Frame,
+        reply: &Frame,
+        matches_path: impl FnOnce(&[u8]) -> bool,
+    ) -> Result<()> {
+        use protocol::*;
+        match (request.logical_label, reply.logical_label) {
+            (LABEL_WASI_PATH_OPEN, LABEL_WASI_PATH_OPEN_RET) => {
+                self.open(request, reply, matches_path)
+            }
+            (LABEL_WASI_FD_READ, LABEL_WASI_FD_READ_RET) => self.read(request, reply),
+            (LABEL_WASI_FD_WRITE_OBJECT, LABEL_WASI_FD_WRITE_OBJECT_RET) => {
+                self.write(request, reply)
+            }
+            (LABEL_WASI_FD_CLOSE, LABEL_WASI_FD_CLOSE_RET) => self.close(request, reply),
+            _ => Err("descriptor request and reply are different operations".into()),
+        }
+    }
+
+    fn open(
         &mut self,
         request: &Frame,
         reply: &Frame,
@@ -82,7 +136,7 @@ impl FileContents {
         Ok(())
     }
 
-    pub(crate) fn write(&mut self, request: &Frame, reply: &Frame) -> Result<()> {
+    fn write(&mut self, request: &Frame, reply: &Frame) -> Result<()> {
         request.validate::<protocol::FdWriteObjectReq>()?;
         reply.validate::<protocol::FdWriteDoneRet>()?;
         let count = usize::from(reply.bytes[1]);
@@ -109,7 +163,7 @@ impl FileContents {
         Ok(())
     }
 
-    pub(crate) fn read(&mut self, request: &Frame, reply: &Frame) -> Result<()> {
+    fn read(&mut self, request: &Frame, reply: &Frame) -> Result<()> {
         request.validate::<protocol::FdReadReq>()?;
         reply.validate::<protocol::FdReadDoneRet>()?;
         let end = self
@@ -127,7 +181,7 @@ impl FileContents {
         Ok(())
     }
 
-    pub(crate) fn close(&self, request: &Frame, reply: &Frame) -> Result<()> {
+    fn close(&self, request: &Frame, reply: &Frame) -> Result<()> {
         request.validate::<protocol::FdCloseReq>()?;
         reply.validate::<protocol::FdClosedRet>()?;
         if request.bytes != [self.fd] || reply.bytes != [self.fd, 0, 0] {
@@ -219,6 +273,16 @@ mod tests {
             8
         );
         assert!(journal.take_receive(&mut used, &(4..9), label).is_none());
+        // The selector requiring uniqueness in the entire journal still sees two.
+        assert!(journal.take_only(&mut used, label).is_err());
+        let mut unmatched = used.clone();
+        assert_eq!(
+            crate::journal::take_unmatched(&journal.frames, &mut unmatched, label)
+                .unwrap()
+                .received,
+            9
+        );
+        assert!(crate::journal::take_unmatched(&journal.frames, &mut unmatched, label).is_err());
         assert_eq!(
             journal.take_receive(&mut used, &(4..10), label).unwrap().0,
             2

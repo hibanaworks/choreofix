@@ -6,11 +6,11 @@ The direct-WASI command currently produces unscored qualification records.
 
 The 13M direct QC port's `lab_quality_boundary::` entry requires all eight
 actual four-Wasm conditions: both initial subjects, depths 0/1/2, reconsideration
-and a normal-delay overlap case. All pass EPF and independent scientific
-request/material/effect/reply/common-world checks (112 effects, 37,128 capture
+and a normal-delay overlap case. EPF checked their communication, and the task checker matched the recorded
+requests, materials, effects and replies to the common simulator (112 effects, 37,128 capture
 records). Eighteen record counterexamples are refused. The four-Luna/xhigh
-pilot also passes its independent full-run audit: 113.926317333 seconds, 872,510
-inclusive tokens, seventeen effects and 5,873 complete records, with zero violations.
+pilot took 113.926317333 seconds and used 872,510 inclusive tokens. The same
+checks covered seventeen effects and 5,873 complete records, with zero violations.
 It is qualified as direct task 27/48; 21 tasks remain. See [13M](../../benchmark/ports/13M.md).
 
 The 13E direct scientific port is source-bound qualified as task 26 of 48. Its declared
@@ -242,8 +242,8 @@ orders, one/three API amendments, invalid-input recovery and normal delay.
 The first three records were reused after correcting occurrence matching in
 the effect auditor; only the remaining two conditions needed new Wasm runs.
 The earlier failed command remains recorded as failed. A three-person Luna
-xhigh pilot using the same runtime binary also passes independent EPF/effect
-and common-scorer checks: 39.862 seconds, 352,337 inclusive total tokens,
+xhigh pilot using the same runtime binary also passed EPF replay, the project’s effect checker
+and the common scorer: 39.862 seconds, 352,337 inclusive total tokens,
 four actual effects and zero violations. These are finite, unscored,
 source-bound results, not qualification of all families or scored comparisons.
 See `output/experiments/coordination-direct-projection-20261113/qualification-summary.json`
@@ -261,8 +261,8 @@ scoring, complete EPF and the actual-effect auditor. Nine matrix cases cover CT
 orders, partial panels, rejection recovery and actual concurrent CT/MRI effects;
 two schedules demonstrate each patient's care finishing before the other's assessment.
 Both real ICU resource requests and the anesthesia-to-surgery OR handoff remain
-in the global. `--audit 5H EVENTS` independently checks the saved
-record. The same-binary seven-model qualification completes in 68.85 seconds
+in the global. `--audit 5H EVENTS` replays the saved
+record and matches the received requests to their effects. The same-binary seven-model qualification completes in 68.85 seconds
 with zero violations. Scope and evidence are in `benchmark/ports/5H.md`; this
 is not a scored comparison.
 
@@ -421,7 +421,7 @@ retains unvalidated-publication violations after repair; its 10 world tests
 pass, while native Rust, SDK, runtime and runner bytes remain unchanged.
 Their existing boundary evidence is retained, with one new ordinary Wasm run
 and a fresh model pilot under the final scorer. The final Luna xhigh pilot
-uses three actual models and passes independent EPF/effect/common-score checks:
+uses three actual models and passes EPF replay, the effect checker and the common scorer:
 32.079833 seconds, 386,756 inclusive total tokens, three effects, seven actual
 incoming messages and zero violations. These are finite, unscored results.
 See `output/experiments/cicd-direct-projection-20261113/qualification-summary.json`.

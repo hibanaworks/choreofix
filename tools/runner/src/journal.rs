@@ -29,6 +29,10 @@ impl Frame<'_> {
     pub(crate) fn direction(&self, from: u64, to: u64) -> bool {
         self.source == from && self.target == to
     }
+    /// Physical actors may differ from the logical views after a delegation.
+    pub(crate) fn actors(&self, sender: u64, receiver: u64) -> bool {
+        self.receipt["send_actor"] == sender && self.receipt["receive_commit"]["actor"] == receiver
+    }
     pub(crate) fn validate<P: WirePayload>(&self) -> Result<()> {
         P::validate_payload(Payload::new(&self.bytes))
             .map_err(|error| format!("WASI payload: {error:?}").into())
@@ -47,6 +51,10 @@ pub(crate) struct Call<'a> {
     pub(crate) result: (usize, &'a Value),
 }
 impl Call<'_> {
+    fn overlaps(&self, other: &Self) -> bool {
+        self.started.1.max(other.started.1) < self.ended.1.min(other.ended.1)
+    }
+
     /// Match the scoring event to the recorded call and reply. Some simulator
     /// tools publish normalized arguments; the caller supplies those exact values.
     fn matches_score(&self, event: &Value, scored_arguments: &Value) -> bool {
@@ -63,6 +71,44 @@ impl Call<'_> {
             && event["violations"].as_array().is_some_and(Vec::is_empty)
     }
 }
+/// Pair count and maximum simultaneous effects, measured from the journal timestamps.
+pub(crate) struct Overlap {
+    pub(crate) pairs: usize,
+    pub(crate) peak: usize,
+}
+
+/// Count positive measured overlap. The journal's start/end order also
+/// detects conflicting resource use when the clock cannot distinguish two rows.
+pub(crate) fn exclusive_use<R: Eq + std::fmt::Debug>(
+    uses: &[(impl AsRef<[R]>, &Call)],
+) -> Result<Overlap> {
+    let mut overlap = Overlap { pairs: 0, peak: 0 };
+    for (i, (resources, call)) in uses.iter().enumerate() {
+        let start = call.started.1;
+        let active = uses
+            .iter()
+            .filter(|(_, other)| other.started.1 <= start && start < other.ended.1)
+            .count();
+        overlap.peak = overlap.peak.max(active);
+        for (other_resources, other) in &uses[..i] {
+            let measured = call.overlaps(other);
+            let in_flight = call.started.0 < other.ended.0 && other.started.0 < call.ended.0;
+            if (in_flight || measured)
+                && let Some(resource) = resources
+                    .as_ref()
+                    .iter()
+                    .find(|r| other_resources.as_ref().contains(r))
+            {
+                return Err(
+                    format!("physical resource {resource:?} has overlapping effects").into(),
+                );
+            }
+            overlap.pairs += usize::from(measured);
+        }
+    }
+    Ok(overlap)
+}
+
 /// Take the unique unused JSON frame sent on this edge inside the interval.
 /// The task checker compares its receive commit with the actual effect time.
 pub(crate) fn take_json_frame<'a>(
@@ -79,6 +125,22 @@ pub(crate) fn take_json_frame<'a>(
             && frame.value().is_ok_and(|actual| actual == *value)
     }))?;
     used.insert(frame.sent);
+    Ok(frame)
+}
+
+/// Exactly one of the remaining candidate receives must match the effect.
+#[track_caller]
+pub(crate) fn take_unmatched<'a>(
+    frames: impl IntoIterator<Item = (&'a u64, &'a Frame<'a>)>,
+    used: &mut BTreeSet<u64>,
+    matches: impl Fn(&Frame) -> bool,
+) -> Result<&'a Frame<'a>> {
+    let location = std::panic::Location::caller();
+    let (&id, frame) = one(frames
+        .into_iter()
+        .filter(|(id, f)| !used.contains(*id) && matches(f)))
+    .map_err(|error| format!("{error} at {location}"))?;
+    used.insert(id);
     Ok(frame)
 }
 
@@ -357,6 +419,19 @@ impl<'a> Journal<'a> {
         Ok(report)
     }
 
+    /// A uniquely identified receipt in the entire journal cannot be reused.
+    pub(crate) fn take_only(
+        &self,
+        used: &mut BTreeSet<u64>,
+        matches: impl Fn(&Frame) -> bool,
+    ) -> Result<(u64, &Frame<'a>)> {
+        let (&id, frame) = one(self.frames.iter().filter(|(_, f)| matches(f)))?;
+        if !used.insert(id) {
+            return Err(format!("receive {id} already matched another effect").into());
+        }
+        Ok((id, frame))
+    }
+
     /// Take the first qualifying EPF receive commit in this journal interval.
     pub(crate) fn take_receive(
         &self,
@@ -379,18 +454,23 @@ impl<'a> Journal<'a> {
         ordered
     }
 
-    /// Measured, strictly positive intersections of the two effect intervals.
+    /// Each pair is emitted once, including simultaneous starts. A timestamp
+    /// shared only by the end of one effect and the start of another has no duration.
+    pub(crate) fn overlapping_calls(&self) -> impl Iterator<Item = (&Call<'a>, &Call<'a>)> {
+        use std::ops::Bound::{Excluded, Unbounded};
+        self.calls.iter().flat_map(|(&id, a)| {
+            self.calls
+                .range((Excluded(id), Unbounded))
+                .filter_map(move |(_, b)| a.overlaps(b).then_some((a, b)))
+        })
+    }
+
     pub(crate) fn overlapping_effect_pairs(&self) -> BTreeMap<String, usize> {
         let mut counts = BTreeMap::new();
-        let mut calls = self.calls.values();
-        while let Some(first) = calls.next() {
-            for second in calls.clone() {
-                if first.started.1.max(second.started.1) < first.ended.1.min(second.ended.1) {
-                    let mut tools = [first.tool, second.tool];
-                    tools.sort_unstable();
-                    *counts.entry(tools.join("+")).or_default() += 1;
-                }
-            }
+        for (first, second) in self.overlapping_calls() {
+            let mut tools = [first.tool, second.tool];
+            tools.sort_unstable();
+            *counts.entry(tools.join("+")).or_default() += 1;
         }
         counts
     }
@@ -700,6 +780,37 @@ fn from_receipts<'a>(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn only_positive_duration_counts_towards_exclusive_resource_use() -> Result<()> {
+        let interval = |started, ended| Call {
+            request: &Value::Null,
+            tool: "test",
+            emitted: 0,
+            started,
+            ended,
+            result: (100, &Value::Null),
+        };
+        let first = interval((1, 1.0), (8, 4.0));
+        let second = interval((2, 1.0), (7, 3.0));
+        let following = interval((9, 4.0), (10, 5.0));
+        let instant = interval((3, 2.0), (4, 2.0));
+        let uses = [
+            ([1, 2], &first),
+            ([3, 4], &second),
+            ([2, 5], &following),
+            ([6, 7], &instant),
+        ];
+        let measured = exclusive_use(&uses)?;
+        assert_eq!((measured.pairs, measured.peak), (1, 2));
+        let mut conflict = uses;
+        conflict[3].0 = [2, 6];
+        assert!(exclusive_use(&conflict).is_err());
+        // A changed clock reading alone must not manufacture safe disjoint intervals.
+        let altered = interval((11, 3.0), (12, 4.0));
+        assert!(exclusive_use(&[([1], &first), ([1], &altered)]).is_err());
+        Ok(())
+    }
 
     #[test]
     fn complete_effect_evidence_requires_the_epf_receive_commit_not_a_transport_preview()

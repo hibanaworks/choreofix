@@ -572,19 +572,15 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     let mut overlaps = 0;
     let mut cross_scanner_overlaps = 0;
-    for (i, a) in ordered.iter().enumerate() {
-        for b in &ordered[i + 1..] {
-            if a.started.1 < b.ended.1 && b.started.1 < a.ended.1 {
-                overlaps += 1;
-                if a.request["agent"] == "RADIOLOGIST"
-                    && b.request["agent"] == "RADIOLOGIST"
-                    && a.tool == b.tool
-                    && matches!(a.tool, "perform_imaging" | "interpret_imaging")
-                    && a.request["arguments"]["modality"] != b.request["arguments"]["modality"]
-                {
-                    cross_scanner_overlaps += 1;
-                }
-            }
+    for (a, b) in journal.overlapping_calls() {
+        overlaps += 1;
+        if a.request["agent"] == "RADIOLOGIST"
+            && b.request["agent"] == "RADIOLOGIST"
+            && a.tool == b.tool
+            && matches!(a.tool, "perform_imaging" | "interpret_imaging")
+            && a.request["arguments"]["modality"] != b.request["arguments"]["modality"]
+        {
+            cross_scanner_overlaps += 1;
         }
     }
     Ok(

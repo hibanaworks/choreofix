@@ -62,8 +62,6 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let tool = call.tool;
         let arguments = &call.request["arguments"];
         let (end, output) = call.result;
-        let (start, started) = call.started;
-        let (_, ended) = call.ended;
         let success = output["success"].as_bool().ok_or("missing effect result")?;
         let (file, owner, instrument, name) = if agent == "REGULATORY_SPECIALIST"
             && tool == "verify_regulatory_compliance"
@@ -75,7 +73,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 .ok_or_else(|| format!("unknown 14M effect {agent} {tool}"))?
         };
         let code = label(name)?;
-        let before = call.emitted.min(start);
+        let before = call.emitted;
         let accepted = take((file, owner), &[code], 0..before)?;
         let request_at = accepted.received;
         let shown = take((agent, file), &[code], end + 1..journal_end)?;
@@ -99,7 +97,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 return Err("instrument use has an unexpected payload".into());
             }
             use_at = Some(used.received);
-            intervals.push((instrument, started, ended));
+            intervals.push(([instrument], call));
             let (source, result_labels) = match name {
                 "SynthesisQc" => (
                     "SYNTHESIS_VIEW",
@@ -272,7 +270,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
         audited_effects.push(json!({
             "event_id":id, "operation":name, "request_commit":request_at, "instrument_commit":use_at,
-            "effect_start":start,"effect_result":end,"file_reply_commit":shown.received, "success":success,
+            "effect_start":call.started.0,"effect_result":end,"file_reply_commit":shown.received, "success":success,
         }));
     }
     let plan_file = role("LEAD_FILE")?;
@@ -337,17 +335,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }) {
         return Err("unused committed effect request or response".into());
     }
-    let mut overlaps = 0;
-    for (i, &(instrument, start, end)) in intervals.iter().enumerate() {
-        for &(other, other_start, other_end) in &intervals[i + 1..] {
-            if start < other_end && other_start < end {
-                if instrument == other {
-                    return Err(format!("overlapping effects on {instrument}").into());
-                }
-                overlaps += 1;
-            }
-        }
-    }
+    let overlaps = crate::journal::exclusive_use(&intervals)?.pairs;
     Ok(json!({
         "status":"passed","task":"14M","domain_calls":history.calls.len(),"guest_exits":actors.len(),
         "simulator_complete":true,"violations":0,"rejections":review_denials,"analysis_failures":analysis_failures,

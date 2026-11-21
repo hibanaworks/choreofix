@@ -1,7 +1,7 @@
 //! EPF source conformance and actual request/material/effect/result agreement.
 use crate::{
     evidence::{Result, save},
-    journal::{Call, Frame, Journal, ScoreMatches, one},
+    journal::{Call, Journal, ScoreMatches, one, take_unmatched},
 };
 use serde_json::{Value, json};
 use std::{
@@ -20,20 +20,7 @@ fn pair(value: &Value) -> Result<Vec<&str>> {
     names.sort_unstable();
     Ok(names)
 }
-#[track_caller]
-fn take<'a>(
-    frames: &'a BTreeMap<u64, Frame<'a>>,
-    used: &mut BTreeSet<u64>,
-    matches: impl Fn(&Frame) -> bool,
-) -> Result<&'a Frame<'a>> {
-    let location = std::panic::Location::caller();
-    let (id, frame) = one(frames
-        .iter()
-        .filter(|(id, frame)| !used.contains(*id) && matches(frame)))
-    .map_err(|error| format!("{error} at {}:{}", location.file(), location.line()))?;
-    used.insert(*id);
-    Ok(frame)
-}
+
 fn prior<'a>(calls: &'a BTreeMap<u64, Call>, call: &Call, tool: &str) -> Result<&'a Value> {
     let earlier = calls.values().filter(|p| {
         p.request["agent"] == call.request["agent"]
@@ -102,7 +89,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let (sender, submitted) = if tool == "write_to_document" {
             let inbox = compiled["submissions"].as_u64().ok_or("submission role")?;
             let editor = compiled["editor"].as_u64().ok_or("editor role")?;
-            let received = take(&journal.frames, &mut used, |f| {
+            let received = take_unmatched(&journal.frames, &mut used, |f| {
                 f.direction(file, inbox)
                     && u64::from(f.logical_label) == role
                     && f.value().is_ok_and(|value| value == *args)
@@ -129,21 +116,21 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 let [(false, second), (true, first)] = sections.as_slice() else {
                     return Err("write requires two distinct section services".into());
                 };
-                let grant = take(&journal.frames, &mut used, |f| {
+                let grant = take_unmatched(&journal.frames, &mut used, |f| {
                     f.direction(editor, *first)
                         && u64::from(f.logical_label) == role
                         && received < f.sent
                         && f.value().is_ok_and(|v| v == *args)
                 })?
                 .received;
-                let followup = take(&journal.frames, &mut used, |f| {
+                let followup = take_unmatched(&journal.frames, &mut used, |f| {
                     f.direction(*first, inbox)
                         && u64::from(f.logical_label) == file
                         && grant < f.sent
                         && f.value().is_ok_and(|v| v == *args)
                 })?
                 .received;
-                take(&journal.frames, &mut used, |f| {
+                take_unmatched(&journal.frames, &mut used, |f| {
                     f.direction(editor, *second)
                         && u64::from(f.logical_label) == file
                         && followup < f.sent
@@ -155,14 +142,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         } else {
             (file, None)
         };
-        take(&journal.frames, &mut used, |f| {
+        take_unmatched(&journal.frames, &mut used, |f| {
             f.direction(sender, role)
                 && f.logical_label == request_label
                 && submitted.is_none_or(|at| at < f.sent)
                 && f.received < call.emitted
                 && f.value().is_ok_and(|v| v == *args)
         })?;
-        take(&journal.frames, &mut used, |f| {
+        take_unmatched(&journal.frames, &mut used, |f| {
             f.direction(role, file)
                 && f.logical_label == reply_label
                 && f.received > result_at
@@ -213,13 +200,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     return Err("two distinct section bindings are required".into());
                 }
                 for &resource in &resources {
-                    take(&journal.frames, &mut used, |f| {
+                    take_unmatched(&journal.frames, &mut used, |f| {
                         f.direction(resource, role)
                             && f.logical_label as u64 == resource
                             && f.received < call.emitted
                             && f.value().is_ok_and(|v| v == *args)
                     })?;
-                    take(&journal.frames, &mut used, |f| {
+                    take_unmatched(&journal.frames, &mut used, |f| {
                         f.direction(role, resource)
                             && f.logical_label as u64 == resource
                             && f.received > result_at
@@ -227,7 +214,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     })?;
                     resource_requests += 1;
                 }
-                writes.push((call, resources));
+                writes.push((resources, call));
             }
             "review_own_work" => {
                 let written = prior(&journal.calls, call, "write_to_document")?;
@@ -294,23 +281,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("missing actual final section returns".into());
         }
     }
-    let mut maximum = 0;
-    for (first, resources) in &writes {
-        let start = first.started.1;
-        let mut overlap = 0;
-        for (second, other_resources) in &writes {
-            if second.started.1 <= start && start < second.ended.1 {
-                overlap += 1;
-            }
-            if first.request != second.request
-                && first.started.1.max(second.started.1) < first.ended.1.min(second.ended.1)
-                && resources.iter().any(|r| other_resources.contains(r))
-            {
-                return Err("actual shared-section effects overlap".into());
-            }
-        }
-        maximum = maximum.max(overlap);
-    }
+    let maximum = crate::journal::exclusive_use(&writes)?.peak;
     Ok(
         json!({"status":"passed","task":task,"kind":"direct_file_section_requests_and_actual_material","scored_benchmark":false,"participants":participants,"domain_calls":journal.calls.len(),"actual_resource_endpoint_requests":resource_requests,"actual_resource_endpoint_returns":2*participants,"max_disjoint_writes":maximum,"simulator_complete":journal.simulator_complete,"violations":0,"guest_exits":participants,"dynamic_protocol":dynamic}),
     )

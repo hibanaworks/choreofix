@@ -3,14 +3,10 @@
 //! do not establish source ordering or the time at which a request was accepted.
 use crate::{
     evidence::{Result, save},
-    journal::{Call, Frame, Journal, ScoreMatches, one},
+    journal::{Call, Journal, ScoreMatches, one, take_unmatched},
 };
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fs,
-    path::Path,
-};
+use std::{collections::BTreeSet, fs, path::Path};
 
 fn name(compiled: &Value, group: &str, key: &str) -> Result<u64> {
     compiled[group][key]
@@ -102,29 +98,7 @@ fn assignment(call: &Call, fixture: &Value) -> Result<()> {
 }
 
 // Evidence consumption, never application authority or protocol progress.
-#[track_caller]
-fn take<'a>(
-    frames: &'a BTreeMap<u64, Frame<'a>>,
-    used: &mut BTreeSet<u64>,
-    matches: impl Fn(&Frame) -> bool,
-) -> Result<&'a Frame<'a>> {
-    let caller = std::panic::Location::caller();
-    let (id, frame) = one(frames
-        .iter()
-        .filter(|(id, frame)| !used.contains(*id) && matches(frame)))
-    .map_err(|error| {
-        format!(
-            "{error} at {}:{} ({} consumed frames)",
-            caller.file(),
-            caller.line(),
-            used.len()
-        )
-    })?;
-    if !used.insert(*id) {
-        return Err("report frame occurrence reused".into());
-    }
-    Ok(frame)
-}
+
 fn material(calls: &[&Call], before: usize) -> Result<Value> {
     let mut completed = calls
         .iter()
@@ -216,13 +190,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     "ResearchB"
                 })?;
                 let research_result_label = label("ResearchResult")?;
-                let request = take(frames, &mut used, |f| {
+                let request = take_unmatched(frames, &mut used, |f| {
                     f.direction(file, research)
                         && f.logical_label == request_label
                         && f.received < call.emitted
                         && f.value().is_ok_and(|v| v == *args)
                 })?;
-                let reply = take(frames, &mut used, |f| {
+                let reply = take_unmatched(frames, &mut used, |f| {
                     f.direction(research, file)
                         && f.logical_label == research_result_label
                         && f.received > result_at
@@ -311,7 +285,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     _ => return Err("report resource effect belongs to another participant".into()),
                 };
                 let request_label = label(request_name)?;
-                take(frames, &mut used, |f| {
+                take_unmatched(frames, &mut used, |f| {
                     f.direction(resource, service)
                         && f.logical_label == request_label
                         && f.received < call.emitted
@@ -323,7 +297,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     "update_references" => name(compiled, "roles", "REFERENCE_REQUESTS")?,
                     _ => service,
                 };
-                take(frames, &mut used, |f| {
+                take_unmatched(frames, &mut used, |f| {
                     f.direction(
                         if tool == "combine_sections" {
                             editor
@@ -337,14 +311,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 })?;
                 if let Some(forward_name) = forward_name {
                     let forwarded_label = label(forward_name)?;
-                    take(frames, &mut used, |f| {
+                    take_unmatched(frames, &mut used, |f| {
                         f.direction(service, actor)
                             && f.logical_label == forwarded_label
                             && f.received < call.emitted
                             && f.value().is_ok_and(|v| v == *args)
                     })?;
                 } else {
-                    take(frames, &mut used, |f| {
+                    take_unmatched(frames, &mut used, |f| {
                         f.direction(file, editor)
                             && f.logical_label == admission_label
                             && f.received < call.emitted
@@ -352,14 +326,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     })?;
                 }
                 let reply_label = label(result_name)?;
-                take(frames, &mut used, |f| {
+                take_unmatched(frames, &mut used, |f| {
                     f.direction(service, resource)
                         && f.logical_label == reply_label
                         && f.received > result_at
                         && f.value().is_ok_and(|v| v == *result)
                 })?;
                 let file_reply_label = label(file_result)?;
-                take(frames, &mut used, |f| {
+                take_unmatched(frames, &mut used, |f| {
                     f.direction(actor, file)
                         && f.logical_label == file_reply_label
                         && f.received > result_at
@@ -372,7 +346,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     } else {
                         "ReferenceMaterialB"
                     })?;
-                    take(frames, &mut used, |f| {
+                    take_unmatched(frames, &mut used, |f| {
                         f.direction(db_service, initial_doc)
                             && f.logical_label == forwarded_label
                             && f.received > result_at
@@ -444,14 +418,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                             );
                         }
                         let confirmation = label(confirmation)?;
-                        take(frames, &mut used, |f| {
+                        take_unmatched(frames, &mut used, |f| {
                             f.direction(editor, service)
                                 && f.logical_label == confirmation
                                 && f.received > at
                                 && f.received < call.emitted
                                 && f.value().is_ok_and(|v| v == *value)
                         })?;
-                        take(frames, &mut used, |f| {
+                        take_unmatched(frames, &mut used, |f| {
                             f.direction(service, doc_service)
                                 && f.logical_label == confirmation
                                 && f.received > at
@@ -459,7 +433,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                                 && f.value().is_ok_and(|v| v == *value)
                         })?;
                         let notice = label(notice)?;
-                        take(frames, &mut used, |f| {
+                        take_unmatched(frames, &mut used, |f| {
                             f.direction(editor, author)
                                 && f.logical_label == notice
                                 && f.received > result_at
@@ -515,7 +489,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     "ReviewB"
                 })?;
                 for (from, to) in [(file, editor), (editor, own), (own, service)] {
-                    take(frames, &mut used, |f| {
+                    take_unmatched(frames, &mut used, |f| {
                         f.direction(from, to)
                             && f.logical_label == request_label
                             && f.received < call.emitted
@@ -523,7 +497,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     })?;
                 }
                 // The author admits the review of its own prepared material.
-                take(frames, &mut used, |f| {
+                take_unmatched(frames, &mut used, |f| {
                     f.direction(editor, doc_service)
                         && f.logical_label == request_label
                         && f.sent < call.emitted
@@ -548,14 +522,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 };
                 let reply_label = label(response_name)?;
                 if review_count == 1 {
-                    let forwarded = take(frames, &mut used, |f| {
+                    let forwarded = take_unmatched(frames, &mut used, |f| {
                         f.direction(doc_service, initial_doc)
                             && f.logical_label == reply_label
                             && f.received > result_at
                             && f.value().is_ok_and(|v| v == *result)
                     })?;
                     let handoff_label = label("ReportMaterial")?;
-                    let handoff = take(frames, &mut used, |f| {
+                    let handoff = take_unmatched(frames, &mut used, |f| {
                         f.direction(initial_doc, doc_service)
                             && f.logical_label == handoff_label
                             && f.sent > forwarded.received
@@ -571,14 +545,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     }
                 }
                 for recipient in [doc_service, own, other, editor] {
-                    take(frames, &mut used, |f| {
+                    take_unmatched(frames, &mut used, |f| {
                         f.direction(outcome, recipient)
                             && f.logical_label == reply_label
                             && f.received > result_at
                             && f.value().is_ok_and(|v| v == *result)
                     })?;
                     if recipient == own || recipient == other {
-                        take(frames, &mut used, |f| {
+                        take_unmatched(frames, &mut used, |f| {
                             f.direction(recipient, outcome)
                                 && f.logical_label == reply_label
                                 && f.received > result_at
@@ -587,7 +561,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     }
                     if recipient == own {
                         let feedback = label(feedback)?;
-                        take(frames, &mut used, |f| {
+                        take_unmatched(frames, &mut used, |f| {
                             f.direction(own, own_file)
                                 && f.logical_label == feedback
                                 && f.received > result_at
@@ -596,7 +570,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     }
                     if recipient == editor {
                         let file_result = label(result_name)?;
-                        take(frames, &mut used, |f| {
+                        take_unmatched(frames, &mut used, |f| {
                             f.direction(editor, file)
                                 && f.logical_label == file_result
                                 && f.received > result_at

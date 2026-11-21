@@ -1,9 +1,6 @@
 //! Actual file/resource/material receives and effects; EPF owns source execution.
+use crate::evidence::{Result, save};
 use crate::journal::{Journal, ScoreMatches};
-use crate::{
-    evidence::{Result, save},
-    journal::Frame,
-};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -11,18 +8,6 @@ use std::{
     path::Path,
 };
 
-fn take<'a>(
-    frames: &'a BTreeMap<u64, Frame<'a>>,
-    used: &mut BTreeSet<u64>,
-    predicate: impl Fn(&Frame) -> bool,
-) -> Result<(u64, &'a Frame<'a>)> {
-    let mut candidates = frames.iter().filter(|(_, frame)| predicate(frame));
-    let (&id, frame) = candidates.next().ok_or("missing kitchen receipt")?;
-    if candidates.next().is_some() || !used.insert(id) {
-        return Err("duplicate or reused kitchen receipt".into());
-    }
-    Ok((id, frame))
-}
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
@@ -97,7 +82,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 return Err("kitchen effect differs from the original assignment".into());
             }
             let request_label = name("labels", &request_name)? as u8;
-            let (_, request) = take(frames, &mut used, |f| {
+            let (_, request) = journal.take_only(&mut used, |f| {
                 f.direction(file, service) && f.logical_label == request_label
             })?;
             if request.value()? != args || request.received >= call.emitted {
@@ -125,7 +110,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let (_, start) = call.started;
             let (_, end) = call.ended;
             let reply_label = name("labels", &reply_name)? as u8;
-            let (_, reply) = take(frames, &mut used, |f| {
+            let (_, reply) = journal.take_only(&mut used, |f| {
                 f.direction(service, file) && f.logical_label == reply_label
             })?;
             if reply.value()? != *result || reply.sent <= result_at {
@@ -138,10 +123,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     }
                     let actual_label = name("labels", &format!("{prefix}Request{letter}"))? as u8;
                     let response_label = name("labels", &format!("{prefix}Result{letter}"))? as u8;
-                    let (_, actual) = take(frames, &mut used, |f| {
+                    let (_, actual) = journal.take_only(&mut used, |f| {
                         f.direction(resource, actor) && f.logical_label == actual_label
                     })?;
-                    let (_, response) = take(frames, &mut used, |f| {
+                    let (_, response) = journal.take_only(&mut used, |f| {
                         f.direction(actor, resource) && f.logical_label == response_label
                     })?;
                     if actual.value()? != args
@@ -157,7 +142,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             } else if tool == "prepare_ingredient" {
                 let consumer = name("roles", recipient)?;
                 let ready_label = name("labels", material)? as u8;
-                let (_, ready) = take(frames, &mut used, |f| {
+                let (_, ready) = journal.take_only(&mut used, |f| {
                     f.direction(prep, consumer) && f.logical_label == ready_label
                 })?;
                 if ready.value()? != *result || ready.sent <= result_at {

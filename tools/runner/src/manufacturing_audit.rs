@@ -1,28 +1,9 @@
 //! Actual file/resource receives and real effects; source execution belongs to EPF.
+use crate::evidence::{Result, save};
 use crate::journal::{Journal, ScoreMatches};
-use crate::{
-    evidence::{Result, save},
-    journal::Frame,
-};
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fs,
-    path::Path,
-};
+use std::{collections::BTreeSet, fs, path::Path};
 
-fn take_frame<'a>(
-    frames: &'a BTreeMap<u64, Frame<'a>>,
-    used: &mut BTreeSet<u64>,
-    matches: impl Fn(&Frame) -> bool,
-) -> Result<(u64, &'a Frame<'a>)> {
-    let mut found = frames.iter().filter(|(_, frame)| matches(frame));
-    let (&id, frame) = found.next().ok_or("missing manufacturing occurrence")?;
-    if found.next().is_some() || !used.insert(id) {
-        return Err("duplicate or reused manufacturing occurrence".into());
-    }
-    Ok((id, frame))
-}
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
@@ -116,7 +97,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let file = name("roles", file)?;
         let resource = name("roles", machine)?;
         let request_label = name("labels", request)? as u8;
-        let (_, admitted) = take_frame(frames, &mut used, |frame| {
+        let (_, admitted) = journal.take_only(&mut used, |frame| {
             frame.direction(file, actor) && frame.logical_label == request_label
         })?;
         if admitted.received >= call.emitted || admitted.value()? != arguments {
@@ -124,7 +105,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
         file_requests += 1;
         let resource_label = name("labels", resource_request)? as u8;
-        let (_, received) = take_frame(frames, &mut used, |frame| {
+        let (_, received) = journal.take_only(&mut used, |frame| {
             frame.direction(resource, actor) && frame.logical_label == resource_label
         })?;
         if received.received >= call.emitted || received.value()? != arguments {
@@ -137,7 +118,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             (supervisor, done),
         ] {
             let label = name("labels", label)? as u8;
-            let (_, frame) = take_frame(frames, &mut used, |frame| {
+            let (_, frame) = journal.take_only(&mut used, |frame| {
                 frame.direction(actor, target) && frame.logical_label == label
             })?;
             if frame.sent <= at || frame.value()? != *result {
@@ -195,14 +176,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     let file = name("roles", "SUPERVISOR_FILE")?;
     let request = name("labels", "CollectReports")? as u8;
-    let (_, admitted) = take_frame(frames, &mut used, |frame| {
+    let (_, admitted) = journal.take_only(&mut used, |frame| {
         frame.direction(file, supervisor) && frame.logical_label == request
     })?;
     if admitted.received >= call.emitted || admitted.value()? != json!({}) {
         return Err("report lacks its actual file request".into());
     }
     let reply = name("labels", "Reports")? as u8;
-    let (_, delivered) = take_frame(frames, &mut used, |frame| {
+    let (_, delivered) = journal.take_only(&mut used, |frame| {
         frame.direction(supervisor, file) && frame.logical_label == reply
     })?;
     if delivered.sent <= at || delivered.value()? != *result {

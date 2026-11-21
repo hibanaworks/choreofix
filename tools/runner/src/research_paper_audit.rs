@@ -85,17 +85,14 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let agent = call.request["agent"].as_str().ok_or("paper actor")?;
         let tool = call.tool;
         let arguments = &call.request["arguments"];
-        let (start, started) = call.started;
-        let (_, ended) = call.ended;
         let (result_at, output) = call.result;
         let success = output["success"].as_bool().ok_or("paper verdict")?;
-        let before = call.emitted.min(start);
+        let before = call.emitted;
         let score = score_matches.take_unique(call.emitted, arguments)?;
-        intervals.push((
-            crate::oracle::resources_for_call(&metadata, agent, call.request)?,
-            started,
-            ended,
-        ));
+        let resources = crate::oracle::resources_for_call(&metadata, agent, call.request)?;
+        if !resources.is_empty() {
+            intervals.push((resources, call));
+        }
         let ((request_id, request), (reply_id, reply), authorities) = if tool == "combine_sections"
             && agent == "EDITOR"
         {
@@ -329,17 +326,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     {
         return Err("missing publication or unpaired paper file traffic".into());
     }
-    let mut physical_overlap = 0;
-    for (index, (resources, start, finish)) in intervals.iter().enumerate() {
-        for (other, next_start, next_finish) in &intervals[index + 1..] {
-            if start < next_finish && next_start < finish {
-                if resources.iter().any(|r| other.contains(r)) {
-                    return Err("overlapping effects on one physical resource".into());
-                }
-                physical_overlap += usize::from(!resources.is_empty() && !other.is_empty());
-            }
-        }
-    }
+    let physical_overlap = crate::journal::exclusive_use(&intervals)?.pairs;
     Ok(
         json!({"status":"passed","task":"3M","participants":actors.len(),"domain_calls":effects.len(),
         "domain_effects":effects,"dynamic_protocol":dynamic,"simulator_complete":true,"violations":0,

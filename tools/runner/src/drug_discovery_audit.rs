@@ -106,14 +106,12 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let tool = call.tool;
         let arguments = &call.request["arguments"];
         let (end, output) = call.result;
-        let (start, started) = call.started;
-        let (_, ended) = call.ended;
         let (file, owner, instrument, operation) = operation(agent, tool, arguments)
             .ok_or_else(|| format!("unexpected discovery effect {agent} {tool} {arguments}"))?;
         let request = receive(file, owner, operation)?;
         let displayed = receive(agent, file, operation)?;
         if results.insert(operation, (end, output)).is_some()
-            || request.received >= call.emitted.min(start)
+            || request.received >= call.emitted
             || request.value()? != *arguments
             || displayed.received <= end
             || displayed.value()? != *output
@@ -126,7 +124,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         if let Some(instrument) = instrument {
             let used = receive(instrument, owner, operation)?;
             let reply = receive(owner, instrument, operation)?;
-            if used.received >= call.emitted.min(start)
+            if used.received >= call.emitted
                 || used.received <= request.received
                 || !used.bytes.is_empty()
                 || reply.received <= end
@@ -137,7 +135,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 )
                 .into());
             }
-            intervals.push((instrument, started, ended));
+            intervals.push(([instrument], call));
         } else {
             for (from, to) in [("LEAD_SCIENTIST", "CHEMIST"), ("CHEMIST", "CHEM_FILE")] {
                 let delivered = receive(from, to, "DecisionReceipt")?;
@@ -198,17 +196,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("lead scientist did not receive the report from the actual effects".into());
         }
     }
-    let mut independent_overlap = 0;
-    for (i, &(instrument, start, end)) in intervals.iter().enumerate() {
-        for &(other, other_start, other_end) in &intervals[i + 1..] {
-            if start < other_end && other_start < end {
-                if instrument == other {
-                    return Err(format!("overlapping effects on {instrument}").into());
-                }
-                independent_overlap += 1;
-            }
-        }
-    }
+    let independent_overlap = crate::journal::exclusive_use(&intervals)?.pairs;
     Ok(json!({
         "status":"passed", "task":"14E", "domain_calls":history.calls.len(),
         "violations":0, "simulator_complete":true, "guest_exits":actors.len(),

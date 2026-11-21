@@ -2,7 +2,7 @@
 //! Observations are consumed once; no holder, phase or workflow is replayed.
 use crate::{
     evidence::{Result, save},
-    journal::{Call, Frame, Journal, ScoreMatches, one},
+    journal::{Call, Journal, ScoreMatches, one, take_unmatched},
 };
 use serde_json::{Value, json};
 use std::{
@@ -21,18 +21,7 @@ fn pair(value: &Value) -> Result<Vec<&str>> {
     names.sort_unstable();
     Ok(names)
 }
-#[track_caller]
-fn take<'a>(
-    frames: impl Iterator<Item = (u64, &'a Frame<'a>)>,
-    used: &mut BTreeSet<u64>,
-    matches: impl Fn(&Frame) -> bool,
-) -> Result<&'a Frame<'a>> {
-    let location = std::panic::Location::caller();
-    let (id, frame) = one(frames.filter(|(id, f)| !used.contains(id) && matches(f)))
-        .map_err(|e| format!("{e} at {location}"))?;
-    used.insert(id);
-    Ok(frame)
-}
+
 fn prior<'a>(calls: &'a BTreeMap<u64, Call>, call: &Call, tool: &str) -> Result<&'a Value> {
     let earlier = calls
         .values()
@@ -64,7 +53,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     // occurrence and all original matching/uniqueness checks below; it owns
     // neither protocol progress nor resource permissions.
     let mut frames_by_contract = BTreeMap::<_, Vec<_>>::new();
-    for (&id, frame) in &journal.frames {
+    for (id, frame) in &journal.frames {
         let key = (frame.source, frame.target, u64::from(frame.logical_label));
         frames_by_contract.entry(key).or_default().push((id, frame));
     }
@@ -133,7 +122,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 .as_u64()
                 .ok_or("repository requests")?;
             let repository = compiled["repository"].as_u64().ok_or("repository")?;
-            let submission = take(frames_for((file, inbox, role)), &mut used, |f| {
+            let submission = take_unmatched(frames_for((file, inbox, role)), &mut used, |f| {
                 f.value().is_ok_and(|v| v == *args)
             })?
             .received;
@@ -157,15 +146,16 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 let [(false, second), (true, first)] = sources.as_slice() else {
                     return Err("commit needs a primary and a secondary module".into());
                 };
-                let grant = take(frames_for((repository, *first, role)), &mut used, |f| {
-                    submission < f.sent && f.value().is_ok_and(|v| v == *args)
-                })?
-                .received;
-                let followup = take(frames_for((*first, inbox, file)), &mut used, |f| {
+                let grant =
+                    take_unmatched(frames_for((repository, *first, role)), &mut used, |f| {
+                        submission < f.sent && f.value().is_ok_and(|v| v == *args)
+                    })?
+                    .received;
+                let followup = take_unmatched(frames_for((*first, inbox, file)), &mut used, |f| {
                     grant < f.sent && f.value().is_ok_and(|v| v == *args)
                 })?
                 .received;
-                take(frames_for((repository, *second, file)), &mut used, |f| {
+                take_unmatched(frames_for((repository, *second, file)), &mut used, |f| {
                     followup < f.sent
                         && f.received < call.emitted
                         && f.value().is_ok_and(|v| v == *args)
@@ -174,7 +164,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             } else {
                 (repository, submission)
             };
-            take(frames_for((sender, role, request_label)), &mut used, |f| {
+            take_unmatched(frames_for((sender, role, request_label)), &mut used, |f| {
                 dispatched < f.sent
                     && f.received < call.emitted
                     && f.value().is_ok_and(|v| v == *args)
@@ -199,29 +189,30 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let [(false, _, second_inbox), (true, first, first_inbox)] = owners.as_slice() else {
                 return Err("missing primary or secondary module for this commit".into());
             };
-            let submission = take(frames_for((file, *first_inbox, role)), &mut used, |f| {
-                f.received < call.emitted && f.value().is_ok_and(|v| v == *args)
-            })?
-            .received;
-            take(frames_for((*first, *second_inbox, file)), &mut used, |f| {
+            let submission =
+                take_unmatched(frames_for((file, *first_inbox, role)), &mut used, |f| {
+                    f.received < call.emitted && f.value().is_ok_and(|v| v == *args)
+                })?
+                .received;
+            take_unmatched(frames_for((*first, *second_inbox, file)), &mut used, |f| {
                 submission < f.sent
                     && f.received < call.emitted
                     && f.value().is_ok_and(|v| v == *args)
             })?;
-            take(frames_for((*first, role, request_label)), &mut used, |f| {
+            take_unmatched(frames_for((*first, role, request_label)), &mut used, |f| {
                 submission < f.sent
                     && f.received < call.emitted
                     && f.value().is_ok_and(|v| v == *args)
             })?;
         } else {
-            take(frames_for((file, role, request_label)), &mut used, |f| {
+            take_unmatched(frames_for((file, role, request_label)), &mut used, |f| {
                 f.direction(file, role)
                     && u64::from(f.logical_label) == request_label
                     && f.received < call.emitted
                     && f.value().is_ok_and(|v| v == *args)
             })?;
         }
-        let reply = take(
+        let reply = take_unmatched(
             frames_for((role, file, reply_label as u64)),
             &mut used,
             |f| {
@@ -291,13 +282,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     return Err("commit lacks its actual implementation".into());
                 }
                 for &resource in &resources {
-                    take(frames_for((resource, role, resource)), &mut used, |f| {
+                    take_unmatched(frames_for((resource, role, resource)), &mut used, |f| {
                         f.direction(resource, role)
                             && f.logical_label as u64 == resource
                             && f.received < call.emitted
                             && f.value().is_ok_and(|v| v == *args)
                     })?;
-                    take(frames_for((role, resource, resource)), &mut used, |f| {
+                    take_unmatched(frames_for((role, resource, resource)), &mut used, |f| {
                         f.direction(role, resource)
                             && f.logical_label as u64 == resource
                             && f.received > result_at
@@ -305,7 +296,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     })?;
                     *expected_returns.entry(resource).or_default() += 1;
                 }
-                commits.push((call, resources));
+                commits.push((resources, call));
             }
             "run_local_tests" => {
                 let committed = prior(&journal.calls, call, "commit_changes")?;
@@ -410,7 +401,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 let binding = &compiled["resources"][module.as_str().ok_or("module")?];
                 let service = binding["service"].as_u64().ok_or("module service")?;
                 let inbox = binding["requests"].as_u64().ok_or("module requests")?;
-                take(frames_for((file, inbox, service)), &mut used, |f| {
+                take_unmatched(frames_for((file, inbox, service)), &mut used, |f| {
                     f.sent > last_test && f.bytes == [0; 4]
                 })?;
             }
@@ -440,23 +431,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
         returned += count;
     }
-    let mut maximum = 0;
-    for (first, resources) in &commits {
-        let start = first.started.1;
-        let mut overlap = 0;
-        for (second, other) in &commits {
-            if second.started.1 <= start && start < second.ended.1 {
-                overlap += 1;
-            }
-            if first.request != second.request
-                && first.started.1.max(second.started.1) < first.ended.1.min(second.ended.1)
-                && resources.iter().any(|r| other.contains(r))
-            {
-                return Err("actual shared-module commits overlap".into());
-            }
-        }
-        maximum = maximum.max(overlap);
-    }
+    let maximum = crate::journal::exclusive_use(&commits)?.peak;
     Ok(
         json!({"status":"passed","task":task,"kind":"direct_file_module_requests_and_actual_source","scored_benchmark":false,"participants":participants,"domain_calls":journal.calls.len(),"actual_resource_endpoint_requests":returned,"actual_resource_endpoint_returns":returned,"max_disjoint_commits":maximum,"actual_test_resolver_decisions":used_decisions.len(),"simulator_complete":journal.simulator_complete,"violations":0,"guest_exits":participants,"dynamic_protocol":dynamic}),
     )

@@ -109,29 +109,16 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }))?;
         returned.insert(file);
 
-        let exchanges = crate::journal::file::exchanges(
+        let exchanges = crate::journal::file::descriptor_exchanges(
             frames,
-            |frame| {
-                (frame.direction(file, owner)
-                    && matches!(
-                        frame.logical_label,
-                        protocol::LABEL_WASI_PATH_OPEN
-                            | protocol::LABEL_WASI_FD_WRITE_OBJECT
-                            | protocol::LABEL_WASI_FD_READ
-                            | protocol::LABEL_WASI_FD_CLOSE
-                    ))
-                    || (frame.direction(file, controller) && frame.logical_label == file_label)
+            (file, owner),
+            |f| {
+                (f.direction(file, owner) && f.logical_label == protocol::LABEL_WASI_FD_READ)
+                    || f.direction(file, controller) && f.logical_label == file_label
             },
-            |frame| {
-                (frame.direction(owner, file)
-                    && matches!(
-                        frame.logical_label,
-                        protocol::LABEL_WASI_PATH_OPEN_RET
-                            | protocol::LABEL_WASI_FD_WRITE_OBJECT_RET
-                            | protocol::LABEL_WASI_FD_READ_RET
-                            | protocol::LABEL_WASI_FD_CLOSE_RET
-                    ))
-                    || (frame.direction(owner, file) && frame.logical_label == 165)
+            |f| {
+                (f.direction(owner, file) && f.logical_label == protocol::LABEL_WASI_FD_READ_RET)
+                    || f.direction(owner, file) && f.logical_label == 165
             },
         )?;
         let mut contents = FileContents::new(service_fd);
@@ -141,34 +128,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             } else {
                 owner
             };
-            if journal.frames[&request_id].receipt["send_actor"] != vm
-                || journal.frames[&request_id].receipt["receive_commit"]["actor"] != receiver
-                || journal.frames[&reply_id].receipt["send_actor"] != owner
-                || journal.frames[&reply_id].receipt["receive_commit"]["actor"] != vm
-            {
+            if !request.actors(vm, receiver) || !reply.actors(owner, vm) {
                 return Err("operation file crossed a physical participant boundary".into());
             }
             match (request.logical_label, reply.logical_label) {
-                (protocol::LABEL_WASI_PATH_OPEN, protocol::LABEL_WASI_PATH_OPEN_RET) => {
-                    contents.open(request, reply, |actual| {
-                        actual == format!("service/{tool}").as_bytes()
-                    })?;
-                }
-                (
-                    protocol::LABEL_WASI_FD_WRITE_OBJECT,
-                    protocol::LABEL_WASI_FD_WRITE_OBJECT_RET,
-                ) => {
-                    contents.write(request, reply)?;
-                }
-                (protocol::LABEL_WASI_FD_READ, protocol::LABEL_WASI_FD_READ_RET) => {
-                    contents.read(request, reply)?;
-                    if contents.bytes == serde_json::to_vec(result)? {
-                        result_reads += 1;
-                    }
-                }
-                (protocol::LABEL_WASI_FD_CLOSE, protocol::LABEL_WASI_FD_CLOSE_RET) => {
-                    contents.close(request, reply)?;
-                }
                 (label, 165) if label == file_label => {
                     let (&result_id, published) =
                         journal::one(frames.iter().filter(|(_, f)| {
@@ -193,7 +156,16 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     contents.bytes = serde_json::to_vec(result)?;
                     contents.offset = 0;
                 }
-                _ => return Err("operation file request/reply types differ".into()),
+                _ => {
+                    contents.observe(request, reply, |actual| {
+                        actual == format!("service/{tool}").as_bytes()
+                    })?;
+                    if request.logical_label == protocol::LABEL_WASI_FD_READ
+                        && contents.bytes == serde_json::to_vec(result)?
+                    {
+                        result_reads += 1;
+                    }
+                }
             }
         }
         if let Some((resource_owner, resource_name, intent_label, request_label, reply_label)) =

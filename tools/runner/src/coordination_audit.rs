@@ -88,71 +88,40 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 )
             })
             .transpose()?;
-        let exchanges = crate::journal::file::exchanges(
+        let exchanges = crate::journal::file::descriptor_exchanges(
             frames,
+            (file, metadata),
             |f| {
-                (f.direction(file, metadata)
-                    && matches!(
-                        f.logical_label,
-                        protocol::LABEL_WASI_PATH_OPEN
-                            | protocol::LABEL_WASI_FD_WRITE_OBJECT
-                            | protocol::LABEL_WASI_FD_READ
-                            | protocol::LABEL_WASI_FD_CLOSE
-                    ))
-                    || (f.direction(file, control)
-                        && f.logical_label == protocol::LABEL_WASI_FD_CLOSE_OBJECT)
+                (f.direction(file, metadata) && f.logical_label == protocol::LABEL_WASI_FD_READ)
+                    || f.direction(file, control)
+                        && f.logical_label == protocol::LABEL_WASI_FD_CLOSE_OBJECT
             },
             |f| {
-                (f.direction(metadata, file)
-                    && matches!(
-                        f.logical_label,
-                        protocol::LABEL_WASI_PATH_OPEN_RET
-                            | protocol::LABEL_WASI_FD_WRITE_OBJECT_RET
-                            | protocol::LABEL_WASI_FD_READ_RET
-                            | protocol::LABEL_WASI_FD_CLOSE_RET
-                    ))
-                    || (f.direction(control, file)
+                (f.direction(metadata, file) && f.logical_label == protocol::LABEL_WASI_FD_READ_RET)
+                    || f.direction(control, file)
                         && matches!(
                             f.logical_label,
                             protocol::LABEL_WASI_FD_CLOSE_OBJECT_RET
                                 | protocol::LABEL_WASI_FD_CLOSE_REJECTED
-                        ))
+                        )
             },
         )?;
         if exchanges.len() == 0 {
             return Err("no file operations".into());
         }
         let mut contents = FileContents::new(fd);
-        for ((request_id, request), (reply_id, reply)) in exchanges {
+        for ((_, request), (_, reply)) in exchanges {
             let request_at = request.received;
-            let reply_at = frames[&reply_id].first_poll;
-            let receiver = metadata;
-            if journal.frames[&request_id].receipt["send_actor"] != guest
-                || journal.frames[&request_id].receipt["receive_commit"]["actor"] != receiver
-                || journal.frames[&reply_id].receipt["send_actor"] != receiver
-                || journal.frames[&reply_id].receipt["receive_commit"]["actor"] != guest
-                || reply_at <= request.received
+            let reply_at = reply.first_poll;
+            if !request.actors(guest, metadata)
+                || !reply.actors(metadata, guest)
+                || reply_at <= request_at
             {
                 return Err(
                     "file request/reply crossed its actual participant or occurrence".into(),
                 );
             }
             match (request.logical_label, reply.logical_label) {
-                (protocol::LABEL_WASI_PATH_OPEN, protocol::LABEL_WASI_PATH_OPEN_RET) => {
-                    contents.open(request, reply, |actual| same_path(actual, path))?;
-                }
-                (
-                    protocol::LABEL_WASI_FD_WRITE_OBJECT,
-                    protocol::LABEL_WASI_FD_WRITE_OBJECT_RET,
-                ) => {
-                    contents.write(request, reply)?;
-                }
-                (protocol::LABEL_WASI_FD_READ, protocol::LABEL_WASI_FD_READ_RET) => {
-                    contents.read(request, reply)?;
-                }
-                (protocol::LABEL_WASI_FD_CLOSE, protocol::LABEL_WASI_FD_CLOSE_RET) => {
-                    contents.close(request, reply)?;
-                }
                 (protocol::LABEL_WASI_FD_CLOSE_OBJECT, protocol::LABEL_WASI_FD_CLOSE_REJECTED) => {
                     request.validate::<protocol::FdCloseObjectReq>()?;
                     reply.validate::<protocol::FdCloseRejectedRet>()?;
@@ -404,7 +373,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     }
                     contents.offset = 0;
                 }
-                _ => return Err("file request/reply types differ".into()),
+                _ => {
+                    contents.observe(request, reply, |actual| same_path(actual, path))?;
+                }
             }
         }
         let exit = journal::one(

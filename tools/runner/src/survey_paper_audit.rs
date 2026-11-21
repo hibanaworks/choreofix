@@ -93,16 +93,13 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .ok_or("survey effect actor")?;
         let args = &call.request["arguments"];
         let tool = call.tool;
-        let (start, started) = call.started;
-        let (_, ended) = call.ended;
         let (result_at, output) = call.result;
         let success = output["success"].as_bool().ok_or("survey effect verdict")?;
-        let before = call.emitted.min(start);
+        let before = call.emitted;
         let score = score_matches.take_unique(call.emitted, args)?;
         intervals.push((
             crate::oracle::resources_for_call(&metadata, agent, call.request)?,
-            started,
-            ended,
+            call,
         ));
 
         let mut authorities = Vec::new();
@@ -363,16 +360,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     {
         return Err("survey requires exactly one publication".into());
     }
-    for (index, (resources, start, end)) in intervals.iter().enumerate() {
-        for (others, other_start, other_end) in &intervals[..index] {
-            if *start < *other_end
-                && *other_start < *end
-                && resources.iter().any(|r| others.contains(r))
-            {
-                return Err("survey physical resource effects overlap".into());
-            }
-        }
-    }
+    crate::journal::exclusive_use(&intervals)?;
     Ok(
         json!({"status":"passed","task":"3H","participants":actors.len(),"domain_calls":effects.len(),
         "violations":0,"effects":effects,"dynamic_protocol":dynamic,

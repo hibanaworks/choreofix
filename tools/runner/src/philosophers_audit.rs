@@ -198,75 +198,36 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 }
                 Some(id)
             };
-            let exchanges = crate::journal::file::exchanges(
+            let exchanges = crate::journal::file::descriptor_exchanges(
                 &journal.frames,
-                |frame| {
-                    (frame.direction(view, owner)
-                        && matches!(
-                            frame.logical_label,
-                            protocol::LABEL_WASI_PATH_OPEN
-                                | protocol::LABEL_WASI_FD_WRITE_OBJECT
-                                | protocol::LABEL_WASI_FD_READ
-                                | protocol::LABEL_WASI_FD_CLOSE
-                        ))
-                        || (frame.direction(view, controller)
-                            && (frame.logical_label == protocol::LABEL_WASI_FD_CLOSE_OBJECT
-                                || (tool == "think" && frame.logical_label == THINK_REQUEST)))
+                (view, owner),
+                |f| {
+                    (f.direction(view, owner) && f.logical_label == protocol::LABEL_WASI_FD_READ)
+                        || f.direction(view, controller)
+                            && (f.logical_label == protocol::LABEL_WASI_FD_CLOSE_OBJECT
+                                || (tool == "think" && f.logical_label == THINK_REQUEST))
                 },
-                |frame| {
-                    (frame.direction(owner, view)
-                        && matches!(
-                            frame.logical_label,
-                            protocol::LABEL_WASI_PATH_OPEN_RET
-                                | protocol::LABEL_WASI_FD_WRITE_OBJECT_RET
-                                | protocol::LABEL_WASI_FD_READ_RET
-                                | protocol::LABEL_WASI_FD_CLOSE_RET
-                        ))
-                        || (frame.direction(controller, view)
-                            && matches!(
-                                frame.logical_label,
+                |f| {
+                    (f.direction(owner, view)
+                        && f.logical_label == protocol::LABEL_WASI_FD_READ_RET)
+                        || f.direction(controller, view)
+                            && (matches!(
+                                f.logical_label,
                                 protocol::LABEL_WASI_FD_CLOSE_OBJECT_RET
                                     | protocol::LABEL_WASI_FD_CLOSE_REJECTED
-                            ))
-                        || (tool == "think"
-                            && frame.direction(controller, view)
-                            && frame.logical_label == THINK_COMPLETED)
+                            ) || (tool == "think" && f.logical_label == THINK_COMPLETED))
                 },
             )?;
             // Reconstruct descriptor data only. EPF owns the dynamic protocol
             // interpretation; no stage, next-operation or owner state is here.
             let mut contents = FileContents::new(fd);
-            for ((request_id, request), (reply_id, reply)) in exchanges {
+            for ((request_id, request), (_, reply)) in exchanges {
                 let at = request.received;
                 let replied = reply.received;
-                if journal.frames[&request_id].receipt["send_actor"] != vm
-                    || journal.frames[&request_id].receipt["receive_commit"]["actor"] != owner
-                    || journal.frames[&reply_id].receipt["send_actor"] != owner
-                    || journal.frames[&reply_id].receipt["receive_commit"]["actor"] != vm
-                {
+                if !request.actors(vm, owner) || !reply.actors(owner, vm) {
                     return Err("object I/O request/reply occurrence mismatch".into());
                 }
                 match (request.logical_label, reply.logical_label) {
-                    (protocol::LABEL_WASI_PATH_OPEN, protocol::LABEL_WASI_PATH_OPEN_RET) => {
-                        contents.open(request, reply, |actual| {
-                            actual == format!("service/{tool}").as_bytes()
-                        })?;
-                    }
-                    (
-                        protocol::LABEL_WASI_FD_WRITE_OBJECT,
-                        protocol::LABEL_WASI_FD_WRITE_OBJECT_RET,
-                    ) => {
-                        contents.write(request, reply)?;
-                    }
-                    (protocol::LABEL_WASI_FD_READ, protocol::LABEL_WASI_FD_READ_RET) => {
-                        contents.read(request, reply)?;
-                        if !contents.bytes.is_empty() {
-                            read_results += 1;
-                        }
-                    }
-                    (protocol::LABEL_WASI_FD_CLOSE, protocol::LABEL_WASI_FD_CLOSE_RET) => {
-                        contents.close(request, reply)?;
-                    }
                     (THINK_REQUEST, THINK_COMPLETED) => {
                         let arguments = request.value()?;
                         if request.bytes != contents.bytes
@@ -422,7 +383,16 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                             contents.offset = 0;
                         }
                     }
-                    _ => return Err("object request and reply types differ".into()),
+                    _ => {
+                        contents.observe(request, reply, |actual| {
+                            actual == format!("service/{tool}").as_bytes()
+                        })?;
+                        if request.logical_label == protocol::LABEL_WASI_FD_READ
+                            && !contents.bytes.is_empty()
+                        {
+                            read_results += 1;
+                        }
+                    }
                 }
             }
         }
@@ -473,12 +443,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         .as_array()
                         .filter(|v| v.len() == 2)
                         .ok_or("two physical forks")?;
-                    let mut names = BTreeSet::new();
-                    for (side, name) in required.iter().enumerate() {
-                        let name = name.as_str().ok_or("fork name")?;
-                        if !names.insert(name) {
-                            return Err("same physical fork twice".into());
-                        }
+                    let names = [
+                        required[0].as_str().ok_or("fork name")?,
+                        required[1].as_str().ok_or("fork name")?,
+                    ];
+                    if names[0] == names[1] {
+                        return Err("same physical fork twice".into());
+                    }
+                    for (side, name) in names.into_iter().enumerate() {
                         let &(fork_owner, resource) =
                             forks.get(name).ok_or("unknown physical fork")?;
                         let receiver = if grants_to_forks && side == 1 {
@@ -555,7 +527,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         "endpoint_frame":loan_id,"endpoint_receive":journal.frames[&loan_id].receipt["receive_commit"],
                         "result_frame":reply_id,"return_frame":return_id}));
                     }
-                    meals.push((call.started.1, call.ended.1, names));
+                    meals.push((names, call));
                 }
                 let expected_args = if tool == "think" {
                     json!({})
@@ -581,23 +553,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("unused or excessive physical resource frame".into());
         }
     }
-    let mut maximum_eaters = 0;
-    for (index, (start, end, names)) in meals.iter().enumerate() {
-        let mut overlaps = 0;
-        for (other_index, (other_start, other_end, other_names)) in meals.iter().enumerate() {
-            if index != other_index
-                && start < other_end
-                && other_start < end
-                && !names.is_disjoint(other_names)
-            {
-                return Err("effects overlap on the same physical fork".into());
-            }
-            if other_start <= start && start < other_end {
-                overlaps += 1;
-            }
-        }
-        maximum_eaters = maximum_eaters.max(overlaps);
-    }
+    let maximum_eaters = crate::journal::exclusive_use(&meals)?.peak;
     if !journal.simulator_complete
         || journal.scored_events.len() != effects.len()
         || maximum_eaters == 0

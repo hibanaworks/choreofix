@@ -1,4 +1,187 @@
 {
+  "shared_resource_audit": {
+    "runner_src_tree": "735796483f7b9939ae1b97077e7f3c96b465408e",
+    "comparison_revision": "2bba59a74b3e7f91aa60fb7541fad43bc750d15a",
+    "verifier_sha256": "859c1dfafcf3b1f7ad37d4428bb8ae650e9c5183b53d9821205b597939838eb0",
+    "build_inputs": {
+      "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "hibana": "27c7a8f4ad597843761013f6ace8d0a7fcdbe9b1",
+      "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "94ed8a88026f3f1c58e8b35e3766d8b9a83cb334"
+    },
+    "raw_directory": "output/verification/shared-resource-audit-20261122",
+    "files": {
+      "replays.jsonl": "ae2343f4bc04f1026da257ebbae78708a39bbf6466efd3e7498193ad453b1447",
+      "mutations.jsonl": "fa05a06fc331ce1d66f3d7336f87d2f0861e83472e02b5ed73dc1c1fbf46554b"
+    },
+    "replay": {
+      "command": "choreofix-experiments --audit TASK EVENTS",
+      "inputs": "One frozen events.jsonl and its projection per task from cases, verified by SHA-256.",
+      "tasks": [
+        "11E",
+        "12E",
+        "14E",
+        "14H",
+        "14M",
+        "16E",
+        "1E",
+        "1H",
+        "1M",
+        "2E",
+        "2H",
+        "2M",
+        "3E",
+        "3H",
+        "3M",
+        "4E",
+        "5E",
+        "5H",
+        "5M",
+        "6E",
+        "6H",
+        "6M",
+        "8E",
+        "8M",
+        "9E",
+        "9H",
+        "9M"
+      ],
+      "effects": 508,
+      "matched_reports": 27,
+      "comparison": "Exact stdout digest against effect_occurrence_audit.full_replay.reports_sha256_by_task. For 6H only, verify the actual verifier digest then substitute the archived verifier digest for comparison.",
+      "observed_6H_report_sha256": "59c742beb9a2232cf3ec936bf73d11e3e91ab6b1a3711cf687cab0c1656f41c1"
+    },
+    "mutations": {
+      "commands": [
+        {
+          "task": "11E",
+          "command": "--check-manufacturing-mutants",
+          "rejected": 68
+        },
+        {
+          "task": "12E",
+          "command": "--check-kitchen-mutants",
+          "rejected": 95
+        },
+        {
+          "task": "16E",
+          "command": "--check-cicd-mutants",
+          "rejected": 16
+        },
+        {
+          "task": "1E",
+          "command": "--check-protocol-mutants",
+          "rejected": 122
+        },
+        {
+          "task": "2E",
+          "command": "--check-writing-mutants",
+          "rejected": 119
+        },
+        {
+          "task": "3E",
+          "command": "--check-report-mutants",
+          "rejected": 193
+        },
+        {
+          "task": "5E",
+          "command": "--check-medical-mutants",
+          "rejected": 225
+        },
+        {
+          "task": "5H",
+          "command": "--check-critical-care-mutants",
+          "rejected": 300
+        },
+        {
+          "task": "5M",
+          "command": "--check-multi-specialty-mutants",
+          "rejected": 306
+        },
+        {
+          "task": "8E",
+          "command": "--check-api-mutants",
+          "rejected": 18
+        },
+        {
+          "task": "9E",
+          "command": "--check-philosophers-mutants",
+          "rejected": 20
+        }
+      ],
+      "total_rejected": 1482,
+      "selection": "Frozen cases inputs, counts checked against the earlier suites; 9E against its archived mutants/mutants.json."
+    },
+    "simulator_peak_crosscheck": {
+      "method": "Read domain_start and domain_end directly from the frozen simulator journal. Pair by RPC ID and sum start/end changes at each timestamp. Compare the maximum accumulated count to the archived task report, which the final verifier reproduced.",
+      "results": {
+        "1E": {
+          "calls": 3,
+          "peak": 1,
+          "tool": "commit_changes"
+        },
+        "1H": {
+          "calls": 35,
+          "peak": 2,
+          "tool": "commit_changes"
+        },
+        "1M": {
+          "calls": 5,
+          "peak": 2,
+          "tool": "commit_changes"
+        },
+        "2E": {
+          "calls": 3,
+          "peak": 1,
+          "tool": "write_to_document"
+        },
+        "2H": {
+          "calls": 7,
+          "peak": 3,
+          "tool": "write_to_document"
+        },
+        "2M": {
+          "calls": 5,
+          "peak": 2,
+          "tool": "write_to_document"
+        },
+        "9E": {
+          "calls": 3,
+          "peak": 1,
+          "tool": "eat"
+        },
+        "9H": {
+          "calls": 7,
+          "peak": 3,
+          "tool": "eat"
+        },
+        "9M": {
+          "calls": 5,
+          "peak": 2,
+          "tool": "eat"
+        }
+      }
+    },
+    "runner_checks": {
+      "fmt": "passed",
+      "clippy_all_targets_deny_warnings": "passed",
+      "native_passed": 63,
+      "ignored_in_native_command": 144
+    },
+    "tracked_lines": {
+      "task_audit_files": 34,
+      "task_audit_rust_before": 17071,
+      "task_audit_rust_after": 16757,
+      "all_tools_rust_before": 46576,
+      "all_tools_rust_after": 46437,
+      "boundary_test_rust": 15040
+    },
+    "scope": "WASI descriptor replies, unique receipt matching and physical resource conflicts in the affected checkers. Positive elapsed overlap and resource exclusion are separate properties. Task-maintained receipt-to-effect rules and the common simulator remain trusted for their respective judgments.",
+    "new_qualifications": 0,
+    "new_model_calls": 0,
+    "new_scored_trials": 0
+  },
   "effect_occurrence_audit": {
     "date": "2026-11-22",
     "runner_revision": "2bba59a74b3e7f91aa60fb7541fad43bc750d15a",

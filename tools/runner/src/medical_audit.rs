@@ -360,22 +360,22 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
         used_frames.insert(*id);
     }
+    let scans: Vec<_> = ordered
+        .iter()
+        .copied()
+        .filter(|call| call.tool == "perform_imaging")
+        .map(|call| (["CT"], call))
+        .collect();
+    crate::journal::exclusive_use(&scans)?;
     let mut overlaps = 0;
     let mut panel_imaging_overlaps = 0;
-    for (index, a) in ordered.iter().enumerate() {
-        for b in &ordered[index + 1..] {
-            if a.started.1 < b.ended.1 && b.started.1 < a.ended.1 {
-                if a.tool == "perform_imaging" && b.tool == "perform_imaging" {
-                    return Err("overlapping actual CT effects".into());
-                }
-                overlaps += 1;
-                if matches!(
-                    (a.tool, b.tool),
-                    ("order_tests", "perform_imaging") | ("perform_imaging", "order_tests")
-                ) {
-                    panel_imaging_overlaps += 1;
-                }
-            }
+    for (a, b) in journal.overlapping_calls() {
+        overlaps += 1;
+        if matches!(
+            (a.tool, b.tool),
+            ("order_tests", "perform_imaging") | ("perform_imaging", "order_tests")
+        ) {
+            panel_imaging_overlaps += 1;
         }
     }
     Ok(

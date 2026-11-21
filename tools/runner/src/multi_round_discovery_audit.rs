@@ -173,10 +173,8 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let (file, owner, resources, name, result_view) = operation(agent, tool, arguments)
             .ok_or_else(|| format!("unknown course of scientific effect {agent} {tool}"))?;
         let code = label(name)?;
-        let (start, started) = call.started;
-        let (_, ended) = call.ended;
         let (end, output) = call.result;
-        let before = call.emitted.min(start);
+        let before = call.emitted;
         let request = take(file, owner, code, 0..before)?;
         let received = request.received;
         let shown = take(agent, file, code, end + 1..journal_end)?;
@@ -196,7 +194,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 );
             }
         }
-        intervals.push((resources, started, ended));
+        intervals.push((resources, call));
         let success = output["success"].as_bool().ok_or("scientific verdict")?;
         let id = output["data"]["event_id"]
             .as_u64()
@@ -285,7 +283,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
         effects.push(
             json!({"event_id":id,"operation":name,"request_commit":received,
-            "effect_start":start,"effect_result":end,"file_reply_commit":shown.received,
+            "effect_start":call.started.0,"effect_result":end,"file_reply_commit":shown.received,
             "resources":resources,"success":success}),
         );
     }
@@ -295,20 +293,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }) {
         return Err("unused 14H effect frame".into());
     }
-    let mut overlap_count = 0;
-    for (index, &(resources, start, end)) in intervals.iter().enumerate() {
-        for &(other_resources, other_start, other_end) in &intervals[index + 1..] {
-            if start < other_end && other_start < end {
-                if let Some(resource) = resources
-                    .iter()
-                    .find(|resource| other_resources.contains(resource))
-                {
-                    return Err(format!("overlapping uses of {resource}").into());
-                }
-                overlap_count += 1;
-            }
-        }
-    }
+    let overlap_count = crate::journal::exclusive_use(&intervals)?.pairs;
     let outcome = terminal.ok_or("missing actual terminal director decision")?;
     let documentation = documentation.ok_or("missing actual final documentation")?;
     Ok(json!({

@@ -450,6 +450,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
 
     let mut transfers = Vec::new();
+    let loan = label("Loan")?;
     for (resource, owner, holder) in [
         ("DATABASE", "DB_OWNER", "DB_SERVICE"),
         ("API_GATEWAY", "API_OWNER", "API_SERVICE"),
@@ -457,11 +458,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     ] {
         let (role_id, owner, holder) = (role(resource)?, role(owner)?, role(holder)?);
         let belongs = |frame: &journal::Frame| {
-            u64::from(frame.logical_label) == label("Loan").unwrap_or(256)
-                && frame
-                    .bytes
-                    .first()
-                    .is_some_and(|&byte| u64::from(byte) == role_id)
+            u64::from(frame.logical_label) == loan
+                && frame.delegated_role.map(u64::from) == Some(role_id)
         };
         let (&out, outgoing) = one(frames
             .iter()
