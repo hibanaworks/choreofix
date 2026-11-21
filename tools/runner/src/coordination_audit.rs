@@ -13,7 +13,6 @@ fn number(value: &Value) -> Result<u64> {
 }
 
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&journal.projection["compiled"]["session"])?;
     let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
     let actors = journal.participants;

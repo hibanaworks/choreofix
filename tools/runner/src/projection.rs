@@ -1,9 +1,11 @@
 //! Offline frame-header checks against observations from the selected executable.
 use crate::evidence::{Result, digest};
+use hibana::runtime::tap::{self, TapEvent};
+use hibana_epf::Protocol;
 use serde_json::{Value, json};
 use sha2::Digest;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     fs::{self, File},
     io::Write,
     path::Path,
@@ -11,15 +13,7 @@ use std::{
 };
 
 mod dynamic;
-pub use dynamic::check as check_dynamic;
 pub(crate) use dynamic::record as tap_event;
-
-// The canonical TapEvent identifiers and packed fields are documented by
-// hibana::runtime::tap. EPF checks the immutable source and captured history;
-// the auditor never drives application Endpoints.
-const LOCAL: u64 = hibana::runtime::tap::PROJECTED_LOCAL as u64;
-const SEND: u64 = hibana::runtime::tap::PROJECTED_SEND as u64;
-const RECV: u64 = hibana::runtime::tap::PROJECTED_RECV as u64;
 
 /// Logical roles and message labels in the compiled projection are both one byte.
 pub(crate) fn named_id(names: &Value, name: &str) -> Result<u8> {
@@ -38,157 +32,143 @@ pub(crate) struct WireContract {
     pub(crate) delegated_role: Option<u8>,
 }
 
-pub(crate) fn contracts(compiled: &Value) -> Result<BTreeMap<u16, WireContract>> {
-    if compiled["type"] != "compiled_projection"
-        || compiled["format_version"] != 1
-        || !choreofix_inputs::task_ids()
-            .iter()
-            .any(|task| compiled["task"] == *task)
-    {
-        return Err("unknown compiled projection format or task".into());
-    }
-    let mut roles = BTreeSet::new();
-    let mut headers = BTreeMap::new();
-    let mut directions = BTreeMap::<u16, BTreeSet<u64>>::new();
-    let mut images = BTreeMap::<u64, Vec<[u64; 4]>>::new();
-    let mut owners = BTreeSet::new();
-    let mut resources = BTreeSet::new();
-    let mut represented = BTreeSet::new();
-    let mut source_roles = None;
-    for program in compiled["programs"].as_array().ok_or("compiled programs")? {
-        let role = program["role"]
-            .as_u64()
-            .filter(|role| *role <= 255)
-            .ok_or("compiled role")?;
-        if !roles.insert(role) {
-            return Err("duplicate compiled program".into());
-        }
-        let mut actor_rows = Vec::new();
-        let mut actor = None;
-        let mut seen = BTreeSet::new();
-        let mut declared = BTreeSet::new();
-        for row in program["rows"].as_array().ok_or("compiled rows")?.iter() {
-            let row = row
-                .as_array()
-                .filter(|row| row.len() == 5)
-                .ok_or("compiled row layout")?;
-            let mut words = [0; 5];
-            for (value, word) in row.iter().zip(&mut words) {
-                *word = value
-                    .as_u64()
-                    .filter(|value| *value <= u64::from(u32::MAX))
-                    .ok_or("compiled row word")?;
-            }
-            let [at, kind, actors, packed, peers] = words;
-            if kind == u64::from(hibana::runtime::tap::PROJECTED_SOURCE) {
-                declared.extend([(packed >> 24) & 255, (packed >> 16) & 255]);
-                match actors >> 8 {
-                    0 => {}
-                    1 if peers <= 255 => {
-                        declared.insert(peers);
-                    }
-                    _ => return Err("invalid compiled source payload kind".into()),
-                }
-                continue;
-            }
-            // Static frame membership uses local rows. Complete compiled-source
-            // validation and dynamic eligibility are checked separately by EPF.
-            if !matches!(kind, LOCAL | SEND | RECV) {
-                continue;
-            }
-            let ordinal = actor_rows.len();
-            if at != ordinal as u64
-                || actors > u64::from(u16::MAX)
-                || actors & 255 != role
-                || actor.is_some_and(|actor| actor != actors >> 8)
-            {
-                return Err("invalid compiled row identity or direction".into());
-            }
-            actor = Some(actors >> 8);
-            represented.insert(role);
-            if actors >> 8 == role {
-                owners.insert(role);
-            }
-            actor_rows.push([at, kind, packed, peers]);
-            let wire = (packed >> 16) as u16;
-            let delegated_role = match ((peers >> 8) as u8, peers as u8) {
-                (0, 0) => None,
-                (1, role) => {
-                    resources.insert(u64::from(role));
-                    Some(role)
-                }
-                _ => return Err("invalid compiled payload kind or delegated role".into()),
-            };
-            let header = WireContract {
-                lane: (packed >> 8) as u8,
-                source: (peers >> 24) as u8,
-                target: (peers >> 16) as u8,
-                label: packed as u8,
-                delegated_role,
-            };
-            if !seen.insert((wire, kind)) || ((kind == LOCAL) != (header.source == header.target)) {
-                return Err("duplicate or malformed compiled operation".into());
-            }
-            if headers
-                .insert(wire, header)
-                .is_some_and(|previous| previous != header)
-            {
-                return Err("compiled views disagree about a wire operation".into());
-            }
-            directions.entry(wire).or_default().insert(kind);
-        }
-        if declared.is_empty()
-            || source_roles
-                .as_ref()
-                .is_some_and(|previous| previous != &declared)
+/// All exported views must describe the same source. EPF checks each actor's
+/// initial binding and its complete sequence of local rows against that source.
+struct Projection {
+    snapshot: Vec<TapEvent>,
+    headers: BTreeMap<u16, WireContract>,
+}
+
+fn source_body(snapshot: &[TapEvent]) -> impl Iterator<Item = [u32; 5]> {
+    let end = snapshot.len() - snapshot[1].ts() as usize;
+    snapshot[..end].iter().map(|r| {
+        let key = match r.id() {
+            tap::PROJECTED_PROGRAM
+            | tap::PROJECTED_ROLE
+            | tap::PROJECTED_BINDING
+            | tap::PROJECTED_INITIAL_ACTOR => 0,
+            _ => r.causal_key(),
+        };
+        let ordinal = if r.id() == tap::PROJECTED_ROLE {
+            0
+        } else {
+            r.ts()
+        };
+        [
+            ordinal,
+            u32::from(r.id()),
+            u32::from(key),
+            r.arg0(),
+            r.arg1(),
+        ]
+    })
+}
+
+impl Projection {
+    fn new(compiled: &Value) -> Result<Self> {
+        if compiled["type"] != "compiled_projection"
+            || compiled["format_version"] != 1
+            || !choreofix_inputs::task_ids()
+                .iter()
+                .any(|task| compiled["task"] == *task)
         {
-            return Err("compiled programs lack a common source role inventory".into());
+            return Err("unknown compiled projection format or task".into());
         }
-        source_roles = Some(declared);
-        if let Some(actor) = actor {
-            match images.entry(actor) {
-                std::collections::btree_map::Entry::Vacant(entry) => {
-                    entry.insert(actor_rows);
+        let mut snapshot: Option<Vec<TapEvent>> = None;
+        let mut roles = BTreeSet::new();
+        let mut owners = BTreeSet::new();
+        let mut represented = BTreeSet::new();
+        let mut directions = BTreeMap::<u16, u8>::new();
+        let mut workspace = Vec::new();
+        for program in compiled["programs"].as_array().ok_or("compiled programs")? {
+            let rows = program["rows"]
+                .as_array()
+                .ok_or("compiled rows")?
+                .iter()
+                .map(tap_event)
+                .collect::<Result<Vec<_>>>()?;
+            workspace.resize(
+                Protocol::workspace_len(&rows).map_err(|e| format!("EPF header: {e:?}"))?,
+                0,
+            );
+            Protocol::new(&rows, &mut workspace)
+                .map_err(|e| format!("EPF compiled protocol: {e:?}"))?;
+            let [actor, role] = rows[0].causal_key().to_be_bytes();
+            if program["role"] != role || !roles.insert(role) {
+                return Err("incorrect or duplicate compiled role".into());
+            }
+            if rows[1].ts() != 0 {
+                represented.insert(role);
+                owners.insert(actor);
+            }
+            for local in &rows[rows.len() - rows[1].ts() as usize..] {
+                let mask = match local.id() {
+                    tap::PROJECTED_SEND => 1,
+                    tap::PROJECTED_RECV => 2,
+                    _ => continue, // EPF has checked that this is a local operation.
+                };
+                *directions.entry((local.arg0() >> 16) as u16).or_default() |= mask;
+            }
+            if let Some(first) = &snapshot {
+                if !source_body(first).eq(source_body(&rows)) {
+                    return Err("compiled programs disagree about their global source".into());
                 }
-                std::collections::btree_map::Entry::Occupied(entry) => {
-                    if entry.get() != &actor_rows {
-                        return Err("compiled views of one actor disagree".into());
-                    }
-                }
+            } else {
+                snapshot = Some(rows);
             }
         }
-    }
-    let expected = source_roles.ok_or("missing compiled source role inventory")?;
-    if let Some(names) = compiled["roles"].as_object() {
-        let named = names
-            .values()
-            .map(|role| {
-                role.as_u64()
-                    .filter(|role| *role <= 255)
-                    .ok_or_else(|| "compiled named role".into())
-            })
-            .collect::<Result<BTreeSet<_>>>()?;
-        if named != expected {
-            return Err("compiled role names disagree with the source".into());
+        let snapshot = snapshot.ok_or("missing compiled protocol")?;
+        let mut headers = BTreeMap::new();
+        let mut required = BTreeSet::new();
+        let mut resources = BTreeSet::new();
+        for row in snapshot.iter().filter(|r| r.id() == tap::PROJECTED_SOURCE) {
+            let [source, target, lane, label] = row.arg0().to_be_bytes();
+            required.extend([source, target]);
+            let delegated_role = (row.causal_key() >> 8 == 1).then_some(row.arg1() as u8);
+            if let Some(resource) = delegated_role {
+                required.insert(resource);
+                resources.insert(resource);
+            }
+            if source != target {
+                let event = row.ts() as u16;
+                if directions.get(&event) != Some(&3) {
+                    return Err("compiled wire operation lacks its send or receive".into());
+                }
+                headers.insert(
+                    event,
+                    WireContract {
+                        lane,
+                        source,
+                        target,
+                        label,
+                        delegated_role,
+                    },
+                );
+            }
         }
-    }
-    if roles != expected
-        || headers.is_empty()
-        || images
-            .keys()
-            .any(|actor| !owners.contains(actor) || resources.contains(actor))
-        || !resources.is_subset(&represented)
-    {
-        return Err("incomplete compiled program inventory".into());
-    }
-    for (wire, directions) in directions {
-        if directions == BTreeSet::from([LOCAL]) {
-            headers.remove(&wire);
-        } else if directions != BTreeSet::from([SEND, RECV]) {
-            return Err("compiled wire operation lacks its send or receive".into());
+        if required.is_empty()
+            || roles != required
+            || !owners.is_subset(&represented)
+            || !owners.is_disjoint(&resources)
+            || !resources.is_subset(&represented)
+        {
+            return Err("incomplete compiled program inventory".into());
         }
+        if let Some(names) = compiled["roles"].as_object() {
+            let named = names
+                .keys()
+                .map(|name| named_id(&compiled["roles"], name))
+                .collect::<Result<BTreeSet<_>>>()?;
+            if named != roles {
+                return Err("compiled role names disagree with the source".into());
+            }
+        }
+        Ok(Self { snapshot, headers })
     }
-    Ok(headers)
+}
+
+pub(crate) fn contracts(compiled: &Value) -> Result<BTreeMap<u16, WireContract>> {
+    Ok(Projection::new(compiled)?.headers)
 }
 
 /// Freeze static metadata before starting the selected runtime's guest.
@@ -257,14 +237,50 @@ pub fn load(events: &Path) -> Result<(Value, String)> {
     {
         return Err("compiled projection differs from the selected executable receipt".into());
     }
-    contracts(&artifact["compiled"])?;
     Ok((artifact, projection_hash))
 }
 
 /// Associate each transport acceptance with its compiled wire contract.
 /// This checks static membership, not dynamic branch or iteration eligibility.
 pub(crate) fn frames(artifact: &Value, rows: &[Value]) -> Result<BTreeMap<u64, WireContract>> {
-    let headers = contracts(&artifact["compiled"])?;
+    Ok(frame_contracts(artifact, rows)?.by_frame)
+}
+
+/// The immutable wire contracts of the source and the physical frames matched to them.
+#[cfg_attr(test, derive(Clone, Default))]
+pub(crate) struct FrameContracts {
+    pub(crate) by_event: BTreeMap<u16, WireContract>,
+    pub(crate) by_frame: BTreeMap<u64, WireContract>,
+}
+
+pub(crate) fn frame_contracts(artifact: &Value, rows: &[Value]) -> Result<FrameContracts> {
+    let projection = Projection::new(&artifact["compiled"])?;
+    bind(artifact, rows, &projection.headers)
+}
+
+/// Reuse the frozen source while checking many altered journals.
+pub(crate) fn bind(
+    artifact: &Value,
+    rows: &[Value],
+    headers: &BTreeMap<u16, WireContract>,
+) -> Result<FrameContracts> {
+    Ok(FrameContracts {
+        by_event: headers.clone(),
+        by_frame: transport(artifact, rows, headers)?.headers,
+    })
+}
+
+struct Transport {
+    headers: BTreeMap<u64, WireContract>,
+    deliveries: BTreeMap<(u32, u16), VecDeque<u64>>,
+}
+
+fn transport(
+    artifact: &Value,
+    rows: &[Value],
+    headers: &BTreeMap<u16, WireContract>,
+) -> Result<Transport> {
+    let mut deliveries = BTreeMap::<_, VecDeque<_>>::new();
     let mut observed_frames = BTreeMap::new();
     let mut observed = false;
     for row in rows {
@@ -317,6 +333,11 @@ pub(crate) fn frames(artifact: &Value, rows: &[Value]) -> Result<BTreeMap<u64, W
                     }
                 }
                 let id = message["frame_id"].as_u64().ok_or("frame ID")?;
+                let session = message["session"]
+                    .as_u64()
+                    .and_then(|v| u32::try_from(v).ok())
+                    .ok_or("frame session")?;
+                deliveries.entry((session, wire)).or_default().push_back(id);
                 if observed_frames.insert(id, *header).is_some() {
                     return Err("duplicate transport acceptance for one frame ID".into());
                 }
@@ -327,7 +348,29 @@ pub(crate) fn frames(artifact: &Value, rows: &[Value]) -> Result<BTreeMap<u64, W
     if !observed {
         return Err("missing runtime projection observation".into());
     }
-    Ok(observed_frames)
+    Ok(Transport {
+        headers: observed_frames,
+        deliveries,
+    })
+}
+
+/// Check the physical frames and the EPF witness from the same decoded snapshot.
+pub(crate) fn audit(artifact: &Value, rows: &[Value]) -> Result<(Value, FrameContracts)> {
+    let projection = Projection::new(&artifact["compiled"])?;
+    let observed = transport(artifact, rows, &projection.headers)?;
+    let execution = dynamic::interpret(&projection.snapshot, rows, observed.deliveries)?;
+    Ok((
+        execution,
+        FrameContracts {
+            by_event: projection.headers,
+            by_frame: observed.headers,
+        },
+    ))
+}
+
+#[cfg(test)]
+pub(crate) fn check_dynamic(artifact: &Value, rows: &[Value]) -> Result<Value> {
+    Ok(audit(artifact, rows)?.0)
 }
 
 #[cfg(test)]

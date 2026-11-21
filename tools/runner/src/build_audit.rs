@@ -8,7 +8,6 @@ use std::{
 };
 
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&journal.projection["compiled"]["session"])?;
     let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
 
@@ -253,9 +252,8 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
         .iter()
         .map(|id| id.as_u64().ok_or_else(|| "build effect frame id".into()))
         .collect::<Result<Vec<_>>>()?;
-    let checked = crate::journal::json_frame_mutants(&rows, &ids, |changed| {
-        crate::journal::check_effects(changed, &artifact, dynamic)
-    })?;
+    let verify = crate::journal::effect_checker(&artifact, dynamic)?;
+    let checked = crate::journal::json_frame_mutants(&rows, &ids, verify)?;
     fs::create_dir(output)?;
     let result = json!({"status":"passed","baseline":baseline,"checked":checked,
         "scope":"immutable record mutations, not runtime attacks"});

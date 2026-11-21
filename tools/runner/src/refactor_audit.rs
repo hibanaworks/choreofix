@@ -88,7 +88,6 @@ fn checked(value: &Value, module: &str, hash: &str) -> Result<()> {
     Ok(())
 }
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&journal.projection["compiled"]["session"])?;
     let dynamic = journal.execution;
     let projection = journal.projection;
     let c = &projection["compiled"];

@@ -10,7 +10,6 @@ type Edge = (&'static str, &'static str, &'static str);
 type Instrument = (&'static str, &'static str, &'static str, &'static str);
 
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&journal.projection["compiled"]["session"])?;
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let journal_end = journal.row_count();

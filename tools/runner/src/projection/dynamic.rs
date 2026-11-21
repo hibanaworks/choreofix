@@ -8,89 +8,33 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 pub(crate) fn record(value: &Value) -> Result<TapEvent> {
-    let fields = value
+    let [ordinal, kind, key, arg0, arg1] = value
         .as_array()
-        .filter(|v| v.len() == 5)
-        .ok_or("tap record layout")?;
-    let words: Vec<_> = fields
-        .iter()
-        .map(|v| {
-            v.as_u64()
-                .and_then(|v| u32::try_from(v).ok())
-                .ok_or("tap record word")
-        })
-        .collect::<std::result::Result<_, _>>()?;
-    let kind = u16::try_from(words[1])?;
-    let key = u16::try_from(words[2])?;
+        .map(Vec::as_slice)
+        .ok_or("tap record layout")?
+    else {
+        return Err("tap record layout".into());
+    };
+    let word = |v: &Value| {
+        v.as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or("tap record word")
+    };
     let mut bytes = [0; 16];
-    bytes[..4].copy_from_slice(&words[0].to_be_bytes());
-    bytes[4..6].copy_from_slice(&kind.to_be_bytes());
-    bytes[6..8].copy_from_slice(&key.to_be_bytes());
-    bytes[8..12].copy_from_slice(&words[3].to_be_bytes());
-    bytes[12..].copy_from_slice(&words[4].to_be_bytes());
+    bytes[..4].copy_from_slice(&word(ordinal)?.to_be_bytes());
+    bytes[4..6].copy_from_slice(&u16::try_from(word(kind)?)?.to_be_bytes());
+    bytes[6..8].copy_from_slice(&u16::try_from(word(key)?)?.to_be_bytes());
+    bytes[8..12].copy_from_slice(&word(arg0)?.to_be_bytes());
+    bytes[12..].copy_from_slice(&word(arg1)?.to_be_bytes());
     Ok(bytes.into())
 }
 
-pub(super) fn snapshots(compiled: &Value) -> Result<Vec<Vec<TapEvent>>> {
-    let mut snapshots = Vec::new();
-    let mut common = None;
-    for program in compiled["programs"].as_array().ok_or("compiled programs")? {
-        let rows: Vec<_> = program["rows"]
-            .as_array()
-            .ok_or("compiled rows")?
-            .iter()
-            .map(record)
-            .collect::<Result<_>>()?;
-        let mut workspace = vec![
-            0;
-            Protocol::workspace_len(&rows)
-                .map_err(|e| format!("EPF protocol header: {e:?}"))?
-        ];
-        Protocol::new(&rows, &mut workspace)
-            .map_err(|e| format!("EPF compiled protocol: {e:?}"))?;
-        if program["role"] != u64::from(rows[0].causal_key() as u8) {
-            return Err("compiled role disagrees with snapshot".into());
-        }
-        let local = rows[1].ts() as usize;
-        let body: Vec<_> = rows[2..rows.len() - local]
-            .iter()
-            .map(|row| {
-                let key = if matches!(
-                    row.id(),
-                    hibana::runtime::tap::PROJECTED_BINDING
-                        | hibana::runtime::tap::PROJECTED_INITIAL_ACTOR
-                ) {
-                    0
-                } else {
-                    row.causal_key()
-                };
-                [
-                    row.ts(),
-                    u32::from(row.id()),
-                    u32::from(key),
-                    row.arg0(),
-                    row.arg1(),
-                ]
-            })
-            .collect();
-        if common.as_ref().is_some_and(|previous| previous != &body) {
-            return Err("compiled programs disagree about their global source".into());
-        }
-        common = Some(body);
-        snapshots.push(rows);
-    }
-    if snapshots.is_empty() {
-        return Err("missing compiled protocol".into());
-    }
-    Ok(snapshots)
-}
-
-/// Require complete producer prefixes, then construct and check every named
-/// run against the actual executable's compiled global. No task grammar or
-/// local progress/ownership implementation belongs here.
-pub fn check(artifact: &Value, rows: &[Value]) -> Result<Value> {
-    let compiled = snapshots(&artifact["compiled"])?;
-    let snapshot = &compiled[0];
+/// Interpret the captured events against the same source used to bind physical frames.
+pub(super) fn interpret(
+    snapshot: &[TapEvent],
+    rows: &[Value],
+    mut frames: BTreeMap<(u32, u16), VecDeque<u64>>,
+) -> Result<Value> {
     let mut source_storage =
         vec![0; Protocol::workspace_len(snapshot).map_err(|e| format!("EPF workspace: {e:?}"))?];
     let protocol =
@@ -176,40 +120,11 @@ pub fn check(artifact: &Value, rows: &[Value]) -> Result<Value> {
             return Err("capture contains an undeclared session".into());
         }
     }
-    let mut frames = BTreeMap::<(u32, u16), VecDeque<u64>>::new();
-    let mut frame_ids = BTreeSet::new();
-    for row in rows.iter().filter(|r| {
-        r["direction"] == "runtime"
-            && r["message"]["type"] == "protocol_frame"
-            && r["message"]["action"] == "send"
-    }) {
-        let frame = &row["message"];
-        let session = frame["session"]
-            .as_u64()
-            .and_then(|n| u32::try_from(n).ok())
-            .ok_or("frame session")?;
-        let origin = frame["frame_label"]
-            .as_u64()
-            .and_then(|n| u16::try_from(n).ok())
-            .ok_or("frame label")?;
-        let source = snapshot
-            .get(2 + usize::from(origin))
-            .filter(|r| r.id() == tap::PROJECTED_SOURCE)
-            .ok_or("frame source occurrence")?;
-        for (field, value) in [
-            ("lane", (source.arg0() >> 8) as u8),
-            ("source", (source.arg0() >> 24) as u8),
-            ("target", (source.arg0() >> 16) as u8),
-        ] {
-            if frame[field] != value {
-                return Err("frame disagrees with the EPF source occurrence".into());
-            }
-        }
-        let id = frame["frame_id"].as_u64().ok_or("frame ID")?;
-        if !sessions.contains(&session) || !frame_ids.insert(id) {
-            return Err("unmatched session or reused send frame".into());
-        }
-        frames.entry((session, origin)).or_default().push_back(id);
+    if frames
+        .keys()
+        .any(|(session, _)| !sessions.contains(session))
+    {
+        return Err("frame has no captured session".into());
     }
     // A successful nonlocal commit needs its actual transport frame. Reject
     // missing journal evidence before allocating a source-search workspace.
@@ -387,6 +302,12 @@ pub fn check(artifact: &Value, rows: &[Value]) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::projection::check_dynamic as check;
+
+    use crate::projection::tests::program;
+    fn artifact(programs: Vec<Value>) -> Value {
+        json!({"compiled":{"type":"compiled_projection","format_version":1,"task":"1E","programs":programs}})
+    }
 
     fn fixture() -> (Value, Vec<Value>) {
         use hibana::{
@@ -406,8 +327,9 @@ mod tests {
             })
             .collect();
         let lane = (snapshot[2][3] >> 8) as u8;
-        let artifact = json!({"compiled":{"programs":[{"role":7,"rows":snapshot}]}});
+        let artifact = artifact(vec![program(project::<7>(&global))]);
         let rows = vec![
+            json!({"direction":"runtime","message":artifact["compiled"]}),
             json!({"direction":"runtime","message":{"type":"protocol_capture","producer":42,
                 "records":[[0,tap::ENDPOINT_SEND,7u16 << 8 | 1,1,7u32 << 24 | u32::from(lane) << 16]]}}),
             json!({"direction":"runtime","message":{"type":"protocol_checkpoint","producer":42,"session":1,"checkpoint":1}}),
@@ -442,8 +364,12 @@ mod tests {
             })
             .collect::<Vec<_>>();
         let lane = (snapshot[2][3] >> 8) as u8;
-        let artifact = json!({"compiled":{"programs":[{"role":7,"rows":snapshot}]}});
+        let artifact = artifact(vec![
+            program(project::<7>(&source)),
+            program(project::<8>(&source)),
+        ]);
         let mut rows = vec![
+            json!({"direction":"runtime","message":artifact["compiled"]}),
             json!({"direction":"runtime","message":{"type":"protocol_frame","action":"send",
                 "session":1,"frame_id":19,"frame_label":0,"lane":lane,"source":7,"target":8}}),
             json!({"direction":"runtime","message":{"type":"protocol_capture","producer":42,
@@ -458,17 +384,17 @@ mod tests {
         let report = check(&artifact, &rows)?;
         let delivery = &report["sessions"][0]["acceptances"][0];
         assert_eq!(delivery["frame_id"], 19);
-        assert_eq!(delivery["first_poll_row"], 1);
+        assert_eq!(delivery["first_poll_row"], 2);
         assert_eq!(delivery["occurrence"], 0);
         assert_eq!(delivery["send_actor"], 7);
         assert_eq!(delivery["send_view"], 7);
         assert_eq!(
             delivery["receive_commit"],
-            json!({"producer":42,"ordinal":2,"journal_row":4,
+            json!({"producer":42,"ordinal":2,"journal_row":5,
             "occurrence":0,"source_event":0,"actor":8,"view":8})
         );
-        rows.remove(4);
-        rows[4]["message"]["checkpoint"] = json!(2);
+        rows.remove(5);
+        rows[5]["message"]["checkpoint"] = json!(2);
         let prefix = check(&artifact, &rows)?;
         assert!(
             prefix["sessions"][0]["acceptances"][0]["receive_commit"].is_null(),
@@ -496,8 +422,12 @@ mod tests {
             })
             .collect();
         let lanes = [(snapshot[2][3] >> 8) as u8, (snapshot[3][3] >> 8) as u8];
-        let artifact = json!({"compiled":{"programs":[{"role":7,"rows":snapshot}]}});
+        let artifact = artifact(vec![
+            program(project::<7>(&global)),
+            program(project::<8>(&global)),
+        ]);
         let mut rows = vec![
+            json!({"direction":"runtime","message":artifact["compiled"]}),
             json!({"direction":"runtime","message":{"type":"protocol_capture","producer":90,
                 "records":[[0,tap::ENDPOINT_SEND,7u16 << 8 | 1,1,7u32 << 24 | u32::from(lanes[0]) << 16]]}}),
             json!({"direction":"runtime","message":{"type":"protocol_capture","producer":10,
@@ -509,7 +439,7 @@ mod tests {
             check(&artifact, &rows)?["sessions"][0]["order"][0]["producer"],
             90
         );
-        rows.swap(0, 1);
+        rows.swap(1, 2);
         assert_eq!(
             check(&artifact, &rows)?["sessions"][0]["order"][0]["producer"],
             10
@@ -521,15 +451,15 @@ mod tests {
     fn missing_or_reused_producer_evidence_never_yields_a_dynamic_certificate() {
         let (artifact, rows) = fixture();
         assert!(check(&artifact, &rows[..1]).is_err());
-        assert!(check(&artifact, &rows[1..]).is_err());
+        assert!(check(&artifact, &[rows[0].clone(), rows[2].clone()]).is_err());
         let mut duplicate = rows.clone();
-        duplicate.push(rows[1].clone());
+        duplicate.push(rows[2].clone());
         assert!(check(&artifact, &duplicate).is_err());
         let mut missing = rows.clone();
-        missing[0]["message"]["records"] = json!([]);
+        missing[1]["message"]["records"] = json!([]);
         assert!(check(&artifact, &missing).is_err());
         let mut exhausted = rows.clone();
-        exhausted[1]["message"]["checkpoint"] = Value::Null;
+        exhausted[2]["message"]["checkpoint"] = Value::Null;
         assert!(check(&artifact, &exhausted).is_err());
     }
 }

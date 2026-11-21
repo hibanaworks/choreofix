@@ -23,7 +23,6 @@ fn take_frame<'a>(
     Ok((id, frame))
 }
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&journal.projection["compiled"]["session"])?;
     let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
 
@@ -300,33 +299,10 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
         .iter()
         .map(|id| id.as_u64().ok_or_else(|| "manufacturing frame id".into()))
         .collect::<Result<Vec<_>>>()?;
-    let mut checked = crate::journal::json_frame_mutants(&rows, &ids, |changed| {
-        crate::journal::check_effects(changed, &artifact, dynamic)
-    })?;
+    let verify = crate::journal::effect_checker(&artifact, dynamic)?;
+    let mut checked = crate::journal::json_frame_mutants(&rows, &ids, &verify)?;
     let first = *ids.first().ok_or("manufacturing frame")?;
-    for field in ["frame_label", "lane"] {
-        let mut changed = rows.clone();
-        let mut observations = 0;
-        for row in &mut changed {
-            let message = &mut row["message"];
-            if message["type"] == "protocol_frame" && message["frame_id"] == first {
-                message[field] = json!(
-                    message[field].as_u64().ok_or("wire field")?
-                        ^ if field == "lane" { 255 } else { 65535 }
-                );
-                observations += 1;
-            }
-        }
-        if observations != 1 {
-            return Err("manufacturing header mutation must change one actual acceptance".into());
-        }
-        let error = crate::journal::check_effects(&changed, &artifact, dynamic)
-            .err()
-            .ok_or("coherently altered manufacturing wire header accepted")?;
-        checked.push(
-            json!({"kind":format!("coherent_wrong_{field}"),"frame_id":first,"status":"rejected","error":error.to_string()}),
-        );
-    }
+    checked.extend(crate::journal::header_mutants(&rows, first, &verify)?);
     fs::create_dir(output)?;
     let result = json!({"status":"passed","baseline":baseline,"checked":checked,"scope":"record mutations, not runtime attacks; unchanged source capture checked once"});
     save(&output.join("report.json"), &result)?;

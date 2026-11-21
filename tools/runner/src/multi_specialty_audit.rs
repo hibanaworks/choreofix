@@ -76,7 +76,6 @@ fn case(calls: &[&Call], before: usize) -> Result<Value> {
     )
 }
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&journal.projection["compiled"]["session"])?;
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let compiled = &artifact["compiled"];
@@ -658,9 +657,8 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
         })
         .collect::<Vec<_>>();
     fs::create_dir(output)?;
-    let verdicts = crate::journal::json_frame_mutants(&rows, &selected, |changed| {
-        crate::journal::check_effects(changed, &artifact, dynamic)
-    })?;
+    let verify = crate::journal::effect_checker(&artifact, dynamic)?;
+    let verdicts = crate::journal::json_frame_mutants(&rows, &selected, verify)?;
     let result = json!({"status":"passed","mutants_rejected":verdicts.len(),"source_events_sha256":evidence.events_hash,"scope":"saved-record effect audit, not runtime attacks or EPF mutation replay","model_calls":0,"verdicts":verdicts});
     save(&output.join("result.json"), &result)?;
     Ok(result)

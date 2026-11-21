@@ -23,7 +23,6 @@ fn take<'a>(
     Ok((id, frame))
 }
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&journal.projection["compiled"]["session"])?;
     let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
 
@@ -299,33 +298,10 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
         .iter()
         .map(|id| id.as_u64().ok_or_else(|| "frame ID".into()))
         .collect::<Result<Vec<_>>>()?;
-    let mut checked = crate::journal::json_frame_mutants(&rows, &ids, |changed| {
-        crate::journal::check_effects(changed, &artifact, dynamic)
-    })?;
+    let verify = crate::journal::effect_checker(&artifact, dynamic)?;
+    let mut checked = crate::journal::json_frame_mutants(&rows, &ids, &verify)?;
     let first = *ids.first().ok_or("missing kitchen frame")?;
-    for field in ["frame_label", "lane"] {
-        let mut changed = rows.clone();
-        let mut count = 0;
-        for row in &mut changed {
-            let m = &mut row["message"];
-            if m["type"] == "protocol_frame" && m["frame_id"] == first {
-                m[field] = json!(
-                    m[field].as_u64().ok_or("wire field")?
-                        ^ if field == "lane" { 255 } else { 65535 }
-                );
-                count += 1;
-            }
-        }
-        if count != 1 {
-            return Err("kitchen header mutation must change one actual acceptance".into());
-        }
-        let error = crate::journal::check_effects(&changed, &artifact, dynamic)
-            .err()
-            .ok_or("accepted coherently changed kitchen header")?;
-        checked.push(
-            json!({"kind":format!("coherent_wrong_{field}"),"frame_id":first,"rejected":true,"error":error.to_string()}),
-        );
-    }
+    checked.extend(crate::journal::header_mutants(&rows, first, &verify)?);
     fs::create_dir(output)?;
     let result = json!({"status":"passed","baseline":baseline,"checked":checked,
         "scope":"record mutations, not runtime attacks; unchanged source capture checked once"});

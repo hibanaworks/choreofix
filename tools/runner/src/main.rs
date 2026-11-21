@@ -1006,10 +1006,10 @@ async fn main() -> Result<()> {
             let events = Path::new(events);
             let (artifact, _) = projection::load(events)?;
             let rows = journal::records(events)?;
-            let frames = projection::frames(&artifact, &rows)?;
+            let (execution, frames) = projection::audit(&artifact, &rows)?;
             println!("{}", serde_json::to_string_pretty(&json!({
-                "status":"passed_protocol_audit", "wire_frames":frames.len(),
-                "dynamic_protocol":projection::check_dynamic(&artifact, &rows)?,
+                "status":"passed_protocol_audit", "wire_frames":frames.by_frame.len(),
+                "dynamic_protocol":execution,
                 "application_effects_certified":false
             }))?);
         },

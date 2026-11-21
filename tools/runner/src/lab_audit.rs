@@ -45,7 +45,6 @@ fn frame<'a>(
     Ok(frame)
 }
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&journal.projection["compiled"]["session"])?;
     let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
     let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);

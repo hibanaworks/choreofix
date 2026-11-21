@@ -164,8 +164,15 @@ impl Evidence {
         {
             return Err("expected task differs from the compiled projection or run fixture".into());
         }
-        let execution = crate::projection::check_dynamic(&self.projection, &self.rows)?;
-        let mut report = check_effects(&self.rows, &self.projection, &execution)?;
+        let (execution, labels) = crate::projection::audit(&self.projection, &self.rows)?;
+        let (metadata, check) = crate::audit::task_audit(task)?;
+        let mut report = check(read_task(
+            &self.rows,
+            &self.projection,
+            &execution,
+            metadata,
+            labels,
+        )?)?;
         report["source_events_sha256"] = json!(self.events_hash);
         report["compiled_projection_sha256"] = json!(self.projection_hash);
         report["runtime_binary_sha256"] = self.projection["runtime_binary_sha256"].clone();
@@ -281,6 +288,40 @@ pub(crate) fn json_frame_mutants(
     }
     Ok(verdicts)
 }
+/// Disturb the two independently recorded wire fields of one physical acceptance.
+pub(crate) fn header_mutants(
+    rows: &[Value],
+    id: u64,
+    verify: impl Fn(&[Value]) -> Result<Value>,
+) -> Result<Vec<Value>> {
+    let (position, row) = one(rows.iter().enumerate().filter(|(_, row)| {
+        row["direction"] == "runtime"
+            && row["message"]["type"] == "protocol_frame"
+            && row["message"]["action"] == "send"
+            && row["message"]["frame_id"] == id
+    }))?;
+    let mut verdicts = Vec::new();
+    for (field, mask) in [
+        ("frame_label", u64::from(u16::MAX)),
+        ("lane", u64::from(u8::MAX)),
+    ] {
+        let original = row["message"][field]
+            .as_u64()
+            .filter(|n| *n <= mask)
+            .ok_or("wire field")?;
+        let mut changed = rows.to_vec();
+        changed[position]["message"][field] = json!(original ^ mask);
+        let error = verify(&changed)
+            .err()
+            .ok_or_else(|| format!("accepted incorrect {field} on frame {id}"))?;
+        verdicts.push(
+            json!({"frame_id":id,"kind":format!("coherent_wrong_{field}"),
+            "rejected":true,"error":error.to_string()}),
+        );
+    }
+    Ok(verdicts)
+}
+
 fn time(row: &Value) -> Result<f64> {
     row["elapsed_seconds"]
         .as_f64()
@@ -325,6 +366,7 @@ pub(crate) struct Journal<'a> {
     pub(crate) projection: &'a Value,
     pub(crate) execution: &'a Value,
     pub(crate) participants: &'a [Value],
+    pub(crate) contracts: BTreeMap<u16, crate::projection::WireContract>,
     pub(crate) frames: BTreeMap<u64, Frame<'a>>,
     pub(crate) calls: BTreeMap<u64, Call<'a>>,
     pub(crate) scored_events: &'a [Value],
@@ -332,21 +374,6 @@ pub(crate) struct Journal<'a> {
 }
 
 impl<'a> Journal<'a> {
-    /// Check the captured session even when it has no transport frames.
-    pub(crate) fn check_session(&self, expected: &Value) -> Result<()> {
-        let expected = expected
-            .as_u64()
-            .and_then(|id| u32::try_from(id).ok())
-            .ok_or("expected session ID")?;
-        let sessions = self.execution["sessions"]
-            .as_array()
-            .ok_or("EPF sessions")?;
-        if !matches!(sessions.as_slice(), [one] if one["session"] == expected) {
-            return Err("captured sessions differ from the expected task session".into());
-        }
-        Ok(())
-    }
-
     pub(crate) fn row_count(&self) -> usize {
         self.rows.len()
     }
@@ -377,11 +404,24 @@ impl<'a> Journal<'a> {
 
 /// Task-specific effect checks receive only a journal whose common evidence passed.
 pub(crate) fn check_effects(rows: &[Value], artifact: &Value, dynamic: &Value) -> Result<Value> {
+    effect_checker(artifact, dynamic)?(rows)
+}
+
+/// Only the journal rows vary in a record-mutation batch. The frozen source and
+/// original EPF witness are shared; every changed physical frame is rebound.
+pub(crate) fn effect_checker<'a>(
+    artifact: &'a Value,
+    dynamic: &'a Value,
+) -> Result<impl Fn(&[Value]) -> Result<Value> + 'a> {
     let task = artifact["compiled"]["task"]
         .as_str()
         .ok_or("compiled task")?;
     let (metadata, check) = crate::audit::task_audit(task)?;
-    check(read_task(rows, artifact, dynamic, metadata)?)
+    let contracts = crate::projection::contracts(&artifact["compiled"])?;
+    Ok(move |rows: &[Value]| {
+        let frames = crate::projection::bind(artifact, rows, &contracts)?;
+        check(read_task(rows, artifact, dynamic, metadata, frames)?)
+    })
 }
 
 /// A completed trial must associate each physical frame with one EPF-checked
@@ -395,7 +435,13 @@ pub(crate) fn read<'a>(
         .as_str()
         .ok_or("compiled task")?;
     let (metadata, _) = crate::audit::task_audit(task)?;
-    read_task(rows, artifact, dynamic, metadata)
+    read_task(
+        rows,
+        artifact,
+        dynamic,
+        metadata,
+        crate::projection::frame_contracts(artifact, rows)?,
+    )
 }
 
 fn read_task<'a>(
@@ -403,6 +449,7 @@ fn read_task<'a>(
     artifact: &'a Value,
     dynamic: &'a Value,
     metadata: &str,
+    labels: crate::projection::FrameContracts,
 ) -> Result<Journal<'a>> {
     let row = rows.first().ok_or("empty evidence journal")?;
     let fixture = &row["message"];
@@ -412,14 +459,40 @@ fn read_task<'a>(
     {
         return Err("expected the original simulator fixture for the compiled task".into());
     }
+    check_session(&artifact["compiled"], dynamic)?;
     let actors = participants(fixture, metadata)?;
-    let labels = crate::projection::frames(artifact, rows)?;
-    from_receipts(rows, (artifact, &labels), actors, dynamic)
+    from_receipts(rows, (artifact, labels), actors, dynamic)
+}
+
+/// All task runs use one session. Three exports identify it by their fixed
+/// application binding; the other exports carry the ID in the frozen artifact.
+fn check_session(compiled: &Value, execution: &Value) -> Result<()> {
+    let fixed = match compiled["task"].as_str() {
+        Some("6E") => Some(6),
+        Some("8E") => Some(28),
+        Some("9E" | "9M" | "9H") => Some(crate::philosopher_identity::SESSION),
+        _ => None,
+    };
+    let expected = match compiled.get("session") {
+        Some(value) => {
+            let id = u32::try_from(value.as_u64().ok_or("expected session ID")?)?;
+            if fixed.is_some_and(|fixed| fixed != id) {
+                return Err("exported session differs from the task binding".into());
+            }
+            id
+        }
+        None => fixed.ok_or("missing session in compiled task")?,
+    };
+    let sessions = execution["sessions"].as_array().ok_or("EPF sessions")?;
+    if !matches!(sessions.as_slice(), [one] if one["session"] == expected) {
+        return Err("captured sessions differ from the expected task session".into());
+    }
+    Ok(())
 }
 
 fn from_receipts<'a>(
     rows: &'a [Value],
-    (projection, labels): (&'a Value, &BTreeMap<u64, crate::projection::WireContract>),
+    (projection, labels): (&'a Value, crate::projection::FrameContracts),
     actors: &'a [Value],
     dynamic: &'a Value,
 ) -> Result<Journal<'a>> {
@@ -477,7 +550,7 @@ fn from_receipts<'a>(
                             .ok_or("frame byte")
                     })
                     .collect::<std::result::Result<Vec<_>, _>>()?;
-                let contract = labels.get(&id).ok_or("unmapped frame")?;
+                let contract = labels.by_frame.get(&id).ok_or("unmapped frame")?;
                 frames.insert(
                     id,
                     Frame {
@@ -594,6 +667,7 @@ fn from_receipts<'a>(
         projection,
         execution: dynamic,
         participants: actors,
+        contracts: labels.by_event,
         frames,
         calls,
         scored_events,
@@ -657,10 +731,10 @@ mod tests {
             json!({"direction":"runtime","message":{"type":"run_result","status":"complete"}}),
             json!({"direction":"simulator","message":{"type":"score","complete":true,"events":[],"violations":[]}}),
         ];
-        let labels = crate::projection::frames(&artifact, &rows)?;
+        let labels = crate::projection::frame_contracts(&artifact, &rows)?;
         let actors = [json!({"agent":"A"}), json!({"agent":"B"})];
         let checked = crate::projection::check_dynamic(&artifact, &rows)?;
-        let journal = from_receipts(&rows, (&artifact, &labels), &actors, &checked)?;
+        let journal = from_receipts(&rows, (&artifact, labels.clone()), &actors, &checked)?;
         assert_eq!(journal.frames[&19].received, 4);
         assert_eq!(journal.frames[&19].first_poll, 1);
         // Another journal writer can use the same message shape; only the runtime
@@ -671,29 +745,29 @@ mod tests {
             "producer":42,"records":[[3,tap::RESOLVER_AUDIT,7u16<<8,1,300]]}}),
         );
         let witness = crate::projection::check_dynamic(&artifact, &foreign)?;
-        let foreign = from_receipts(&foreign, (&artifact, &labels), &actors, &witness)?;
+        let foreign = from_receipts(&foreign, (&artifact, labels.clone()), &actors, &witness)?;
         assert!(foreign.resolver_decisions()?.is_empty());
         assert_eq!(foreign.row_count(), rows.len() + 1);
-        journal.check_session(&json!(1))?;
-        assert!(journal.check_session(&json!(2)).is_err());
+        check_session(&json!({"task":"1E","session":1}), journal.execution)?;
+        assert!(check_session(&json!({"task":"1E","session":2}), journal.execution).is_err());
         let mut extra_session = checked.clone();
         extra_session["sessions"]
             .as_array_mut()
             .unwrap()
             .push(json!({"session":2,"acceptances":[]}));
-        let extra = from_receipts(&rows, (&artifact, &labels), &actors, &extra_session)?;
-        assert!(extra.check_session(&json!(1)).is_err());
+        let extra = from_receipts(&rows, (&artifact, labels.clone()), &actors, &extra_session)?;
+        assert!(check_session(&json!({"task":"1E","session":1}), extra.execution).is_err());
         let mut duplicate = checked.clone();
         duplicate["sessions"][0]["acceptances"]
             .as_array_mut()
             .unwrap()
             .push(journal.frames[&19].receipt.clone());
-        assert!(from_receipts(&rows, (&artifact, &labels), &actors, &duplicate).is_err());
+        assert!(from_receipts(&rows, (&artifact, labels.clone()), &actors, &duplicate).is_err());
         for (field, value) in [("source_event", 1), ("view", 7)] {
             let mut altered = checked.clone();
             altered["sessions"][0]["acceptances"][0]["receive_commit"][field] = json!(value);
             assert!(
-                from_receipts(&rows, (&artifact, &labels), &actors, &altered).is_err(),
+                from_receipts(&rows, (&artifact, labels.clone()), &actors, &altered).is_err(),
                 "accepted {field}"
             );
         }
@@ -701,16 +775,18 @@ mod tests {
             let mut altered = checked.clone();
             altered["sessions"][0]["acceptances"][0][field] = value;
             assert!(
-                from_receipts(&rows, (&artifact, &labels), &actors, &altered).is_err(),
+                from_receipts(&rows, (&artifact, labels.clone()), &actors, &altered).is_err(),
                 "accepted {field}"
             );
         }
         let mut wrong_session = checked.clone();
         wrong_session["sessions"][0]["session"] = json!(123456);
-        assert!(from_receipts(&rows, (&artifact, &labels), &actors, &wrong_session).is_err());
+        assert!(
+            from_receipts(&rows, (&artifact, labels.clone()), &actors, &wrong_session).is_err()
+        );
         let mut missing = checked.clone();
         missing["sessions"][0]["acceptances"] = json!([]);
-        assert!(from_receipts(&rows, (&artifact, &labels), &actors, &missing).is_err());
+        assert!(from_receipts(&rows, (&artifact, labels.clone()), &actors, &missing).is_err());
         let mut orphan = checked.clone();
         let mut extra = journal.frames[&19].receipt.clone();
         extra["frame_id"] = json!(20);
@@ -718,7 +794,7 @@ mod tests {
             .as_array_mut()
             .unwrap()
             .push(extra);
-        assert!(from_receipts(&rows, (&artifact, &labels), &actors, &orphan).is_err());
+        assert!(from_receipts(&rows, (&artifact, labels.clone()), &actors, &orphan).is_err());
         // The transport owner can flush its observations after the capture
         // owner has already recorded a successful receive commit.
         let mut late = rows.clone();
@@ -730,7 +806,8 @@ mod tests {
         late.retain(|row| row["message"]["type"] != "protocol_frame");
         late.splice(4..4, transport);
         let checked_late = crate::projection::check_dynamic(&artifact, &late)?;
-        let journal_late = from_receipts(&late, (&artifact, &labels), &actors, &checked_late)?;
+        let journal_late =
+            from_receipts(&late, (&artifact, labels.clone()), &actors, &checked_late)?;
         assert!(journal_late.frames[&19].sent > 3);
         assert_eq!(journal_late.frames[&19].received, 3);
         // EPF correctly permits a finite source prefix with an accepted send.
@@ -739,8 +816,22 @@ mod tests {
         rows[4]["message"]["checkpoint"] = json!(2);
         let prefix = crate::projection::check_dynamic(&artifact, &rows)?;
         assert_eq!(prefix["status"], "passed");
-        assert!(from_receipts(&rows, (&artifact, &labels), &actors, &prefix).is_err());
+        assert!(from_receipts(&rows, (&artifact, labels.clone()), &actors, &prefix).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn session_is_bound_even_when_the_capture_has_no_frames() {
+        let run = json!({"sessions":[{"session":6,"acceptances":[]}]});
+        assert!(check_session(&json!({"task":"6E"}), &run).is_ok());
+        for invalid in [
+            json!({"task":"8E"}),
+            json!({"task":"11M"}),
+            json!({"task":"6E","session":7}),
+            json!({"task":"11M","session":null}),
+        ] {
+            assert!(check_session(&invalid, &run).is_err());
+        }
     }
 
     #[test]
@@ -783,7 +874,7 @@ mod tests {
         let actors = [json!({"agent":"A"})];
         let dynamic = json!({"sessions":[]});
         let journal =
-            from_receipts(&rows, (&Value::Null, &BTreeMap::new()), &actors, &dynamic).unwrap();
+            from_receipts(&rows, (&Value::Null, Default::default()), &actors, &dynamic).unwrap();
         let call = &journal.calls[&1];
         assert!(call.matches_score(&scored, &args));
         let mut repeated = vec![&scored, &scored];
@@ -817,7 +908,7 @@ mod tests {
         assert!(
             from_receipts(
                 &combined,
-                (&Value::Null, &BTreeMap::new()),
+                (&Value::Null, Default::default()),
                 &actors,
                 &dynamic
             )
@@ -826,7 +917,7 @@ mod tests {
         combined.last_mut().unwrap()["message"]["events"] = json!([scored, scored]);
         let paired = from_receipts(
             &combined,
-            (&Value::Null, &BTreeMap::new()),
+            (&Value::Null, Default::default()),
             &actors,
             &dynamic,
         )
@@ -845,7 +936,7 @@ mod tests {
             assert!(
                 from_receipts(
                     &changed,
-                    (&Value::Null, &BTreeMap::new()),
+                    (&Value::Null, Default::default()),
                     &actors,
                     &dynamic
                 )
@@ -857,7 +948,7 @@ mod tests {
         assert!(
             !from_receipts(
                 &unfinished,
-                (&Value::Null, &BTreeMap::new()),
+                (&Value::Null, Default::default()),
                 &actors,
                 &dynamic
             )
@@ -870,7 +961,7 @@ mod tests {
             assert!(
                 from_receipts(
                     &duplicate,
-                    (&Value::Null, &BTreeMap::new()),
+                    (&Value::Null, Default::default()),
                     &actors,
                     &dynamic
                 )
@@ -879,8 +970,13 @@ mod tests {
             let mut orphan = rows.clone();
             orphan[index]["message"]["id"] = json!(2);
             assert!(
-                from_receipts(&orphan, (&Value::Null, &BTreeMap::new()), &actors, &dynamic)
-                    .is_err()
+                from_receipts(
+                    &orphan,
+                    (&Value::Null, Default::default()),
+                    &actors,
+                    &dynamic
+                )
+                .is_err()
             );
         }
         for removed in [0, 1, 2, 3, 4, 5, 6] {
@@ -889,7 +985,7 @@ mod tests {
             assert!(
                 from_receipts(
                     &changed,
-                    (&Value::Null, &BTreeMap::new()),
+                    (&Value::Null, Default::default()),
                     &actors,
                     &dynamic
                 )
@@ -901,7 +997,7 @@ mod tests {
         assert!(
             from_receipts(
                 &changed,
-                (&Value::Null, &BTreeMap::new()),
+                (&Value::Null, Default::default()),
                 &actors,
                 &dynamic
             )
@@ -912,7 +1008,7 @@ mod tests {
         assert!(
             from_receipts(
                 &changed,
-                (&Value::Null, &BTreeMap::new()),
+                (&Value::Null, Default::default()),
                 &actors,
                 &dynamic
             )
@@ -923,7 +1019,7 @@ mod tests {
         assert!(
             from_receipts(
                 &changed,
-                (&Value::Null, &BTreeMap::new()),
+                (&Value::Null, Default::default()),
                 &actors,
                 &dynamic
             )
@@ -934,7 +1030,7 @@ mod tests {
         assert!(
             from_receipts(
                 &changed,
-                (&Value::Null, &BTreeMap::new()),
+                (&Value::Null, Default::default()),
                 &actors,
                 &dynamic
             )
@@ -945,7 +1041,7 @@ mod tests {
         assert!(
             from_receipts(
                 &changed,
-                (&Value::Null, &BTreeMap::new()),
+                (&Value::Null, Default::default()),
                 &actors,
                 &dynamic
             )
@@ -956,12 +1052,37 @@ mod tests {
         assert!(
             from_receipts(
                 &changed,
-                (&Value::Null, &BTreeMap::new()),
+                (&Value::Null, Default::default()),
                 &actors,
                 &dynamic
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn header_mutations_change_the_runtime_acceptance_even_at_the_wire_limit() -> Result<()> {
+        let frame = json!({"type":"protocol_frame","action":"send","frame_id":7,"lane":255,"frame_label":65535});
+        let rows = [
+            json!({"direction":"external","message":frame}),
+            json!({"direction":"runtime","message":frame}),
+        ];
+        let rejected = header_mutants(&rows, 7, |changed| {
+            assert_eq!(changed[0], rows[0]);
+            let message = &changed[1]["message"];
+            assert!(
+                (message["lane"] == 0 && message["frame_label"] == 65535)
+                    || (message["lane"] == 255 && message["frame_label"] == 0)
+            );
+            Err("changed wire field".into())
+        })?;
+        assert_eq!(rejected.len(), 2);
+        assert!(header_mutants(&rows, 7, |_| Ok(Value::Null)).is_err());
+        assert!(header_mutants(&rows, 8, |_| unreachable!()).is_err());
+        assert!(
+            header_mutants(&[rows[1].clone(), rows[1].clone()], 7, |_| unreachable!()).is_err()
+        );
+        Ok(())
     }
 
     #[test]

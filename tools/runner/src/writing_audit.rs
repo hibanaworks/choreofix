@@ -58,7 +58,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     {
         return Err("writing participant or session differs".into());
     }
-    let headers = crate::projection::contracts(compiled)?;
     let mut used = BTreeSet::new();
     let mut completed = BTreeSet::new();
     let mut score_events = journal.scored_events.iter().collect::<Vec<_>>();
@@ -119,7 +118,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         compiled["resources"][name.as_str().ok_or("section name")?]["service"]
                             .as_u64()
                             .ok_or("section service")?;
-                    let primary = headers.values().any(|h| {
+                    let primary = journal.contracts.values().any(|h| {
                         u64::from(h.source) == service
                             && u64::from(h.target) == role
                             && h.label == request_label
@@ -339,21 +338,9 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
         .filter(|(_, f)| f.value().is_ok())
         .map(|(id, _)| *id)
         .collect::<Vec<_>>();
-    let mut rejected = crate::journal::json_frame_mutants(&rows, &ids, |changed| {
-        crate::journal::check_effects(changed, &projection, dynamic)
-    })?;
-    for field in ["frame_label", "lane"] {
-        let mut changed = rows.clone();
-        for row in &mut changed {
-            if row["message"]["type"] == "protocol_frame" && row["message"]["frame_id"] == ids[0] {
-                row["message"][field] = json!(if field == "lane" { 255 } else { 65535 });
-            }
-        }
-        let error = crate::journal::check_effects(&changed, &projection, dynamic)
-            .err()
-            .ok_or("coherent invalid wire header accepted")?;
-        rejected.push(json!({"kind":format!("coherent_wrong_{field}"),"rejected":true,"error":error.to_string()}));
-    }
+    let verify = crate::journal::effect_checker(&projection, dynamic)?;
+    let mut rejected = crate::journal::json_frame_mutants(&rows, &ids, &verify)?;
+    rejected.extend(crate::journal::header_mutants(&rows, ids[0], &verify)?);
     let result =
         json!({"status":"passed","record_mutations_rejected":rejected.len(),"mutations":rejected});
     save(&output.join("summary.json"), &result)?;

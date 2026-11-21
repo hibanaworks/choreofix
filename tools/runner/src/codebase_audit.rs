@@ -60,7 +60,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     {
         return Err("codebase participant or session differs".into());
     }
-    let headers = crate::projection::contracts(compiled)?;
     // This immutable index only narrows observation searches. Keep every
     // occurrence and all original matching/uniqueness checks below; it owns
     // neither protocol progress nor resource permissions.
@@ -147,7 +146,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         compiled["resources"][module.as_str().ok_or("module name")?]["service"]
                             .as_u64()
                             .ok_or("module service")?;
-                    let primary = headers.values().any(|header| {
+                    let primary = journal.contracts.values().any(|header| {
                         u64::from(header.source) == service
                             && u64::from(header.target) == role
                             && u64::from(header.label) == request_label
@@ -189,7 +188,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 let inbox = binding["requests"]
                     .as_u64()
                     .ok_or("module request endpoint")?;
-                let primary = headers.values().any(|h| {
+                let primary = journal.contracts.values().any(|h| {
                     u64::from(h.source) == service
                         && u64::from(h.target) == role
                         && u64::from(h.label) == request_label
@@ -483,21 +482,9 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
         .filter(|(_, f)| f.value().is_ok())
         .map(|(id, _)| *id)
         .collect::<Vec<_>>();
-    let mut rejected = crate::journal::json_frame_mutants(&rows, &ids, |changed| {
-        crate::journal::check_effects(changed, &projection, dynamic)
-    })?;
-    for field in ["frame_label", "lane"] {
-        let mut changed = rows.clone();
-        for row in &mut changed {
-            if row["message"]["type"] == "protocol_frame" && row["message"]["frame_id"] == ids[0] {
-                row["message"][field] = json!(if field == "lane" { 255 } else { 65535 });
-            }
-        }
-        let error = crate::journal::check_effects(&changed, &projection, dynamic)
-            .err()
-            .ok_or("coherent invalid wire header accepted")?;
-        rejected.push(json!({"kind":format!("coherent_wrong_{field}"),"rejected":true,"error":error.to_string()}));
-    }
+    let verify = crate::journal::effect_checker(&projection, dynamic)?;
+    let mut rejected = crate::journal::json_frame_mutants(&rows, &ids, &verify)?;
+    rejected.extend(crate::journal::header_mutants(&rows, ids[0], &verify)?);
     let resolver_ids = projection["compiled"]["participants"]
         .as_object()
         .ok_or("participants")?
@@ -557,7 +544,7 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
             }
             return Err(format!("no input for record mutation {kind}").into());
         };
-        let error = crate::journal::check_effects(&changed, &projection, dynamic)
+        let error = verify(&changed)
             .err()
             .ok_or_else(|| format!("accepted record mutation {kind}"))?;
         rejected

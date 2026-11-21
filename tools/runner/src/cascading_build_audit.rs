@@ -9,7 +9,6 @@ use std::{
 };
 
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&journal.projection["compiled"]["session"])?;
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let compiled = &artifact["compiled"];
@@ -821,9 +820,8 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
         .iter()
         .map(|id| id.as_u64().ok_or("effect frame ID".into()))
         .collect::<Result<Vec<_>>>()?;
-    let mut checked = crate::journal::json_frame_mutants(&rows, &ids, |changed| {
-        crate::journal::check_effects(changed, &artifact, dynamic)
-    })?;
+    let verify = crate::journal::effect_checker(&artifact, dynamic)?;
+    let mut checked = crate::journal::json_frame_mutants(&rows, &ids, &verify)?;
     let labels = crate::projection::frames(&artifact, &rows)?;
     let sends = rows
         .iter()
@@ -887,7 +885,7 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
                 row["message"]["payload"] = json!(serde_json::to_vec(&value)?);
             }
         }
-        let error = crate::journal::check_effects(&changed, &artifact, dynamic)
+        let error = verify(&changed)
             .err()
             .ok_or_else(|| format!("accepted {kind}"))?;
         checked.push(json!({"kind":kind,"rejected":true,"error":error.to_string()}));
@@ -924,24 +922,13 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
             row["message"]["payload"] = json!(replacement);
         }
     }
-    let error = crate::journal::check_effects(&changed, &artifact, dynamic)
+    let error = verify(&changed)
         .err()
         .ok_or("accepted substituted repair choice")?;
     checked.push(
         json!({"kind":"substituted_shell_repair_choice","rejected":true,"error":error.to_string()}),
     );
-    for field in ["frame_label", "lane"] {
-        let mut changed = rows.clone();
-        for row in &mut changed {
-            if row["message"]["type"] == "protocol_frame" && row["message"]["frame_id"] == ids[0] {
-                row["message"][field] = json!(65535);
-            }
-        }
-        let error = crate::journal::check_effects(&changed, &artifact, dynamic)
-            .err()
-            .ok_or("accepted coherently changed header")?;
-        checked.push(json!({"kind":format!("coherent_wrong_{field}"),"rejected":true,"error":error.to_string()}));
-    }
+    checked.extend(crate::journal::header_mutants(&rows, ids[0], &verify)?);
     fs::create_dir(output)?;
     let result = json!({"status":"passed","baseline":baseline,"checked":checked,
         "scope":"immutable record mutations, not runtime attacks"});

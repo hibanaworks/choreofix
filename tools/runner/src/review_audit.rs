@@ -45,7 +45,6 @@ fn business_roles(projection: &Value) -> Result<BTreeSet<u64>> {
 }
 
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&json!(6))?;
     let dynamic = journal.execution;
     let projection = journal.projection;
     let journal_end = journal.row_count();
@@ -115,9 +114,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         return Err("original completion or call count".into());
     }
     let mut scored = scored_events.iter().collect::<Vec<_>>();
-    if scored.len() != expected {
-        return Err("original event count".into());
-    }
     for call in calls.values() {
         let (_, result) = call.result;
         let target = call.target()?;
@@ -139,7 +135,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
 
     let repo = role(projection, "REPO")?;
     let business = business_roles(projection)?;
-    let mut used_calls = BTreeSet::new();
     let mut checked_json = BTreeSet::new();
     let repository_calls = calls
         .values()
@@ -149,9 +144,9 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         .values()
         .filter(|call| call.request["tool"] == "code_review")
         .collect::<Vec<_>>();
-    let mut ordered_calls = calls.iter().collect::<Vec<_>>();
-    ordered_calls.sort_by_key(|(_, call)| call.emitted);
-    for (id, call) in ordered_calls {
+    let mut ordered_calls = calls.values().collect::<Vec<_>>();
+    ordered_calls.sort_by_key(|call| call.emitted);
+    for call in ordered_calls {
         let feature = match call.target()? {
             "user_authentication" | "dev_a_feature" => 0,
             "notification_feature" | "dev_b_feature" => 1,
@@ -202,7 +197,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 && f.value().is_ok_and(|v| v == *result)
         }))?;
         checked_json.insert(reply.sent);
-        used_calls.insert(*id);
         match call.tool {
             "implement_feature" => {
                 if result["success"] != true {
@@ -310,9 +304,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             _ => unreachable!(),
         }
     }
-    if used_calls.len() != calls.len() {
-        return Err("unmatched effect".into());
-    }
     let actual_json = frames
         .values()
         .filter(|f| {
@@ -373,22 +364,10 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
         .map(|(&id, _)| id)
         .collect::<Vec<_>>();
     fs::create_dir(output)?;
-    let mut verdicts = crate::journal::json_frame_mutants(&rows, &selected, |changed| {
-        crate::journal::check_effects(changed, &projection, dynamic)
-    })?;
+    let verify = crate::journal::effect_checker(&projection, dynamic)?;
+    let mut verdicts = crate::journal::json_frame_mutants(&rows, &selected, &verify)?;
     let id = *selected.first().ok_or("business frame")?;
-    for (field, value) in [("frame_label", 65535), ("lane", 255)] {
-        let mut changed = rows.clone();
-        for row in &mut changed {
-            if row["message"]["type"] == "protocol_frame" && row["message"]["frame_id"] == id {
-                row["message"][field] = json!(value);
-            }
-        }
-        let error = crate::journal::check_effects(&changed, &projection, dynamic)
-            .err()
-            .ok_or("coherent invalid wire header accepted")?;
-        verdicts.push(json!({"frame_id":id,"kind":format!("coherent_wrong_{field}"),"rejected":true,"error":error.to_string()}));
-    }
+    verdicts.extend(crate::journal::header_mutants(&rows, id, &verify)?);
     let result = json!({"status":"passed","task":"6E","source_events_sha256":evidence.events_hash,"audit":audited,"count":verdicts.len(),"mutants":verdicts,"scope":"Saved-record typed file, admission, actual request/result, feedback and reply mutations with checked receive occurrences; static wire-header membership. Does not repeat EPF replay or certify runtime attacks.","model_calls":0});
     save(&output.join("summary.json"), &result)?;
     Ok(result)

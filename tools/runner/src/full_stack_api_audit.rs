@@ -7,7 +7,6 @@ use serde_json::{Value, json};
 use std::{collections::BTreeSet, ops::Range};
 
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&journal.projection["compiled"]["session"])?;
     let journal_end = journal.row_count();
     let compiled = &journal.projection["compiled"];
     let fixture = journal.fixture();

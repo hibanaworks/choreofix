@@ -18,14 +18,13 @@ fn field(v: &Value) -> Result<u64> {
         .ok_or_else(|| "invalid compiled operation field".into())
 }
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&journal.projection["compiled"]["session"])?;
     let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
     let fixture = journal.fixture();
     let actors = journal.participants;
 
     let frames = &journal.frames;
-    if journal.calls.len() != 3 || !journal.simulator_complete || journal.scored_events.len() != 3 {
+    if journal.calls.len() != 3 || !journal.simulator_complete {
         return Err("CI/CD completion or score differs".into());
     }
     let operations = compiled["operation_files"]

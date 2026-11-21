@@ -261,7 +261,6 @@ fn quality(context: (&Calls, usize), value: &Value) -> Result<Value> {
     Ok(inputs)
 }
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&journal.projection["compiled"]["session"])?;
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let compiled = &artifact["compiled"];

@@ -156,7 +156,6 @@ fn scoped(snapshot: &Value, scope: &str) -> Value {
     json!({"sections":{scope:snapshot["sections"][scope]},"references":{scope:snapshot["references"][scope]}})
 }
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&journal.projection["compiled"]["session"])?;
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let compiled = &artifact["compiled"];
@@ -676,21 +675,9 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
     // These mutations change only frame rows. Producer captures are unchanged;
     // bind_receives still requires every changed journal to match the checked
     // receive occurrences. Real audits always check their own capture above.
-    let mut rejected = crate::journal::json_frame_mutants(&rows, &ids, |changed| {
-        crate::journal::check_effects(changed, &projection, dynamic)
-    })?;
-    for field in ["frame_label", "lane"] {
-        let mut changed = rows.clone();
-        for row in &mut changed {
-            if row["message"]["type"] == "protocol_frame" && row["message"]["frame_id"] == ids[0] {
-                row["message"][field] = json!(if field == "lane" { 255 } else { 65535 });
-            }
-        }
-        let error = crate::journal::check_effects(&changed, &projection, dynamic)
-            .err()
-            .ok_or("coherent invalid report wire header accepted")?;
-        rejected.push(json!({"kind":format!("coherent_wrong_{field}"),"rejected":true,"error":error.to_string()}));
-    }
+    let verify = crate::journal::effect_checker(&projection, dynamic)?;
+    let mut rejected = crate::journal::json_frame_mutants(&rows, &ids, &verify)?;
+    rejected.extend(crate::journal::header_mutants(&rows, ids[0], &verify)?);
     let call = journal
         .calls
         .values()
@@ -746,7 +733,7 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
         // remain internally valid; rejection must come from the actual
         // request/effect/result boundary, not malformed effect intervals.
         crate::journal::read(&changed, &projection, dynamic)?;
-        let error = crate::journal::check_effects(&changed, &projection, dynamic)
+        let error = verify(&changed)
             .err()
             .ok_or_else(|| format!("accepted {kind}"))?;
         if !error.to_string().starts_with("missing matching frame") {

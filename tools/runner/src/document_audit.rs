@@ -40,7 +40,6 @@ fn snapshot(calls: &[&Call], before: usize) -> Result<Value> {
 }
 
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&journal.projection["compiled"]["session"])?;
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let compiled = &artifact["compiled"];
@@ -513,21 +512,9 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
         .map(|id| id.as_u64().ok_or("effect frame ID"))
         .collect::<std::result::Result<Vec<_>, _>>()?;
     fs::create_dir(output)?;
-    let mut verdicts = json_frame_mutants(&rows, &ids, |changed| {
-        crate::journal::check_effects(changed, &artifact, dynamic)
-    })?;
-    for field in ["frame_label", "lane"] {
-        let mut changed = rows.clone();
-        for row in &mut changed {
-            if row["message"]["type"] == "protocol_frame" && row["message"]["frame_id"] == ids[0] {
-                row["message"][field] = json!(if field == "lane" { 255 } else { 65535 });
-            }
-        }
-        let error = crate::journal::check_effects(&changed, &artifact, dynamic)
-            .err()
-            .ok_or("coherent invalid wire header accepted")?;
-        verdicts.push(json!({"kind":format!("coherent_wrong_{field}"),"rejected":true,"error":error.to_string()}));
-    }
+    let verify = crate::journal::effect_checker(&artifact, dynamic)?;
+    let mut verdicts = json_frame_mutants(&rows, &ids, &verify)?;
+    verdicts.extend(crate::journal::header_mutants(&rows, ids[0], &verify)?);
     let result = json!({"status":"passed","rejected":verdicts.len(),"mutants":verdicts,
         "scope":"immutable record mutations of static wire and actual effect correspondence; not runtime attacks or general refinement"});
     save(&output.join("result.json"), &result)?;

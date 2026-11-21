@@ -13,7 +13,6 @@ use std::{
 };
 
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&json!(crate::philosopher_identity::SESSION))?;
     let dynamic = journal.execution;
     let projection = journal.projection;
     use crate::philosopher_identity::{AGENTS, THINK_COMPLETED, THINK_REQUEST, roles};
@@ -139,7 +138,8 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         .as_array()
         .ok_or("compiled dining programs")?;
     let selects_meals = programs.iter().any(|program| program["role"] == table);
-    let grants_to_forks = crate::projection::contracts(&projection["compiled"])?
+    let grants_to_forks = journal
+        .contracts
         .values()
         .any(|header| header.source == roles::TABLE && header.target == roles::FORK_A);
     let forks: BTreeMap<_, _> = layout

@@ -73,7 +73,6 @@ pub(super) fn operation(
 }
 
 pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
-    history.check_session(&history.projection["compiled"]["session"])?;
     let dynamic = history.execution;
     let compiled = &history.projection["compiled"];
     let actors = history.participants;

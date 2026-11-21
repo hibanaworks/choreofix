@@ -7,7 +7,6 @@ use std::{
 };
 
 pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
-    history.check_session(&history.projection["compiled"]["session"])?;
     let dynamic = history.execution;
     let artifact = history.projection;
     let journal_end = history.row_count();

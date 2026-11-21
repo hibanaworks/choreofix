@@ -70,7 +70,6 @@ fn business(frame: &Frame, roles: &BTreeSet<u64>) -> bool {
 }
 
 pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
-    journal.check_session(&journal.projection["compiled"]["session"])?;
     let dynamic = journal.execution;
     let journal_end = journal.row_count();
     let compiled = &journal.projection["compiled"];
@@ -613,22 +612,10 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
         .map(|(&id, _)| id)
         .collect::<Vec<_>>();
     fs::create_dir(output)?;
-    let mut verdicts = crate::journal::json_frame_mutants(&rows, &selected, |changed| {
-        crate::journal::check_effects(changed, &projection, dynamic)
-    })?;
+    let verify = crate::journal::effect_checker(&projection, dynamic)?;
+    let mut verdicts = crate::journal::json_frame_mutants(&rows, &selected, &verify)?;
     let id = *selected.first().ok_or("actual business frame")?;
-    for (field, value) in [("frame_label", 65535), ("lane", 255)] {
-        let mut changed = rows.clone();
-        for row in &mut changed {
-            if row["message"]["type"] == "protocol_frame" && row["message"]["frame_id"] == id {
-                row["message"][field] = json!(value);
-            }
-        }
-        let error = crate::journal::check_effects(&changed, &projection, dynamic)
-            .err()
-            .ok_or("coherent invalid header accepted")?;
-        verdicts.push(json!({"frame_id":id,"kind":format!("coherent_wrong_{field}"),"rejected":true,"error":error.to_string()}));
-    }
+    verdicts.extend(crate::journal::header_mutants(&rows, id, &verify)?);
     let result = json!({"status":"passed","task":"6M","source_events_sha256":evidence.events_hash,"audit":audited,"count":verdicts.len(),"mutants":verdicts,
         "scope":"Recorded actual requests, material receipts, effects and replies with EPF-checked receive occurrences; compiled wire membership. Not runtime attacks.","model_calls":0});
     save(&output.join("summary.json"), &result)?;
