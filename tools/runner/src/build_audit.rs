@@ -46,7 +46,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         {
             return Err("build arguments or result differ".into());
         }
-        score_matches.take(call, arguments)?;
+        score_matches.take(call.emitted, arguments)?;
         let actor = name("roles", agent)?;
         let file = name("roles", file)?;
         let label = name("labels", request)? as u8;

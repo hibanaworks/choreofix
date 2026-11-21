@@ -127,7 +127,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         {
             return Err("effect actor, service or unique simulator receipt differs".into());
         }
-        score_matches.take_unique(call, args)?;
+        score_matches.take_unique(call.emitted, args)?;
 
         request_edges.insert((file, receiver));
         reply_edges.insert((receiver, file, tool));

@@ -47,7 +47,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .enumerate()
             .filter(|(_, event)| event["result"]["receipt"] == receipt))
         .map_err(|_| "common score receipt is missing or duplicated")?;
-        score_matches.take_at(index, call, arguments)?;
+        score_matches.take_at(index, call.emitted, arguments)?;
         if observed["completed_at"].as_f64().is_none() {
             return Err("common score changed the actual pipeline effect".into());
         }

@@ -369,7 +369,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             ],
             _ => return Err("unassigned multi-specialty effect".into()),
         };
-        score_matches.take(call, arguments)?;
+        score_matches.take(call.emitted, arguments)?;
         for &(from, to, name, after) in messages {
             let value = if name == "RoomRequest" {
                 json!({"arguments":arguments,"case":case(&ordered,call.emitted)?})

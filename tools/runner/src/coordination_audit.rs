@@ -313,7 +313,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         } else {
                             arguments.clone()
                         };
-                        score_matches.take(call, &score_args)?;
+                        score_matches.take(call.emitted, &score_args)?;
                         result.clone()
                     } else if name == "AGREEMENT" {
                         if !arguments.as_object().is_some_and(|o| o.len() == 2)

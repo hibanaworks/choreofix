@@ -201,7 +201,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let id = output["data"]["event_id"]
             .as_u64()
             .ok_or("scientific occurrence ID")?;
-        score_matches.take_at(usize::try_from(id)?, call, arguments)?;
+        score_matches.take_at(usize::try_from(id)?, call.emitted, arguments)?;
         if resources.contains(&"BIOLOGICAL_SAMPLES") {
             let unit = &output["data"]["sample_unit"];
             if output["data"]["status"] == "exhausted" {

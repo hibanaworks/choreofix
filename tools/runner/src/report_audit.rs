@@ -607,7 +607,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
             _ => return Err("unexpected report operation".into()),
         }
-        score_matches.take(call, args)?;
+        score_matches.take(call.emitted, args)?;
     }
     if publications != 1 {
         return Err("unmatched report effect or publication".into());

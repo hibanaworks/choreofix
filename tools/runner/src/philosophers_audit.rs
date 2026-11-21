@@ -562,7 +562,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 } else {
                     json!({"left_fork":assignment["forks"][0],"right_fork":assignment["forks"][1]})
                 };
-                score_matches.take_at(index, call, &expected_args)?;
+                score_matches.take_at(index, call.emitted, &expected_args)?;
                 effect_receipts.push(json!({"effect_id":id,"agent":agent,"tool":tool,
                 "object_frame":close_id,"object_receive":journal.frames[&close_id].receipt["receive_commit"],
                 "close_authority_frame":authority_id,"close_authority_receive":authority_id.map(|id| &journal.frames[&id].receipt["receive_commit"]),

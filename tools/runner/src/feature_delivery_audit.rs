@@ -177,7 +177,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "run_tests" => json!({"suite":target(call)?}),
             _ => unreachable!(),
         };
-        score_matches.take(call, &score_args)?;
+        score_matches.take(call.emitted, &score_args)?;
         let next = ordered
             .iter()
             .filter(|other| {

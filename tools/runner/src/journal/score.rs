@@ -2,59 +2,71 @@
 use super::{Call, Journal};
 use crate::evidence::Result;
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 pub(crate) struct ScoreMatches<'a> {
     // The original score index is also the artifact identity in some simulators.
     events: BTreeMap<usize, &'a Value>,
-    calls: BTreeSet<usize>,
+    calls: BTreeMap<usize, &'a Call<'a>>,
 }
 
 impl<'a> ScoreMatches<'a> {
-    pub(super) fn new(journal: &Journal<'a>) -> Self {
+    pub(super) fn new(journal: &'a Journal<'a>) -> Self {
         Self {
             events: journal.scored_events.iter().enumerate().collect(),
-            calls: journal.calls.values().map(|call| call.emitted).collect(),
+            calls: journal
+                .calls
+                .values()
+                .map(|call| (call.emitted, call))
+                .collect(),
         }
     }
 
-    fn matching(&self, call: &Call, args: &Value) -> impl Iterator<Item = usize> {
-        self.events
+    fn observed(&self, emitted: usize) -> Result<&'a Call<'a>> {
+        self.calls
+            .get(&emitted)
+            .copied()
+            .ok_or_else(|| format!("no unmatched simulator call at journal row {emitted}").into())
+    }
+
+    fn matching(&self, emitted: usize, args: &Value) -> Result<impl Iterator<Item = usize>> {
+        let call = self.observed(emitted)?;
+        Ok(self
+            .events
             .iter()
-            .filter_map(move |(&index, event)| call.matches_score(event, args).then_some(index))
+            .filter_map(move |(&index, event)| call.matches_score(event, args).then_some(index)))
     }
 
-    fn consume(&mut self, call: &Call, index: usize) -> Result<usize> {
-        if !self.calls.remove(&call.emitted) {
-            return Err(format!("score already matched for effect {}", call.request["id"]).into());
-        }
+    fn consume(&mut self, emitted: usize, index: usize) -> usize {
+        self.calls.remove(&emitted);
         self.events.remove(&index);
-        Ok(index)
+        index
     }
 
     /// Identical calls may consume separate equal score entries.
-    pub(crate) fn take(&mut self, call: &Call, args: &Value) -> Result<usize> {
+    pub(crate) fn take(&mut self, emitted: usize, args: &Value) -> Result<usize> {
         let index = self
-            .matching(call, args)
+            .matching(emitted, args)?
             .next()
             .ok_or("missing matching score event")?;
-        self.consume(call, index)
+        Ok(self.consume(emitted, index))
     }
 
     /// The task's receipt identifies a unique matching event.
-    pub(crate) fn take_unique(&mut self, call: &Call, args: &Value) -> Result<usize> {
+    pub(crate) fn take_unique(&mut self, emitted: usize, args: &Value) -> Result<usize> {
         let index = {
-            let mut matches = self.matching(call, args);
+            let mut matches = self.matching(emitted, args)?;
             let index = matches.next().ok_or("missing matching score event")?;
             if matches.next().is_some() {
                 return Err("ambiguous score event".into());
             }
             index
         };
-        self.consume(call, index)
+        Ok(self.consume(emitted, index))
     }
 
-    pub(crate) fn take_at(&mut self, index: usize, call: &Call, args: &Value) -> Result<()> {
+    pub(crate) fn take_at(&mut self, index: usize, emitted: usize, args: &Value) -> Result<()> {
+        let call = self.observed(emitted)?;
         if !self
             .events
             .get(&index)
@@ -62,7 +74,7 @@ impl<'a> ScoreMatches<'a> {
         {
             return Err(format!("missing or mismatched score event at {index}").into());
         }
-        self.consume(call, index)?;
+        self.consume(emitted, index);
         Ok(())
     }
 

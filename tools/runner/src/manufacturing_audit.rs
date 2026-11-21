@@ -216,7 +216,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         } else {
             call.request["arguments"].clone()
         };
-        score_matches.take(call, &scored_arguments)?;
+        score_matches.take(call.emitted, &scored_arguments)?;
     }
     let business = [
         "RequestLatheA",

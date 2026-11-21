@@ -147,7 +147,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
             decision = Some(output["data"]["go"].clone());
         }
-        score_matches.take_unique(call, arguments)?;
+        score_matches.take_unique(call.emitted, arguments)?;
     }
     let actual = |name: &str| {
         results

@@ -184,7 +184,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     // accepting the return does not imply its peer has received
                     // it before the caller's close reply is sent.
                     returns += 1;
-                    score_matches.take_unique(call, &arguments)?;
+                    score_matches.take_unique(call.emitted, &arguments)?;
                     if results
                         .insert(agent, (result.clone(), result_at, reply_at))
                         .is_some()

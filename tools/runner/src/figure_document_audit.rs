@@ -213,7 +213,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
             _ => Vec::new(),
         };
-        let score_index = score_matches.take(call, args)?;
+        let score_index = score_matches.take(call.emitted, args)?;
         checked.push(
             json!({"tool":tool,"agent":who,"request":admitted,"reply":replied,
             "authorities":authorities,"score_event":score_index}),

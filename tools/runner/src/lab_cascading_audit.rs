@@ -343,7 +343,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         } else {
             input
         };
-        score_matches.take_unique(call, scored_input)?;
+        score_matches.take_unique(call.emitted, scored_input)?;
     }
     let (at, terminal) = terminal.ok_or("missing actual scientific verdict")?;
     let complete = terminal["success"] == true;

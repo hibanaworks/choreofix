@@ -296,7 +296,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 return Err("actual result delivery altered or reused".into());
             }
         }
-        score_matches.take(call, args)?;
+        score_matches.take(call.emitted, args)?;
         if result["data"]["agent"] != agent {
             return Err("document result actor differs".into());
         }

@@ -344,7 +344,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
             _ => unreachable!(),
         }
-        score_matches.take(call, args)?;
+        score_matches.take(call.emitted, args)?;
     }
     let passed = latest_tests.len() == participants && latest_tests.values().all(|v| *v);
     if seen.len() != 4 * participants

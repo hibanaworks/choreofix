@@ -349,7 +349,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         return Err("API task score differs from actual terminal result".into());
     }
     for call in journal.calls.values() {
-        score_matches.take_unique(call, &call.request["arguments"])?;
+        score_matches.take_unique(call.emitted, &call.request["arguments"])?;
     }
     let ordered = journal.issued_calls();
     if ordered.iter().map(|call| call.tool).collect::<Vec<_>>()

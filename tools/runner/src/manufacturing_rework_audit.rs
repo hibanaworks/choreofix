@@ -53,7 +53,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         if call.request["agent"] != expected_agent || result["tool_name"] != tool {
             return Err("workshop effect executed for the wrong participant".into());
         }
-        score_matches.take_unique(call, args)?;
+        score_matches.take_unique(call.emitted, args)?;
         let mut matched = Vec::new();
         // Pick the next unconsumed occurrence on this logical edge. Equal arguments can recur.
         let mut frame = |from: u64,

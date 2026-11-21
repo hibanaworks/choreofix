@@ -245,7 +245,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "code_review" => json!({"target":args["pr_id"]}),
             _ => args.clone(),
         };
-        score_matches.take(call, &score_args)?;
+        score_matches.take(call.emitted, &score_args)?;
         match tool {
             "design_proposal" => {
                 if data["proposal"] != args["title"] || !data["document"].is_string() {

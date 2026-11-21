@@ -121,7 +121,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             {
                 return Err("kitchen result differs from actual assigned effect".into());
             }
-            let score_index = score_matches.take(call, &args)?;
+            let score_index = score_matches.take(call.emitted, &args)?;
             let (_, start) = call.started;
             let (_, end) = call.ended;
             let reply_label = name("labels", &reply_name)? as u8;

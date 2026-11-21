@@ -90,7 +90,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let (result_at, output) = call.result;
         let success = output["success"].as_bool().ok_or("paper verdict")?;
         let before = call.emitted.min(start);
-        let score = score_matches.take_unique(call, arguments)?;
+        let score = score_matches.take_unique(call.emitted, arguments)?;
         intervals.push((
             crate::oracle::resources_for_call(&metadata, agent, call.request)?,
             started,

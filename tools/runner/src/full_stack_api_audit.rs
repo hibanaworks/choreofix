@@ -420,7 +420,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let (id, _) = take(edge, None, returned + 1..journal_end, Some(result))?;
             returns.push(id);
         }
-        score_matches.take_unique(call, args)?;
+        score_matches.take_unique(call.emitted, args)?;
         effects.push(json!({"agent":agent,"tool":tool,"request_frame":request,
             "request_occurrence":journal.frames[&request].receipt["occurrence"],"reply_frames":returns,"success":success}));
     }

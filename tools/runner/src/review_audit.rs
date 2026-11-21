@@ -124,7 +124,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         {
             return Err("implementation changed actual caller source".into());
         }
-        score_matches.take(call, &args)?;
+        score_matches.take(call.emitted, &args)?;
     }
 
     let repo = role(projection, "REPO")?;

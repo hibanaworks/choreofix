@@ -836,7 +836,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         if tool == "run_bioassay" && score_args.get("cell_type").is_none() {
             score_args["cell_type"] = json!("");
         }
-        let index = score_matches.take(call, &score_args)?;
+        let index = score_matches.take(call.emitted, &score_args)?;
         if if success {
             data["artifact_id"] != index
         } else {

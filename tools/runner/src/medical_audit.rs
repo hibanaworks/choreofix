@@ -250,7 +250,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             ],
             _ => return Err("unassigned clinical effect".into()),
         };
-        score_matches.take(call, arguments)?;
+        score_matches.take(call.emitted, arguments)?;
         for &(from, to, name, after) in messages {
             let value = if after { result } else { arguments };
             let (from, to, number) = (role(from)?, role(to)?, label(name)?);

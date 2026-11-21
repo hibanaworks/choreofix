@@ -63,7 +63,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let tool = call.tool;
         let args = &call.request["arguments"];
         let (at, result) = call.result;
-        score_matches.take(call, args)?;
+        score_matches.take(call.emitted, args)?;
         if args.as_object().is_none_or(|fields| fields.len() != 1)
             || result["tool_name"] != tool
             || result["data"]["agent"] != agent

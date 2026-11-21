@@ -286,7 +286,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             instrument.extend([sample, response]);
         }
         let (response, _) = take(reply_from, file, reply, result, returned, usize::MAX)?;
-        let score_index = score_matches.take(call, args)?;
+        let score_index = score_matches.take(call.emitted, args)?;
         evidence.push(json!({"agent":agent,"tool":tool,"operation":name,"input_frame":input,"result_frame":response,"instrument_frames":instrument,"success":ok,"receipt":result["data"]["receipt"],"score_index":score_index}));
     }
     for (release, inputs, monitor) in physical_releases {

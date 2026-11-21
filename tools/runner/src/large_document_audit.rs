@@ -281,7 +281,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
         used.insert(reply_id);
 
-        score_matches.take(call, args)?;
+        score_matches.take(call.emitted, args)?;
 
         let mut resource_receives = Vec::new();
         if tool == "insert_figure" {

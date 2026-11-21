@@ -241,7 +241,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
             _ => unreachable!(),
         }
-        score_matches.take(call, args)?;
+        score_matches.take(call.emitted, args)?;
     }
     if completed.len() != 4 * participants || journal.simulator_complete != reviews_passed {
         return Err("incomplete original work or invalid outcome".into());

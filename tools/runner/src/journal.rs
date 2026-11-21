@@ -900,7 +900,7 @@ mod tests {
         assert!(call.matches_score(&scored, &args));
         assert!(journal.check(|_, _| Ok(Value::Null)).is_err());
         let mut unpaired = ScoreMatches::new(&journal);
-        assert!(unpaired.take(call, &request["arguments"]).is_err());
+        assert!(unpaired.take(call.emitted, &request["arguments"]).is_err());
         assert!(unpaired.finish().is_err());
         assert!(!call.matches_score(&scored, &request["arguments"]));
         for field in ["agent", "tool", "args", "success", "result", "violations"] {
@@ -944,11 +944,16 @@ mod tests {
             1
         );
         let mut matches = ScoreMatches::new(&paired);
-        assert!(matches.take_unique(&paired.calls[&1], &args).is_err());
-        assert_eq!(matches.take(&paired.calls[&1], &args).unwrap(), 0);
-        assert!(matches.take(&paired.calls[&1], &args).is_err());
-        assert!(matches.take_at(0, &paired.calls[&2], &args).is_err());
-        matches.take_at(1, &paired.calls[&2], &args).unwrap();
+        assert!(matches.take(usize::MAX, &args).is_err());
+        assert!(
+            matches
+                .take_unique(paired.calls[&1].emitted, &args)
+                .is_err()
+        );
+        assert_eq!(matches.take(paired.calls[&1].emitted, &args).unwrap(), 0);
+        assert!(matches.take(paired.calls[&1].emitted, &args).is_err());
+        assert!(matches.take_at(0, paired.calls[&2].emitted, &args).is_err());
+        matches.take_at(1, paired.calls[&2].emitted, &args).unwrap();
         matches.finish().unwrap();
         assert!(paired.calls[&1].started.0 < paired.calls[&2].started.0);
         assert!(paired.calls[&2].result.0 < paired.calls[&1].ended.0);
