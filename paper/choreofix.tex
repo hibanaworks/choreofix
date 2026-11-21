@@ -235,14 +235,18 @@ The journal reader checks the participants against the upstream
 task description and matches each simulator request to its start, finish and
 reply by RPC identifier. Before task-specific matching, it checks that the
 number of scored events equals the number of completed calls and that the
-simulator reported no violations. A trial can pass these checks with a
-negative business outcome. Concurrent calls can finish in either order. The
-families also share the comparison between a completed call and a scored
-event. In a saved seven-diner run, A and F issued \texttt{think} with
+simulator reported no violations. Each task supplies the arguments as recorded
+by the scorer. The common reader matches the participant, tool, arguments,
+success bit and returned data, consumes one call and one score entry, and
+requires both collections to be exhausted before accepting the report.
+Repeated equal entries can account for repeated calls. When an effect names
+a particular score entry, the reader checks that entry at its original index.
+If two entries are identical and carry no occurrence identifier, the evidence
+establishes their multiplicity. Either pairing accounts for the same data.
+A trial can pass with a negative business outcome. Concurrent calls can finish
+in either order. In a saved seven-diner run, A and F issued \texttt{think} with
 the same argument. A's call started first and F's reply arrived first.
 The two RPC identifiers kept the observations distinct.
-Task-specific rules supply the scored arguments when the
-simulator uses different names or values from the wire request.
 These rules run offline. They cannot grant a participant an operation.
 
 One recorded 4E write requested two bytes. Changing only the reply's
@@ -269,6 +273,15 @@ inspections and 54 rework orders. All 30 scores reported completion and zero
 violations. This comparison used neither the task checker nor an EPF verdict.
 It establishes agreement between two records of simulator activity. Linking
 those effects to the machine and tool receives requires additional evidence.
+
+We also compared the original simulator fields in one archived run from
+each of 40 tasks (\path{analysis/effect-audit-validation.json}). Within each
+run, the multiset of participant, tool, success bit and returned data agreed
+for all 718 calls. Including the unmodified arguments yielded 626 exact
+matches. The other 92 calls came from ten tasks whose scorer represented
+arguments differently. This comparison reads only simulator starts, finishes
+and score events. It quantifies which fields can be checked without consulting
+the task-specific effect rules.
 
 Endpoint conformance is not a proof of arbitrary program termination, review
 quality, or artifact correctness. Existing Hibana and WASI proofs cover stated

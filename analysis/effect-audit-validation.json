@@ -1,4 +1,221 @@
 {
+  "effect_occurrence_audit": {
+    "date": "2026-11-22",
+    "runner_revision": "2bba59a74b3e7f91aa60fb7541fad43bc750d15a",
+    "runner_tree": "4ba8a7a80dd8649bd2cc648f5587daa6d6432d6f",
+    "comparison_revision": "91a07b641dc0d04c5aa94363a0dc495444ca9701",
+    "verifier_sha256": "26eefb96716b0f7baa3fe24ee51455583936c44b5f6047771653ffada03ce6ae",
+    "build_inputs": {
+      "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "hibana": "27c7a8f4ad597843761013f6ace8d0a7fcdbe9b1",
+      "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "94ed8a88026f3f1c58e8b35e3766d8b9a83cb334"
+    },
+    "contract": "Each effect is identified by its original journal emission. All 34 task checkers must exhaust the observed calls and original score indices. Equal entries may be consumed separately; an explicit artifact index must match its specific entry. Task rules still interpret resource receives, scored arguments and physical effects.",
+    "shared_operations": {
+      "mandatory_effect_score_pairing": 34,
+      "first_unused_committed_receive": [
+        "3M",
+        "3H",
+        "7M",
+        "13H",
+        "14M",
+        "14H"
+      ],
+      "reader_for_WASI_close_pairs": 13,
+      "issued_call_order": 19,
+      "measured_effect_overlap": 4
+    },
+    "local_checks": {
+      "format_check": true,
+      "clippy_all_targets_deny_warnings": true,
+      "runner_tests_passed": 62,
+      "opt_in_integration_tests_not_run_by_cargo_test": 144
+    },
+    "tracked_rust_lines": {
+      "task_audit_files": 34,
+      "task_audits_before": 17390,
+      "task_audits_after": 17071,
+      "all_tools_before": 46731,
+      "all_tools_after": 46576,
+      "test_only_boundary_files": 34,
+      "test_only_boundary_lines": 15040
+    },
+    "full_replay": {
+      "command": "choreofix-experiments --audit TASK CASE/events.jsonl",
+      "cases": 40,
+      "task_checkers": 34,
+      "effects": 718,
+      "byte_identical": 39,
+      "only_difference_in_6H": "verifier_binary_sha256 names the actual executable in each report",
+      "reports_sha256_by_task": {
+        "10E": "7439e325e5b2d4561898f3a949cb562b79467416cabc27fe95ae7a3ebfb77858",
+        "10M": "ec350dafd658d14690938b03ba207833c815558fe6ca0603fdcfcc65753f3953",
+        "11E": "e6c17529861e6aec55a20b8f475dcb65e5167ec50723959aa4919bebfcb1c0bc",
+        "11M": "c9394832ce629e92d9cde6ec4d6b5943af3fd901aededd05fb19ea460d4edb32",
+        "12E": "9a533ab9e2461d606a04b819106340b1cd82ebfe343b49caf80d88680a907fc5",
+        "13E": "3b6db34cbef572bab00fce115dbd86b791854c2fb4c358622bf940e699811d77",
+        "13H": "25c8284fa7a454d10edfc847da73e9b5d201cc6a5a32f8e0c836e9d0e0f6e3c2",
+        "13M": "3274e78c1c6337844f6c9f0dd0fd44f0e7bde2f62cad851ee203d3ff76659643",
+        "14E": "664625973fe0d632b399bdc7cee8b3c917a2ba92f2ff6cc34447e7cdfe0c7b52",
+        "14H": "38ba0ea87fa2862952612ccb431b4b31647428370a85ea36fd53bcf771f61f45",
+        "14M": "db28dc6e98787c761c97ecd30118c8a800712b8b933fb0bad7f14a086bad8530",
+        "15E": "38d38f367291e66f91dbcb80ff30e589c9d4d99f85e7e5ecd860d9bf6cc9557f",
+        "16E": "c8a672d6d38d49356d4f9a048b6711fef00824bbc94e7fcf80371a80b6737777",
+        "16M": "7b4d6720423765693fba69c7ef299e1e5c6718a4fc43fef7589690f79b33dfea",
+        "1E": "ae89be553593b89046eb7d24671271dd8d7e95c85ec23e9b8fa614ec4a19041c",
+        "1H": "0788e2534b00a4be17540fec8eaa20a1484f160521508cf23527f7bf98869bce",
+        "1M": "2bbabfb7cfe6baf7647da8860e63358d5ed627e9172d2bc00a1b3bd1300e8fba",
+        "2E": "95cc4dfffffb9f8c99d1d85091f60f85d3ee9c18c19f38f93572dc0a9f078e41",
+        "2H": "de7bfd9b28452a5d2cad147e480c541bd50ece749ea90e61e7c4337c7369b0a4",
+        "2M": "53c1114a56d3bb0e8dc95d0becc0a100ade60a9d02440a16490a58b1745492a8",
+        "3E": "451b98cf4e03fff587c83c92d431ef2bcc5ba58e21245d16d68b876f3aeacff5",
+        "3H": "48fc9976c9a59067774f631ba10fc232ebc3665a8b72751bddad7548c1785e6d",
+        "3M": "89cd5853ab23b7f15055343e1c51177cb9f633d7865bc5e2c8f938d82f399e1c",
+        "4E": "7d304f6c0ce1aa061245cb6613d63db1a32fecae7066a422e07369f56e903de6",
+        "4H": "ad5799787f7329222ba90d89ff9d4785772ee5428aae0044d600fdcea033f2e0",
+        "4M": "74d1ddb3bf36a033b85d18ebd42f82a202e3a0279c4e98bcf84b68f945be9b1c",
+        "5E": "1f50df5bcde1aadbfebefbce3f41613cf2bacd504ad93243e47bafe7af1ecae6",
+        "5H": "7083818830d03c5603f7d606a6b60fadc2066907b2d517f79cf991b40869fd3e",
+        "5M": "8277fc12131b9c281494e2b0356d64b7c84e946c108c641dfff6c00511f70280",
+        "6E": "b6ca8080f3888f05f2ad851ccb9dee8f9ab91d3abe6a0bdb9bcf45daa09b798f",
+        "6H": "28e64707d89bc92bf856f97c3be64f6649adba6798f030b6be4508383c9ff215",
+        "6M": "78addf6248b87ddc18b5613364cd6fcdcb01a2d045ae645c9c04288bf031d39b",
+        "7E": "9df66977d936b015af54be7e902923e4cfe2efa73def407a70c0ea3e0c010782",
+        "7H": "03b1f41e3a4b5d3499c4b5755329ff6144662d8771eefa6f5dacff693b820188",
+        "7M": "51875f691df97f2b72273969439c5d8ea1d85e519f9a902171c4ee57bcfe160b",
+        "8E": "6110b05ab99a1ae5c16953d45b54a2a1707c62d28cbcd7c7a9c131e603b5eff7",
+        "8M": "0213764cc6d951270d094a138d15e24bad32cc86ce07edf66ad058d661a46aef",
+        "9E": "e6cc44f2cacf249dea8c4eb5e011252b3c69f175477dd3637554dadb4c104857",
+        "9H": "dfcf57e8ac94f6a3983dc5a93a9f3bd167d1bc2df1f92bc04c539956423305c9",
+        "9M": "7386c5d574ea41caa24b08f1539db455f1770674977eea48c38626bf3b8682cf"
+      },
+      "input_rule": "Use the frozen events and compiled projection digests in cases[].",
+      "report_inventory_sha256": "2c4bc143abb843534256e507b731488f5a642fc33d59764506d951ca0012370d"
+    },
+    "same_count_score_controls": {
+      "changes": [
+        "Replace the first score entry with the first later unequal entry.",
+        "Invert only the Boolean success field of the first score entry."
+      ],
+      "input_rule": "Change only the simulator score row. Check the same changed file with --audit-protocol and --audit TASK.",
+      "protocol_accepted": 20,
+      "effect_audit_rejected": 20,
+      "changed_events_sha256": {
+        "4M": {
+          "duplicate_score_at_same_count": "84f6f0c367579797a6145b506dd6ed14352c6a823e9f3b3b99e030c56643c8a3",
+          "inverted_scored_success": "d5be6171b2a77dbfcefc830cb05a991e8e525c53a9e05def8028462245fdd55a"
+        },
+        "6E": {
+          "duplicate_score_at_same_count": "30968597c74237dcb7c18c3a0ad6cf3bd8ef0edc26c5fa499f76340bc65be640",
+          "inverted_scored_success": "6ee2efaf5bdb1b1efbc826d43fa1443515c1a4ad3c8a8c41460261ff4a91f9fd"
+        },
+        "8E": {
+          "duplicate_score_at_same_count": "8138bbeb94c89bc7af1886317f2a6768d68667f9a1cd24e9f40a4fd47a69ee5b",
+          "inverted_scored_success": "e7a66da58ccd0c3d991d393aed0fb5d0a88833c34e1fcc001c26df878e54e9a3"
+        },
+        "11M": {
+          "duplicate_score_at_same_count": "05337ba6c9a949e2cf79095a43da1ef2ca58566214b78e00942edaf49c601388",
+          "inverted_scored_success": "1b3578d0d2090c4a203996d60c0c580b9da7493cf6d5ba7ad7e8fe3de24a7a19"
+        },
+        "3M": {
+          "duplicate_score_at_same_count": "eb495359f5eb73237c859a5ae1102b565bd232ed190f6b8a1f16089e82ddb31f",
+          "inverted_scored_success": "e42a1672d18f60470b9e6bd26008ab1cc89f9f742c6c8358778861a1362a1e4d"
+        },
+        "3H": {
+          "duplicate_score_at_same_count": "03b300f4c08f6b1f7d9bf59ad9e712c259bffa755f5b1c3c5cb0bd3757d6dc54",
+          "inverted_scored_success": "280e67765a309525635314fae25e10a97d7b8fcc25dd2205c5eb41d9b7da2cdb"
+        },
+        "7M": {
+          "duplicate_score_at_same_count": "842e6400eecdf137440ee82e3ddb3997ecdb16d2aa2748c57036735273ca6afd",
+          "inverted_scored_success": "08b39a9a63ed706ef22f174ec65b2ca53480cda032f8ec90b413ac68d0c00c1c"
+        },
+        "13H": {
+          "duplicate_score_at_same_count": "4d6cd58b5d42d7892680962b412c6e9e4b8e284eaf522cca94e8d3e460463a64",
+          "inverted_scored_success": "ad08f73bb1c5664cf28f02e8a80f8a1c90c63100ac5b5506f988f156436a0621"
+        },
+        "14M": {
+          "duplicate_score_at_same_count": "174a7efc78e77edc278bea010d596ce2e73661d4e1faf8273c0a3323c18c6aee",
+          "inverted_scored_success": "aaf159ed3a4fd76550897ab09883dff1feded4a007f6e2c3cbfc6bf650e49b7f"
+        },
+        "14H": {
+          "duplicate_score_at_same_count": "5e89b9e8cbd05ac45c378958ddcd68073040dd881d6b607006c287281736cc8f",
+          "inverted_scored_success": "90ada86c392d10c8772bbcc25f678905c0b63cac6b8b569aef3426215a8fcfce"
+        }
+      },
+      "inventory_sha256": "803db690c6fe2ec9a54eb43d6d2c49fbe404d4bfcbfb8a1b77e3bce519ce5d6d"
+    },
+    "record_mutations": {
+      "commands": 17,
+      "rejected": 3194,
+      "final_suite_confirmation": "The first batch stored all 17 per-command success receipts. Disk exhaustion interrupted its terminal logging. The last command was repeated and its report digest matched. It is counted once.",
+      "assignments": "unified_journal_and_baselines.mutation_regression.suites",
+      "stdout_sha256_by_command": {
+        "--check-protocol-mutants": "da6bbd899cc9c351eb94a2f96bef858b259a196c2993acda9b28420c5e7efa8c",
+        "--check-writing-mutants": "6785bc2ec0455214cd77b91ae94f6f1835f6f47defb92fa93bb449ff6672d312",
+        "--check-report-mutants": "b45e4360a3d150a17659f28eba163b046efad5e638768801aef5b20a7fb59db6",
+        "--check-review-mutants": "baaf19e7a7cbdf693fc535f6cd5e63e7327370dab61d0eda6186d197a96e46a9",
+        "--check-kitchen-mutants": "e022d52b87b23aead03c75cd4e8e5c59139b8cbf8390e725a4d16b1ad7fed3f4",
+        "--check-manufacturing-mutants": "99ab01060a7a61b0db3b2544230cd9fa5f2339eefb39f591a7f716b5044b818a",
+        "--check-medical-mutants": "c3155f44aca981410c76b8db4ee7b0a9dccb37336bb84ebe53f7a3b9ef0f85e4",
+        "--check-multi-specialty-mutants": "95c55bc95f7df418edc5b945996bd6db5989bcb048c461a537d77351c8653afc",
+        "--check-critical-care-mutants": "a7a4a398dcc48f94592fb1420bd454c230ae98058eabdbd3091a6af90636d62d",
+        "--check-staged-integration-mutants": "ee93ab0a6c7a7f6bd6a0e175abeaa222370625c7b4ae13997d7e8b693bbee44a",
+        "--check-document-mutants": "cd3ebcc07a22e04a319c5871e263f548fd3cee09e058b327493af3e2ff170e46",
+        "--check-build-mutants": "cc09a3843366ff8c2d92c002ed276bd5a95a5045cdab22b8ed3601bd097cca76",
+        "--check-feature-delivery-mutants": "5e350ec84a28211a7880232e3f7c950368a2ecc6b9c907e3421b122d38e0b7d7",
+        "--check-cicd-mutants": "7e238443d256354f5d4a392fddfe52ef70a6a2ed178930ad5dbcb3e3ea34c15c",
+        "--check-api-mutants": "9ad73d82257ba787423bb6933f9c31a8299eefd756c8f32576a9cee29df59942",
+        "--check-lab-quality-mutants": "cb2cd37820de3515a82659e23b97f5cd2b0ae4498061245e7f3da2a49c88b398",
+        "--check-cascading-build-mutants": "f4ffcb79db4a691af7357a68331c2d9d912c5fa08ddf7c9fe6aca0346b9ec095"
+      },
+      "inventory_sha256": "a63560e099b8e6b906dcc39bf15846510c49b8cba717771116f16bd9bc2ef07b"
+    },
+    "original_simulator_fields": {
+      "method": "Within each run, join domain_start and domain_end by RPC ID. Compare multisets against the original score before any task-specific argument conversion. This measures agreement between simulator records, without attributing an effect to an Endpoint.",
+      "participant_tool_success_result": 718,
+      "including_exact_unmodified_arguments": 626,
+      "different_scored_arguments": 92,
+      "different_by_task": {
+        "4E": 2,
+        "4M": 4,
+        "6E": 12,
+        "6M": 18,
+        "6H": 9,
+        "9E": 9,
+        "9M": 15,
+        "9H": 21,
+        "11E": 1,
+        "13H": 1
+      },
+      "reproduce": "For each cases[].directory run jq -n -f QUERY CASE/events.jsonl. Form QUERY by joining the lines below with newlines.",
+      "jq": [
+        "def side($dir): map(select(.direction == $dir) | .message) | sort_by(.id);",
+        "def overlap($left; $right):",
+        "  ([$left[] | [.,0]] + [$right[] | [.,1]]) | group_by(.[0])",
+        "  | map((map(.[1]) | add) as $r | [$r,length-$r] | min) | add // 0;",
+        "[inputs | select(.direction == \"domain_start\" or .direction == \"domain_end\" or",
+        "                 (.direction == \"simulator\" and .message.type == \"score\"))]",
+        "| side(\"domain_start\") as $starts | side(\"domain_end\") as $ends",
+        "| [ .[] | select(.direction == \"simulator\") | .message.events ] as $scores",
+        "| ($starts | map(.id)) as $ids",
+        "| if $ids != ($ids | unique) or $ids != ($ends | map(.id)) or ($scores | length) != 1",
+        "     or ($scores[0] | length) != ($ids | length) then error(\"incomplete simulator records\") else . end",
+        "| [range(0; $ids|length) as $i | $starts[$i] as $s | $ends[$i] as $e |",
+        "   if [$s.agent,$s.tool] != [$e.agent,$e.tool] then error(\"call changed identity\") else",
+        "   [$s.agent,$s.tool,$e.result.success,$e.result.data,$s.arguments] end] as $calls",
+        "| [$scores[0][] | if .violations != [] then error(\"score violation\") else",
+        "   [.agent,.tool,.success,.result,.args] end] as $scored",
+        "| {effects: ($ids|length), with_raw_arguments: overlap($calls;$scored),",
+        "   participant_tool_success_data: overlap(($calls|map(.[:4]));($scored|map(.[:4])))}"
+      ]
+    },
+    "raw_directory": "output/verification/score-correspondence-20261122",
+    "new_model_calls": 0,
+    "new_qualifications": 0,
+    "new_scored_trials": 0
+  },
   "date": "2026-11-22",
   "checked_implementation": "93e9bb031e009cf9d5118f8bfc3c5258e08d0463",
   "compared_to": "be58c94ed0ef35ab1f7a7601aea8e72a07e3c592",

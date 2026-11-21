@@ -97,9 +97,11 @@ participant roster, requires one score entry per completed call and rejects a
 missing or nonempty violation list. It preserves the simulator's completion
 verdict, including expected failures. For each simulator call it pairs
 the request, start, finish and reply by RPC ID, including when identical calls
-overlap and finish in reverse order. Each task checker receives the complete
-call and uses a shared comparison for scored arguments, actor, operation,
-result, success and violations. The simulator request carries the RPC ID. The
+overlap and finish in reverse order. Each task checker identifies the call by
+its journal row and supplies the arguments as the scorer represents them.
+The common reader consumes that call and one matching score entry. It accepts
+the report only after every call and every score entry has been used once.
+The simulator request carries the RPC ID. The
 Endpoint receive is recorded separately in the frame journal. Each task
 checker specifies which resource receives can authorize that effect and
 where the reply goes, including tasks that require two receipts. The project

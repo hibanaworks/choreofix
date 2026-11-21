@@ -67,6 +67,10 @@ Pass the validated journal to each task effect checker. Select the checker from 
 compiled task in the common reader, pair it with the original participant roster,
 and use the same entry point for record mutations. Keep task-specific code for
 physical resource, argument and result correspondence.
+For each actual effect, supply its scored arguments to the common journal.
+The journal consumes one effect occurrence and one scored event, and requires
+both to be exhausted before accepting the task report. Keep an original score
+index when the simulator uses that index to identify a particular artifact.
 Use EPF to validate the local rows of every exported role program. The runner
 checks the complete set of roles against the same frozen source and matches the
 physical frame journal to that source. Reuse these matches throughout a trial.
