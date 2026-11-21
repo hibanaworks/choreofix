@@ -21,7 +21,11 @@
     "runtime_binary_sha256": "2e1fd419eaa7613ccbb2514f0f7020c7a97a93012fd8b95a580c0de11cbaf309",
     "verifier_sha256": "cc53c129f0805cad0fcd6a0d487b61a6c8e48e6d3f496d251aa1896e9031bba2",
     "compiled_projection_sha256": "aa6b32173c19454aa7d5f0b781c98f1cdffac2c9a836074a38cfbb0a2f79d8a8",
-    "observed_simulator_effects": {"do_job": 4, "inspect_quality": 1, "dispatch_rework": 1},
+    "observed_simulator_effects": {
+      "do_job": 4,
+      "inspect_quality": 1,
+      "dispatch_rework": 1
+    },
     "simulator_complete": false,
     "simulator_violations": 0,
     "terminal_producer_checkpoints": 0,
@@ -435,5 +439,322 @@
         }
       ]
     }
+  },
+  "live_depth_zero": {
+    "directory": "output/verification/11m-frozen-depth0-20261122/run",
+    "assignment": {
+      "registered_utc": "2026-11-21T23:24:38Z",
+      "task": "11M",
+      "trial_count": 1,
+      "depth": 0,
+      "choreofix_revision": "ee5033e71b9c2a524b9952bc338da8cda7356704",
+      "runner_sha256": "859c1dfafcf3b1f7ad37d4428bb8ae650e9c5183b53d9821205b597939838eb0",
+      "runtime_sha256": "2e1fd419eaa7613ccbb2514f0f7020c7a97a93012fd8b95a580c0de11cbaf309",
+      "model": "gpt-6-luna",
+      "reasoning_effort": "xhigh",
+      "participants": 5,
+      "scored_comparison": false,
+      "question": "Can five agents complete the six independent jobs and inspections on the same application as the depth-one and depth-two trials without an injected inspection failure?",
+      "procedure": "Use the unchanged participant prompts and deadlines. Preserve the single outcome including pending calls, infra errors and incomplete scores. Replay the complete raw run with the same verifier."
+    },
+    "assignment_sha256": "c09a50529d75926cbf8bd249897d5a86b8f8c4bac343e2efcb9e7cc35f7dc15e",
+    "events_sha256": "92497a32e9238bd1b3df93417767297f41805f1a7e0d27042198abe4ab52a2ba",
+    "result_sha256": "71d327f489508af80404ccd789f625ee0caa861f38c6380b81dfdfec4b5d4d86",
+    "build_receipt_sha256": "d6c626178a8622aee7b4a63e705316b45b6cae435a95e37cea07f4a340d23531",
+    "compiled_projection_sha256": "aa6b32173c19454aa7d5f0b781c98f1cdffac2c9a836074a38cfbb0a2f79d8a8",
+    "participant_prompts_byte_identical_to_depth_two": true,
+    "elapsed_seconds": 200.420259625,
+    "inclusive_tokens": 2143163,
+    "participants": [
+      {
+        "participant": "DISPATCHER",
+        "tool_calls": 12,
+        "inclusive_tokens": 331378
+      },
+      {
+        "participant": "INSPECTOR",
+        "tool_calls": 26,
+        "inclusive_tokens": 645030
+      },
+      {
+        "participant": "WORKER_A",
+        "tool_calls": 18,
+        "inclusive_tokens": 440164
+      },
+      {
+        "participant": "WORKER_B",
+        "tool_calls": 14,
+        "inclusive_tokens": 352925
+      },
+      {
+        "participant": "WORKER_C",
+        "tool_calls": 14,
+        "inclusive_tokens": 373666
+      }
+    ],
+    "checked_protocol_status": "passed",
+    "capture_records": 9012,
+    "simulator_complete": true,
+    "violations": 0,
+    "simulator_effects": {
+      "do_job": 6,
+      "inspect_quality": 6
+    },
+    "effect_occurrences": [
+      {
+        "rpc_id": 23,
+        "agent": "WORKER_B",
+        "tool": "do_job",
+        "job": "beta_job_b",
+        "effect_start_row": 2885,
+        "effect_end_row": 3134,
+        "frames": [
+          429,
+          432,
+          435,
+          436,
+          438,
+          477,
+          479,
+          483,
+          481,
+          482
+        ]
+      },
+      {
+        "rpc_id": 29,
+        "agent": "WORKER_C",
+        "tool": "do_job",
+        "job": "gamma_job_c",
+        "effect_start_row": 3822,
+        "effect_end_row": 3868,
+        "frames": [
+          574,
+          577,
+          580,
+          581,
+          583,
+          591,
+          593,
+          597,
+          595,
+          596
+        ]
+      },
+      {
+        "rpc_id": 33,
+        "agent": "WORKER_A",
+        "tool": "do_job",
+        "job": "alpha_job_a",
+        "effect_start_row": 4267,
+        "effect_end_row": 4313,
+        "frames": [
+          644,
+          647,
+          650,
+          651,
+          653,
+          661,
+          663,
+          667,
+          665,
+          666
+        ]
+      },
+      {
+        "rpc_id": 37,
+        "agent": "INSPECTOR",
+        "tool": "inspect_quality",
+        "job": "alpha_job_a",
+        "effect_start_row": 4638,
+        "effect_end_row": 4643,
+        "frames": [
+          707,
+          711,
+          712,
+          713,
+          714,
+          715,
+          716
+        ]
+      },
+      {
+        "rpc_id": 47,
+        "agent": "WORKER_A",
+        "tool": "do_job",
+        "job": "beta_job_a",
+        "effect_start_row": 5525,
+        "effect_end_row": 5571,
+        "frames": [
+          840,
+          843,
+          846,
+          854,
+          858,
+          856,
+          857
+        ]
+      },
+      {
+        "rpc_id": 51,
+        "agent": "INSPECTOR",
+        "tool": "inspect_quality",
+        "job": "beta_job_b",
+        "effect_start_row": 5941,
+        "effect_end_row": 6004,
+        "frames": [
+          908,
+          910,
+          920,
+          921,
+          922,
+          924,
+          925
+        ]
+      },
+      {
+        "rpc_id": 57,
+        "agent": "INSPECTOR",
+        "tool": "inspect_quality",
+        "job": "gamma_job_c",
+        "effect_start_row": 6627,
+        "effect_end_row": 6677,
+        "frames": [
+          1010,
+          1014,
+          1022,
+          1023,
+          1024,
+          1026,
+          1027
+        ]
+      },
+      {
+        "rpc_id": 61,
+        "agent": "INSPECTOR",
+        "tool": "inspect_quality",
+        "job": "beta_job_a",
+        "effect_start_row": 6928,
+        "effect_end_row": 7171,
+        "frames": [
+          1058,
+          1060,
+          1098,
+          1099,
+          1100,
+          1102,
+          1103
+        ]
+      },
+      {
+        "rpc_id": 64,
+        "agent": "WORKER_B",
+        "tool": "do_job",
+        "job": "gamma_job_b",
+        "effect_start_row": 7045,
+        "effect_end_row": 7390,
+        "frames": [
+          1072,
+          1076,
+          1078,
+          1132,
+          1136,
+          1134,
+          1135
+        ]
+      },
+      {
+        "rpc_id": 73,
+        "agent": "INSPECTOR",
+        "tool": "inspect_quality",
+        "job": "gamma_job_b",
+        "effect_start_row": 7979,
+        "effect_end_row": 8167,
+        "frames": [
+          1217,
+          1221,
+          1250,
+          1251,
+          1252,
+          1254,
+          1255
+        ]
+      },
+      {
+        "rpc_id": 80,
+        "agent": "WORKER_C",
+        "tool": "do_job",
+        "job": "alpha_job_c",
+        "effect_start_row": 8819,
+        "effect_end_row": 8908,
+        "frames": [
+          1344,
+          1347,
+          1350,
+          1365,
+          1369,
+          1367,
+          1368
+        ]
+      },
+      {
+        "rpc_id": 85,
+        "agent": "INSPECTOR",
+        "tool": "inspect_quality",
+        "job": "alpha_job_c",
+        "effect_start_row": 9322,
+        "effect_end_row": 9616,
+        "frames": [
+          1423,
+          1427,
+          1472,
+          1473,
+          1474,
+          1476,
+          1477
+        ]
+      }
+    ],
+    "run_audit_sha256": "999e6bf27bda9a39c2e55a66b1a8d57f1020e3b9772715aea9e83d1748d5a376",
+    "effect_audit_sha256": "ab3d6c425af0e009604db622d56f5cd0655dba99a6ecae2a8991844db46d45aa",
+    "scored": false,
+    "preflight": "Receipt mismatch before any model call. Rebuilt from current sources; verified identical application binary before the assigned trial."
+  },
+  "shell_call_outcomes": {
+    "measurement": "Per participant, union of shell RPC intervals ending in a recorded reply or an explicit server cancellation. An unobserved end contributes no duration. This lower bound measures outstanding requests, not model inference time.",
+    "trials": [
+      {
+        "trial": "first-two",
+        "calls": 66,
+        "replies": 51,
+        "cancelled": 11,
+        "end_unobserved": 4,
+        "longest_observed_wait_per_participant_seconds": 741.086331334
+      },
+      {
+        "trial": "one",
+        "calls": 78,
+        "replies": 78,
+        "cancelled": 0,
+        "end_unobserved": 0,
+        "longest_observed_wait_per_participant_seconds": 47.199747999999985
+      },
+      {
+        "trial": "second-two",
+        "calls": 57,
+        "replies": 36,
+        "cancelled": 14,
+        "end_unobserved": 7,
+        "longest_observed_wait_per_participant_seconds": 1061.500082083
+      },
+      {
+        "trial": "zero",
+        "calls": 84,
+        "replies": 84,
+        "cancelled": 0,
+        "end_unobserved": 0,
+        "longest_observed_wait_per_participant_seconds": 117.392988291
+      }
+    ]
   }
 }
