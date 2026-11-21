@@ -2,7 +2,7 @@
 use crate::journal::file::{FileContents, same_path};
 use crate::{
     evidence::{Result, digest},
-    journal::{self, one},
+    journal::{self, Journal, ScoreMatches, one},
 };
 use hibana_wasip1_runtime::protocol;
 use serde_json::{Value, json};
@@ -17,7 +17,7 @@ fn field(v: &Value) -> Result<u64> {
         .filter(|v| *v <= 255)
         .ok_or_else(|| "invalid compiled operation field".into())
 }
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
     let fixture = journal.fixture();
@@ -178,16 +178,13 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     one(frames.values().filter(|f| {
                         f.direction(control, effect_owner)
                             && f.logical_label == 10
-                            && f.bytes.first().copied().map(u64::from) == Some(resource)
+                            && f.delegated_role.map(u64::from) == Some(resource)
                     }))?;
                     // EPF checks the transfer and receive occurrence. A send
                     // accepting the return does not imply its peer has received
                     // it before the caller's close reply is sent.
                     returns += 1;
-                    let event = one(journal.scored_events.iter().filter(|e| e["agent"] == agent))?;
-                    if !call.matches_score(event, &arguments) {
-                        return Err("common score differs from the actual effect".into());
-                    }
+                    score_matches.take_unique(call, &arguments)?;
                     if results
                         .insert(agent, (result.clone(), result_at, reply_at))
                         .is_some()

@@ -1,10 +1,10 @@
 //! Match committed discovery requests and replies to the actual common-world effects.
 use crate::{
     evidence::Result,
-    journal::{self, one},
+    journal::{self, Journal, ScoreMatches, one},
 };
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// Bind observed scientific tool arguments to the file and physical instrument
 /// contracts. The regulatory task adds only its own approval operation.
@@ -72,13 +72,12 @@ pub(super) fn operation(
     Some(observed)
 }
 
-pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = history.execution;
     let compiled = &history.projection["compiled"];
     let actors = history.participants;
     let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name).map(u64::from);
-    let evaluated = history.scored_events;
     if history.calls.len() != 13 || !history.simulator_complete {
         return Err("discovery history has missing effects or resource violations".into());
     }
@@ -100,7 +99,6 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
     };
 
     let mut results = BTreeMap::new();
-    let mut assigned = BTreeSet::new();
     let mut decision = None;
     let mut intervals = Vec::new();
     for call in history.calls.values() {
@@ -149,12 +147,7 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
             }
             decision = Some(output["data"]["go"].clone());
         }
-        let (receipt_index, _) = one(evaluated.iter().enumerate().filter(|(index, event)| {
-            !assigned.contains(index)
-                && call.matches_score(event, arguments)
-                && event["success"] == true
-        }))?;
-        assigned.insert(receipt_index);
+        score_matches.take_unique(call, arguments)?;
     }
     let actual = |name: &str| {
         results

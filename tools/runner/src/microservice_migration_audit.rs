@@ -1,19 +1,13 @@
 //! Match the physical 4H simulator effects to the committed requests that supplied them.
+use crate::journal::{Journal, ScoreMatches};
 use crate::{evidence::Result, journal};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let artifact = history.projection;
-    let mut result = preparation(&history, &artifact["compiled"]["roles"])?;
-    result["epf_records"] = history.execution["captured_records"].clone();
-    result["runtime_sha256"] = artifact["runtime_binary_sha256"].clone();
-    Ok(result)
-}
-
-pub(super) fn preparation(history: &journal::Journal, roles: &Value) -> Result<Value> {
+    let roles = &artifact["compiled"]["roles"];
     let role = |name: &str| crate::projection::named_id(roles, name).map(u64::from);
-    let scored = history.scored_events;
     if history.simulator_complete {
         return Err("4H score and effect inventory disagree or contain a violation".into());
     }
@@ -133,11 +127,7 @@ pub(super) fn preparation(history: &journal::Journal, roles: &Value) -> Result<V
         {
             return Err("effect actor, service or unique simulator receipt differs".into());
         }
-        journal::one(
-            scored
-                .iter()
-                .filter(|event| call.matches_score(event, args)),
-        )?;
+        score_matches.take_unique(call, args)?;
 
         request_edges.insert((file, receiver));
         reply_edges.insert((receiver, file, tool));
@@ -376,7 +366,7 @@ pub(super) fn preparation(history: &journal::Journal, roles: &Value) -> Result<V
         }
     }
     Ok(
-        json!({"scope":"tested_services_on_staging","effects":correspondence,
+        json!({"scope":"tested_services_on_staging","epf_records":history.execution["captured_records"],"runtime_sha256":artifact["runtime_binary_sha256"],"effects":correspondence,
         "simulator_complete":history.simulator_complete,"violations":[]}),
     )
 }

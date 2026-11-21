@@ -1,5 +1,7 @@
 //! Immutable transport and effect observations, shared by task auditors.
 pub(crate) mod file;
+mod score;
+pub(crate) use score::ScoreMatches;
 
 use crate::evidence::Result;
 use hibana::runtime::wire::{Payload, WirePayload};
@@ -47,7 +49,7 @@ pub(crate) struct Call<'a> {
 impl Call<'_> {
     /// Match the scoring event to the recorded call and reply. Some simulator
     /// tools publish normalized arguments; the caller supplies those exact values.
-    pub(crate) fn matches_score(&self, event: &Value, scored_arguments: &Value) -> bool {
+    fn matches_score(&self, event: &Value, scored_arguments: &Value) -> bool {
         let result = self.result.1;
         event["agent"] == self.request["agent"]
             && event["tool"] == self.tool
@@ -59,15 +61,6 @@ impl Call<'_> {
                 .get("result")
                 .is_some_and(|value| value == &result["data"])
             && event["violations"].as_array().is_some_and(Vec::is_empty)
-    }
-    /// Consume one scored occurrence. Equal calls can each use a separate equal event.
-    pub(crate) fn take_score(&self, remaining: &mut Vec<&Value>, arguments: &Value) -> Result<()> {
-        let index = remaining
-            .iter()
-            .position(|event| self.matches_score(event, arguments))
-            .ok_or_else(|| format!("missing matching score for effect {}", self.request["id"]))?;
-        remaining.swap_remove(index);
-        Ok(())
     }
 }
 /// Take the unique unused JSON frame sent on this edge inside the interval.
@@ -166,13 +159,8 @@ impl Evidence {
         }
         let (execution, labels) = crate::projection::audit(&self.projection, &self.rows)?;
         let (metadata, check) = crate::audit::task_audit(task)?;
-        let mut report = check(read_task(
-            &self.rows,
-            &self.projection,
-            &execution,
-            metadata,
-            labels,
-        )?)?;
+        let mut report =
+            read_task(&self.rows, &self.projection, &execution, metadata, labels)?.check(check)?;
         report["source_events_sha256"] = json!(self.events_hash);
         report["compiled_projection_sha256"] = json!(self.projection_hash);
         report["runtime_binary_sha256"] = self.projection["runtime_binary_sha256"].clone();
@@ -330,28 +318,16 @@ fn time(row: &Value) -> Result<f64> {
 }
 pub(crate) fn check_close_pairs(frames: &BTreeMap<u64, Frame>, pairs: &[(u64, u64)]) -> Result<()> {
     for &(vm, io) in pairs {
-        let mut requests = frames
-            .values()
-            .filter(|frame| {
-                frame.direction(vm, io) && frame.logical_label == protocol::LABEL_WASI_FD_CLOSE
-            })
-            .collect::<Vec<_>>();
-        let mut replies = frames
-            .values()
-            .filter(|frame| {
+        let pairs = file::exchanges(
+            frames,
+            |frame| frame.direction(vm, io) && frame.logical_label == protocol::LABEL_WASI_FD_CLOSE,
+            |frame| {
                 frame.direction(io, vm) && frame.logical_label == protocol::LABEL_WASI_FD_CLOSE_RET
-            })
-            .collect::<Vec<_>>();
-        requests.sort_by_key(|frame| frame.sent);
-        replies.sort_by_key(|frame| frame.sent);
-        if requests.len() != replies.len() {
-            return Err("missing or extra WASI close request/result".into());
-        }
-        for (request, reply) in requests.into_iter().zip(replies) {
-            protocol::FdCloseReq::validate_payload(Payload::new(&request.bytes))
-                .map_err(|_| "invalid WASI close request")?;
-            protocol::FdClosedRet::validate_payload(Payload::new(&reply.bytes))
-                .map_err(|_| "invalid WASI close result")?;
+            },
+        )?;
+        for ((_, request), (_, reply)) in pairs {
+            request.validate::<protocol::FdCloseReq>()?;
+            reply.validate::<protocol::FdClosedRet>()?;
             if request.bytes[0] != reply.bytes[0] {
                 return Err("WASI close request/result data mismatch".into());
             }
@@ -374,6 +350,35 @@ pub(crate) struct Journal<'a> {
 }
 
 impl<'a> Journal<'a> {
+    pub(crate) fn check(&self, task_effects: crate::audit::EffectCheck) -> Result<Value> {
+        let mut scores = ScoreMatches::new(self);
+        let report = task_effects(self, &mut scores)?;
+        scores.finish()?;
+        Ok(report)
+    }
+
+    pub(crate) fn issued_calls(&self) -> Vec<&Call<'a>> {
+        let mut ordered = self.calls.values().collect::<Vec<_>>();
+        ordered.sort_unstable_by_key(|call| call.emitted);
+        ordered
+    }
+
+    /// Measured, strictly positive intersections of the two effect intervals.
+    pub(crate) fn overlapping_effect_pairs(&self) -> BTreeMap<String, usize> {
+        let mut counts = BTreeMap::new();
+        let mut calls = self.calls.values();
+        while let Some(first) = calls.next() {
+            for second in calls.clone() {
+                if first.started.1.max(second.started.1) < first.ended.1.min(second.ended.1) {
+                    let mut tools = [first.tool, second.tool];
+                    tools.sort_unstable();
+                    *counts.entry(tools.join("+")).or_default() += 1;
+                }
+            }
+        }
+        counts
+    }
+
     pub(crate) fn row_count(&self) -> usize {
         self.rows.len()
     }
@@ -420,7 +425,7 @@ pub(crate) fn effect_checker<'a>(
     let contracts = crate::projection::contracts(&artifact["compiled"])?;
     Ok(move |rows: &[Value]| {
         let frames = crate::projection::bind(artifact, rows, &contracts)?;
-        check(read_task(rows, artifact, dynamic, metadata, frames)?)
+        read_task(rows, artifact, dynamic, metadata, frames)?.check(check)
     })
 }
 
@@ -877,14 +882,10 @@ mod tests {
             from_receipts(&rows, (&Value::Null, Default::default()), &actors, &dynamic).unwrap();
         let call = &journal.calls[&1];
         assert!(call.matches_score(&scored, &args));
-        let mut repeated = vec![&scored, &scored];
-        assert!(
-            call.take_score(&mut repeated, &request["arguments"])
-                .is_err()
-        );
-        call.take_score(&mut repeated, &args).unwrap();
-        call.take_score(&mut repeated, &args).unwrap();
-        assert!(call.take_score(&mut repeated, &args).is_err());
+        assert!(journal.check(|_, _| Ok(Value::Null)).is_err());
+        let mut unpaired = ScoreMatches::new(&journal);
+        assert!(unpaired.take(call, &request["arguments"]).is_err());
+        assert!(unpaired.finish().is_err());
         assert!(!call.matches_score(&scored, &request["arguments"]));
         for field in ["agent", "tool", "args", "success", "result", "violations"] {
             let mut changed = scored.clone();
@@ -922,6 +923,17 @@ mod tests {
             &dynamic,
         )
         .unwrap();
+        assert_eq!(
+            paired.overlapping_effect_pairs()["write_section+write_section"],
+            1
+        );
+        let mut matches = ScoreMatches::new(&paired);
+        assert!(matches.take_unique(&paired.calls[&1], &args).is_err());
+        assert_eq!(matches.take(&paired.calls[&1], &args).unwrap(), 0);
+        assert!(matches.take(&paired.calls[&1], &args).is_err());
+        assert!(matches.take_at(0, &paired.calls[&2], &args).is_err());
+        matches.take_at(1, &paired.calls[&2], &args).unwrap();
+        matches.finish().unwrap();
         assert!(paired.calls[&1].started.0 < paired.calls[&2].started.0);
         assert!(paired.calls[&2].result.0 < paired.calls[&1].ended.0);
         for (field, value) in [

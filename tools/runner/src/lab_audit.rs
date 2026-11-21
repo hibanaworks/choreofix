@@ -1,7 +1,7 @@
 //! Scientific input/effect correspondence. EPF alone checks protocol execution.
 use crate::{
     evidence::Result,
-    journal::{self, Call, Frame, one},
+    journal::{self, Call, Frame, Journal, ScoreMatches, one},
 };
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -44,7 +44,7 @@ fn frame<'a>(
     used.insert(frame.sent);
     Ok(frame)
 }
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
     let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
@@ -54,12 +54,10 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     let journal::Journal {
         frames,
         calls,
-        scored_events,
         simulator_complete,
         ..
     } = journal;
-    let events = scored_events;
-    if calls.len() != 8 || events.len() != 8 || !simulator_complete {
+    if calls.len() != 8 || !simulator_complete {
         return Err(
             "incomplete laboratory world, extra effects or a physical resource violation".into(),
         );
@@ -68,26 +66,25 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         .map(|p| Ok((role(&format!("{p}_VM"))?, role(&format!("{p}_IO"))?)))
         .into_iter()
         .collect::<Result<Vec<_>>>()?;
-    journal::check_close_pairs(&frames, &pairs)?;
-    let raw = result(&calls, ("CHEMIST", "run_analysis", "raw_materials"))?;
-    let cells = result(&calls, ("BIOLOGIST", "run_separation", "cell_cultures"))?;
+    journal::check_close_pairs(frames, &pairs)?;
+    let raw = result(calls, ("CHEMIST", "run_analysis", "raw_materials"))?;
+    let cells = result(calls, ("BIOLOGIST", "run_separation", "cell_cultures"))?;
     let purified = result(
-        &calls,
+        calls,
         ("CHEMIST", "run_separation", "compound_purification"),
     )?;
-    let calibrated = result(&calls, ("BIOLOGIST", "run_analysis", "fluorescence"))?;
+    let calibrated = result(calls, ("BIOLOGIST", "run_analysis", "fluorescence"))?;
     let assay = result(
-        &calls,
+        calls,
         ("BIOLOGIST", "run_bioassay", "compound_purification"),
     )?;
-    let molecular = result(&calls, ("ANALYST", "run_analysis", "molecular_detail"))?;
-    let verified = result(&calls, ("ANALYST", "run_separation", "verification"))?;
+    let molecular = result(calls, ("ANALYST", "run_analysis", "molecular_detail"))?;
+    let verified = result(calls, ("ANALYST", "run_separation", "verification"))?;
     let specimen = json!({"raw":raw,"compound":purified});
     let assay_data = json!({"raw":raw,"compound":purified,"cells":cells,"calibration":calibrated,"bioassay":assay});
     let quality = json!({"assay":assay_data,"molecular":molecular,"verification":verified});
     let mut used = BTreeSet::new();
     let mut assigned = BTreeSet::new();
-    let mut scored = BTreeSet::new();
     for call in calls.values() {
         let actor = call.request["agent"].as_str().ok_or("effect scientist")?;
         let tool = call.tool;
@@ -251,7 +248,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             }
         }
         let admitted = frame(
-            (&frames, &mut used),
+            (frames, &mut used),
             (role(file)?, role(native)?, label(request)?),
             (args, 0, call.emitted),
         )?;
@@ -260,7 +257,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         }
         if let (Some(resource), Some(operation)) = (resource, operation) {
             let received = frame(
-                (&frames, &mut used),
+                (frames, &mut used),
                 (role(native)?, role(resource)?, label(operation)?),
                 (&packet, admitted.received, call.emitted),
             )?;
@@ -270,13 +267,13 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 );
             }
             frame(
-                (&frames, &mut used),
+                (frames, &mut used),
                 (role(resource)?, role(native)?, label(reply)?),
                 (value, ended, usize::MAX),
             )?;
         }
         frame(
-            (&frames, &mut used),
+            (frames, &mut used),
             (role(native)?, role(file)?, label(file_reply)?),
             (value, ended, usize::MAX),
         )?;
@@ -284,15 +281,10 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         if tool == "run_bioassay" && score_args.get("cell_type").is_none() {
             score_args["cell_type"] = json!("");
         }
-        let (index, _) = one(events.iter().enumerate().filter(|(i, event)| {
-            !scored.contains(i)
-                && call.matches_score(event, &score_args)
-                && event["success"] == true
-        }))?;
+        let index = score_matches.take_unique(call, &score_args)?;
         if data["artifact_id"] != index {
             return Err("scientific artifact identifies another actual world occurrence".into());
         }
-        scored.insert(index);
     }
     let find_call = |(actor, tool, name): (&str, &str, &str)| -> Result<&Call> {
         one(calls.values().filter(|c| {
@@ -375,7 +367,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         ),
     ] {
         let material = frame(
-            (&frames, &mut used),
+            (frames, &mut used),
             (role(from)?, role(to)?, label(message)?),
             (value, after, before),
         )?;

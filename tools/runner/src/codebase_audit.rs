@@ -2,7 +2,7 @@
 //! Observations are consumed once; no holder, phase or workflow is replayed.
 use crate::{
     evidence::{Result, save},
-    journal::{Call, Frame, one},
+    journal::{Call, Frame, Journal, ScoreMatches, one},
 };
 use serde_json::{Value, json};
 use std::{
@@ -45,7 +45,7 @@ fn prior<'a>(calls: &'a BTreeMap<u64, Call>, call: &Call, tool: &str) -> Result<
         .ok_or("missing actual completed input")?;
     Ok(earlier.result.1)
 }
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let fixture = journal.fixture();
@@ -72,7 +72,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     let mut used = BTreeSet::new();
     let mut seen = BTreeSet::new();
     let mut latest_tests = BTreeMap::new();
-    let mut score_events = journal.scored_events.iter().collect::<Vec<_>>();
     let mut commits = Vec::new();
     let mut expected_returns = BTreeMap::<u64, usize>::new();
     let members = compiled["participants"].as_object().ok_or("participants")?;
@@ -345,11 +344,10 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             }
             _ => unreachable!(),
         }
-        call.take_score(&mut score_events, args)?;
+        score_matches.take(call, args)?;
     }
     let passed = latest_tests.len() == participants && latest_tests.values().all(|v| *v);
-    if !score_events.is_empty()
-        || seen.len() != 4 * participants
+    if seen.len() != 4 * participants
         || latest_tests.len() != participants
         || journal.simulator_complete != passed
         || used_decisions.len() != decisions.len()

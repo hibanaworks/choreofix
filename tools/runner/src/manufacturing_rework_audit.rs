@@ -1,12 +1,12 @@
 //! Match workshop effects to individual file and equipment receives in the recorded execution.
 use crate::{
     evidence::Result,
-    journal::{self, Frame},
+    journal::{self, Frame, Journal, ScoreMatches},
 };
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let artifact = history.projection;
     let compiled = &artifact["compiled"];
     let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
@@ -16,11 +16,9 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
     let gauge = role("GAUGE")?;
     let readout = role("READOUT")?;
     let cabinet = role("CABINET")?;
-    let world = history.scored_events;
     let mut calls = history.calls.iter().collect::<Vec<_>>();
     calls.sort_by_key(|(_, c)| c.emitted);
     let mut spent = BTreeSet::new();
-    let mut scored = BTreeSet::new();
     let mut request_edges = BTreeSet::new();
     let mut evidence = Vec::new();
     // A part, gauge reading and work order are real simulator outputs kept for correspondence.
@@ -55,15 +53,7 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
         if call.request["agent"] != expected_agent || result["tool_name"] != tool {
             return Err("workshop effect executed for the wrong participant".into());
         }
-        let (score_idx, _) = journal::one(
-            world
-                .iter()
-                .enumerate()
-                .filter(|(_, s)| call.matches_score(s, args)),
-        )?;
-        if !scored.insert(score_idx) {
-            return Err("workshop score reused".into());
-        }
+        score_matches.take_unique(call, args)?;
         let mut matched = Vec::new();
         // Pick the next unconsumed occurrence on this logical edge. Equal arguments can recur.
         let mut frame = |from: u64,

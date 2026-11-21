@@ -1,15 +1,13 @@
 //! Bind 13H effects to committed file and instrument requests and actual replies.
-use crate::{
-    evidence::Result,
-    journal::{self, one},
-};
+use crate::journal::{Journal, ScoreMatches};
+use crate::{evidence::Result, journal};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, ops::Range};
 
 type Edge = (&'static str, &'static str, &'static str);
 type Instrument = (&'static str, &'static str, &'static str, &'static str);
 
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let journal_end = journal.row_count();
@@ -20,11 +18,9 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     let journal::Journal {
         frames,
         calls,
-        scored_events,
         simulator_complete,
         ..
     } = journal;
-    let score_events = scored_events;
     let pairs = [
         ("CHEM_VM", "CHEMIST_IO"),
         ("BIO_VM", "BIOLOGIST_IO"),
@@ -35,7 +31,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     .into_iter()
     .map(|(vm, io)| Ok((role(vm)?, role(io)?)))
     .collect::<Result<Vec<_>>>()?;
-    journal::check_close_pairs(&frames, &pairs)?;
+    journal::check_close_pairs(frames, &pairs)?;
 
     let mut used = BTreeSet::new();
     let mut relevant = BTreeSet::new();
@@ -57,9 +53,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         used.insert(*id);
         Ok((frame.received, frame.value()?))
     };
-    let mut scored = BTreeSet::new();
-    let mut ordered = calls.values().collect::<Vec<_>>();
-    ordered.sort_by_key(|call| call.emitted);
+    let ordered = journal.issued_calls();
     let mut inspection = None;
     let mut terminal = None;
     let mut final_validation = None;
@@ -355,15 +349,12 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         } else {
             input
         };
-        let (index, _) = one(score_events.iter().enumerate().filter(|(index, event)| {
-            !scored.contains(index) && call.matches_score(event, scored_input)
-        }))?;
-        scored.insert(index);
+        score_matches.take_unique(call, scored_input)?;
     }
     let (at, terminal) = terminal.ok_or("missing actual scientific verdict")?;
     let complete = terminal["success"] == true;
     if inspection.is_none()
-        || simulator_complete != complete
+        || *simulator_complete != complete
         || complete != final_validation.is_some()
         || final_validation.is_some_and(|(validation, result)| {
             validation <= at
@@ -396,7 +387,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         }
         terminal
     };
-    for (&id, frame) in &frames {
+    for (&id, frame) in frames {
         let from = frame.source;
         let to = frame.target;
         if relevant.contains(&(from, to, u64::from(frame.logical_label))) && !used.contains(&id) {

@@ -1,9 +1,10 @@
 //! Connect each 15E effect to the guest request, instrument and returned result of this run.
+use crate::journal::{Journal, ScoreMatches};
 use crate::{evidence::Result, journal};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let artifact = journal.projection;
     let roles = &artifact["compiled"]["roles"];
     let role = |name: &str| crate::projection::named_id(roles, name).map(u64::from);
@@ -20,14 +21,11 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     .map(|(a, b)| Ok((role(a)?, role(b)?)))
     .collect::<Result<Vec<_>>>()?;
     journal::check_close_pairs(&journal.frames, &pairs)?;
-    let events = journal.scored_events;
     if !journal.simulator_complete {
         return Err("incomplete wafer score or unmatched effects".into());
     }
     let mut used = BTreeSet::new();
-    let mut scores = BTreeSet::new();
-    let mut orders = journal.calls.values().collect::<Vec<_>>();
-    orders.sort_by_key(|c| c.emitted);
+    let orders = journal.issued_calls();
     let mut evidence = Vec::new();
     let mut physical_releases = Vec::new();
     for call in orders {
@@ -288,12 +286,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             instrument.extend([sample, response]);
         }
         let (response, _) = take(reply_from, file, reply, result, returned, usize::MAX)?;
-        let score_index = events
-            .iter()
-            .enumerate()
-            .position(|(i, e)| !scores.contains(&i) && call.matches_score(e, args))
-            .ok_or("effect missing from common wafer score")?;
-        scores.insert(score_index);
+        let score_index = score_matches.take(call, args)?;
         evidence.push(json!({"agent":agent,"tool":tool,"operation":name,"input_frame":input,"result_frame":response,"instrument_frames":instrument,"success":ok,"receipt":result["data"]["receipt"],"score_index":score_index}));
     }
     for (release, inputs, monitor) in physical_releases {

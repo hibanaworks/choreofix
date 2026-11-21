@@ -1,9 +1,10 @@
 //! Check 16M effects against the selected executable's committed requests and replies.
+use crate::journal::{Journal, ScoreMatches};
 use crate::{evidence::Result, journal::one};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, ops::Range};
 
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let journal_end = journal.row_count();
@@ -33,7 +34,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     };
 
     let mut effects = Vec::new();
-    let mut scored = BTreeSet::new();
     for call in journal.calls.values() {
         let agent = call.request["agent"].as_str().ok_or("pipeline agent")?;
         let tool = call.tool;
@@ -42,14 +42,13 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         let receipt = result["data"]["receipt"]
             .as_u64()
             .ok_or("common effect receipt")?;
-        let observed = one(score
+        let (index, observed) = one(score
             .iter()
-            .filter(|event| event["result"]["receipt"] == receipt))
+            .enumerate()
+            .filter(|(_, event)| event["result"]["receipt"] == receipt))
         .map_err(|_| "common score receipt is missing or duplicated")?;
-        if !scored.insert(receipt)
-            || !call.matches_score(observed, arguments)
-            || observed["completed_at"].as_f64().is_none()
-        {
+        score_matches.take_at(index, call, arguments)?;
+        if observed["completed_at"].as_f64().is_none() {
             return Err("common score changed the actual pipeline effect".into());
         }
 

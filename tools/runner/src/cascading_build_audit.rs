@@ -1,5 +1,6 @@
 //! Offline actual-data/receipt correspondence; EPF alone interprets the source.
 use crate::evidence::{Result, save};
+use crate::journal::{Journal, ScoreMatches};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -8,7 +9,7 @@ use std::{
     path::Path,
 };
 
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let compiled = &artifact["compiled"];
@@ -38,10 +39,9 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         ["CoreBuilt", "ModelsBuilt"],
         ["ConfigBuilt", "ModelsBuilt"],
     ];
-    let crate::journal::Journal {
+    let Journal {
         frames,
         calls,
-        scored_events,
         simulator_complete,
         ..
     } = journal;
@@ -50,9 +50,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     }
     let mut used = BTreeSet::new();
     let mut file_requests = 0;
-    let mut scored = scored_events.iter().collect::<Vec<_>>();
-    let mut ordered: Vec<_> = calls.values().collect();
-    ordered.sort_by_key(|call| call.emitted);
+    let ordered = journal.issued_calls();
     let mut objects = BTreeMap::<String, Value>::new();
     let mut object_ids = BTreeSet::new();
     let mut tested_objects = BTreeSet::new();
@@ -65,7 +63,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         let tool = call.tool;
         let args = &call.request["arguments"];
         let (at, result) = call.result;
-        call.take_score(&mut scored, args)?;
+        score_matches.take(call, args)?;
         if args.as_object().is_none_or(|fields| fields.len() != 1)
             || result["tool_name"] != tool
             || result["data"]["agent"] != agent
@@ -383,8 +381,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             links.push(call);
         }
     }
-    if !scored.is_empty()
-        || links.len() != 1
+    if links.len() != 1
         || ordered
             .last()
             .is_none_or(|last| last.tool != "link_modules")
@@ -642,7 +639,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             .filter(|(_, f)| f.direction(compiler, integrator) && f.logical_label == frozen_label)
             .collect::<Vec<_>>();
         if candidates.len() != 1
-            || candidates[0].1.bytes.first() != Some(&(role(resource)? as u8))
+            || candidates[0].1.delegated_role.map(u64::from) != Some(role(resource)?)
             || candidates[0].1.sent <= finish.received
             || candidates[0].1.received >= links[0].emitted
         {

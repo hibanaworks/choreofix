@@ -1,7 +1,7 @@
 //! Actual file requests, material receipts, effects and replies; EPF checks execution.
 use crate::{
     evidence::{Result, save},
-    journal::{Call, Frame, one, take_json_frame},
+    journal::{Call, Frame, Journal, ScoreMatches, one, take_json_frame},
 };
 use serde_json::{Value, json};
 use std::{
@@ -69,7 +69,7 @@ fn business(frame: &Frame, roles: &BTreeSet<u64>) -> bool {
         && frame.value().is_ok_and(|v| v.is_object())
 }
 
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let journal_end = journal.row_count();
     let compiled = &journal.projection["compiled"];
@@ -78,10 +78,9 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     let fixture = journal.fixture();
     let actors = journal.participants;
 
-    let crate::journal::Journal {
+    let Journal {
         frames,
         calls,
-        scored_events,
         simulator_complete,
         ..
     } = journal;
@@ -98,16 +97,14 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     .into_iter()
     .map(|(vm, io)| Ok((role(vm)?, role(io)?)))
     .collect::<Result<Vec<_>>>()?;
-    crate::journal::check_close_pairs(&frames, &pairs)?;
+    crate::journal::check_close_pairs(frames, &pairs)?;
     let roles = BUSINESS_ROLES
         .into_iter()
         .map(role)
         .collect::<Result<BTreeSet<_>>>()?;
-    let mut scored = scored_events.iter().collect::<Vec<_>>();
     let mut used = BTreeSet::new();
     let mut publication_inputs = BTreeSet::new();
-    let mut ordered = calls.values().collect::<Vec<_>>();
-    ordered.sort_by_key(|call| call.emitted);
+    let ordered = journal.issued_calls();
     for call in &ordered {
         let tool = call.tool;
         let f = feature(call)?;
@@ -180,7 +177,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             "run_tests" => json!({"suite":target(call)?}),
             _ => unreachable!(),
         };
-        call.take_score(&mut scored, &score_args)?;
+        score_matches.take(call, &score_args)?;
         let next = ordered
             .iter()
             .filter(|other| {
@@ -224,7 +221,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         };
         let merge = tool == "merge_code";
         let request = take_json_frame(
-            (&frames, &mut used),
+            (frames, &mut used),
             (
                 from,
                 if merge { role("MERGE_REQUESTS")? } else { to },
@@ -234,7 +231,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         )?;
         if merge {
             let authorized = take_json_frame(
-                (&frames, &mut used),
+                (frames, &mut used),
                 (
                     role("REPO_OWNER")?,
                     repo,
@@ -250,7 +247,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             return Err("effect before its checked request receive".into());
         }
         take_json_frame(
-            (&frames, &mut used),
+            (frames, &mut used),
             (to, from, &[label(&reply_name)?]),
             (result, at, next),
         )?;
@@ -270,7 +267,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     ),
                 ] {
                     take_json_frame(
-                        (&frames, &mut used),
+                        (frames, &mut used),
                         (repo, peer, &[label(&message)?]),
                         (result, at, next),
                     )?;
@@ -280,7 +277,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 let source = result["data"]["source_receipt"]
                     .as_u64()
                     .ok_or("candidate receipt")?;
-                let implementation = material(&calls, "implement_feature", source)?;
+                let implementation = material(calls, "implement_feature", source)?;
                 let implemented = implementation.result.1;
                 if feature(implementation)? != f
                     || implementation.ended.0 >= call.started.0
@@ -293,7 +290,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         return Err("test definition result".into());
                     }
                     take_json_frame(
-                        (&frames, &mut used),
+                        (frames, &mut used),
                         (environment, repo, &[label(&format!("Tested{suffix}"))?]),
                         (result, at, next),
                     )?;
@@ -323,7 +320,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     if result["success"] == true && u64::from(accepted.logical_label) == outcomes[0]
                     {
                         take_json_frame(
-                            (&frames, &mut used),
+                            (frames, &mut used),
                             (
                                 reviewer,
                                 role(if f == 0 {
@@ -343,7 +340,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         environment,
                     ] {
                         take_json_frame(
-                            (&frames, &mut used),
+                            (frames, &mut used),
                             (repo, peer, &[label(&format!("ReviewFeedback{suffix}"))?]),
                             (result, committed, next),
                         )?;
@@ -352,14 +349,14 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             }
             "merge_code" => {
                 let implementation = material(
-                    &calls,
+                    calls,
                     "implement_feature",
                     result["data"]["source_receipt"]
                         .as_u64()
                         .ok_or("merge candidate")?,
                 )?;
                 let review = material(
-                    &calls,
+                    calls,
                     "code_review",
                     result["data"]["review_receipt"]
                         .as_u64()
@@ -384,7 +381,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     );
                 }
                 let ready = take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         reviewer,
                         merge_file,
@@ -439,7 +436,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         if frame.value()? != *test {
                             return Err("publication changed a received test definition".into());
                         }
-                        let actual = material(&calls, "write_tests", receipt(test)?)?;
+                        let actual = material(calls, "write_tests", receipt(test)?)?;
                         if feature(actual)? != index
                             || actual.result.1 != test
                             || actual.ended.0 >= call.started.0
@@ -459,7 +456,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             }
             "run_tests" => {
                 let merge = material(
-                    &calls,
+                    calls,
                     "merge_code",
                     result["data"]["publication_event"]
                         .as_u64()
@@ -504,7 +501,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     }
                 }
                 let incoming = take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         build,
                         role("CI_FILE")?,
@@ -529,23 +526,23 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     }
                 ))?;
                 let gate = take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (build, role("REPO_OWNER")?, &[decision]),
                     (result, at, next),
                 )?;
                 let to_reviewer = take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (build, publisher, &[label(&format!("CiResult{suffix}"))?]),
                     (result, gate.sent, next),
                 )?;
                 let outcome = take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (reviewer, repo, &[decision]),
                     (result, to_reviewer.received, next),
                 )?;
                 let committed = outcome.received;
                 take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (repo, build, &[decision]),
                     (result, committed, next),
                 )?;
@@ -557,7 +554,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     environment,
                 ] {
                     take_json_frame(
-                        (&frames, &mut used),
+                        (frames, &mut used),
                         (publisher, peer, &[label("CiUpdate")?]),
                         (result, outcome.sent, next),
                     )?;
@@ -571,25 +568,15 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         .filter(|f| business(f, &roles))
         .map(|f| f.sent)
         .collect::<BTreeSet<_>>();
-    if used != actual || !scored.is_empty() {
+    if used != actual {
         return Err("missing, extra, duplicated or unmatched actual business data".into());
-    }
-    let mut overlaps = BTreeMap::<String, usize>::new();
-    for (i, a) in ordered.iter().enumerate() {
-        for b in ordered.iter().skip(i + 1) {
-            if a.started.1.max(b.started.1) < a.ended.1.min(b.ended.1) {
-                let mut tools = [a.tool, b.tool];
-                tools.sort();
-                *overlaps.entry(tools.join("+")).or_default() += 1;
-            }
-        }
     }
     Ok(
         json!({"status":"passed","task":"6M","kind":"completed_actual_wasi_feature_delivery_trace",
         "depth":fixture["depth"],"domain_calls":calls.len(),"carrier_frames":frames.len(),"guest_exits":actors.len(),
         "direct_file_requests_and_replies":true,"effect_receives_bound_to_checked_occurrences":true,
         "actual_candidate_review_test_and_ci_receipts":true,"simulator_complete":true,"violations":0,
-        "overlapping_effect_pairs":overlaps,"dynamic_protocol":dynamic,"scored_benchmark":false}),
+        "overlapping_effect_pairs":journal.overlapping_effect_pairs(),"dynamic_protocol":dynamic,"scored_benchmark":false}),
     )
 }
 

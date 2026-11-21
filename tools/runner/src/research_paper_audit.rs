@@ -1,4 +1,5 @@
 //! Join the 3M operation files, their committed Endpoint receives and real effects.
+use crate::journal::{Journal, ScoreMatches};
 use crate::{evidence::Result, journal};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, ops::Range};
@@ -27,7 +28,7 @@ const CHAPTERS: [(&str, &str, &str, &str, &str); 3] = [
     ),
 ];
 
-pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = history.execution;
     let artifact = history.projection;
     let journal_end = history.row_count();
@@ -36,7 +37,6 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
     let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |table: &Value, name: &str| crate::projection::named_id(table, name).map(u64::from);
     let labels = &compiled["labels"];
-    let evaluated = history.scored_events;
     if !history.simulator_complete {
         return Err("incomplete paper score or resource violation".into());
     }
@@ -83,7 +83,6 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
     };
     let mut calls = history.calls.iter().collect::<Vec<_>>();
     calls.sort_by_key(|(_, call)| call.emitted);
-    let mut used_scores = BTreeSet::new();
     let mut effects = Vec::new();
     let mut references = json!({});
     let mut facts = json!({});
@@ -99,10 +98,7 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
         let (result_at, output) = call.result;
         let success = output["success"].as_bool().ok_or("paper verdict")?;
         let before = call.emitted.min(start);
-        let score = journal::one(evaluated.iter().enumerate().filter(|(index, event)| {
-            !used_scores.contains(index) && call.matches_score(event, arguments)
-        }))?;
-        used_scores.insert(score.0);
+        let score = score_matches.take_unique(call, arguments)?;
         intervals.push((
             crate::oracle::resources_for_call(&metadata, agent, call.request)?,
             started,
@@ -294,7 +290,7 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
             "request_frame":request_id,"request_commit":request.received,
             "request_occurrence":history.frames[&request_id].receipt["occurrence"],"result_frame":reply_id,
             "result_commit":reply.received,"result_occurrence":history.frames[&reply_id].receipt["occurrence"],
-            "chapter_receipts":authorities,"score_event":score.0}),
+            "chapter_receipts":authorities,"score_event":score}),
         );
     }
     for (chapter, (_, _, _, file, _)) in CHAPTERS.iter().enumerate() {

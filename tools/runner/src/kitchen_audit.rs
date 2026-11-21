@@ -1,4 +1,5 @@
 //! Actual file/resource/material receives and effects; EPF owns source execution.
+use crate::journal::{Journal, ScoreMatches};
 use crate::{
     evidence::{Result, save},
     journal::Frame,
@@ -22,13 +23,13 @@ fn take<'a>(
     }
     Ok((id, frame))
 }
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
 
     let name =
         |group: &str, key: &str| crate::projection::named_id(&compiled[group], key).map(u64::from);
-    let crate::journal::Journal {
+    let Journal {
         frames,
         calls,
         scored_events,
@@ -44,7 +45,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         ("CHEF_C", "C", "dessert", "glaze", "CHEF_B", "sauce"),
     ];
     let mut used = BTreeSet::new();
-    let mut scored_used = BTreeSet::new();
     let mut bases = BTreeMap::new();
     let mut ingredients = BTreeMap::new();
     let mut combinations = Vec::new();
@@ -97,7 +97,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 return Err("kitchen effect differs from the original assignment".into());
             }
             let request_label = name("labels", &request_name)? as u8;
-            let (_, request) = take(&frames, &mut used, |f| {
+            let (_, request) = take(frames, &mut used, |f| {
                 f.direction(file, service) && f.logical_label == request_label
             })?;
             if request.value()? != args || request.received >= call.emitted {
@@ -121,21 +121,11 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             {
                 return Err("kitchen result differs from actual assigned effect".into());
             }
-            let score_index = scored
-                .iter()
-                .enumerate()
-                .find(|(index, event)| {
-                    !scored_used.contains(index)
-                        && call.matches_score(event, &args)
-                        && event["success"] == true
-                })
-                .map(|(index, _)| index)
-                .ok_or("world score differs from the kitchen effect")?;
-            scored_used.insert(score_index);
+            let score_index = score_matches.take(call, &args)?;
             let (_, start) = call.started;
             let (_, end) = call.ended;
             let reply_label = name("labels", &reply_name)? as u8;
-            let (_, reply) = take(&frames, &mut used, |f| {
+            let (_, reply) = take(frames, &mut used, |f| {
                 f.direction(service, file) && f.logical_label == reply_label
             })?;
             if reply.value()? != *result || reply.sent <= result_at {
@@ -148,10 +138,10 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     }
                     let actual_label = name("labels", &format!("{prefix}Request{letter}"))? as u8;
                     let response_label = name("labels", &format!("{prefix}Result{letter}"))? as u8;
-                    let (_, actual) = take(&frames, &mut used, |f| {
+                    let (_, actual) = take(frames, &mut used, |f| {
                         f.direction(resource, actor) && f.logical_label == actual_label
                     })?;
-                    let (_, response) = take(&frames, &mut used, |f| {
+                    let (_, response) = take(frames, &mut used, |f| {
                         f.direction(actor, resource) && f.logical_label == response_label
                     })?;
                     if actual.value()? != args
@@ -167,7 +157,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             } else if tool == "prepare_ingredient" {
                 let consumer = name("roles", recipient)?;
                 let ready_label = name("labels", material)? as u8;
-                let (_, ready) = take(&frames, &mut used, |f| {
+                let (_, ready) = take(frames, &mut used, |f| {
                     f.direction(prep, consumer) && f.logical_label == ready_label
                 })?;
                 if ready.value()? != *result || ready.sent <= result_at {
@@ -240,10 +230,9 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         .difference(&owned_labels)
         .copied()
         .collect::<BTreeSet<_>>();
-    if scored_used.len() != scored.len()
-        || frames.iter().any(|(id, frame)| {
-            business.contains(&u64::from(frame.logical_label)) && !used.contains(id)
-        })
+    if frames
+        .iter()
+        .any(|(id, frame)| business.contains(&u64::from(frame.logical_label)) && !used.contains(id))
     {
         return Err("unmatched kitchen effect or business occurrence".into());
     }

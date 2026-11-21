@@ -336,8 +336,7 @@ async fn run_wash_order(
     let audit = projection::check_dynamic(&artifact, &rows)?;
     save(&output.join("epf.json"), &audit)?;
     let history = journal::read(&rows, &artifact, &audit)?;
-    let roles = &artifact["compiled"]["roles"];
-    let effects = crate::microservice_migration_audit::preparation(&history, roles)?;
+    let effects = history.check(crate::microservice_migration_audit::check)?;
     save(&output.join("effect-receipts.json"), &effects)?;
     if recovery == Some((1, 2)) {
         let failed = journal::one(
@@ -391,6 +390,7 @@ async fn run_wash_order(
             "{err}"
         );
     }
+    let roles = &artifact["compiled"]["roles"];
     let file = roles["DEVOPS_FILE"].as_u64().ok_or("DevOps file role")?;
     let schemas = roles["STAGING_OWNER"]
         .as_u64()

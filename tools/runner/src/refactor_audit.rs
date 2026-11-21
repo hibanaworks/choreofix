@@ -1,7 +1,7 @@
 //! Code-content and actual effect correspondence; EPF owns protocol execution.
 use crate::{
     evidence::Result,
-    journal::{self, Call, one, take_json_frame},
+    journal::{self, Call, Journal, ScoreMatches, one, take_json_frame},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -87,7 +87,7 @@ fn checked(value: &Value, module: &str, hash: &str) -> Result<()> {
     }
     Ok(())
 }
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let projection = journal.projection;
     let c = &projection["compiled"];
@@ -111,8 +111,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         .map(|n| Ok((role(&format!("{n}_VM"))?, role(&format!("{n}_IO"))?)))
         .into_iter()
         .collect::<Result<Vec<_>>>()?;
-    journal::check_close_pairs(&frames, &pairs)?;
-    let mut scored = scored_events.iter().collect::<Vec<_>>();
+    journal::check_close_pairs(frames, &pairs)?;
     let mut used = BTreeSet::new();
     for (suffix, module) in [("A", "module_a"), ("B", "module_b")] {
         let candidate_label = label(&format!("Candidate{suffix}"))?;
@@ -139,7 +138,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             .1;
         let snapshot_value = snapshot.value()?;
         if snapshot_value != latest.result.1["data"]["working_candidates"]
-            || snapshot_value[module] != candidate(&calls, module, at)?
+            || snapshot_value[module] != candidate(calls, module, at)?
         {
             return Err("snapshot differs from the actual repository contents".into());
         }
@@ -229,7 +228,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             _ => return Err("unknown original effect".into()),
         };
         let input = take_json_frame(
-            (&frames, &mut used),
+            (frames, &mut used),
             (from, to, &[label(&request)?]),
             (args, 0, call.emitted),
         )?;
@@ -237,7 +236,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             return Err("effect preceded its checked receive".into());
         }
         take_json_frame(
-            (&frames, &mut used),
+            (frames, &mut used),
             (to, from, &[label(&reply)?]),
             (value, at, usize::MAX),
         )?;
@@ -246,7 +245,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             "code_review" => json!({"target":args["pr_id"]}),
             _ => args.clone(),
         };
-        call.take_score(&mut scored, &score_args)?;
+        score_matches.take(call, &score_args)?;
         match tool {
             "design_proposal" => {
                 if data["proposal"] != args["title"] || !data["document"].is_string() {
@@ -262,7 +261,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 }
             }
             "code_review" | "run_tests" => {
-                let hash = candidate(&calls, module, call.started.0)?;
+                let hash = candidate(calls, module, call.started.0)?;
                 checked(value, module, &hash)?;
                 let repo = role("REPO_OWNER")?;
                 let ready_label = label(&format!(
@@ -283,7 +282,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 }
                 used.insert(ready.sent);
                 take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         to,
                         role("REPO_OWNER")?,
@@ -299,7 +298,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     (value, at, usize::MAX),
                 )?;
                 take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         role("REPO_OWNER")?,
                         role(&format!("{suffix}_FILE"))?,
@@ -316,7 +315,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 )?;
             }
             "merge_code" => {
-                let hash = candidate(&calls, module, call.started.0)?;
+                let hash = candidate(calls, module, call.started.0)?;
                 if data["branch"] != module
                     || data["candidate_sha256"] != hash
                     || data["published_candidates"][module] != hash
@@ -366,7 +365,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 let admitted = json!({"arguments":args,
                     "review":validation["review"],"test":validation["test"]});
                 let publication = take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         role("REPO_OWNER")?,
                         role("REPO")?,
@@ -378,7 +377,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     return Err("publication effect preceded its evidence-bearing receive".into());
                 }
                 take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         role("REPO")?,
                         role("REPO_OWNER")?,
@@ -417,9 +416,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         {
             return Err("unused or extra business observation".into());
         }
-    }
-    if !scored.is_empty() {
-        return Err("unused common-scored effects".into());
     }
     Ok(
         json!({"status":"passed","task":"4M","domain_calls":calls.len(),"violations":0,"simulator_complete":true,

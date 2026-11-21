@@ -1,4 +1,5 @@
 //! Bind actual 14M requests, effects and replies to EPF-checked receives.
+use crate::journal::{Journal, ScoreMatches};
 use crate::{drug_discovery_audit::operation, evidence::Result, journal};
 use serde_json::{Value, json};
 use std::{
@@ -6,7 +7,7 @@ use std::{
     ops::Range,
 };
 
-pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = history.execution;
     let artifact = history.projection;
     let journal_end = history.row_count();
@@ -15,7 +16,6 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
 
     let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name).map(u64::from);
-    let evaluated = history.scored_events;
     if !history.simulator_complete {
         return Err("incomplete regulatory score or resource violation".into());
     }
@@ -55,15 +55,13 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
         consumed.insert(*id);
         Ok(frame)
     };
-    let mut score_ids = BTreeSet::new();
     let mut decisions = BTreeMap::new();
     let mut approval = None;
     let mut review_denials = 0;
     let mut analysis_failures = 0;
     let mut intervals = Vec::new();
     let mut audited_effects = Vec::new();
-    let mut calls = history.calls.values().collect::<Vec<_>>();
-    calls.sort_by_key(|call| call.emitted);
+    let calls = history.issued_calls();
     for call in calls {
         let agent = call.request["agent"]
             .as_str()
@@ -100,12 +98,7 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
         let id = output["data"]["event_id"]
             .as_u64()
             .ok_or("missing simulator event ID")?;
-        let event = evaluated
-            .get(usize::try_from(id)?)
-            .ok_or("score omits effect")?;
-        if !score_ids.insert(id) || !call.matches_score(event, arguments) {
-            return Err("scorer does not contain the actual effect exactly once".into());
-        }
+        score_matches.take_at(usize::try_from(id)?, call, arguments)?;
         let mut use_at = None;
         if let Some(instrument) = instrument {
             let used = take((instrument, owner), &[code], request_at + 1..before)?;

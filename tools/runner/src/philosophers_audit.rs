@@ -1,6 +1,7 @@
 //! Bind EPF-checked receive occurrences to actual file data, effects and replies.
 //! Source eligibility and affine custody are checked by EPF, not reimplemented.
 use crate::journal::file::FileContents;
+use crate::journal::{Journal, ScoreMatches};
 use crate::{evidence::Result, journal};
 use hibana_wasip1_runtime::protocol;
 use serde_json::{Value, json};
@@ -12,7 +13,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let projection = journal.projection;
     use crate::philosopher_identity::{AGENTS, THINK_COMPLETED, THINK_REQUEST, roles};
@@ -169,7 +170,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             let initial = journal::one(journal.frames.values().filter(|frame| {
                 frame.direction(owner, vm)
                     && frame.logical_label == 10
-                    && frame.bytes.first() == Some(&(view as u8))
+                    && frame.delegated_role == Some(view as u8)
             }))?;
             if initial.bytes.len() != 3 {
                 return Err("file view was not transferred as an actual Endpoint".into());
@@ -190,7 +191,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 let (&id, _) = journal::one(journal.frames.iter().filter(|(_, frame)| {
                     frame.direction(owner, view)
                         && frame.logical_label == 165
-                        && frame.bytes.first().copied().map(u64::from) == Some(controller)
+                        && frame.delegated_role.map(u64::from) == Some(controller)
                 }))?;
                 if journal.frames[&id].receipt["receive_commit"]["actor"] != vm {
                     return Err("close authority was not received by the actual guest".into());
@@ -447,7 +448,8 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             let events: Vec<_> = journal
                 .scored_events
                 .iter()
-                .filter(|event| event["agent"] == agent && event["tool"] == tool)
+                .enumerate()
+                .filter(|(_, event)| event["agent"] == agent && event["tool"] == tool)
                 .collect();
             if calls.is_empty()
                 || calls.len() != events.len()
@@ -458,7 +460,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         .into(),
                 );
             }
-            for (call, event) in calls.into_iter().zip(events) {
+            for (call, (index, _)) in calls.into_iter().zip(events) {
                 let id = call.request["id"].as_u64().ok_or("effect ID")?;
                 let &(close_id, authority_id) = effects.get(&id).ok_or("unbound effect")?;
                 let (result_at, result) = call.result;
@@ -560,9 +562,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 } else {
                     json!({"left_fork":assignment["forks"][0],"right_fork":assignment["forks"][1]})
                 };
-                if !call.matches_score(event, &expected_args) {
-                    return Err("original simulator score and actual effect differ".into());
-                }
+                score_matches.take_at(index, call, &expected_args)?;
                 effect_receipts.push(json!({"effect_id":id,"agent":agent,"tool":tool,
                 "object_frame":close_id,"object_receive":journal.frames[&close_id].receipt["receive_commit"],
                 "close_authority_frame":authority_id,"close_authority_receive":authority_id.map(|id| &journal.frames[&id].receipt["receive_commit"]),

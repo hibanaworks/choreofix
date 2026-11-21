@@ -1,5 +1,6 @@
 //! Match EPF-checked file bytes and resource receives to actual effects and replies.
 use crate::journal::file::FileContents;
+use crate::journal::{Journal, ScoreMatches};
 use crate::{evidence::Result, journal};
 use hibana_wasip1_runtime::protocol;
 use serde_json::{Value, json};
@@ -27,7 +28,7 @@ fn payload(message: &Value) -> Result<Vec<u8>> {
         })
         .collect()
 }
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
     let fixture = journal.fixture();
@@ -104,7 +105,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         journal::one(frames.values().filter(|f| {
             f.direction(vm, owner)
                 && f.logical_label == 10
-                && f.bytes.first().copied().map(u64::from) == Some(file)
+                && f.delegated_role.map(u64::from) == Some(file)
         }))?;
         returned.insert(file);
 
@@ -224,12 +225,12 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             let loan = journal::one(frames.values().filter(|f| {
                 f.direction(resource_owner, controller)
                     && f.logical_label == 10
-                    && f.bytes.first().copied().map(u64::from) == Some(resource)
+                    && f.delegated_role.map(u64::from) == Some(resource)
             }))?;
             let returned_loan = journal::one(frames.values().filter(|f| {
                 f.direction(controller, resource_owner)
                     && f.logical_label == 10
-                    && f.bytes.first().copied().map(u64::from) == Some(resource)
+                    && f.delegated_role.map(u64::from) == Some(resource)
             }))?;
             if loan.received >= call.emitted || returned_loan.received <= reply.received {
                 return Err("resource loan or return did not bracket its effect and reply".into());
@@ -340,7 +341,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         journal::one(frames.values().filter(|f| {
             f.direction(vm, owner)
                 && f.logical_label == 10
-                && f.bytes.first().copied().map(u64::from) == Some(file)
+                && f.delegated_role.map(u64::from) == Some(file)
         }))?;
     }
     let events = journal.scored_events;
@@ -348,15 +349,9 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         return Err("API task score differs from actual terminal result".into());
     }
     for call in journal.calls.values() {
-        let event = journal::one(events.iter().filter(|event| {
-            event["agent"] == call.request["agent"] && event["tool"] == call.request["tool"]
-        }))?;
-        if !call.matches_score(event, &call.request["arguments"]) {
-            return Err("API task score differs from the actual effect".into());
-        }
+        score_matches.take_unique(call, &call.request["arguments"])?;
     }
-    let mut ordered = journal.calls.values().collect::<Vec<_>>();
-    ordered.sort_by_key(|call| call.emitted);
+    let ordered = journal.issued_calls();
     if ordered.iter().map(|call| call.tool).collect::<Vec<_>>()
         != [
             "migrate_schema",

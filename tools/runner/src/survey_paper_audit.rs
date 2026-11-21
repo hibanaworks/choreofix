@@ -1,4 +1,5 @@
 //! Bind each survey effect to its committed file operation and chapter evidence.
+use crate::journal::{Journal, ScoreMatches};
 use crate::{evidence::Result, journal};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, ops::Range};
@@ -34,7 +35,7 @@ const CHAPTERS: [(&str, &str, &str, &str, &str); 4] = [
     ),
 ];
 
-pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = history.execution;
     let artifact = history.projection;
     let journal_end = history.row_count();
@@ -42,7 +43,6 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
     let actors = history.participants;
 
     let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
-    let scores = history.scored_events;
     if !history.simulator_complete {
         return Err("incomplete survey score or world violation".into());
     }
@@ -93,7 +93,6 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
     ))?;
     let mut calls: Vec<_> = history.calls.iter().collect();
     calls.sort_by_key(|(_, call)| call.emitted);
-    let mut used_scores = BTreeSet::new();
     let mut effects = Vec::new();
     let mut intervals = Vec::new();
     for (&id, call) in calls.iter().copied() {
@@ -107,10 +106,7 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
         let (result_at, output) = call.result;
         let success = output["success"].as_bool().ok_or("survey effect verdict")?;
         let before = call.emitted.min(start);
-        let score = journal::one(scores.iter().enumerate().filter(|(index, event)| {
-            !used_scores.contains(index) && call.matches_score(event, args)
-        }))?;
-        used_scores.insert(score.0);
+        let score = score_matches.take_unique(call, args)?;
         intervals.push((
             crate::oracle::resources_for_call(&metadata, agent, call.request)?,
             started,
@@ -364,7 +360,7 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
             json!({"effect_id":id,"tool":tool,"agent":agent,"success":success,
             "request_frame":request.0,"request_occurrence":history.frames[&request.0].receipt["occurrence"],
             "result_frame":reply.0,"result_occurrence":history.frames[&reply.0].receipt["occurrence"],
-            "chapter_authorities":authorities,"score_event":score.0}),
+            "chapter_authorities":authorities,"score_event":score}),
         );
     }
     if calls

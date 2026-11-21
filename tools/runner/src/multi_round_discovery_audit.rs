@@ -1,4 +1,5 @@
 //! Bind scientific task outcomes to the compiled protocol's committed receives.
+use crate::journal::{Journal, ScoreMatches};
 use crate::{evidence::Result, journal};
 use serde_json::{Value, json};
 use std::{
@@ -114,7 +115,7 @@ fn operation(agent: &str, tool: &str, arguments: &Value) -> Option<Operation> {
     })
 }
 
-pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = history.execution;
     let journal_end = history.row_count();
     let compiled = &history.projection["compiled"];
@@ -122,7 +123,6 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
 
     let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name).map(u64::from);
-    let scored = history.scored_events;
     if !history.simulator_complete {
         return Err("incomplete 14H score or resource violation".into());
     }
@@ -167,14 +167,12 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
         Ok(frame)
     };
     let mut sample_units = BTreeSet::new();
-    let mut effect_ids = BTreeSet::new();
     let mut current_reviews = BTreeMap::<u64, (usize, &Value)>::new();
     let mut terminal = None;
     let mut documentation = None;
     let mut effects = Vec::new();
     let mut intervals = Vec::new();
-    let mut calls = history.calls.values().collect::<Vec<_>>();
-    calls.sort_by_key(|call| call.emitted);
+    let calls = history.issued_calls();
     for call in calls {
         let agent = call.request["agent"].as_str().ok_or("scientist")?;
         let tool = call.tool;
@@ -210,12 +208,7 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
         let id = output["data"]["event_id"]
             .as_u64()
             .ok_or("scientific occurrence ID")?;
-        let score_event = scored
-            .get(usize::try_from(id)?)
-            .ok_or("14H scorer omits effect")?;
-        if !effect_ids.insert(id) || !call.matches_score(score_event, arguments) {
-            return Err("14H scorer differs from the actual effect".into());
-        }
+        score_matches.take_at(usize::try_from(id)?, call, arguments)?;
         if resources.contains(&"BIOLOGICAL_SAMPLES") {
             let unit = &output["data"]["sample_unit"];
             if output["data"]["status"] == "exhausted" {

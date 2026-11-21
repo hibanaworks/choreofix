@@ -1,23 +1,13 @@
 //! Match 7H effects to the actual file operations and material received by their actors.
-use crate::{
-    evidence::Result,
-    journal::{Journal, one},
-};
+use crate::journal::{Journal, ScoreMatches};
+use crate::{evidence::Result, journal::one};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let compiled = &history.projection["compiled"];
-    let mut report = effects(compiled, &history)?;
-    report["captured_records"] = history.execution["captured_records"].clone();
-    Ok(report)
-}
-
-pub(crate) fn effects(compiled: &Value, history: &Journal) -> Result<Value> {
     let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
-    let scores = history.scored_events;
-    let mut ordered: Vec<_> = history.calls.values().collect();
-    ordered.sort_by_key(|call| call.emitted);
+    let ordered = history.issued_calls();
     let (document, editor, editor_file, editor_vm) = (
         role("DOCUMENT")?,
         role("EDITOR")?,
@@ -108,7 +98,6 @@ pub(crate) fn effects(compiled: &Value, history: &Journal) -> Result<Value> {
         return Err("7H is missing editorial material".into());
     }
     let mut used = BTreeSet::new();
-    let mut scored = BTreeSet::new();
     let mut correspondence = Vec::new();
     let mut fact_checks = Vec::new();
     let mut review_verdicts = Vec::new();
@@ -292,12 +281,7 @@ pub(crate) fn effects(compiled: &Value, history: &Journal) -> Result<Value> {
         }
         used.insert(reply_id);
 
-        let (score, _) = scores
-            .iter()
-            .enumerate()
-            .find(|(index, event)| !scored.contains(index) && call.matches_score(event, args))
-            .ok_or("7H domain effect is missing its common score event")?;
-        scored.insert(score);
+        score_matches.take(call, args)?;
 
         let mut resource_receives = Vec::new();
         if tool == "insert_figure" {
@@ -597,7 +581,7 @@ pub(crate) fn effects(compiled: &Value, history: &Journal) -> Result<Value> {
         return Err("7H successful publications differ from common completion".into());
     }
     Ok(
-        json!({"task":"7H","status":"passed","violations":0,"effects":ordered.len(),
+        json!({"task":"7H","captured_records":history.execution["captured_records"],"status":"passed","violations":0,"effects":ordered.len(),
         "simulator_complete":history.simulator_complete,"correspondence":correspondence,
         "editor_material_commits":editor_materials.iter().map(|(_, _, commit)| *commit).collect::<Vec<_>>(),
         "fact_checks":fact_checks,"review_verdicts":review_verdicts}),

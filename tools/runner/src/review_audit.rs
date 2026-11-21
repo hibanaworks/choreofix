@@ -1,13 +1,9 @@
 //! Actual review requests, results and effects. EPF checks source execution.
 use crate::evidence::{Result, save};
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fs,
-    path::Path,
-};
+use std::{collections::BTreeSet, fs, path::Path};
 
-use crate::journal::{Call, one};
+use crate::journal::{Call, Journal, ScoreMatches, one};
 
 impl Call<'_> {
     fn target(&self) -> Result<&str> {
@@ -44,7 +40,7 @@ fn business_roles(projection: &Value) -> Result<BTreeSet<u64>> {
     .collect()
 }
 
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let projection = journal.projection;
     let journal_end = journal.row_count();
@@ -54,10 +50,9 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     }
     let actors = journal.participants;
 
-    let crate::journal::Journal {
+    let Journal {
         frames,
         calls,
-        scored_events,
         simulator_complete,
         ..
     } = journal;
@@ -113,7 +108,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     if !simulator_complete || calls.len() != expected {
         return Err("original completion or call count".into());
     }
-    let mut scored = scored_events.iter().collect::<Vec<_>>();
     for call in calls.values() {
         let (_, result) = call.result;
         let target = call.target()?;
@@ -130,7 +124,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         {
             return Err("implementation changed actual caller source".into());
         }
-        call.take_score(&mut scored, &args)?;
+        score_matches.take(call, &args)?;
     }
 
     let repo = role(projection, "REPO")?;
@@ -144,8 +138,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         .values()
         .filter(|call| call.request["tool"] == "code_review")
         .collect::<Vec<_>>();
-    let mut ordered_calls = calls.values().collect::<Vec<_>>();
-    ordered_calls.sort_by_key(|call| call.emitted);
+    let ordered_calls = journal.issued_calls();
     for call in ordered_calls {
         let feature = match call.target()? {
             "user_authentication" | "dev_a_feature" => 0,
@@ -317,17 +310,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         return Err("missing, duplicate or extra actual business data".into());
     }
     let reviews = review_calls.len();
-    let effects: Vec<_> = calls.values().collect();
-    let mut overlap = BTreeMap::<String, usize>::new();
-    for (i, first) in effects.iter().enumerate() {
-        for second in effects.iter().skip(i + 1) {
-            if first.started.1.max(second.started.1) < first.ended.1.min(second.ended.1) {
-                let mut names = [first.tool, second.tool];
-                names.sort();
-                *overlap.entry(names.join("+")).or_default() += 1;
-            }
-        }
-    }
     let mut selections: Vec<_> = calls
         .values()
         .filter(|call| call.tool == "code_review")
@@ -341,7 +323,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         json!({"wire_validation":"compiled wire membership, review contracts and EPF source-execution interpretation","status":"passed","task":"6E","kind":"completed_actual_wasi_review_trace","scored_benchmark":false,
         "depth":fixture["depth"],"carrier_frames":frames.len(),"domain_calls":calls.len(),"actual_resource_endpoint_requests":repository_calls,
         "repository_endpoint_lifetime":"one initial loan, retained by its owner until run end","actual_review_requests":reviews,"guest_exits":actors.len(),"simulator_complete":true,
-        "violations":0,"overlapping_effect_pairs":overlap,"review_targets":targets,
+        "violations":0,"overlapping_effect_pairs":journal.overlapping_effect_pairs(),"review_targets":targets,
         "direct_file_requests_and_replies":true,"effect_receives_bound_to_checked_occurrences":true,"dynamic_protocol":dynamic}),
     )
 }

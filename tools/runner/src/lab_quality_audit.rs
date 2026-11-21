@@ -1,7 +1,7 @@
 //! Actual scientific requests/effects/results. Dynamic source execution belongs to EPF.
 use crate::{
     evidence::Result,
-    journal::{self, Call, Frame, one},
+    journal::{self, Call, Frame, Journal, ScoreMatches, one},
 };
 use serde_json::{Value, json};
 use std::{
@@ -260,7 +260,7 @@ fn quality(context: (&Calls, usize), value: &Value) -> Result<Value> {
     inputs["verification"] = json!(verification);
     Ok(inputs)
 }
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let compiled = &artifact["compiled"];
@@ -271,11 +271,9 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     let journal::Journal {
         frames,
         calls,
-        scored_events,
         simulator_complete,
         ..
     } = journal;
-    let events = scored_events;
     if !simulator_complete {
         return Err("incomplete QC world or physical resource violation".into());
     }
@@ -288,11 +286,9 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     .into_iter()
     .map(|(vm, io)| Ok((role(vm)?, role(io)?)))
     .collect::<Result<Vec<_>>>()?;
-    journal::check_close_pairs(&frames, &pairs)?;
+    journal::check_close_pairs(frames, &pairs)?;
     let mut used = BTreeSet::new();
-    let mut scored = BTreeSet::new();
-    let mut ordered = calls.values().collect::<Vec<_>>();
-    ordered.sort_by_key(|c| c.emitted);
+    let ordered = journal.issued_calls();
     for call in ordered {
         let actor = call.request["agent"].as_str().ok_or("scientific actor")?;
         let tool = call.tool;
@@ -369,7 +365,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     _ => return Err("unassigned QC subject".into()),
                 };
             let admitted = frame(
-                (&frames, &mut used),
+                (frames, &mut used),
                 (
                     role("QC_FILE")?,
                     role("QC_CONTROLLER")?,
@@ -378,7 +374,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 (Some(args), 0, call.emitted),
             )?;
             let selected = frame(
-                (&frames, &mut used),
+                (frames, &mut used),
                 (
                     role("QC_CONTROLLER")?,
                     role("SPEC_SERVICE")?,
@@ -389,7 +385,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             let selection = u64::from(selected.logical_label);
             for peer in ["QC_SERVICE", native] {
                 frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (role("QC_CONTROLLER")?, role(peer)?, &[selection]),
                     (Some(args), admitted.received, call.emitted),
                 )?;
@@ -398,7 +394,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 // The other scientist's independent work need not consume
                 // this notification before the selected scientist's effect.
                 let other = frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         role("QC_CONTROLLER")?,
                         role(if native == "CHEMIST" {
@@ -415,7 +411,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 }
             }
             let admitted = frame(
-                (&frames, &mut used),
+                (frames, &mut used),
                 (
                     role(candidate)?,
                     role("QC_SERVICE")?,
@@ -429,7 +425,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 return Err("QC admission substituted selected arguments".into());
             }
             let report = frame(
-                (&frames, &mut used),
+                (frames, &mut used),
                 (
                     role(native)?,
                     role("QC_CONTROLLER")?,
@@ -449,7 +445,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 ("FUME_HOOD", "QcFumeRequest"),
             ] {
                 frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (role(resource)?, role("QC_SERVICE")?, &[label(message)?]),
                     (Some(&packet), admitted.received, call.emitted),
                 )?;
@@ -459,7 +455,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 ("FUME_HOOD", "QcFumeResult"),
             ] {
                 frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (role("QC_SERVICE")?, role(resource)?, &[label(message)?]),
                     (Some(value), ended, usize::MAX),
                 )?;
@@ -470,7 +466,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 verdict_names[0]
             };
             frame(
-                (&frames, &mut used),
+                (frames, &mut used),
                 (
                     role("QC_SERVICE")?,
                     role("QC_CONTROLLER")?,
@@ -480,13 +476,13 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             )?;
             for peer in ["CHEMIST", "BIOLOGIST", "SPEC_SERVICE", "CENT_SERVICE"] {
                 frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (role("QC_CONTROLLER")?, role(peer)?, &[label(verdict)?]),
                     (Some(value), ended, usize::MAX),
                 )?;
             }
             frame(
-                (&frames, &mut used),
+                (frames, &mut used),
                 (
                     role("QC_CONTROLLER")?,
                     role("QC_FILE")?,
@@ -495,7 +491,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 (Some(value), ended, usize::MAX),
             )?;
             frame(
-                (&frames, &mut used),
+                (frames, &mut used),
                 (
                     role(native)?,
                     role(if native == "CHEMIST" {
@@ -507,7 +503,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 ),
                 (Some(value), ended, usize::MAX),
             )?;
-            qc_inputs((&calls, call.emitted), args, &packet["materials"])?
+            qc_inputs((calls, call.emitted), args, &packet["materials"])?
         } else {
             let (file, view, normal, owner, resource, file_request, intents, file_reply) =
                 match (actor, tool, name) {
@@ -604,17 +600,17 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     _ => return Err("unassigned scientific effect".into()),
                 };
             let admitted = frame(
-                (&frames, &mut used),
+                (frames, &mut used),
                 (role(file)?, role(view)?, &[label(file_request)?]),
                 (Some(args), 0, call.emitted),
             )?;
             let intent = frame(
-                (&frames, &mut used),
+                (frames, &mut used),
                 (role(normal)?, role(owner)?, &labels(&intents)?),
                 (None, admitted.received, call.emitted),
             )?;
             let packet = intent.value()?;
-            let context = (&calls, call.emitted);
+            let context = (calls, call.emitted);
             let (inputs, expected) = match (actor, tool, name) {
                 ("CHEMIST", "run_synthesis", _) => (json!({}), args.clone()),
                 ("BIOLOGIST", "run_separation", "cell_cultures") => (json!({}), args.clone()),
@@ -676,7 +672,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         return Err("trial uses a foreign compound".into());
                     }
                     frame(
-                        (&frames, &mut used),
+                        (frames, &mut used),
                         (
                             role("BIOLOGIST")?,
                             role("CENT_SERVICE")?,
@@ -707,7 +703,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             }
             if let Some(resource) = resource {
                 frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         role(resource)?,
                         role(owner)?,
@@ -725,7 +721,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     (Some(&packet), intent.received, call.emitted),
                 )?;
                 frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (role(owner)?, role(resource)?, &[label("InstrumentResult")?]),
                     (Some(value), ended, usize::MAX),
                 )?;
@@ -736,13 +732,13 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 view
             };
             frame(
-                (&frames, &mut used),
+                (frames, &mut used),
                 (role(reply_view)?, role(file)?, &[label(file_reply)?]),
                 (Some(value), ended, usize::MAX),
             )?;
             if actor == "CHEMIST" && tool == "run_analysis" && name == "synthesized_compound" {
                 frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         role("SPEC_SERVICE")?,
                         role("QC_SERVICE")?,
@@ -759,7 +755,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     ("BIOLOGIST", "BIO_FILE", "FileSample"),
                 ] {
                     frame(
-                        (&frames, &mut used),
+                        (frames, &mut used),
                         (role(from)?, role(to)?, &[label(message)?]),
                         (Some(&sample), ended, usize::MAX),
                     )?;
@@ -767,7 +763,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             }
             if actor == "BIOLOGIST" && tool == "run_analysis" {
                 frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         role("SPEC_SERVICE")?,
                         role("CENT_SERVICE")?,
@@ -789,7 +785,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 let proof = json!({"success":success,"result":value,"arguments":args,"materials":materials});
                 let verdict = if success { "Passed" } else { "Failed" };
                 frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         role("BIOLOGY")?,
                         role("BIOLOGIST")?,
@@ -799,7 +795,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 )?;
                 for (owner, suffix) in [("QC_SERVICE", "Fume"), ("SPEC_SERVICE", "Spec")] {
                     frame(
-                        (&frames, &mut used),
+                        (frames, &mut used),
                         (
                             role("CENT_SERVICE")?,
                             role(owner)?,
@@ -811,7 +807,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             }
             if actor == "ANALYST" && tool == "run_separation" {
                 frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         role("CENT_SERVICE")?,
                         role("SPEC_SERVICE")?,
@@ -840,11 +836,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         if tool == "run_bioassay" && score_args.get("cell_type").is_none() {
             score_args["cell_type"] = json!("");
         }
-        let (index, _) = events
-            .iter()
-            .enumerate()
-            .find(|(i, e)| !scored.contains(i) && call.matches_score(e, &score_args))
-            .ok_or("missing corresponding scored effect")?;
+        let index = score_matches.take(call, &score_args)?;
         if if success {
             data["artifact_id"] != index
         } else {
@@ -852,7 +844,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         } {
             return Err("scientific artifact identifies another world occurrence".into());
         }
-        scored.insert(index);
     }
     // Input refusals have real file/request/reply occurrences, but no domain effect.
     let mut refusals = 0;
@@ -871,7 +862,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         let args = admitted.value()?;
         used.insert(admitted.sent);
         let intent = frame(
-            (&frames, &mut used),
+            (frames, &mut used),
             (
                 role("BIOLOGIST")?,
                 role("CENT_SERVICE")?,
@@ -886,7 +877,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         {
             return Err("unassigned bioassay request is not a dynamic input refusal".into());
         }
-        let expected_inputs = biological((&calls, intent.received), &packet["materials"])?;
+        let expected_inputs = biological((calls, intent.received), &packet["materials"])?;
         let family = if u64::from(intent.logical_label) == label("BioRequest")? {
             "Bio"
         } else if u64::from(intent.logical_label) == label("Retest")? {
@@ -895,7 +886,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             "LastRetest"
         };
         let reply = frame(
-            (&frames, &mut used),
+            (frames, &mut used),
             (
                 role("BIOLOGY")?,
                 role("BIOLOGIST")?,
@@ -920,7 +911,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             return Err("input refusal impersonates a physical trial failure or artifact".into());
         }
         frame(
-            (&frames, &mut used),
+            (frames, &mut used),
             (
                 role("BIOLOGIST")?,
                 role("CENT_SERVICE")?,
@@ -929,7 +920,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             (None, intent.sent, reply.sent),
         )?;
         frame(
-            (&frames, &mut used),
+            (frames, &mut used),
             (
                 role("BIOLOGIST")?,
                 role("BIO_FILE")?,
@@ -942,7 +933,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         let proof = json!({"success":false,"result":value,"arguments":args,"materials":materials});
         for (owner, suffix) in [("QC_SERVICE", "Fume"), ("SPEC_SERVICE", "Spec")] {
             frame(
-                (&frames, &mut used),
+                (frames, &mut used),
                 (
                     role("CENT_SERVICE")?,
                     role(owner)?,
@@ -1050,7 +1041,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         ),
     ] {
         frame(
-            (&frames, &mut used),
+            (frames, &mut used),
             (role(from)?, role(to)?, &[label(message)?]),
             (Some(value), after, before),
         )?;

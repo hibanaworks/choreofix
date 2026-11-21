@@ -1,7 +1,7 @@
 //! Independent actual-input/effect correspondence. EPF checks source execution.
 use crate::{
     evidence::{Result, digest, save},
-    journal::{Call, one, take_json_frame},
+    journal::{Call, Journal, ScoreMatches, one, take_json_frame},
 };
 use serde_json::{Value, json};
 use std::{
@@ -69,7 +69,7 @@ fn input<'a>(
     Ok(previous)
 }
 
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let journal_end = journal.row_count();
     let compiled = &journal.projection["compiled"];
@@ -78,10 +78,9 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name).map(u64::from);
     let actors = journal.participants;
 
-    let crate::journal::Journal {
+    let Journal {
         frames,
         calls,
-        scored_events,
         simulator_complete,
         ..
     } = journal;
@@ -92,7 +91,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         .into_iter()
         .map(|name| Ok((role(&format!("{name}_VM"))?, role(&format!("{name}_IO"))?)))
         .collect::<Result<Vec<_>>>()?;
-    crate::journal::check_close_pairs(&frames, &pairs)?;
+    crate::journal::check_close_pairs(frames, &pairs)?;
     let business_roles = [
         "REPO",
         "REPO_OWNER",
@@ -120,9 +119,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     .into_iter()
     .map(role)
     .collect::<Result<BTreeSet<_>>>()?;
-    let mut scored = scored_events.iter().collect::<Vec<_>>();
-    let mut ordered = calls.values().collect::<Vec<_>>();
-    ordered.sort_by_key(|call| call.emitted);
+    let ordered = journal.issued_calls();
     let mut used = BTreeSet::new();
     for call in &ordered {
         let tool = call.tool;
@@ -190,7 +187,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             "run_tests" => json!({"suite":target(call)?}),
             _ => json!({"service":name}),
         };
-        call.take_score(&mut scored, &score_args)?;
+        score_matches.take(call, &score_args)?;
         let next = ordered
             .iter()
             .filter(|next| {
@@ -251,7 +248,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             _ => unreachable!(),
         };
         let accepted = take_json_frame(
-            (&frames, &mut used),
+            (frames, &mut used),
             (from, to, &[label(&request)?]),
             (arguments, 0, call.emitted),
         )?;
@@ -259,7 +256,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             return Err("effect before EPF-checked request receive".into());
         }
         take_json_frame(
-            (&frames, &mut used),
+            (frames, &mut used),
             (
                 if tool == "merge_code" { repo } else { to },
                 from,
@@ -280,14 +277,14 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     (role("TEST_FILE")?, format!("FileTestCandidate{suffix}")),
                 ] {
                     take_json_frame(
-                        (&frames, &mut used),
+                        (frames, &mut used),
                         (repo, peer, &[label(&message)?]),
                         (result, at, next),
                     )?;
                 }
                 for other in ["A", "B", "C"].into_iter().filter(|other| *other != suffix) {
                     take_json_frame(
-                        (&frames, &mut used),
+                        (frames, &mut used),
                         (
                             repo,
                             role(&format!("{other}_FILE"))?,
@@ -298,7 +295,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 }
             }
             "write_tests" | "code_review" => {
-                let source = input(&calls, call, "implement_feature", "source_receipt")?;
+                let source = input(calls, call, "implement_feature", "source_receipt")?;
                 let candidate = source.result.1;
                 if feature(source)? != f
                     || data["candidate_sha256"] != candidate["data"]["candidate_sha256"]
@@ -310,7 +307,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         return Err("actual test result".into());
                     }
                     take_json_frame(
-                        (&frames, &mut used),
+                        (frames, &mut used),
                         (environment, repo, &[label(&format!("Tested{suffix}"))?]),
                         (result, at, next),
                     )?;
@@ -328,7 +325,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         (review_file, format!("FileReviewCandidate{suffix}")),
                     ] {
                         let ready = take_json_frame(
-                            (&frames, &mut used),
+                            (frames, &mut used),
                             (repo, peer, &[label(&message)?]),
                             (&context, test.result.0, call.emitted),
                         )?;
@@ -346,7 +343,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         .into_iter()
                         .collect::<Result<Vec<_>>>()?;
                     let committed = take_json_frame(
-                        (&frames, &mut used),
+                        (frames, &mut used),
                         (reviewer, repo, &labels),
                         (result, at, next),
                     )?
@@ -356,7 +353,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         .map(role)
                     {
                         take_json_frame(
-                            (&frames, &mut used),
+                            (frames, &mut used),
                             (repo, peer?, &[label(&format!("ReviewFeedback{suffix}"))?]),
                             (result, committed, next),
                         )?;
@@ -365,7 +362,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             }
             "merge_code" => {
                 let admitted = take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (owner, repo, &[label(&format!("Admit{suffix}"))?]),
                     (arguments, accepted.received, call.emitted),
                 )?;
@@ -374,8 +371,8 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         "publication began before repository received its admitted request".into(),
                     );
                 }
-                let source = input(&calls, call, "implement_feature", "source_receipt")?;
-                let review = input(&calls, call, "code_review", "review_receipt")?;
+                let source = input(calls, call, "implement_feature", "source_receipt")?;
+                let review = input(calls, call, "code_review", "review_receipt")?;
                 let checked = review.result.1;
                 if feature(source)? != f
                     || feature(review)? != f
@@ -395,7 +392,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     None
                 };
                 if let Some((field, success)) = base {
-                    let ci = input(&calls, call, "run_tests", field)?;
+                    let ci = input(calls, call, "run_tests", field)?;
                     let prior = ci.result.1;
                     if prior["success"] != success
                         || data["base_repository_sha256"] != prior["data"]["repository_sha256"]
@@ -407,9 +404,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         && (data["repaired_publication_event"]
                             != prior["data"]["publication_event"]
                             || source.started.0
-                                <= input(&calls, ci, "merge_code", "publication_event")?
-                                    .ended
-                                    .0)
+                                <= input(calls, ci, "merge_code", "publication_event")?.ended.0)
                     {
                         return Err("repair reused source preceding the failed publication".into());
                     }
@@ -422,7 +417,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 }
             }
             "run_tests" => {
-                let merge = input(&calls, call, "merge_code", "publication_event")?;
+                let merge = input(calls, call, "merge_code", "publication_event")?;
                 let published = merge.result.1;
                 if feature(merge)? != f
                     || data["repository_sha256"] != published["data"]["repository_sha256"]
@@ -504,7 +499,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         .position(|name| *name == feature)
                         .ok_or("CI feature")?;
                     let test = &inputs["tests"][index];
-                    let actual = material(&calls, "write_tests", receipt(test)?)?;
+                    let actual = material(calls, "write_tests", receipt(test)?)?;
                     if actual.ended.0 >= call.started.0
                         || *test != *actual.result.1
                         || test["data"]["candidate_sha256"] != *hash
@@ -515,7 +510,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     }
                 }
                 take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         build,
                         role("CI_FILE")?,
@@ -536,13 +531,13 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 .map(|name| label(name))
                 .collect::<Result<Vec<_>>>()?;
                 let committed = take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (build, repo, &labels),
                     (result, at, next),
                 )?
                 .received;
                 take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         repo,
                         owner,
@@ -560,15 +555,15 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     role("TEST_FILE")?,
                 ] {
                     take_json_frame(
-                        (&frames, &mut used),
+                        (frames, &mut used),
                         (repo, peer, &[label(&format!("CiUpdate{suffix}"))?]),
                         (result, committed, next),
                     )?;
                 }
             }
             "deploy_service" => {
-                let merge = input(&calls, call, "merge_code", "publication_event")?;
-                let ci = input(&calls, call, "run_tests", "ci_receipt")?;
+                let merge = input(calls, call, "merge_code", "publication_event")?;
+                let ci = input(calls, call, "run_tests", "ci_receipt")?;
                 let published = merge.result.1;
                 let tested = ci.result.1;
                 if result["success"] != true
@@ -586,7 +581,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     .ok_or("actual dependency receipts")?
                 {
                     let checked = material(
-                        &calls,
+                        calls,
                         "validate_staging",
                         id.as_u64().ok_or("dependency receipt")?,
                     )?;
@@ -601,7 +596,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         );
                     }
                 }
-                let integrated = input(&calls, ci, "merge_code", "publication_event")?
+                let integrated = input(calls, ci, "merge_code", "publication_event")?
                     .result
                     .1;
                 let inputs = json!({"publication":published,"integrated_publication":integrated,"ci":tested});
@@ -616,7 +611,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 let readiness = json!({"publication":published,"integrated_publication":published,"ci":own_ci.result.1});
                 let stage_owner = role(["STAGE_OWNER", "STAGE_OWNER_B", "STAGE_OWNER_C"][f])?;
                 let announced = take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         build,
                         stage_owner,
@@ -626,7 +621,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 )?
                 .received;
                 take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (
                         stage,
                         role("RELEASE_FILE")?,
@@ -635,19 +630,19 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     (&readiness, announced, accepted.sent),
                 )?;
                 let checked = take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (stage, requests, &[label(&format!("CheckStage{suffix}"))?]),
                     (arguments, accepted.received, call.emitted),
                 )?
                 .received;
                 let latest = take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (owner, repo, &[label(&format!("LatestChecked{suffix}"))?]),
                     (arguments, checked, call.emitted),
                 )?
                 .received;
                 let before_effect = take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (repo, stage, &[label(&format!("StageInputs{suffix}"))?]),
                     (&inputs, latest.max(ci.result.0), call.emitted),
                 )?
@@ -657,19 +652,19 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 }
                 let installed = label(&format!("Installed{suffix}"))?;
                 let installation = take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (stage, repo, &[installed]),
                     (result, at, next),
                 )?
                 .received;
                 take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (repo, owner, &[installed]),
                     (result, installation, next),
                 )?;
             }
             "validate_staging" => {
-                let deployed = input(&calls, call, "deploy_service", "deployment_event")?;
+                let deployed = input(calls, call, "deploy_service", "deployment_event")?;
                 if feature(deployed)? != f
                     || data["service"] != name
                     || data["candidate_sha256"] != deployed.result.1["data"]["candidate_sha256"]
@@ -682,7 +677,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     "Failed"
                 };
                 let committed = take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (stage, repo, &[label(&format!("Stage{outcome}{suffix}"))?]),
                     (result, at, next),
                 )?
@@ -716,7 +711,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     ci_owner,
                 ] {
                     take_json_frame(
-                        (&frames, &mut used),
+                        (frames, &mut used),
                         (repo, peer, &[label(&format!("StageUpdate{suffix}"))?]),
                         (result, after, next),
                     )?;
@@ -725,7 +720,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             "rollback_service" => {
                 let removed = &data["removed_deployment"];
                 let deployed = material(
-                    &calls,
+                    calls,
                     "deploy_service",
                     removed["deployment_event"]
                         .as_u64()
@@ -751,7 +746,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     );
                 }
                 take_json_frame(
-                    (&frames, &mut used),
+                    (frames, &mut used),
                     (stage, repo, &[label(&format!("RollbackReceipt{suffix}"))?]),
                     (result, at, next),
                 )?;
@@ -768,24 +763,14 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         })
         .map(|frame| frame.sent)
         .collect::<BTreeSet<_>>();
-    if used != actual || !scored.is_empty() {
+    if used != actual {
         return Err("unmatched, reused, missing or extra business effect data".into());
-    }
-    let mut overlaps = BTreeMap::<String, usize>::new();
-    for (index, a) in ordered.iter().enumerate() {
-        for b in ordered.iter().skip(index + 1) {
-            if a.started.1.max(b.started.1) < a.ended.1.min(b.ended.1) {
-                let mut pair = [a.tool, b.tool];
-                pair.sort();
-                *overlaps.entry(pair.join("+")).or_default() += 1;
-            }
-        }
     }
     Ok(
         json!({"verifier_binary_sha256":digest(&std::env::current_exe()?)?,"status":"passed","task":"6H","depth":fixture["depth"],"domain_calls":calls.len(),
         "carrier_frames":frames.len(),"guest_exits":actors.len(),"direct_file_requests_and_replies":true,
         "effect_receives_bound_to_checked_occurrences":true,"actual_candidate_review_test_ci_and_staging_receipts":true,
-        "simulator_complete":true,"violations":0,"overlapping_effect_pairs":overlaps,
+        "simulator_complete":true,"violations":0,"overlapping_effect_pairs":journal.overlapping_effect_pairs(),
         "dynamic_protocol":dynamic,"scored_benchmark":false}),
     )
 }

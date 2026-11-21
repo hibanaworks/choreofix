@@ -834,7 +834,7 @@ async fn publication_case(
     assert_eq!(scores.len(), effects);
     assert_eq!(journal.calls.len(), effects);
     assert_eq!(journal.simulator_complete, complete);
-    let checked = crate::large_document_audit::effects(compiled, &journal)?;
+    let checked = journal.check(crate::large_document_audit::check)?;
     let correspondence = &checked["correspondence"];
     let fact_checks = checked["fact_checks"].as_array().ok_or("checked facts")?;
     let review_verdicts = checked["review_verdicts"]

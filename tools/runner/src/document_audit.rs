@@ -1,7 +1,7 @@
 //! Actual document requests, material and receipts; EPF checks source execution.
 use crate::{
     evidence::{Result, save},
-    journal::{Call, json_frame_mutants},
+    journal::{Call, Journal, ScoreMatches, json_frame_mutants},
 };
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs, path::Path};
@@ -39,7 +39,7 @@ fn snapshot(calls: &[&Call], before: usize) -> Result<Value> {
     Ok(material)
 }
 
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let compiled = &artifact["compiled"];
@@ -51,20 +51,17 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     let editor = name("roles", "EDITOR")?;
     let writer_a = name("roles", "WRITER_A")?;
     let editor_file = name("roles", "ALLOCATION_FILE")?;
-    let crate::journal::Journal {
+    let Journal {
         frames,
         calls,
-        scored_events,
         simulator_complete,
         ..
     } = journal;
     if calls.is_empty() || !simulator_complete {
         return Err("document session or completion differs".into());
     }
-    let mut ordered = calls.values().collect::<Vec<_>>();
-    ordered.sort_by_key(|call| call.emitted);
+    let ordered = journal.issued_calls();
     let mut used = BTreeSet::new();
-    let mut originals = scored_events.iter().collect::<Vec<_>>();
     let mut resources = 0;
     let mut reviews = 0;
     let mut publications = 0;
@@ -299,7 +296,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 return Err("actual result delivery altered or reused".into());
             }
         }
-        call.take_score(&mut originals, args)?;
+        score_matches.take(call, args)?;
         if result["data"]["agent"] != agent {
             return Err("document result actor differs".into());
         }
@@ -422,7 +419,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             _ => unreachable!(),
         }
     }
-    if !originals.is_empty() || publications != 1 {
+    if publications != 1 {
         return Err("unmatched effect or repeated publication".into());
     }
     let required = [

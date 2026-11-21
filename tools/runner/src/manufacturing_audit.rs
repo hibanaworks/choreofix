@@ -1,4 +1,5 @@
 //! Actual file/resource receives and real effects; source execution belongs to EPF.
+use crate::journal::{Journal, ScoreMatches};
 use crate::{
     evidence::{Result, save},
     journal::Frame,
@@ -22,14 +23,14 @@ fn take_frame<'a>(
     }
     Ok((id, frame))
 }
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
 
     let name =
         |group: &str, key: &str| crate::projection::named_id(&compiled[group], key).map(u64::from);
     let supervisor = name("roles", "SUPERVISOR")?;
-    let crate::journal::Journal {
+    let Journal {
         frames,
         calls,
         scored_events,
@@ -115,7 +116,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         let file = name("roles", file)?;
         let resource = name("roles", machine)?;
         let request_label = name("labels", request)? as u8;
-        let (_, admitted) = take_frame(&frames, &mut used, |frame| {
+        let (_, admitted) = take_frame(frames, &mut used, |frame| {
             frame.direction(file, actor) && frame.logical_label == request_label
         })?;
         if admitted.received >= call.emitted || admitted.value()? != arguments {
@@ -123,7 +124,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         }
         file_requests += 1;
         let resource_label = name("labels", resource_request)? as u8;
-        let (_, received) = take_frame(&frames, &mut used, |frame| {
+        let (_, received) = take_frame(frames, &mut used, |frame| {
             frame.direction(resource, actor) && frame.logical_label == resource_label
         })?;
         if received.received >= call.emitted || received.value()? != arguments {
@@ -136,7 +137,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             (supervisor, done),
         ] {
             let label = name("labels", label)? as u8;
-            let (_, frame) = take_frame(&frames, &mut used, |frame| {
+            let (_, frame) = take_frame(frames, &mut used, |frame| {
                 frame.direction(actor, target) && frame.logical_label == label
             })?;
             if frame.sent <= at || frame.value()? != *result {
@@ -194,20 +195,19 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     }
     let file = name("roles", "SUPERVISOR_FILE")?;
     let request = name("labels", "CollectReports")? as u8;
-    let (_, admitted) = take_frame(&frames, &mut used, |frame| {
+    let (_, admitted) = take_frame(frames, &mut used, |frame| {
         frame.direction(file, supervisor) && frame.logical_label == request
     })?;
     if admitted.received >= call.emitted || admitted.value()? != json!({}) {
         return Err("report lacks its actual file request".into());
     }
     let reply = name("labels", "Reports")? as u8;
-    let (_, delivered) = take_frame(&frames, &mut used, |frame| {
+    let (_, delivered) = take_frame(frames, &mut used, |frame| {
         frame.direction(supervisor, file) && frame.logical_label == reply
     })?;
     if delivered.sent <= at || delivered.value()? != *result {
         return Err("report file reply differs from actual effect".into());
     }
-    let mut scored = scored_events.iter().collect::<Vec<_>>();
     for call in calls.values() {
         // The neutral simulator records collect_reports' declared default,
         // whereas its actual accepted request omits that optional argument.
@@ -216,7 +216,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         } else {
             call.request["arguments"].clone()
         };
-        call.take_score(&mut scored, &scored_arguments)?;
+        score_matches.take(call, &scored_arguments)?;
     }
     let business = [
         "RequestLatheA",
@@ -243,10 +243,9 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     .into_iter()
     .map(|label| name("labels", label).map(|n| n as u8))
     .collect::<Result<BTreeSet<_>>>()?;
-    if !scored.is_empty()
-        || frames
-            .iter()
-            .any(|(id, frame)| business.contains(&frame.logical_label) && !used.contains(id))
+    if frames
+        .iter()
+        .any(|(id, frame)| business.contains(&frame.logical_label) && !used.contains(id))
     {
         return Err("unmatched manufacturing effect or business occurrence".into());
     }

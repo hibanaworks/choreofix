@@ -1,5 +1,6 @@
 //! Actual compile/link data and unique effect receipts; EPF owns source ordering.
 use crate::evidence::{Result, save};
+use crate::journal::{Journal, ScoreMatches};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -7,7 +8,7 @@ use std::{
     path::Path,
 };
 
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
 
@@ -16,10 +17,9 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     let service = name("roles", "BUILD_SERVICE")?;
     let core = name("roles", "CORE_LIB")?;
     let types = name("roles", "SHARED_TYPES")?;
-    let crate::journal::Journal {
+    let Journal {
         frames,
         calls,
-        scored_events,
         simulator_complete,
         ..
     } = journal;
@@ -28,10 +28,8 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     }
     let mut used = BTreeSet::new();
     let mut resource_requests = 0;
-    let mut scored = scored_events.iter().collect::<Vec<_>>();
     let mut objects = BTreeMap::new();
-    let mut ordered: Vec<_> = calls.values().collect();
-    ordered.sort_by_key(|call| call.emitted);
+    let ordered = journal.issued_calls();
     let mut links = 0;
     for call in &ordered {
         let agent = call.request["agent"].as_str().ok_or("build effect agent")?;
@@ -48,7 +46,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         {
             return Err("build arguments or result differ".into());
         }
-        call.take_score(&mut scored, arguments)?;
+        score_matches.take(call, arguments)?;
         let actor = name("roles", agent)?;
         let file = name("roles", file)?;
         let label = name("labels", request)? as u8;
@@ -200,8 +198,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     .into_iter()
     .map(|label| name("labels", label).map(|n| n as u8))
     .collect::<Result<BTreeSet<_>>>()?;
-    if !scored.is_empty()
-        || links != 1
+    if links != 1
         || objects.len() != 2
         || frames
             .iter()

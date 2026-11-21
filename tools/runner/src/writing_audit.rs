@@ -1,7 +1,7 @@
 //! EPF source conformance and actual request/material/effect/result agreement.
 use crate::{
     evidence::{Result, save},
-    journal::{Call, Frame, one},
+    journal::{Call, Frame, Journal, ScoreMatches, one},
 };
 use serde_json::{Value, json};
 use std::{
@@ -43,7 +43,7 @@ fn prior<'a>(calls: &'a BTreeMap<u64, Call>, call: &Call, tool: &str) -> Result<
     let p = one(earlier)?;
     Ok(p.result.1)
 }
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let fixture = journal.fixture();
@@ -60,7 +60,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     }
     let mut used = BTreeSet::new();
     let mut completed = BTreeSet::new();
-    let mut score_events = journal.scored_events.iter().collect::<Vec<_>>();
     let mut reviews_passed = true;
     let mut resource_requests = 0;
     let mut writes = Vec::new();
@@ -242,12 +241,9 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             }
             _ => unreachable!(),
         }
-        call.take_score(&mut score_events, args)?;
+        score_matches.take(call, args)?;
     }
-    if !score_events.is_empty()
-        || completed.len() != 4 * participants
-        || journal.simulator_complete != reviews_passed
-    {
+    if completed.len() != 4 * participants || journal.simulator_complete != reviews_passed {
         return Err("incomplete original work or invalid outcome".into());
     }
     let mut business = compiled["participants"]

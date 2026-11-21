@@ -1,19 +1,18 @@
 //! Check actual full-stack effects against EPF-committed requests and results.
 use crate::{
     evidence::Result,
-    journal::{self, one},
+    journal::{self, Journal, ScoreMatches, one},
 };
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, ops::Range};
 
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let journal_end = journal.row_count();
     let compiled = &journal.projection["compiled"];
     let fixture = journal.fixture();
     let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name).map(u64::from);
     let frames = &journal.frames;
-    let events = journal.scored_events;
     if !journal.simulator_complete {
         return Err("incomplete full-stack score or resource violation".into());
     }
@@ -51,8 +50,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         Ok((id, frame.value()?))
     };
 
-    let mut ordered = journal.calls.values().collect::<Vec<_>>();
-    ordered.sort_by_key(|call| call.emitted);
+    let ordered = journal.issued_calls();
     let latest = |tool: &str, target: Option<&str>, before: usize| -> Result<&Value> {
         ordered
             .iter()
@@ -67,7 +65,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             .ok_or_else(|| format!("no completed {tool} before {before}").into())
     };
 
-    let mut seen_scores = BTreeSet::new();
     let mut effects = Vec::new();
     let mut early_requests = Vec::new();
     let mut previous_attempt = None;
@@ -423,10 +420,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             let (id, _) = take(edge, None, returned + 1..journal_end, Some(result))?;
             returns.push(id);
         }
-        let (score_id, _) = one(events.iter().enumerate().filter(|(index, event)| {
-            !seen_scores.contains(index) && call.matches_score(event, args)
-        }))?;
-        seen_scores.insert(score_id);
+        score_matches.take_unique(call, args)?;
         effects.push(json!({"agent":agent,"tool":tool,"request_frame":request,
             "request_occurrence":journal.frames[&request].receipt["occurrence"],"reply_frames":returns,"success":success}));
     }

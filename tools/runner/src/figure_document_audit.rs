@@ -1,5 +1,6 @@
 //! Join actual 7M effects to the EPF-checked receives that admitted them.
 use crate::evidence::Result;
+use crate::journal::{Journal, ScoreMatches};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -8,12 +9,11 @@ use std::{
 
 type Edge = (&'static str, &'static str, &'static str);
 
-pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = history.execution;
     let artifact = history.projection;
     let journal_end = history.row_count();
     let compiled = &artifact["compiled"];
-    let scored = history.scored_events;
     if !history.simulator_complete {
         return Err("incomplete 7M score or resource violation".into());
     }
@@ -39,9 +39,7 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
         used.insert(*id);
         Ok(json!({"frame":id,"occurrence":history.frames[id].receipt["occurrence"]}))
     };
-    let mut ordered = history.calls.values().collect::<Vec<_>>();
-    ordered.sort_by_key(|call| call.emitted);
-    let mut scored_calls = BTreeSet::new();
+    let ordered = history.issued_calls();
     let mut checked = Vec::new();
     let mut publication = None;
     let mut figures = BTreeMap::new();
@@ -222,12 +220,7 @@ pub(crate) fn check(history: crate::journal::Journal<'_>) -> Result<Value> {
             }
             _ => Vec::new(),
         };
-        let (score_index, _) = scored
-            .iter()
-            .enumerate()
-            .find(|(index, entry)| !scored_calls.contains(index) && call.matches_score(entry, args))
-            .ok_or("7M effect differs from the common score")?;
-        scored_calls.insert(score_index);
+        let score_index = score_matches.take(call, args)?;
         checked.push(
             json!({"tool":tool,"agent":who,"request":admitted,"reply":replied,
             "authorities":authorities,"score_event":score_index}),

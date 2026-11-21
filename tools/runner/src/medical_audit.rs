@@ -2,7 +2,7 @@
 //! Dynamic protocol order and affine custody are checked by EPF.
 use crate::{
     evidence::{Result, save},
-    journal::{Call, Frame, one},
+    journal::{Call, Frame, Journal, ScoreMatches, one},
 };
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs, path::Path};
@@ -14,8 +14,34 @@ fn completed<'a>(calls: &[&'a Call], actor: &str, tool: &str, before: usize) -> 
     Ok(call.result.1)
 }
 
+// Immutable classification of the recorded compiled contracts, never task authority.
+pub(super) fn clinical_frames(compiled: &Value) -> Result<impl Fn(&Frame) -> bool> {
+    let mut infrastructure = [false; 256];
+    let mut labels = [false; 256];
+    for (name, role) in compiled["roles"].as_object().ok_or("compiled roles")? {
+        let role = role.as_u64().filter(|r| *r < 256).ok_or("compiled role")? as usize;
+        infrastructure[role] |=
+            name.ends_with("_DATA") || name.ends_with("_IO") || name.ends_with("_VM");
+    }
+    for label in compiled["labels"]
+        .as_object()
+        .ok_or("compiled labels")?
+        .values()
+    {
+        labels[label
+            .as_u64()
+            .filter(|n| *n < 256)
+            .ok_or("compiled label")? as usize] = true;
+    }
+    Ok(move |frame: &Frame| {
+        !infrastructure[frame.source as usize]
+            && !infrastructure[frame.target as usize]
+            && labels[frame.logical_label as usize]
+    })
+}
+
 // Reconstruct actual current panel contents, not an expected-next-operation cursor.
-fn panel(calls: &[&Call], actor: &str, before: usize) -> Result<Value> {
+pub(super) fn panel(calls: &[&Call], actor: &str, before: usize) -> Result<Value> {
     let mut panel = serde_json::Map::new();
     for call in calls.iter().copied().filter(|call| {
         call.request["agent"] == actor
@@ -36,7 +62,7 @@ fn panel(calls: &[&Call], actor: &str, before: usize) -> Result<Value> {
     Ok(Value::Object(panel))
 }
 
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let compiled = &artifact["compiled"];
@@ -44,10 +70,9 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name);
     let records_actor = role("RECORDS")?;
-    let crate::journal::Journal {
+    let Journal {
         frames,
         calls,
-        scored_events,
         simulator_complete,
         ..
     } = journal;
@@ -61,8 +86,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 .any(|label| label.as_u64() == Some(u64::from(frame.logical_label)))
         })
     };
-    let mut ordered = calls.values().collect::<Vec<_>>();
-    ordered.sort_by_key(|call| call.emitted);
+    let ordered = journal.issued_calls();
     let general_calls = ordered
         .iter()
         .filter(|call| {
@@ -138,7 +162,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             return Err(format!("missing or extra {name} occurrence").into());
         }
     }
-    let mut scored = scored_events.iter().collect::<Vec<_>>();
     let mut used_frames = BTreeSet::new();
     for call in &ordered {
         let actor = call.request["agent"].as_str().ok_or("effect actor")?;
@@ -227,7 +250,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             ],
             _ => return Err("unassigned clinical effect".into()),
         };
-        call.take_score(&mut scored, arguments)?;
+        score_matches.take(call, arguments)?;
         for &(from, to, name, after) in messages {
             let value = if after { result } else { arguments };
             let (from, to, number) = (role(from)?, role(to)?, label(name)?);
@@ -256,10 +279,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             used_frames.insert(*id);
         }
     }
-    if !scored.is_empty() {
-        return Err("unused common-world clinical effect".into());
-    }
-    for (id, frame) in &frames {
+    for (id, frame) in frames {
         if used_frames.contains(id) || !business(frame) {
             continue;
         }

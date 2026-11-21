@@ -1,5 +1,6 @@
 //! EPF owns execution/custody; this reader checks file bytes and actual effects.
 use crate::journal::file::{FileContents, same_path};
+use crate::journal::{Journal, ScoreMatches};
 use crate::{evidence::Result, journal};
 use hibana_wasip1_runtime::protocol;
 use serde_json::{Value, json};
@@ -12,7 +13,7 @@ fn number(value: &Value) -> Result<u64> {
         .ok_or_else(|| "invalid compiled file field".into())
 }
 
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
     let actors = journal.participants;
@@ -51,7 +52,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
     let mut accepted_closes = 0;
     let mut rejected_closes = 0;
     let mut resource_receipts = BTreeMap::<u64, usize>::new();
-    let mut scored = journal.scored_events.iter().collect::<Vec<_>>();
     let operations = compiled["operation_files"]
         .as_array()
         .ok_or("compiled operation files")?;
@@ -313,7 +313,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                         } else {
                             arguments.clone()
                         };
-                        call.take_score(&mut scored, &score_args)?;
+                        score_matches.take(call, &score_args)?;
                         result.clone()
                     } else if name == "AGREEMENT" {
                         if !arguments.as_object().is_some_and(|o| o.len() == 2)
@@ -420,7 +420,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             return Err("duplicate operation binding".into());
         }
     }
-    if used_calls.len() != journal.calls.len() || !scored.is_empty() {
+    if used_calls.len() != journal.calls.len() {
         return Err("unmatched actual effect or score event".into());
     }
     for (&resource, &count) in &resource_receipts {
@@ -429,7 +429,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             .filter(|f| {
                 f.target == store
                     && f.logical_label == 10
-                    && f.bytes.first().copied().map(u64::from) == Some(resource)
+                    && f.delegated_role.map(u64::from) == Some(resource)
             })
             .count();
         if returned != count {

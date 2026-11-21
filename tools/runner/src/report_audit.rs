@@ -3,7 +3,7 @@
 //! do not establish source ordering or the time at which a request was accepted.
 use crate::{
     evidence::{Result, save},
-    journal::{Call, Frame, one},
+    journal::{Call, Frame, Journal, ScoreMatches, one},
 };
 use serde_json::{Value, json};
 use std::{
@@ -155,17 +155,16 @@ fn material(calls: &[&Call], before: usize) -> Result<Value> {
 fn scoped(snapshot: &Value, scope: &str) -> Value {
     json!({"sections":{scope:snapshot["sections"][scope]},"references":{scope:snapshot["references"][scope]}})
 }
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let compiled = &artifact["compiled"];
     let fixture = journal.fixture();
     let actors = journal.participants;
 
-    let crate::journal::Journal {
+    let Journal {
         frames,
         calls,
-        scored_events,
         simulator_complete,
         ..
     } = journal;
@@ -184,10 +183,8 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         role("DATABASE_SERVICE")?,
     );
     let initial_doc = role("INITIAL_DOCUMENT")?;
-    let mut ordered = calls.values().collect::<Vec<_>>();
-    ordered.sort_by_key(|call| call.emitted);
+    let ordered = journal.issued_calls();
     let mut used = BTreeSet::new();
-    let mut originals = scored_events.iter().collect::<Vec<_>>();
     let mut resource_requests = 0;
     let mut review_count = 0;
     let mut publications = 0;
@@ -219,13 +216,13 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     "ResearchB"
                 })?;
                 let research_result_label = label("ResearchResult")?;
-                let request = take(&frames, &mut used, |f| {
+                let request = take(frames, &mut used, |f| {
                     f.direction(file, research)
                         && f.logical_label == request_label
                         && f.received < call.emitted
                         && f.value().is_ok_and(|v| v == *args)
                 })?;
-                let reply = take(&frames, &mut used, |f| {
+                let reply = take(frames, &mut used, |f| {
                     f.direction(research, file)
                         && f.logical_label == research_result_label
                         && f.received > result_at
@@ -314,7 +311,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     _ => return Err("report resource effect belongs to another participant".into()),
                 };
                 let request_label = label(request_name)?;
-                take(&frames, &mut used, |f| {
+                take(frames, &mut used, |f| {
                     f.direction(resource, service)
                         && f.logical_label == request_label
                         && f.received < call.emitted
@@ -326,7 +323,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     "update_references" => name(compiled, "roles", "REFERENCE_REQUESTS")?,
                     _ => service,
                 };
-                take(&frames, &mut used, |f| {
+                take(frames, &mut used, |f| {
                     f.direction(
                         if tool == "combine_sections" {
                             editor
@@ -340,14 +337,14 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 })?;
                 if let Some(forward_name) = forward_name {
                     let forwarded_label = label(forward_name)?;
-                    take(&frames, &mut used, |f| {
+                    take(frames, &mut used, |f| {
                         f.direction(service, actor)
                             && f.logical_label == forwarded_label
                             && f.received < call.emitted
                             && f.value().is_ok_and(|v| v == *args)
                     })?;
                 } else {
-                    take(&frames, &mut used, |f| {
+                    take(frames, &mut used, |f| {
                         f.direction(file, editor)
                             && f.logical_label == admission_label
                             && f.received < call.emitted
@@ -355,14 +352,14 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     })?;
                 }
                 let reply_label = label(result_name)?;
-                take(&frames, &mut used, |f| {
+                take(frames, &mut used, |f| {
                     f.direction(service, resource)
                         && f.logical_label == reply_label
                         && f.received > result_at
                         && f.value().is_ok_and(|v| v == *result)
                 })?;
                 let file_reply_label = label(file_result)?;
-                take(&frames, &mut used, |f| {
+                take(frames, &mut used, |f| {
                     f.direction(actor, file)
                         && f.logical_label == file_reply_label
                         && f.received > result_at
@@ -375,7 +372,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     } else {
                         "ReferenceMaterialB"
                     })?;
-                    take(&frames, &mut used, |f| {
+                    take(frames, &mut used, |f| {
                         f.direction(db_service, initial_doc)
                             && f.logical_label == forwarded_label
                             && f.received > result_at
@@ -447,14 +444,14 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                             );
                         }
                         let confirmation = label(confirmation)?;
-                        take(&frames, &mut used, |f| {
+                        take(frames, &mut used, |f| {
                             f.direction(editor, service)
                                 && f.logical_label == confirmation
                                 && f.received > at
                                 && f.received < call.emitted
                                 && f.value().is_ok_and(|v| v == *value)
                         })?;
-                        take(&frames, &mut used, |f| {
+                        take(frames, &mut used, |f| {
                             f.direction(service, doc_service)
                                 && f.logical_label == confirmation
                                 && f.received > at
@@ -462,7 +459,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                                 && f.value().is_ok_and(|v| v == *value)
                         })?;
                         let notice = label(notice)?;
-                        take(&frames, &mut used, |f| {
+                        take(frames, &mut used, |f| {
                             f.direction(editor, author)
                                 && f.logical_label == notice
                                 && f.received > result_at
@@ -518,7 +515,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     "ReviewB"
                 })?;
                 for (from, to) in [(file, editor), (editor, own), (own, service)] {
-                    take(&frames, &mut used, |f| {
+                    take(frames, &mut used, |f| {
                         f.direction(from, to)
                             && f.logical_label == request_label
                             && f.received < call.emitted
@@ -526,7 +523,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     })?;
                 }
                 // The author admits the review of its own prepared material.
-                take(&frames, &mut used, |f| {
+                take(frames, &mut used, |f| {
                     f.direction(editor, doc_service)
                         && f.logical_label == request_label
                         && f.sent < call.emitted
@@ -551,14 +548,14 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 };
                 let reply_label = label(response_name)?;
                 if review_count == 1 {
-                    let forwarded = take(&frames, &mut used, |f| {
+                    let forwarded = take(frames, &mut used, |f| {
                         f.direction(doc_service, initial_doc)
                             && f.logical_label == reply_label
                             && f.received > result_at
                             && f.value().is_ok_and(|v| v == *result)
                     })?;
                     let handoff_label = label("ReportMaterial")?;
-                    let handoff = take(&frames, &mut used, |f| {
+                    let handoff = take(frames, &mut used, |f| {
                         f.direction(initial_doc, doc_service)
                             && f.logical_label == handoff_label
                             && f.sent > forwarded.received
@@ -574,14 +571,14 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     }
                 }
                 for recipient in [doc_service, own, other, editor] {
-                    take(&frames, &mut used, |f| {
+                    take(frames, &mut used, |f| {
                         f.direction(outcome, recipient)
                             && f.logical_label == reply_label
                             && f.received > result_at
                             && f.value().is_ok_and(|v| v == *result)
                     })?;
                     if recipient == own || recipient == other {
-                        take(&frames, &mut used, |f| {
+                        take(frames, &mut used, |f| {
                             f.direction(recipient, outcome)
                                 && f.logical_label == reply_label
                                 && f.received > result_at
@@ -590,7 +587,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     }
                     if recipient == own {
                         let feedback = label(feedback)?;
-                        take(&frames, &mut used, |f| {
+                        take(frames, &mut used, |f| {
                             f.direction(own, own_file)
                                 && f.logical_label == feedback
                                 && f.received > result_at
@@ -599,7 +596,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                     }
                     if recipient == editor {
                         let file_result = label(result_name)?;
-                        take(&frames, &mut used, |f| {
+                        take(frames, &mut used, |f| {
                             f.direction(editor, file)
                                 && f.logical_label == file_result
                                 && f.received > result_at
@@ -610,9 +607,9 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             }
             _ => return Err("unexpected report operation".into()),
         }
-        call.take_score(&mut originals, args)?;
+        score_matches.take(call, args)?;
     }
-    if !originals.is_empty() || publications != 1 {
+    if publications != 1 {
         return Err("unmatched report effect or publication".into());
     }
     let business = [
@@ -634,7 +631,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
         role("REVIEW_A")?,
         role("REVIEW_B")?,
     ];
-    for (id, frame) in &frames {
+    for (id, frame) in frames {
         if frame.delegated_role.is_none()
             && business.contains(&frame.source)
             && business.contains(&frame.target)
@@ -643,18 +640,8 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             return Err("unused or extra report request or result".into());
         }
     }
-    let mut overlaps = BTreeMap::<String, usize>::new();
-    for (index, first) in ordered.iter().enumerate() {
-        for second in ordered.iter().skip(index + 1) {
-            if first.started.1.max(second.started.1) < first.ended.1.min(second.ended.1) {
-                let mut pair = [first.tool, second.tool];
-                pair.sort_unstable();
-                *overlaps.entry(pair.join("+")).or_default() += 1;
-            }
-        }
-    }
     Ok(
-        json!({"status":"passed","task":"3E","kind":"direct_file_actual_wasi_report_trace","scored_benchmark":false,"domain_calls":calls.len(),"actual_resource_endpoint_requests":resource_requests,"actual_review_requests":review_count,"forwarded_approvals":2,"guest_exits":actors.len(),"simulator_complete":true,"violations":0,"overlapping_effect_pairs":overlaps,"dynamic_protocol":dynamic}),
+        json!({"status":"passed","task":"3E","kind":"direct_file_actual_wasi_report_trace","scored_benchmark":false,"domain_calls":calls.len(),"actual_resource_endpoint_requests":resource_requests,"actual_review_requests":review_count,"forwarded_approvals":2,"guest_exits":actors.len(),"simulator_complete":true,"violations":0,"overlapping_effect_pairs":journal.overlapping_effect_pairs(),"dynamic_protocol":dynamic}),
     )
 }
 

@@ -1,28 +1,11 @@
 //! Actual clinical admissions, resource requests and effects; EPF owns progress.
+use crate::medical_audit::{clinical_frames, panel};
 use crate::{
     evidence::{Result, save},
-    journal::{Call, Frame, one},
+    journal::{Call, Journal, ScoreMatches, one},
 };
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs, path::Path};
-
-// The complete frame contract includes its logical endpoints. Metadata/private
-// I/O can reuse a business label, and remains checked by EPF rather than by
-// this patient-data auditor.
-fn clinical_frame(frame: &Frame, compiled: &Value) -> bool {
-    let infrastructure = compiled["roles"].as_object().is_some_and(|roles| {
-        roles.iter().any(|(name, role)| {
-            (name.ends_with("_DATA") || name.ends_with("_IO") || name.ends_with("_VM"))
-                && (*role == frame.source || *role == frame.target)
-        })
-    });
-    !infrastructure
-        && compiled["labels"].as_object().is_some_and(|labels| {
-            labels
-                .values()
-                .any(|value| value.as_u64() == Some(u64::from(frame.logical_label)))
-        })
-}
 
 fn completed<'a>(
     calls: &[&'a Call],
@@ -44,26 +27,6 @@ fn completed<'a>(
     .result
     .1)
 }
-fn panel(calls: &[&Call], actor: &str, before: usize) -> Result<Value> {
-    let mut panel = serde_json::Map::new();
-    for call in calls.iter().copied().filter(|call| {
-        call.request["agent"] == actor
-            && call.request["tool"] == "order_tests"
-            && call.result.0 < before
-    }) {
-        let result = call.result.1;
-        for test in result["data"]["tests"]
-            .as_array()
-            .ok_or("actual panel tests")?
-        {
-            panel.insert(
-                test.as_str().ok_or("actual test name")?.to_owned(),
-                result.clone(),
-            );
-        }
-    }
-    Ok(Value::Object(panel))
-}
 fn case(calls: &[&Call], before: usize) -> Result<Value> {
     Ok(
         json!({"assessment":completed(calls,"ER_DOCTOR","assess_patient",None,before)?,
@@ -75,26 +38,24 @@ fn case(calls: &[&Call], before: usize) -> Result<Value> {
         "review":completed(calls,"PHARMACIST","review_prescriptions",None,before)?}),
     )
 }
-pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
+pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let artifact = journal.projection;
     let compiled = &artifact["compiled"];
 
     let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name);
-    let crate::journal::Journal {
+    let Journal {
         frames,
         calls,
-        scored_events,
         simulator_complete,
         ..
     } = journal;
     if calls.len() < 12 || !simulator_complete {
         return Err("incomplete or unsafe multi-specialty outcome".into());
     }
-    let business = |frame: &Frame| clinical_frame(frame, compiled);
-    let mut ordered = calls.values().collect::<Vec<_>>();
-    ordered.sort_by_key(|c| c.emitted);
+    let business = clinical_frames(compiled)?;
+    let ordered = journal.issued_calls();
     let tests = ordered
         .iter()
         .filter(|c| c.request["tool"] == "order_tests")
@@ -250,10 +211,6 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
                 return Err(format!("missing or excess {name}").into());
             }
         }
-    }
-    let mut scored = scored_events.iter().collect::<Vec<_>>();
-    if scored.len() != ordered.len() {
-        return Err("world and domain effect counts differ".into());
     }
     let mut used = BTreeSet::new();
     for call in &ordered {
@@ -412,7 +369,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             ],
             _ => return Err("unassigned multi-specialty effect".into()),
         };
-        call.take_score(&mut scored, arguments)?;
+        score_matches.take(call, arguments)?;
         for &(from, to, name, after) in messages {
             let value = if name == "RoomRequest" {
                 json!({"arguments":arguments,"case":case(&ordered,call.emitted)?})
@@ -504,10 +461,7 @@ pub(crate) fn check(journal: crate::journal::Journal<'_>) -> Result<Value> {
             }
         }
     }
-    if !scored.is_empty() {
-        return Err("unused world effect".into());
-    }
-    for (id, f) in &frames {
+    for (id, f) in frames {
         if used.contains(id) || !business(f) {
             continue;
         }
@@ -643,18 +597,11 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
     let (rows, artifact) = (evidence.rows, evidence.projection);
     let dynamic = &baseline["dynamic_protocol"];
     let journal = crate::journal::read(&rows, &artifact, dynamic)?;
+    let business = clinical_frames(&artifact["compiled"])?;
     let selected = journal
         .frames
         .iter()
-        .filter_map(|(id, f)| {
-            (f.delegated_role.is_none()
-                && clinical_frame(f, &artifact["compiled"])
-                && artifact["compiled"]["labels"]
-                    .as_object()?
-                    .values()
-                    .any(|n| n.as_u64() == Some(u64::from(f.logical_label))))
-            .then_some(*id)
-        })
+        .filter_map(|(id, f)| (f.delegated_role.is_none() && business(f)).then_some(*id))
         .collect::<Vec<_>>();
     fs::create_dir(output)?;
     let verify = crate::journal::effect_checker(&artifact, dynamic)?;
