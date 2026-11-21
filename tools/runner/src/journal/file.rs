@@ -189,6 +189,44 @@ mod tests {
     }
 
     #[test]
+    fn next_receipt_uses_commit_position_and_consumes_each_frame_once() {
+        let observed = |label, commit| {
+            let mut item = frame(&[]);
+            item.logical_label = label;
+            item.received = commit;
+            item
+        };
+        let journal = crate::journal::Journal {
+            rows: &[],
+            projection: &Value::Null,
+            execution: &Value::Null,
+            participants: &[],
+            contracts: Default::default(),
+            calls: Default::default(),
+            scored_events: &[],
+            simulator_complete: false,
+            frames: BTreeMap::from([
+                (2, observed(7, 9)),
+                (8, observed(7, 4)),
+                (1, observed(6, 3)),
+            ]),
+        };
+        let mut used = Default::default();
+        let label = |f: &Frame| f.logical_label == 7;
+        assert!(journal.take_receive(&mut used, &(0..4), label).is_none());
+        assert_eq!(
+            journal.take_receive(&mut used, &(4..10), label).unwrap().0,
+            8
+        );
+        assert!(journal.take_receive(&mut used, &(4..9), label).is_none());
+        assert_eq!(
+            journal.take_receive(&mut used, &(4..10), label).unwrap().0,
+            2
+        );
+        assert!(journal.take_receive(&mut used, &(0..10), label).is_none());
+    }
+
+    #[test]
     fn file_pairs_follow_receive_order_and_require_both_sides() -> Result<()> {
         let mut frames = BTreeMap::new();
         for (id, label, received) in [(1, 0, 7), (2, 1, 10), (3, 0, 2), (4, 1, 5)] {

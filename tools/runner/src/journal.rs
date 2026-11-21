@@ -357,6 +357,22 @@ impl<'a> Journal<'a> {
         Ok(report)
     }
 
+    /// Take the first qualifying EPF receive commit in this journal interval.
+    pub(crate) fn take_receive(
+        &self,
+        used: &mut BTreeSet<u64>,
+        interval: &std::ops::Range<usize>,
+        matches: impl Fn(&Frame) -> bool,
+    ) -> Option<(u64, &Frame<'a>)> {
+        let (&id, frame) = self
+            .frames
+            .iter()
+            .filter(|(id, f)| !used.contains(*id) && interval.contains(&f.received) && matches(f))
+            .min_by_key(|(_, f)| f.received)?;
+        used.insert(id);
+        Some((id, frame))
+    }
+
     pub(crate) fn issued_calls(&self) -> Vec<&Call<'a>> {
         let mut ordered = self.calls.values().collect::<Vec<_>>();
         ordered.sort_unstable_by_key(|call| call.emitted);

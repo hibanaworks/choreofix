@@ -69,23 +69,15 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let from_role = role(from)?;
         let to_role = role(to)?;
         let (id, frame) = history
-            .frames
-            .iter()
-            .filter(|(id, frame)| {
-                !used.contains(*id)
-                    && frame.direction(from_role, to_role)
-                    && frame.logical_label == label
-                    && within.contains(&frame.received)
-                    && owned.is_none_or(|resource| {
-                        frame.delegated_role.map(u64::from) == Some(resource)
-                    })
+            .take_receive(&mut used, &within, |f| {
+                f.direction(from_role, to_role)
+                    && f.logical_label == label
+                    && owned.is_none_or(|role| f.delegated_role.map(u64::from) == Some(role))
             })
-            .min_by_key(|(_, frame)| frame.received)
             .ok_or_else(|| {
                 format!("missing survey receive {from} -> {to} label {label} in {within:?}")
             })?;
-        used.insert(*id);
-        Ok((*id, frame))
+        Ok((id, frame))
     };
 
     let metadata: Value = serde_json::from_str(include_str!(

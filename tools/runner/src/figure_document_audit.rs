@@ -23,21 +23,14 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let (source, target) = (role(from)?, role(to)?);
         let label_id = compiled["labels"][label].as_u64().ok_or("7M message")?;
         let (id, frame) = history
-            .frames
-            .iter()
-            .filter(|(id, frame)| {
-                !used.contains(*id)
-                    && frame.direction(source, target)
-                    && u64::from(frame.logical_label) == label_id
-                    && range.contains(&frame.received)
+            .take_receive(&mut used, &range, |f| {
+                f.direction(source, target) && u64::from(f.logical_label) == label_id
             })
-            .min_by_key(|(_, frame)| frame.received)
             .ok_or_else(|| format!("missing committed 7M frame {from}/{to}/{label}"))?;
         if &frame.value()? != value {
             return Err(format!("7M frame data differs at {from}/{to}/{label}").into());
         }
-        used.insert(*id);
-        Ok(json!({"frame":id,"occurrence":history.frames[id].receipt["occurrence"]}))
+        Ok(json!({"frame":id,"occurrence":frame.receipt["occurrence"]}))
     };
     let ordered = history.issued_calls();
     let mut checked = Vec::new();

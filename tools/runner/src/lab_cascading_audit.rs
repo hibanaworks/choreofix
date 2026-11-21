@@ -38,19 +38,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut take = |(from, to, msg): Edge, interval: Range<usize>| -> Result<(usize, Value)> {
         let key = (role(from)?, role(to)?, label(msg)?);
         relevant.insert(key);
-        let (id, frame) = frames
-            .iter()
-            .filter(|(id, f)| {
-                !used.contains(*id)
-                    && f.direction(key.0, key.1)
-                    && u64::from(f.logical_label) == key.2
-                    && interval.contains(&f.received)
+        let (_, frame) = journal
+            .take_receive(&mut used, &interval, |f| {
+                f.direction(key.0, key.1) && u64::from(f.logical_label) == key.2
             })
-            .min_by_key(|(_, frame)| frame.received)
             .ok_or_else(|| {
                 format!("missing committed scientific {msg} {from}->{to} in {interval:?}")
             })?;
-        used.insert(*id);
         Ok((frame.received, frame.value()?))
     };
     let ordered = journal.issued_calls();
