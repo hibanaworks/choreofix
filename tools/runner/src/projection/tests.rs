@@ -109,6 +109,28 @@ fn real_source_inventory_keeps_missing_actors_visible_without_task_role_tables()
 }
 
 #[test]
+fn a_local_source_operation_needs_a_local_row_but_no_wire_frame() -> Result<()> {
+    let global = g::send::<0, 0, g::Msg<1, ()>>();
+    let mut compiled = json!({"type":"compiled_projection","format_version":1,"task":"6E",
+        "programs":[program(project::<0>(&global))]});
+    assert!(contracts(&compiled)?.is_empty());
+
+    // This view's empty local rows agree with a binding to actor 1. Across
+    // the whole export no participant actually represents the source action.
+    let rows = compiled["programs"][0]["rows"].as_array_mut().unwrap();
+    assert_eq!(rows.pop().unwrap()[1], tap::PROJECTED_LOCAL);
+    rows[0][0] = json!(0x1_0001_u32);
+    rows[1][0] = json!(0);
+    rows[1][4] = json!(1);
+    rows.push(json!([0, tap::PROJECTED_BINDING, 0, 1, 1]));
+    let events = rows.iter().map(tap_event).collect::<Result<Vec<_>>>()?;
+    let mut workspace = vec![0; Protocol::workspace_len(&events).unwrap()];
+    Protocol::new(&events, &mut workspace).unwrap();
+    assert!(contracts(&compiled).is_err());
+    Ok(())
+}
+
+#[test]
 fn an_owned_payload_preserves_the_full_occurrence_and_resource() -> Result<()> {
     let artifact = artifact();
     let mut rows = rows(&artifact);

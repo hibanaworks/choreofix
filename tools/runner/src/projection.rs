@@ -105,7 +105,8 @@ impl Projection {
                 let mask = match local.id() {
                     tap::PROJECTED_SEND => 1,
                     tap::PROJECTED_RECV => 2,
-                    _ => continue, // EPF has checked that this is a local operation.
+                    tap::PROJECTED_LOCAL => 4,
+                    _ => return Err("unexpected operation in compiled local rows".into()),
                 };
                 *directions.entry((local.arg0() >> 16) as u16).or_default() |= mask;
             }
@@ -129,11 +130,12 @@ impl Projection {
                 required.insert(resource);
                 resources.insert(resource);
             }
+            let event = row.ts() as u16;
+            let required_directions = if source == target { 4 } else { 3 };
+            if directions.get(&event) != Some(&required_directions) {
+                return Err("source operation missing from the complete role inventory".into());
+            }
             if source != target {
-                let event = row.ts() as u16;
-                if directions.get(&event) != Some(&3) {
-                    return Err("compiled wire operation lacks its send or receive".into());
-                }
                 headers.insert(
                     event,
                     WireContract {
