@@ -1453,5 +1453,200 @@
       "task_boundary_test_lines": 15040
     },
     "scope": "Saved-record replay under the same EPF implementation. The simulator and the project-maintained task-to-effect matchers still determine distinct properties. This work adds no scored trials or qualifications."
+  },
+  "epf_role_program_reader": {
+    "date": "2026-11-22",
+    "runner_revision": "30cdc3bd240ac0d51eac75dff05f5eb48befce9c",
+    "runner_tree": "039fb372d549f56a1b05685a84fa32903eb1c97c",
+    "verifier_sha256": "02437878a464b598fda80ebe454fbcb4df9cd903e53dee408eb2fb6d62b43be1",
+    "build_inputs": {
+      "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "hibana": "27c7a8f4ad597843761013f6ace8d0a7fcdbe9b1",
+      "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "94ed8a88026f3f1c58e8b35e3766d8b9a83cb334"
+    },
+    "scope": "Offline replay on unchanged runtimes, shell and simulator. EPF validates each role program. The runner checks the complete source/role inventory, including local-only actions, and binds actual transport acceptances once to checked receives before applying the task effect rules.",
+    "replay": {
+      "command": "choreofix-experiments --audit TASK CASE/events.jsonl",
+      "input_inventory_sha256": "15060a3da102acfe251e244697fde4a24faa5fc19e995d7c7afa2b19f25888a6",
+      "report_inventory_sha256": "d27d0634db57f95a9a3343d99dd56d4181c284bb9b77956885d484ada3a996f1",
+      "cases": 40,
+      "task_checkers": 34,
+      "simulator_effects": 718,
+      "byte_identical_to_previous": 39,
+      "6H": {
+        "comparison": "All fields matched except the verifier self-hash. Both reports identified the hash of their own binary.",
+        "report_sha256": "ad21406d77564ae92836c4a8dede0c526cf19fbc7d0cd9aec10d46a0a7e8e153",
+        "reference_verifier_sha256": "b540df59cbc992d21b929a8e316ecff109ebb4bb4d43594c310f7d6dce86d375"
+      }
+    },
+    "mutations": {
+      "source": "Same retained input and rejection count as the corresponding previous command. 10M uses case7 for mutations, case26 for the unaltered report.",
+      "commands": [
+        {
+          "task": "1E",
+          "command": "--check-protocol-mutants",
+          "rejected": 122,
+          "wire_headers": 2,
+          "stdout_sha256": "e8e5e6d1468e9b180ff32d3ce95257d94c1a1cbadcbaf07e7befd5b5667ab3b5",
+          "events_sha256": "07d48dbe807d697bbdb9c73dd6facbfc5413491a9276a33ab9621bb8270bb57a"
+        },
+        {
+          "task": "2E",
+          "command": "--check-writing-mutants",
+          "rejected": 119,
+          "wire_headers": 2,
+          "stdout_sha256": "d4bb38c3433ed94aa1fe85d4e95cef66fcd8642d6663918e715699ea4a7f7b87",
+          "events_sha256": "7ba42520cc870f0cd6f045c55c0634f89206130872bbb49705f6d3621d54576c"
+        },
+        {
+          "task": "3E",
+          "command": "--check-report-mutants",
+          "rejected": 193,
+          "wire_headers": 2,
+          "stdout_sha256": "4c4483d17a552a7c4e0cd2998841f526118369c9a2843dd21543b83dd5a648a2",
+          "events_sha256": "6c4714746cc2690f5dba8ce510161095080878761d5024083be59aea3e8a3c66"
+        },
+        {
+          "task": "6E",
+          "command": "--check-review-mutants",
+          "rejected": 140,
+          "wire_headers": 2,
+          "stdout_sha256": "baaf19e7a7cbdf693fc535f6cd5e63e7327370dab61d0eda6186d197a96e46a9",
+          "events_sha256": "4c6bb242850813eae50e6ab8a356889583c353139dc559869f2d96a20deacbac"
+        },
+        {
+          "task": "6M",
+          "command": "--check-feature-delivery-mutants",
+          "rejected": 518,
+          "wire_headers": 2,
+          "stdout_sha256": "5e350ec84a28211a7880232e3f7c950368a2ecc6b9c907e3421b122d38e0b7d7",
+          "events_sha256": "0340554fa3ab607016b4e2101abf949bcd3a59cd8ad8027f27dc6a9f27c52f93"
+        },
+        {
+          "task": "6H",
+          "command": "--check-staged-integration-mutants",
+          "rejected": 506,
+          "wire_headers": 2,
+          "stdout_sha256": "33ff44431b1661fd5035e023aea4c026119871b15b9035ea8380dca2b0e1d4a4",
+          "events_sha256": "6a679a7115fbc61f946b76bfe969ed019d152e185e77c4f41dd42208366650d0"
+        },
+        {
+          "task": "7E",
+          "command": "--check-document-mutants",
+          "rejected": 122,
+          "wire_headers": 2,
+          "stdout_sha256": "cd3ebcc07a22e04a319c5871e263f548fd3cee09e058b327493af3e2ff170e46",
+          "events_sha256": "71d13d4e2721608e449f2e3d5aa699a9d3a4faa5d7acb7e79bdde7b7927d4c77"
+        },
+        {
+          "task": "11E",
+          "command": "--check-manufacturing-mutants",
+          "rejected": 68,
+          "wire_headers": 2,
+          "stdout_sha256": "99ab01060a7a61b0db3b2544230cd9fa5f2339eefb39f591a7f716b5044b818a",
+          "events_sha256": "bf38a9ac74e0bed0e2f4673cb89797505838feb6e293524c741bffdd1a13c475"
+        },
+        {
+          "task": "12E",
+          "command": "--check-kitchen-mutants",
+          "rejected": 95,
+          "wire_headers": 2,
+          "stdout_sha256": "e022d52b87b23aead03c75cd4e8e5c59139b8cbf8390e725a4d16b1ad7fed3f4",
+          "events_sha256": "e74bc595c70676b98dde29cce6ea49c4f2a9241d22c443f17f2829e3d74043a9"
+        },
+        {
+          "task": "10E",
+          "command": "--check-build-mutants",
+          "rejected": 69,
+          "wire_headers": 0,
+          "stdout_sha256": "cc09a3843366ff8c2d92c002ed276bd5a95a5045cdab22b8ed3601bd097cca76",
+          "events_sha256": "bd595dd528c9e32bbb2a61d70ebb60ed9ba5b88c990fc3aec44b01101e57172e"
+        },
+        {
+          "task": "5E",
+          "command": "--check-medical-mutants",
+          "rejected": 225,
+          "wire_headers": 0,
+          "stdout_sha256": "c3155f44aca981410c76b8db4ee7b0a9dccb37336bb84ebe53f7a3b9ef0f85e4",
+          "events_sha256": "535f43089c3c81094065fcbb76a4877d9e69399291f084317bd4d7adb5c0ed97"
+        },
+        {
+          "task": "5M",
+          "command": "--check-multi-specialty-mutants",
+          "rejected": 306,
+          "wire_headers": 0,
+          "stdout_sha256": "95c55bc95f7df418edc5b945996bd6db5989bcb048c461a537d77351c8653afc",
+          "events_sha256": "3c51eae1127b3d64327fbc9ff51ca7968a2060b701fa5485670804f560c34c52"
+        },
+        {
+          "task": "5H",
+          "command": "--check-critical-care-mutants",
+          "rejected": 300,
+          "wire_headers": 0,
+          "stdout_sha256": "a7a4a398dcc48f94592fb1420bd454c230ae98058eabdbd3091a6af90636d62d",
+          "events_sha256": "2bbe518382340fe1dd34d4ed76f81d02c6a6d0cf20d0e722f3851edf621ac177"
+        },
+        {
+          "task": "10M",
+          "command": "--check-cascading-build-mutants",
+          "rejected": 368,
+          "wire_headers": 2,
+          "stdout_sha256": "f4ffcb79db4a691af7357a68331c2d9d912c5fa08ddf7c9fe6aca0346b9ec095",
+          "events_sha256": "e212f7dea9253b3dd57ae84102b4807cf4d5223dc4bc39292fe9ca4f72767aa6"
+        }
+      ],
+      "rejected": 3151,
+      "scope": "Saved journal mutations reuse the unchanged EPF witness and validated source. Each changed frame is rebound before the task effect check."
+    },
+    "end_to_end_controls": [
+      {
+        "task": "4M",
+        "change": "missing_score",
+        "events_sha256": "3298a3f3e63c48e3205722c1d9fda10912ee0aa81354ec6a25144b545cc56c1f",
+        "protocol": "accepted",
+        "effect": "Error: \"original simulator event count differs from actual effect count\""
+      },
+      {
+        "task": "4M",
+        "change": "wrong_reply",
+        "events_sha256": "cdb372f125606a4c6bb68c6e123b712c91c04888d20a76bb7754ce36c4588654",
+        "protocol": "accepted",
+        "effect": "Error: \"effect 6 observations differ in identity, result or chronology\""
+      },
+      {
+        "task": "4M",
+        "change": "wrong_wire_lane",
+        "events_sha256": "2385c6f36db6eb0a49c097a50b6559e150899325359854178f7be8b56a37398d",
+        "protocol": "Error: \"frame lane differs from compiled projection\"",
+        "effect": "Error: \"frame lane differs from compiled projection\""
+      },
+      {
+        "task": "4M",
+        "change": "duplicate_frame",
+        "events_sha256": "8c7c41bc8331df1a993c9dae429f17fe335e07c10286cb4ef83e2c9ccfcdb016",
+        "protocol": "Error: \"duplicate transport acceptance for one frame ID\"",
+        "effect": "Error: \"duplicate transport acceptance for one frame ID\""
+      }
+    ],
+    "local_checks": {
+      "runner_tests_passed": 61,
+      "ignored_integration_tests": 144,
+      "clippy_all_targets_deny_warnings": true,
+      "format_check": true
+    },
+    "tracked_rust_lines": {
+      "task_audits_before": 17567,
+      "task_audits_after": 17390,
+      "task_audit_files": 34,
+      "all_tools_before": 46921,
+      "all_tools_after": 46731,
+      "test_only_boundary_files": 34,
+      "test_only_boundary_lines": 15040
+    },
+    "new_model_calls": 0,
+    "new_scored_trials": 0,
+    "new_task_qualifications": 0
   }
 }
