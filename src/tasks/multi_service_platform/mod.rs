@@ -81,6 +81,19 @@ fn frontend_inputs(installed_a: Option<&Value>, installed_b: Option<u64>) -> Opt
     )
 }
 
+fn frontend_subject(build: Option<&Value>, inputs: &Value) -> Option<Value> {
+    let build = build.filter(|b| b["inputs"] == *inputs)?;
+    Some(json!({"build":build["receipt"]}))
+}
+
+fn suite_matches(actual: &Value, material: &Value, service: &str) -> bool {
+    let data = &actual["data"];
+    data["service"] == service
+        && data["suite"] == material["arguments"]["suite"]
+        && data["subject"] == material["subject"]
+        && (material["review"].is_null() || data["review"] == material["review"])
+}
+
 fn build_matches(actual: &Value, material: &Value, service: &str) -> bool {
     let data = &actual["data"];
     actual["success"] == true
@@ -472,6 +485,19 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             store.send::<Closed<UI_REVIEW_CLOSED>>(&()).await?;
                             continue;
                         }
+                        TestUi::LOGICAL_LABEL => {
+                            let request = decode(branch.recv::<TestUi>().await?.as_bytes())?;
+                            let inputs = frontend_inputs(installed_a.as_ref(), installed_b);
+                            let material = encode(&json!({"request":request,"inputs":inputs}))?;
+                            store.send::<TestUiInputs>(&material.as_slice()).await?;
+                            store.recv::<TestUiSampled>().await?;
+                            continue;
+                        }
+                        <Closed<UI_TEST_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<UI_TEST_CLOSED>>().await?;
+                            store.send::<Closed<UI_TEST_CLOSED>>(&()).await?;
+                            continue;
+                        }
                         ReviewUi::LOGICAL_LABEL => {
                             let request = decode(branch.recv::<ReviewUi>().await?.as_bytes())?;
                             let inputs = frontend_inputs(installed_a.as_ref(), installed_b);
@@ -836,7 +862,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 vm.send::<Loan<REVIEW_REQUEST>>(request).await?;
                 Ok::<(), ShellError>(())
             };
-            async { file_metadata::run(&mut test_data, test_env, [TEST_FILES[0],TEST_FILES[2]]).await };
+            async { file_metadata::run(&mut test_data, test_env, [TEST_FILES[0],TEST_FILES[2],TEST_FILES[3]]).await };
             async {
                 file_metadata::run(&mut inbox_data, test_inbox, [TEST_FILES[1]]).await
             };
@@ -847,10 +873,12 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 let [mut request, mut reply, mut record] = [(); 3].map(|_| vec![0; GUEST_MEMORY_BYTES]);
                 let outcomes = ChoreoFsFile::new(TEST_FILES[1], inbox).read_as::<ReviewRecord>(&mut record);
                 let [mut b_request, mut b_reply] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let [mut ui_request, mut ui_reply] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
                 let suite = ChoreoFsFile::new(TEST_FILES[0], env)
                     .write_as::<Test>(&mut request)
                     .read_as::<Tested>(&mut reply)
-                    .file(TEST_FILES[2])?.write_as::<TestB>(&mut b_request).read_as::<TestedB>(&mut b_reply);
+                    .file(TEST_FILES[2])?.write_as::<TestB>(&mut b_request).read_as::<TestedB>(&mut b_reply)
+                    .file(TEST_FILES[3])?.write_as::<TestUi>(&mut ui_request).read_as::<TestedUi>(&mut ui_reply);
                 let files = ChoreoFsFiles::new(test_vm).file(suite)?.file(outcomes)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -861,6 +889,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 let mut env = suite.into_endpoint();
                 env.send::<Closed<TEST_LAB>>(&()).await?;
                 env.send::<Closed<TEST_ENV>>(&()).await?;
+                env.send::<Closed<UI_TEST_CLOSED>>(&()).await?;
                 env.send::<FileExit>(&status).await?;
                 inbox.into_endpoint().send::<FileExit>(&status).await?;
                 vm.send::<Exit>(&status).await?;
@@ -870,9 +899,42 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             async {
                 let mut last_test: Option<Value> = None;
                 let mut last_b_test: Option<Value> = None;
+                let mut last_ui_test: Option<Value> = None;
                 loop {
                     let branch = test_lab.offer().await?;
                     let result = match branch.label() {
+                        VersionedSuiteUi::LOGICAL_LABEL => {
+                            let request = branch.recv::<VersionedSuiteUi>().await?;
+                            let material = decode(request.as_bytes())?;
+                            let result = if last_ui_test.as_ref().is_some_and(|t|
+                                t["data"]["status"] == "tests_failed" && t["data"]["subject"] == material["subject"]) {
+                                test_lab.send::<TestUiSampled>(&()).await?;
+                                json!({"success":false,"status":"rework_required","service":"frontend_dev"})
+                            } else {
+                                let reply = simulator.submit(request)?;
+                                test_lab.send::<TestUiSampled>(&()).await?;
+                                let actual = reply.await?;
+                                if !suite_matches(&actual, &material, "frontend_dev") {
+                                    return Err(ShellError::message("8H frontend test used different inputs"));
+                                }
+                                last_ui_test = Some(actual.clone());
+                                actual
+                            };
+                            test_lab.send::<TestedUi>(&encode(&result)?.as_slice()).await?;
+                            continue;
+                        }
+                        TestUiUnavailable::LOGICAL_LABEL => {
+                            let reason = std::str::from_utf8(branch.recv::<TestUiUnavailable>().await?)
+                                .map_err(|_| ShellError::message("invalid 8H frontend test response"))?.to_owned();
+                            test_lab.send::<TestUiSampled>(&()).await?;
+                            let result = encode(&json!({"success":false,"status":reason,"service":"frontend_dev"}))?;
+                            test_lab.send::<TestedUi>(&result.as_slice()).await?;
+                            continue;
+                        }
+                        <Closed<UI_TEST_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<UI_TEST_CLOSED>>().await?;
+                            continue;
+                        }
                         VersionedSuiteB::LOGICAL_LABEL => {
                             let request = branch.recv::<VersionedSuiteB>().await?;
                             let material = decode(request.as_bytes())?;
@@ -884,9 +946,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                 let reply = simulator.submit(request)?;
                                 test_lab.send::<TestBSampled>(&()).await?;
                                 let actual = reply.await?;
-                                if actual["data"]["service"] != "service_b" || actual["data"]["suite"] != material["arguments"]["suite"]
-                                    || actual["data"]["subject"] != material["subject"]
-                                    || (material["review"].is_u64() && actual["data"]["review"] != material["review"]) {
+                                if !suite_matches(&actual, &material, "service_b") {
                                     return Err(ShellError::message("8H B test used different inputs"));
                                 }
                                 last_b_test = Some(actual.clone());
@@ -1322,10 +1382,32 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             builder_ui.send::<BuildUiSampled>(&()).await?;
                             json!({"success":false,"status":"services_not_registered","service":"frontend_dev"})
                         }
+                        TestUiInputs::LOGICAL_LABEL => {
+                            let material = decode(branch.recv::<TestUiInputs>().await?)?;
+                            let args = &material["request"];
+                            if let Some(subject) = frontend_subject(last_build.as_ref(), &material["inputs"]) {
+                                let review = approved_review(last_review.as_ref(), &subject);
+                                if args.get("review").is_some_and(|id| id.as_u64() != review) {
+                                    builder_ui.send::<TestUiUnavailable>(&b"stale_review".as_slice()).await?;
+                                } else {
+                                    let bytes = encode(&json!({"arguments":{"suite":args["suite"]},"subject":subject,"review":review}))?;
+                                    builder_ui.send::<VersionedSuiteUi>(&Arguments(bytes)).await?;
+                                }
+                            } else {
+                                builder_ui.send::<TestUiUnavailable>(&b"unavailable_inputs".as_slice()).await?;
+                            }
+                            builder_ui.recv::<TestUiSampled>().await?;
+                            builder_ui.send::<TestUiSampled>(&()).await?;
+                            continue;
+                        }
+                        <Closed<UI_TEST_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<UI_TEST_CLOSED>>().await?;
+                            builder_ui.send::<Closed<UI_TEST_CLOSED>>(&()).await?;
+                            continue;
+                        }
                         ReviewUiInputs::LOGICAL_LABEL => {
                             let material = decode(branch.recv::<ReviewUiInputs>().await?)?;
-                            let subject = last_build.as_ref().filter(|b| b["inputs"] == material["inputs"])
-                                .map(|b| json!({"build":b["receipt"]}));
+                            let subject = frontend_subject(last_build.as_ref(), &material["inputs"]);
                             match subject {
                                 None => builder_ui.send::<ReviewUiUnavailable>(&b"unavailable_inputs".as_slice()).await?,
                                 Some(s) if material["request"].get("subject").is_some_and(|p| *p != s) =>
@@ -1568,6 +1650,6 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
         result
     };
     let result = hibana_runtime::race(trial, io.run(bus)).await;
-    io.finish(bus, result, Some("backend_releases_and_frontend_review"))
+    io.finish(bus, result, Some("backend_releases_and_frontend_tests"))
         .await
 }

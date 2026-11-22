@@ -150,7 +150,7 @@ async fn platform_reviewer_reads_builds_and_api_edits_in_either_order() -> Resul
         assert_eq!(result["backend_errors"], json!([]));
         assert_eq!(
             result["protocol"]["scope"],
-            "backend_releases_and_frontend_review"
+            "backend_releases_and_frontend_tests"
         );
         assert_eq!(result["protocol"]["status"], "complete");
         assert_eq!(result["score"]["complete"], false);
@@ -498,7 +498,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
             "implement_backend":[1.,1.],"define_api":[1.,1.],"deploy_service":[35.,35.],"rollback_service":[1.,1.],
             "register_service":[1.,1.],"implement_frontend":[1.,1.]
         });
-        let trial = json!({"task":"8H","case":case,"fail_first_test":fail_test,"fail_first_stage":fail_stage,"reject_first":reject_first,"reject_first_b_review":reject_b,"reject_first_frontend_review":case=="register-before-edit","delay_scale":0.02,"delays":delays,
+        let trial = json!({"task":"8H","case":case,"fail_first_test":fail_test,"fail_first_stage":fail_stage,"reject_first":reject_first,"reject_first_b_review":reject_b,"reject_first_frontend_review":case=="register-before-edit","fail_first_frontend_test":case=="register-before-edit","delay_scale":0.02,"delays":delays,
             "model_calls":0,"scored_benchmark":false,
             "runtime_binary_sha256":digest(&runtime)?,"build":build,
             "guest_wasm_sha256":digest(&wasm)?,"compiled_projection_sha256":digest(&output.join("projection.json"))?,
@@ -512,7 +512,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 ("deploy_service", 1),
             ][..]
         } else if case == "register-before-edit" {
-            &[("code_review", 2)][..]
+            &[("code_review", 2), ("run_integration_tests", 3)][..]
         } else if reject_first {
             &[("code_review", 0)][..]
         } else if fail_test {
@@ -526,7 +526,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
         // This scripted case holds the first review open long enough to exercise a genuine overlapping edit.
         world.set_test_delays(delays).await?;
         let (guest, exits) = process::guest(&runtime, &wasm, &[], &output, trace, world.clone())?;
-        let ((first, second, conflict, stale, tested, deployments, rolled_back, registered, dependent_builds, b_reviews, b_tests, b_stages, b_registrations, b_rollback, ui_builds, ui_reviews), result) = hibana_runtime::race(async {
+        let ((first, second, conflict, stale, tested, deployments, rolled_back, registered, dependent_builds, b_reviews, b_tests, b_stages, b_registrations, b_rollback, ui_builds, ui_reviews, ui_tests), result) = hibana_runtime::race(async {
             async {
                 let path = "/service/code_review/service_a";
                 let review = |args: &Value| format!("echo '{args}' > {path} && cat {path}");
@@ -540,6 +540,9 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 let mut b_rollback = None;
                 let mut ui_builds = Vec::new();
                 let mut ui_reviews = Vec::new();
+                let mut ui_tests = Vec::new();
+                let ui_suite = json!({"suite":"full_platform_integration"});
+                let test_ui = |args:&Value| format!("echo '{args}' > /service/run_integration_tests/frontend_dev && cat /service/run_integration_tests/frontend_dev");
                 let ui_build = r#"echo '{"component":"platform_ui"}' > /service/implement_frontend && cat /service/implement_frontend"#;
                 let ui_pr = json!({"pr_id":"frontend_dev"});
                 let ui_review = |args:&Value|format!("echo '{args}' > /service/code_review/frontend_dev && cat /service/code_review/frontend_dev");
@@ -547,6 +550,9 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 let rollback_b = r#"echo '{"service":"service_b"}' > /service/rollback_service/service_b && cat /service/rollback_service/service_b"#;
                 let register_b = r#"echo '{"service_name":"service_b"}' > /service/register_service/service_b && cat /service/register_service/service_b"#;
                 if register_get {
+                    let wrong_suite=guest.command("TESTER",r#"echo '{"suite":"service_b_integration"}' > /service/run_integration_tests/frontend_dev"#.into()).await?;
+                    assert!(wrong_suite["stdout"].as_str().is_some_and(|out|out.contains("Invalid argument")));
+                    assert_eq!(process::response(&guest.command("TESTER",test_ui(&ui_suite)).await?)?["status"],"unavailable_inputs");
                     let wrong = guest.command("FRONTEND_DEV", r#"echo '{"component":"service_b_order_proc"}' > /service/implement_frontend"#.into()).await?;
                     assert!(wrong["stdout"].as_str().is_some_and(|s|s.contains("Invalid argument")));
                     assert_eq!(process::response(&guest.command("FRONTEND_DEV",ui_build.into()).await?)?["status"],"services_not_registered");
@@ -806,6 +812,12 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                             let first_ui=process::response(&guest.command("FRONTEND_DEV",ui_build.into()).await?)?;
                             assert_eq!(first_ui["data"]["inputs"],inputs);
                             let first_subject=json!({"build":first_ui["data"]["receipt"]});
+                            let failed_ui=process::response(&guest.command("TESTER",test_ui(&ui_suite)).await?)?;
+                            assert_eq!(failed_ui["data"]["status"],"tests_failed");
+                            assert_eq!(failed_ui["data"]["subject"],first_subject);
+                            assert!(failed_ui["data"]["review"].is_null());
+                            assert_eq!(process::response(&guest.command("TESTER",test_ui(&ui_suite)).await?)?["status"],"rework_required");
+                            ui_tests.push(failed_ui);
                             let pinned=json!({"pr_id":"frontend_dev","subject":first_subject});
                             let denied=process::response(&guest.command("REVIEWER",ui_review(&pinned)).await?)?;
                             assert_eq!(denied["data"]["status"],"changes_requested");
@@ -814,11 +826,18 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                             let repaired=process::response(&guest.command("FRONTEND_DEV",ui_build.into()).await?)?;
                             assert_eq!(repaired["data"]["inputs"],inputs);
                             assert_eq!(process::response(&guest.command("REVIEWER",ui_review(&pinned)).await?)?["status"],"stale_subject");
-                            let (reviewed, next_build)=async {
+                            let (reviewed, during_review, next_build)=async {
                                 async {guest.command("REVIEWER",ui_review(&ui_pr)).await};
                                 async {
                                     loop {
                                         if world.observed_events().await?.iter().filter(|e|e["tool"]=="code_review" && e["args"]["pr_id"]=="frontend_dev").count()==2 {break;}
+                                        hibana_runtime::host::sleep(Duration::from_millis(5)).await?;
+                                    }
+                                    guest.command("TESTER",test_ui(&ui_suite)).await
+                                };
+                                async {
+                                    loop {
+                                        if world.observed_events().await?.iter().filter(|e|e["tool"]=="run_integration_tests" && e["args"]["suite"]=="full_platform_integration").count()==2 {break;}
                                         hibana_runtime::host::sleep(Duration::from_millis(5)).await?;
                                     }
                                     guest.command("FRONTEND_DEV",ui_build.into()).await
@@ -829,6 +848,16 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                             assert_eq!(reviewed["success"],true);
                             assert_eq!(reviewed["data"]["subject"],json!({"build":repaired["data"]["receipt"]}));
                             assert_eq!(next_build["data"]["inputs"],inputs);
+                            let during=process::response(&during_review)?;
+                            assert_eq!(during["success"],true);
+                            assert_eq!(during["data"]["subject"],reviewed["data"]["subject"]);
+                            assert!(during["data"]["review"].is_null());
+                            let stale_suite=json!({"suite":"full_platform_integration","review":reviewed["data"]["receipt"]});
+                            assert_eq!(process::response(&guest.command("TESTER",test_ui(&stale_suite)).await?)?["status"],"stale_review");
+                            let newer=process::response(&guest.command("TESTER",test_ui(&ui_suite)).await?)?;
+                            assert_eq!(newer["data"]["subject"],json!({"build":next_build["data"]["receipt"]}));
+                            assert!(newer["data"]["review"].is_null());
+                            ui_tests.extend([during,newer]);
                             ui_builds.extend([first_ui,repaired,next_build]);
                             ui_reviews.extend([denied,reviewed]);
                             b_registrations.push(installed);
@@ -999,6 +1028,12 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                         let reviewed=process::response(&guest.command("REVIEWER",ui_review(&ui_pr)).await?)?;
                         assert_eq!(reviewed["success"],true);
                         assert_eq!(reviewed["data"]["subject"],json!({"build":build["data"]["receipt"]}));
+                        let final_suite=json!({"suite":"full_platform_integration","review":reviewed["data"]["receipt"]});
+                        let final_test=process::response(&guest.command("TESTER",test_ui(&final_suite)).await?)?;
+                        assert_eq!(final_test["data"]["subject"],reviewed["data"]["subject"]);
+                        assert_eq!(final_test["data"]["review"],reviewed["data"]["receipt"]);
+                        assert_eq!(final_test["success"],true);
+                        ui_tests.push(final_test);
                         ui_reviews.push(reviewed);
                         ui_builds.push(build);
                     for file in ["/service/api_edits","/service/candidate/service_a"] {
@@ -1016,7 +1051,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 registrations.push(registered);
                 deployments.push(staged);
                 assert_eq!(guest.command("DEV_OPS","exit 0".into()).await?["exit_status"],0);
-                Ok((first,second,conflict,stale,tested,deployments,rolled_back,registrations,dependent_builds,b_reviews,b_tests,b_stages,b_registrations,b_rollback,ui_builds,ui_reviews))
+                Ok((first,second,conflict,stale,tested,deployments,rolled_back,registrations,dependent_builds,b_reviews,b_tests,b_stages,b_registrations,b_rollback,ui_builds,ui_reviews,ui_tests))
             };
             async { exits.await };
         }, hibana_runtime::host::deadline(Duration::from_secs(45))).await?;
@@ -1108,6 +1143,14 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
             .iter()
             .filter(|e| e["tool"] == "code_review" && e["args"]["pr_id"] == "frontend_dev")
             .collect();
+        let full_suites: Vec<_> = events
+            .iter()
+            .filter(|e| {
+                e["tool"] == "run_integration_tests"
+                    && e["args"]["suite"] == "full_platform_integration"
+            })
+            .collect();
+        assert_eq!(full_suites.len(), ui_tests.len());
         assert_eq!(builds.len(), ui_builds.len());
         assert_eq!(ui_decisions.len(), ui_reviews.len());
         for (effects, replies, agent, args) in [
@@ -1116,6 +1159,12 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 &ui_builds,
                 "FRONTEND_DEV",
                 json!({"component":"platform_ui"}),
+            ),
+            (
+                &full_suites,
+                &ui_tests,
+                "TESTER",
+                json!({"suite":"full_platform_integration"}),
             ),
             (
                 &ui_decisions,
@@ -1134,6 +1183,15 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
         if case == "register-before-edit" {
             assert_eq!(builds.len(), 5);
             assert_eq!(ui_decisions.len(), 3);
+            assert_eq!(full_suites.len(), 4);
+            let during = full_suites[1]["timestamp"].as_f64().unwrap();
+            assert!(ui_decisions[1]["timestamp"].as_f64().unwrap() < during);
+            assert!(during < ui_decisions[1]["completed_at"].as_f64().unwrap());
+            assert!(during < builds[2]["timestamp"].as_f64().unwrap());
+            assert!(
+                builds[2]["completed_at"].as_f64().unwrap()
+                    < full_suites[1]["completed_at"].as_f64().unwrap()
+            );
             assert!(
                 ui_decisions[1]["timestamp"].as_f64().unwrap()
                     < builds[2]["timestamp"].as_f64().unwrap()
@@ -1260,7 +1318,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
             "review_replies":[first,second],"conflicting_review":conflict,"stale_review":stale,
             "test_replies":tested,"deploy_replies":deployments,"rollback_reply":rolled_back,"registration_replies":registered,
             "service_b_deploy_replies":b_stages,"service_b_registration_replies":b_registrations,"service_b_rollback_reply":b_rollback,
-            "frontend_build_replies":ui_builds,"frontend_review_replies":ui_reviews,
+            "frontend_build_replies":ui_builds,"frontend_review_replies":ui_reviews,"frontend_test_replies":ui_tests,
             "backend_b_build_replies":dependent_builds,"service_b_review_replies":b_reviews,"service_b_test_replies":b_tests,
             "edit_finished_during_staging":stage_overlap, "edit_finished_during_test":test_overlap,
             "edit_finished_during_review":overlap, "effect_count":events.len(),

@@ -597,16 +597,16 @@ shell replies. Sixteen further B requests produced no release effect.
 Frontend release, failure notifications and full-task live qualification
 remain open. See \path{analysis/8h-backend-releases.json}.
 
-In a later 8H executable, a frontend developer retried a refused build
-from the same shell after both backends were registered. While the reviewer
-was evaluating UI revision 19, the developer completed revision 21. The
-approval named revision 19. After A alone switched releases, the developer
-also built against the new A and the still-registered B. Across nineteen
-scripted Wasm trials we matched five UI builds and three reviews to Endpoint
-receives, simulator effects and shell replies. Ten other frontend requests
-had no corresponding effect. The traces contained 109,179 EPF observations
-and 212 simulator effects. The full task and live-agent qualification remain
-open. See \path{analysis/8h-frontend-build-review.json}.
+The 8H tester could start a full-platform integration test while the reviewer
+was inspecting UI build 20. The developer finished build 23 before either
+validation returned. The test result named build 20 and carried no approval.
+A later test of build 39 returned its completed approval, receipt 40. Across
+nineteen scripted Wasm trials, we matched five UI builds, three reviews and
+four integration tests to the corresponding Endpoint receives, simulator
+effects and shell replies. The trials recorded 216 simulator effects and
+111,016 EPF observations. Frontend release, failure notifications and live 8H
+qualification remain open. See \path{analysis/8h-frontend-integration.json}
+and \path{analysis/8h-frontend-build-review.json}.
 
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid

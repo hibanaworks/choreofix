@@ -176,6 +176,7 @@ impl<const ROLE: u8, const SERVICE: u8> WirePayload for Arguments<ROLE, SERVICE>
                 let suite = match SERVICE {
                     A_FILE => "service_a_integration",
                     B_FILE => "service_b_integration",
+                    UI_FILE => "full_platform_integration",
                     _ => return Err(CodecError::Malformed),
                 };
                 ("suite", suite)
@@ -359,6 +360,13 @@ pub(super) type ReviewUiUnavailable<'a> = g::Msg<130, &'a [u8]>;
 pub(super) type ReviewUiSampled = g::Msg<131, ()>;
 pub(super) type ReviewedUi<'a> = g::Msg<132, &'a [u8]>;
 pub(super) type ReviewUiRecord<'a> = g::Msg<133, &'a [u8]>;
+pub(super) type TestUi = g::Msg<138, Arguments<TEST_ENV, UI_FILE>>;
+pub(super) type TestUiInputs<'a> = g::Msg<139, &'a [u8]>;
+pub(super) type VersionedSuiteUi = g::Msg<140, Arguments<TEST_LAB, UI_FILE>>;
+pub(super) type TestUiUnavailable<'a> = g::Msg<141, &'a [u8]>;
+pub(super) type TestUiSampled = g::Msg<142, ()>;
+pub(super) type TestedUi<'a> = g::Msg<143, &'a [u8]>;
+pub(super) const UI_TEST_CLOSED: u8 = 144;
 pub(super) const UI_BUILD_CLOSED: u8 = 135;
 pub(super) const UI_REVIEW_CLOSED: u8 = 136;
 pub(super) type ReviewFileClosed = g::Msg<137, ()>;
@@ -506,7 +514,7 @@ pub(super) const STAGE_FILES: [ChoreoFsObject<'static>; 6] = [
     operation(b"service/register_service/service_b", 9),
 ];
 
-pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 3] = [
+pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 4] = [
     operation(b"service/run_integration_tests/service_a", 4),
     ChoreoFsObject::readable(
         b"service/reviews/service_a",
@@ -516,6 +524,7 @@ pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 3] = [
         FdBinding::read(FdReadRow::Base),
     ),
     operation(b"service/run_integration_tests/service_b", 6),
+    operation(b"service/run_integration_tests/frontend_dev", 7),
 ];
 pub(super) const REVIEW_FILES: [ChoreoFsObject<'static>; 5] = [
     ChoreoFsObject::readable(
@@ -710,6 +719,32 @@ pub(super) fn global() -> impl Projectable {
             g::send::<BUILDER_B, TEST_LAB, Closed<TEST_ENV>>(),
         ),
     );
+    let test_ui = g::seq(
+        g::send::<TEST_ENV, API_STORE, TestUi>(),
+        g::seq(
+            g::send::<API_STORE, BUILDER_UI, TestUiInputs>(),
+            g::seq(
+                g::route(
+                    g::send::<BUILDER_UI, TEST_LAB, VersionedSuiteUi>(),
+                    g::send::<BUILDER_UI, TEST_LAB, TestUiUnavailable>(),
+                ),
+                g::par(
+                    g::seq(
+                        g::send::<TEST_LAB, BUILDER_UI, TestUiSampled>(),
+                        g::send::<BUILDER_UI, API_STORE, TestUiSampled>(),
+                    ),
+                    g::send::<TEST_LAB, TEST_ENV, TestedUi>(),
+                ),
+            ),
+        ),
+    );
+    let end_test_ui = g::seq(
+        g::send::<TEST_ENV, API_STORE, Closed<UI_TEST_CLOSED>>(),
+        g::seq(
+            g::send::<API_STORE, BUILDER_UI, Closed<UI_TEST_CLOSED>>(),
+            g::send::<BUILDER_UI, TEST_LAB, Closed<UI_TEST_CLOSED>>(),
+        ),
+    );
     let test_file_exit = g::send::<TEST_ENV, TEST_DATA, FileExit>();
     let inbox_exit = g::send::<TEST_INBOX, INBOX_DATA, FileExit>();
     let inbox = g::route(
@@ -719,7 +754,10 @@ pub(super) fn global() -> impl Projectable {
     let tester = g::par(
         g::par(
             g::route(g::seq(test.roll(), stop_testing), stop_testing),
-            g::route(g::seq(test_b.roll(), end_test_b), end_test_b),
+            g::par(
+                g::route(g::seq(test_b.roll(), end_test_b), end_test_b),
+                g::route(g::seq(test_ui.roll(), end_test_ui), end_test_ui),
+            ),
         ),
         g::par(
             g::route(

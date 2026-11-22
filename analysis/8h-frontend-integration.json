@@ -1,0 +1,596 @@
+{
+  "epf_records": 111016,
+  "frontend_effects": {
+    "code_review": 3,
+    "implement_frontend": 5,
+    "run_integration_tests": 4
+  },
+  "full_task_qualified": false,
+  "hashes": {
+    "driver": "e25e851dc9bbfeb22acb06eb66b980fc4bc5d5c452b01e9f00978a496a57f325",
+    "guest": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "projection": "31cf79d5bf1a3f42d08a45ce052e4a077158f2033aec9c69ec51c54696510464",
+    "runtime": "d4a797a6130f835543bc841ce059a208d79b33f92b52db30bfd112916b205478",
+    "source": "2a3a75c9bf8eea9360c725f1d75adb1a87214fb051684eaefedb1d209db42992"
+  },
+  "model_calls": 0,
+  "refused_without_effect": 14,
+  "scope": "Full-platform integration on the sampled UI build during review, after a failed test, and after backend cutover, with seven scripted wash guests",
+  "scored_trials": 0,
+  "simulator_effects": 216,
+  "source_record": "output/verification/8h-frontend-tests-20261123/cases",
+  "task": "8H",
+  "trials": [
+    {
+      "audit_sha256": "4b599348741153ea0e7f8004987f852657de8706faf6ff865d8a076710103361",
+      "case": "abc",
+      "epf_records": 2830,
+      "events_sha256": "5be22497ab3c85e06ca950235e376203b9d61436160f21e0d0e63a841e72c016",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "0ed40767694e9067c087844be08c76e050cf9cbd6db16534793d54d20399d9a6",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "2da848b28af635f9b5911fa0d332da6f1f1c5d3615f37d70b892d586d3bc4b6c",
+      "case": "acb",
+      "epf_records": 2830,
+      "events_sha256": "a33744b3150d4e1653b7ecd4f55625501e0375d3938c2c092cbb8661adf4019a",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "217be1a6303f49e5b1a23dab41b4d48a835ae939d5fd17116b7331fdca173873",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "28c32c80ee1559e6e44ab2143de3207b0bb54746624617eb487b0663d6f6757b",
+      "case": "bac",
+      "epf_records": 2830,
+      "events_sha256": "df9afd5e3824aeadcdd9a13e4a636af1794096302d6cc8f5094511dd2cb5b360",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "07da657cf14d10e4a196db47b5f825d9f7da1efa1c7a2af597c92ecee51066a6",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "d50b09194eb7e8f0aa4dda3e3e515374cbf92c772b7c4cc94a9d31b97cad963e",
+      "case": "bca",
+      "epf_records": 2830,
+      "events_sha256": "2b0d3365e905a8628fd158c1bc9422c55e0d7b4b9375110153a95da9acf2a22f",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "57382453d46bedf27677008efe99ccd5d3342d1a0a1e9b9022125e8005a41e8a",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "86328899aba7b697d883f27de6ce6e9c64e74153d5eab2f76b11b052d1b94304",
+      "case": "cab",
+      "epf_records": 2830,
+      "events_sha256": "9a1b1f29bba239730472008030f101f007d6f43a824974bb8a611770613e3faf",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "fc518fd31e61502de2b6e9e8d418d09ff8782c1032c010af551987a09d89af49",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "6300928be38ae63a1fa4e92815791e5ca31138db982cbab503420770b588807e",
+      "case": "cba",
+      "epf_records": 2830,
+      "events_sha256": "81414fd5bcaf0430d583f92abd6eebfde8c7c4c21137a1b4225addd0f1c62df7",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "7c59dcd3368a27e6afa9a25ced3432cc77b318f57da5a78670d4b3bbce828432",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "b5c39c9a51fde375297880ded0b3c2cf594bcdff68d6fad5b37e8f78d0b5a925",
+      "case": "concurrent",
+      "epf_records": 2830,
+      "events_sha256": "f722d093611396856870c805ebdbebb5e20bf7de065cb9da865325355cd937f4",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "2668805f56376a0a222891f7fbe984004b440a4a39757ddc19174d8cc7bb4332",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "83e840b65eaf5dcb73fd4e4d76a8d1bc78bb3e9b86914aca0bb5d7a4fe7f757e",
+      "case": "dependent-review-rework",
+      "epf_records": 14073,
+      "events_sha256": "977d23573a9873fef7600de3759a5f93ea49e929863432d8a6f545d8da2cfe59",
+      "frontend_requests": [
+        {
+          "file_frame": 135,
+          "reply_frame": 139,
+          "status": "services_not_registered",
+          "tool": "implement_frontend"
+        },
+        {
+          "file_frame": 1421,
+          "reply_frame": 1425,
+          "status": "services_not_registered",
+          "tool": "implement_frontend"
+        },
+        {
+          "file_frame": 167,
+          "reply_frame": 178,
+          "status": "unavailable_inputs",
+          "tool": "code_review"
+        },
+        {
+          "file_frame": 83,
+          "reply_frame": 92,
+          "status": "unavailable_inputs",
+          "tool": "run_integration_tests"
+        }
+      ],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 22,
+        "service_b": 28
+      },
+      "result_sha256": "3c479033783511b3c480d8c5e69d5b6b9870d80a6fce32c7e68f63c2b0c58525",
+      "simulator_effects": 29
+    },
+    {
+      "audit_sha256": "5f164dc37158f1b86f394feaf5409f451dd9a43737a65cff26ccd9a7cef830ca",
+      "case": "edit-between-builds",
+      "epf_records": 2791,
+      "events_sha256": "995990c9626e1297d5de6ea992334993fae8bb767655b984ff8b4f7af4b05383",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "a2773bf7b79a4960af07e3ded5c332688ac4fb6e9280fc284e2e9bdf1de111ab",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "ccc62385984cb50ff2b39aebd57268828d195c9e169a34ef8f513a88fb004e97",
+      "case": "edit-during-staging",
+      "epf_records": 7577,
+      "events_sha256": "4265908a31b3e6a9847527761c3a40445ce5f8fb127fca1158edba19bf69e7df",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 12,
+        "service_b": null
+      },
+      "result_sha256": "d232c502260cc3c607b2a196adffb930cd5894922f4232b62f40085055702889",
+      "simulator_effects": 13
+    },
+    {
+      "audit_sha256": "e45b08fa0d457b754825ed645c5132ff6bb889231a13bb2f3c141feb1aa57cb7",
+      "case": "edit-during-test",
+      "epf_records": 7218,
+      "events_sha256": "5328739e331916dca177ca02cda31b7fac5fef0c3713b6666a246a1121373040",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 11,
+        "service_b": null
+      },
+      "result_sha256": "8d65d778610e1fdbc5d26f88e71b7fca325880ff6e33b814c9c9385044c7fa5a",
+      "simulator_effects": 12
+    },
+    {
+      "audit_sha256": "10daedc19c647f2381130b75f34f40400df9503a96094e88394404438acfe366",
+      "case": "no-edits",
+      "epf_records": 1965,
+      "events_sha256": "f77cd009e76815828610f49d253b33d9c857427f4a78d9eb5268b46e08cc0b4e",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "71a575122d25c4947cf43b36f7f0f8e2a4df12ad706fabd009d134fa37bc8d12",
+      "simulator_effects": 3
+    },
+    {
+      "audit_sha256": "a790292a6ef21c89d952392d82630645b625ef8695c98249187ae2a690ec912b",
+      "case": "register-before-edit",
+      "epf_records": 16378,
+      "events_sha256": "24c222e37e4eb7cb938f7938470a8186b0911fc083bfbc33fd0bd395e2579b2c",
+      "frontend_requests": [
+        {
+          "file_frame": 135,
+          "reply_frame": 139,
+          "status": "services_not_registered",
+          "tool": "implement_frontend"
+        },
+        {
+          "file_frame": 1407,
+          "reply_frame": 1411,
+          "status": "services_not_registered",
+          "tool": "implement_frontend"
+        },
+        {
+          "effect_receipt": 17,
+          "file_frame": 1471,
+          "inputs": {
+            "releases": {
+              "service_a": 7,
+              "service_b": 15
+            },
+            "schema": 1
+          },
+          "journal_effect_rows": [
+            9573,
+            9600
+          ],
+          "reply_frame": 1480,
+          "resource_frame": 1473,
+          "rpc": 77,
+          "status": "implemented",
+          "tool": "implement_frontend"
+        },
+        {
+          "effect_receipt": 20,
+          "file_frame": 1623,
+          "inputs": {
+            "releases": {
+              "service_a": 7,
+              "service_b": 15
+            },
+            "schema": 1
+          },
+          "journal_effect_rows": [
+            10549,
+            10589
+          ],
+          "reply_frame": 1632,
+          "resource_frame": 1625,
+          "rpc": 85,
+          "status": "implemented",
+          "tool": "implement_frontend"
+        },
+        {
+          "effect_receipt": 23,
+          "file_frame": 1726,
+          "inputs": {
+            "releases": {
+              "service_a": 7,
+              "service_b": 15
+            },
+            "schema": 1
+          },
+          "journal_effect_rows": [
+            11217,
+            11257
+          ],
+          "reply_frame": 1735,
+          "resource_frame": 1728,
+          "rpc": 90,
+          "status": "implemented",
+          "tool": "implement_frontend"
+        },
+        {
+          "effect_receipt": 33,
+          "file_frame": 2545,
+          "inputs": {
+            "releases": {
+              "service_a": 30,
+              "service_b": 15
+            },
+            "schema": 1
+          },
+          "journal_effect_rows": [
+            16534,
+            16574
+          ],
+          "reply_frame": 2554,
+          "resource_frame": 2547,
+          "rpc": 134,
+          "status": "implemented",
+          "tool": "implement_frontend"
+        },
+        {
+          "effect_receipt": 39,
+          "file_frame": 2868,
+          "inputs": {
+            "releases": {
+              "service_a": 30,
+              "service_b": 37
+            },
+            "schema": 1
+          },
+          "journal_effect_rows": [
+            18620,
+            18660
+          ],
+          "reply_frame": 2877,
+          "resource_frame": 2870,
+          "rpc": 151,
+          "status": "implemented",
+          "tool": "implement_frontend"
+        },
+        {
+          "file_frame": 167,
+          "reply_frame": 178,
+          "status": "unavailable_inputs",
+          "tool": "code_review"
+        },
+        {
+          "decision_frame": 1572,
+          "effect_receipt": 19,
+          "file_frame": 1561,
+          "journal_effect_rows": [
+            10168,
+            10200
+          ],
+          "reply_frame": 1573,
+          "resource_frame": 1566,
+          "rpc": 82,
+          "status": "changes_requested",
+          "subject": {
+            "build": 17
+          },
+          "tool": "code_review"
+        },
+        {
+          "file_frame": 1594,
+          "reply_frame": 1605,
+          "status": "rework_required",
+          "tool": "code_review"
+        },
+        {
+          "file_frame": 1653,
+          "reply_frame": 1664,
+          "status": "stale_subject",
+          "tool": "code_review"
+        },
+        {
+          "decision_frame": 1745,
+          "effect_receipt": 21,
+          "file_frame": 1682,
+          "journal_effect_rows": [
+            10952,
+            11325
+          ],
+          "reply_frame": 1746,
+          "resource_frame": 1687,
+          "rpc": 88,
+          "status": "reviewed",
+          "subject": {
+            "build": 20
+          },
+          "tool": "code_review"
+        },
+        {
+          "file_frame": 2516,
+          "reply_frame": 2527,
+          "status": "unavailable_inputs",
+          "tool": "code_review"
+        },
+        {
+          "file_frame": 2839,
+          "reply_frame": 2850,
+          "status": "unavailable_inputs",
+          "tool": "code_review"
+        },
+        {
+          "decision_frame": 2921,
+          "effect_receipt": 40,
+          "file_frame": 2910,
+          "journal_effect_rows": [
+            18896,
+            18928
+          ],
+          "reply_frame": 2922,
+          "resource_frame": 2915,
+          "rpc": 154,
+          "status": "reviewed",
+          "subject": {
+            "build": 39
+          },
+          "tool": "code_review"
+        },
+        {
+          "file_frame": 83,
+          "reply_frame": 92,
+          "status": "unavailable_inputs",
+          "tool": "run_integration_tests"
+        },
+        {
+          "effect_receipt": 18,
+          "file_frame": 1501,
+          "journal_effect_rows": [
+            9791,
+            9810
+          ],
+          "reply_frame": 1512,
+          "resource_frame": 1506,
+          "review": null,
+          "rpc": 79,
+          "status": "tests_failed",
+          "subject": {
+            "build": 17
+          },
+          "tool": "run_integration_tests"
+        },
+        {
+          "file_frame": 1533,
+          "reply_frame": 1542,
+          "status": "rework_required",
+          "tool": "run_integration_tests"
+        },
+        {
+          "effect_receipt": 22,
+          "file_frame": 1704,
+          "journal_effect_rows": [
+            11088,
+            11398
+          ],
+          "reply_frame": 1756,
+          "resource_frame": 1707,
+          "review": null,
+          "rpc": 89,
+          "status": "tests passed",
+          "subject": {
+            "build": 20
+          },
+          "tool": "run_integration_tests"
+        },
+        {
+          "file_frame": 1777,
+          "reply_frame": 1786,
+          "status": "stale_review",
+          "tool": "run_integration_tests"
+        },
+        {
+          "effect_receipt": 24,
+          "file_frame": 1805,
+          "journal_effect_rows": [
+            11756,
+            11788
+          ],
+          "reply_frame": 1816,
+          "resource_frame": 1810,
+          "review": null,
+          "rpc": 95,
+          "status": "tests passed",
+          "subject": {
+            "build": 23
+          },
+          "tool": "run_integration_tests"
+        },
+        {
+          "effect_receipt": 41,
+          "file_frame": 2943,
+          "journal_effect_rows": [
+            19124,
+            19143
+          ],
+          "reply_frame": 2954,
+          "resource_frame": 2948,
+          "review": 40,
+          "rpc": 156,
+          "status": "tests passed",
+          "subject": {
+            "build": 39
+          },
+          "tool": "run_integration_tests"
+        }
+      ],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 30,
+        "service_b": 37
+      },
+      "result_sha256": "9db9c9a42b1191dbd30cee1d689e302899ce4f3232dfaa12c27a05067f67e86c",
+      "simulator_effects": 41
+    },
+    {
+      "audit_sha256": "bde3ad9373c0db05dfb62fa47b235c1d4394fefad4b05dbf17d0cbeb6269cf6f",
+      "case": "repair-failed-test",
+      "epf_records": 7368,
+      "events_sha256": "bf3f4f3ab1543b2141be995e14a17f72af7ee80bb01a563d930208c962b1e723",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 11,
+        "service_b": null
+      },
+      "result_sha256": "1c85b093c61a4d5e2656fbe162c956115c5414c918f3bff8ab1ab717be1037e7",
+      "simulator_effects": 12
+    },
+    {
+      "audit_sha256": "45aa8a90d5a335fdae5452dba24fa13b0af7a9dc6a4170fd85dd92fdc3b3422a",
+      "case": "review-rejected",
+      "epf_records": 7608,
+      "events_sha256": "d664fa253d151cbb5e5d890cc630f3e964a20eaffd36f6031f98ed0e3ce262b8",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 11,
+        "service_b": null
+      },
+      "result_sha256": "01adedd4652cb27d89f890bd56084993bceb20c57e8ff465441d3e5f2fd59eaf",
+      "simulator_effects": 12
+    },
+    {
+      "audit_sha256": "fd03f60c5b1730f65f402c570e2f7dddb64435acc3c24a5271350bb1c53e87f1",
+      "case": "review-while-editing",
+      "epf_records": 7218,
+      "events_sha256": "d26da7a70b13fda7a0c0006524f0d40a27d656c5682dc748ab20ce76ae28e13c",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 11,
+        "service_b": null
+      },
+      "result_sha256": "df5bccc73b2071066225b74402d4a99f8d1602a2382dd27da574229ef7e94fef",
+      "simulator_effects": 12
+    },
+    {
+      "audit_sha256": "5f39375394a9d96eb7c9d5aea5e0b94544fa7a0bf72b2aa7d424234d64730525",
+      "case": "rollback-after-repair",
+      "epf_records": 8049,
+      "events_sha256": "e09b412207f6a8e9b358174b52a9fa570139e50773575a66026788e4daa9f7f6",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 13,
+        "service_b": null
+      },
+      "result_sha256": "55cca8bc9b3199970463ac42e1a3608d0ec062a171b2bf55698860a68f142452",
+      "simulator_effects": 14
+    },
+    {
+      "audit_sha256": "81683f573561d0fdcf2865461935d434e14a5055a80ee5d0b25a5e402bb4955a",
+      "case": "rollback-before-repair",
+      "epf_records": 8181,
+      "events_sha256": "e0378b37a8e5c777b08c64718aec7fd583ca575d7571b107a7ebfe5b8bba5039",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 13,
+        "service_b": null
+      },
+      "result_sha256": "6ccf3f257f04ba361fbc8052c4411053dbc4f096446d6ab13aa3b97299e1d9a0",
+      "simulator_effects": 14
+    },
+    {
+      "audit_sha256": "85da9fd261cfccf06f5880f70feff0c87eb06be9b368bfc9baf3e93488c91cb3",
+      "case": "ui-exits-before-edits",
+      "epf_records": 2780,
+      "events_sha256": "0a870725afcbcd5966103e6d051d5ab60e57c99eba4fad002cafc7f4f0150a42",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "90be86207178664a270fcfca4185543884eb26bbc995da27a530d6e1d85ef2d5",
+      "simulator_effects": 6
+    }
+  ]
+}
