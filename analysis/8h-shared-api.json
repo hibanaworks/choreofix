@@ -1,0 +1,179 @@
+{
+  "task": "8H",
+  "scope": "One physical API gateway shared by the three editing shells, plus initial schema migration and Service A builds. Other services, release, integration tests and registration are outside this stage.",
+  "record_root": "output/verification/8h-gateway-20261123/checked",
+  "benchmark_world": "v35",
+  "wasm_participants": [
+    "DB_ADMIN",
+    "BACKEND_A",
+    "BACKEND_B",
+    "FRONTEND_DEV"
+  ],
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "full_task_complete": false,
+  "cases": [
+    {
+      "case": "abc",
+      "write_order": [
+        "BACKEND_A",
+        "BACKEND_B",
+        "FRONTEND_DEV"
+      ],
+      "effects": 6,
+      "epf_records": 1627,
+      "matched_gateway_writes": 3,
+      "overlapping_gateway_writes": 0,
+      "gateway_grants": 1,
+      "gateway_returns": 1,
+      "events_sha256": "35e19fbd7feb982b8b5caed728e7fe4031743251b6992daf4b15aa31a8a00507",
+      "audit_sha256": "f1cbe0c29e0d6fad168a069d674070ed3aef2643829986ff2c032b7e745facbe",
+      "result_sha256": "21bd5a0bbefb776a93c007c2afa533ec109c38ee6ab68dc50484e5dab3ebfd08"
+    },
+    {
+      "case": "acb",
+      "write_order": [
+        "BACKEND_A",
+        "FRONTEND_DEV",
+        "BACKEND_B"
+      ],
+      "effects": 6,
+      "epf_records": 1627,
+      "matched_gateway_writes": 3,
+      "overlapping_gateway_writes": 0,
+      "gateway_grants": 1,
+      "gateway_returns": 1,
+      "events_sha256": "45c4c401b419ce7b7de524eed1900b9579e5af955b12c20454286239668b84df",
+      "audit_sha256": "19c49436f858fa211741bbfe7ed13f49588f91b99c2c2ff27e1f3ab32f83c4ff",
+      "result_sha256": "3159e8de0f3d1acc63ac69be4b9424bc3e610dd9337b907d57accb93774bfadd"
+    },
+    {
+      "case": "bac",
+      "write_order": [
+        "BACKEND_B",
+        "BACKEND_A",
+        "FRONTEND_DEV"
+      ],
+      "effects": 6,
+      "epf_records": 1627,
+      "matched_gateway_writes": 3,
+      "overlapping_gateway_writes": 0,
+      "gateway_grants": 1,
+      "gateway_returns": 1,
+      "events_sha256": "f4e18c881d08d2b3a4ba45ffc7c8896a8a941a4b55c4cf2fba135e48a4de7e65",
+      "audit_sha256": "ee026ac03af09fb00913b4d13c55b4ecd393e982a633d90f8c777455e23dd718",
+      "result_sha256": "7134ecbb61ce9e6f4f7492f230a8d7382a2c3dbe7a40ce5baf424c1765fda4e2"
+    },
+    {
+      "case": "bca",
+      "write_order": [
+        "BACKEND_B",
+        "FRONTEND_DEV",
+        "BACKEND_A"
+      ],
+      "effects": 6,
+      "epf_records": 1627,
+      "matched_gateway_writes": 3,
+      "overlapping_gateway_writes": 0,
+      "gateway_grants": 1,
+      "gateway_returns": 1,
+      "events_sha256": "5179ef91eab83b9410f8e5315e21a0a0c06a3395a7bcb97dd5f42f9912835c3e",
+      "audit_sha256": "dca7582ef05bbb4d9c7f577b2554d923116aea7ef93238de09d9fccf30951d87",
+      "result_sha256": "a73d7890c45b818be17dbd581895947fb2625e90084193186af77cd1243c7f1a"
+    },
+    {
+      "case": "cab",
+      "write_order": [
+        "FRONTEND_DEV",
+        "BACKEND_A",
+        "BACKEND_B"
+      ],
+      "effects": 6,
+      "epf_records": 1627,
+      "matched_gateway_writes": 3,
+      "overlapping_gateway_writes": 0,
+      "gateway_grants": 1,
+      "gateway_returns": 1,
+      "events_sha256": "f15305f39603359d4937f3dbaa23fe05d2d7cf951330a67923cc403db6a6ba3e",
+      "audit_sha256": "1362c4f924477be085300315dc42638172f5c4abb740c4bd3949550fde93aa02",
+      "result_sha256": "ad03580b45c2c873ea1bff0e5de037151940659cb05c9ed69898ff5569e308e7"
+    },
+    {
+      "case": "cba",
+      "write_order": [
+        "FRONTEND_DEV",
+        "BACKEND_B",
+        "BACKEND_A"
+      ],
+      "effects": 6,
+      "epf_records": 1627,
+      "matched_gateway_writes": 3,
+      "overlapping_gateway_writes": 0,
+      "gateway_grants": 1,
+      "gateway_returns": 1,
+      "events_sha256": "605bb423941cf914aa3668f322d86eeb02a9f61dad0173f5282dcfdbc5dc2086",
+      "audit_sha256": "c2d4b93812739ce8bc120d17e18943c74028993c40ebf53a4e82000caa0c6be9",
+      "result_sha256": "4408efaea3c3888fa1bf8eb2df43b9383132935ebbe521f8820668e2a5e9a75d"
+    },
+    {
+      "case": "concurrent",
+      "write_order": [
+        "BACKEND_A",
+        "BACKEND_B",
+        "FRONTEND_DEV"
+      ],
+      "effects": 6,
+      "epf_records": 1627,
+      "matched_gateway_writes": 3,
+      "overlapping_gateway_writes": 0,
+      "gateway_grants": 1,
+      "gateway_returns": 1,
+      "events_sha256": "ca24c83e138632ebe2efb6977cf3a984378ebcc92ada00fe7a3cf621a91bce51",
+      "audit_sha256": "e69259e21624eb5e7045a8f02a02cbd5fb460d53c8731aa11148b55d89c0a136",
+      "result_sha256": "8d7e4adecdbf52bc949f508c5e58531e72ef9583649944601adcb17e7fbfb9b3",
+      "writers_submitted_before_first_effect_finished": [
+        "BACKEND_A",
+        "BACKEND_B",
+        "FRONTEND_DEV"
+      ]
+    },
+    {
+      "case": "no-edits",
+      "write_order": [],
+      "effects": 3,
+      "epf_records": 1018,
+      "matched_gateway_writes": 0,
+      "overlapping_gateway_writes": 0,
+      "gateway_grants": 1,
+      "gateway_returns": 1,
+      "events_sha256": "0b92b5845194c39175501511d09cf6aff15ac85a3739ddd3e24ad7f16c6d827a",
+      "audit_sha256": "9f51bb06511212a37f55a08ec716bdad5c929e88181e50e1d6be315e62ec237a",
+      "result_sha256": "f8e877c2cb8663a60938e08cd12b8676e0327ad31c326a5919ed81aabe0fd18b"
+    },
+    {
+      "case": "ui-exits-before-edits",
+      "write_order": [
+        "BACKEND_B",
+        "BACKEND_A",
+        "BACKEND_B"
+      ],
+      "effects": 6,
+      "epf_records": 1588,
+      "matched_gateway_writes": 3,
+      "overlapping_gateway_writes": 0,
+      "gateway_grants": 1,
+      "gateway_returns": 1,
+      "events_sha256": "db85b572a73c815ea0bdefe297ba3b38b2d225f10e49a6e9b26d49374e0803d3",
+      "audit_sha256": "6f30bf7e84bd2fb931387cb39690f358c762bab7f7946bd1ddff426cc278724c",
+      "result_sha256": "99f3f2424a1c90a6255c536cd0c3685697eedba61499a692968f48e79fd5a40d"
+    }
+  ],
+  "runtime_binary_sha256": "c15d755f17aed70ee0222e9aa58646cdc7027e1a69b74d6412615f43defcdf5f",
+  "compiled_projection_sha256": "93797b230af9879129c1bfd0913014555b8fc5fbd4599c6919b14366ba1a1d0d",
+  "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "harness_binary_sha256": "c4da7e22eab2c05911254cee9d629974820bbd0fff17a51fc1da4295d45d3df4",
+  "total_effects": 51,
+  "matched_gateway_writes": 24,
+  "total_epf_records": 13995,
+  "evidence_scope": "Each API write was matched to a distinct submission, a committed resource receive, the simulator call, the returned resource result and the result delivered to its writer. The stage-wide score remains incomplete on purpose."
+}

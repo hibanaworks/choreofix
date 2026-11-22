@@ -14,6 +14,7 @@ use crate::{
 };
 use global::*;
 use hibana::{
+    Endpoint,
     g::Message,
     runtime::{
         SessionKitStorage,
@@ -43,14 +44,47 @@ macro_rules! programs {
     };
 }
 programs!(database: DATABASE, migrator: MIGRATOR, a_file: A_FILE, builder: BUILDER_A,
-          db_vm: DB_VM, db_io: DB_IO, db_data: DB_DATA, a_vm: A_VM, a_io: A_IO, a_data: A_DATA);
+          db_vm: DB_VM, db_io: DB_IO, db_data: DB_DATA, a_vm: A_VM, a_io: A_IO, a_data: A_DATA,
+          b_file: B_FILE, b_vm: B_VM, b_io: B_IO, b_data: B_DATA,
+          ui_file: UI_FILE, ui_vm: UI_VM, ui_io: UI_IO, ui_data: UI_DATA,
+          gateway: API_GATEWAY, store: API_STORE, owner: GATEWAY_OWNER);
+
+async fn editing_guest<const VM: u8, const FILE: u8, const END: u8>(
+    mut vm: Endpoint<'_, VM>,
+    wash: &[u8],
+) -> ShellResult<()> {
+    let file = vm.recv::<Loan<FILE>>().await?;
+    let [mut request, mut reply] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+    let edit = ChoreoFsFile::new(EDIT_FILES[0], file)
+        .write_as::<Edit<FILE>>(&mut request)
+        .read_as::<Defined<FILE>>(&mut reply);
+    let files = ChoreoFsFiles::new(vm).file(edit)?;
+    let mut memory = vec![0; GUEST_MEMORY_BYTES];
+    let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
+    let guest = storage.init(wash, GuestMemory::new(&mut memory), files)?;
+    let (exit, files) = guest.run().await?;
+    let status = exit.status() as i32;
+    let (mut vm, (edit, ())) = files.into_parts();
+    let mut file = edit.into_endpoint();
+    file.send::<Closed<END>>(&()).await?;
+    file.send::<FileExit>(&status).await?;
+    vm.send::<Exit>(&status).await?;
+    vm.send::<Loan<FILE>>(file).await?;
+    Ok(())
+}
 
 #[hibana_runtime::scope]
 pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<()> {
     let session = SessionId::new(SESSION);
-    let (mut connection, mut io, [db_terminal, a_terminal]) = Bus::open(
-        ["DB_ADMIN", "BACKEND_A"],
-        [(session, DATABASE), (session, A_FILE)],
+    let (mut connection, mut io, [db_terminal, a_terminal, b_terminal, ui_terminal]) = Bus::open(
+        ["DB_ADMIN", "BACKEND_A", "BACKEND_B", "FRONTEND_DEV"],
+        [
+            (session, DATABASE),
+            (session, A_FILE),
+            (session, B_FILE),
+            (session, UI_FILE),
+            (session, API_GATEWAY),
+        ],
     );
     let (bus, simulator) = connection.split();
     let trial = async {
@@ -64,6 +98,17 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
         let result = async {
             let mut db_data = rv.enter(session, &programs.db_data)?;
             let mut a_data = rv.enter(session, &programs.a_data)?;
+            let mut b_data = rv.enter(session, &programs.b_data)?;
+            let mut ui_data = rv.enter(session, &programs.ui_data)?;
+            let mut store = rv.enter(session, &programs.store)?;
+            let gateway = rv.enter(session, &programs.gateway)?;
+            let mut owner = rv.enter(session, &programs.owner)?;
+            let b_file = rv.enter(session, &programs.b_file)?;
+            let b_vm = rv.enter(session, &programs.b_vm)?;
+            let mut b_io = rv.enter(session, &programs.b_io)?;
+            let ui_file = rv.enter(session, &programs.ui_file)?;
+            let ui_vm = rv.enter(session, &programs.ui_vm)?;
+            let mut ui_io = rv.enter(session, &programs.ui_io)?;
             let database = rv.enter(session, &programs.database)?;
             let mut migrator = rv.enter(session, &programs.migrator)?;
             let a_file = rv.enter(session, &programs.a_file)?;
@@ -119,8 +164,8 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             let bytes = encode(&result)?;
                             builder.send::<Implemented>(&bytes.as_slice()).await?;
                         }
-                        <Loan<A_FILE>>::LOGICAL_LABEL => {
-                            let _returned_file = branch.recv::<Loan<A_FILE>>().await?;
+                        <Closed<BUILDER_A>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<BUILDER_A>>().await?;
                             break;
                         }
                         label => {
@@ -132,8 +177,131 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 }
                 Ok::<(), ShellError>(())
             };
+            async {
+                store.send::<Loan<API_GATEWAY>>(gateway).await?;
+                loop {
+                    let branch = store.offer().await?;
+                    let reply = match branch.label() {
+                        A_FILE => {
+                            simulator
+                                .apply(branch.recv::<Apply<A_FILE>>().await?)
+                                .await?
+                        }
+                        B_FILE => {
+                            simulator
+                                .apply(branch.recv::<Apply<B_FILE>>().await?)
+                                .await?
+                        }
+                        UI_FILE => {
+                            simulator
+                                .apply(branch.recv::<Apply<UI_FILE>>().await?)
+                                .await?
+                        }
+                        <Closed<API_STORE>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<API_STORE>>().await?;
+                            break;
+                        }
+                        label => {
+                            return Err(ShellError::message(format!(
+                                "unexpected gateway write {label}"
+                            )));
+                        }
+                    };
+                    let bytes = encode(&reply)?;
+                    store.send::<Stored>(&bytes.as_slice()).await?;
+                }
+                let _gateway = store.recv::<Loan<API_GATEWAY>>().await?;
+                Ok::<(), ShellError>(())
+            };
+            async {
+                let mut gateway = owner.recv::<Loan<API_GATEWAY>>().await?;
+                loop {
+                    let branch = owner.offer().await?;
+                    match branch.label() {
+                        A_FILE => {
+                            let request = branch.recv::<Edit<A_FILE>>().await?;
+                            gateway.send::<Apply<A_FILE>>(&GatewayEdit(request)).await?;
+                            let reply = gateway.recv::<Stored>().await?;
+                            owner.send::<Defined<A_FILE>>(&reply).await?;
+                        }
+                        B_FILE => {
+                            let request = branch.recv::<Edit<B_FILE>>().await?;
+                            gateway.send::<Apply<B_FILE>>(&GatewayEdit(request)).await?;
+                            let reply = gateway.recv::<Stored>().await?;
+                            owner.send::<Defined<B_FILE>>(&reply).await?;
+                        }
+                        UI_FILE => {
+                            let request = branch.recv::<Edit<UI_FILE>>().await?;
+                            gateway
+                                .send::<Apply<UI_FILE>>(&GatewayEdit(request))
+                                .await?;
+                            let reply = gateway.recv::<Stored>().await?;
+                            owner.send::<Defined<UI_FILE>>(&reply).await?;
+                        }
+                        A_CLOSED => {
+                            branch.recv::<Closed<A_CLOSED>>().await?;
+                        }
+                        B_CLOSED => {
+                            branch.recv::<Closed<B_CLOSED>>().await?;
+                        }
+                        UI_CLOSED => {
+                            branch.recv::<Closed<UI_CLOSED>>().await?;
+                        }
+                        <Closed<GATEWAY_OWNER>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<GATEWAY_OWNER>>().await?;
+                            break;
+                        }
+                        label => {
+                            return Err(ShellError::message(format!(
+                                "unexpected API submission {label}"
+                            )));
+                        }
+                    }
+                }
+                gateway.send::<Closed<API_STORE>>(&()).await?;
+                owner.send::<Loan<API_GATEWAY>>(gateway).await?;
+                Ok::<(), ShellError>(())
+            };
+            async { file_metadata::run(&mut b_data, b_file, EDIT_FILES).await };
+            async { file_metadata::run(&mut ui_data, ui_file, EDIT_FILES).await };
+            async {
+                private_io::run(&mut b_io, PrivateFs::new(b_terminal, bus, &EDIT_FILES)).await
+            };
+            async {
+                private_io::run(&mut ui_io, PrivateFs::new(ui_terminal, bus, &EDIT_FILES)).await
+            };
+            async { editing_guest::<B_VM, B_FILE, B_CLOSED>(b_vm, wash).await };
+            async { editing_guest::<UI_VM, UI_FILE, UI_CLOSED>(ui_vm, wash).await };
             async { file_metadata::run(&mut db_data, database, DB_FILES).await };
-            async { file_metadata::run(&mut a_data, a_file, A_FILES).await };
+            async {
+                file_metadata::run(&mut a_data, a_file, A_FILES).await?;
+                async {
+                    let [mut a, mut b, mut ui] = a_data.par()?;
+                    async {
+                        let _file = a.recv::<Loan<A_FILE>>().await?;
+                    };
+                    async {
+                        let _file = b.recv::<Loan<B_FILE>>().await?;
+                    };
+                    async {
+                        let _file = ui.recv::<Loan<UI_FILE>>().await?;
+                    };
+                    Ok(())
+                }
+                .await?;
+                async {
+                    let [mut gateway, mut builder] = a_data.par()?;
+                    async {
+                        gateway.send::<Closed<GATEWAY_OWNER>>(&()).await?;
+                    };
+                    async {
+                        builder.send::<Closed<BUILDER_A>>(&()).await?;
+                    };
+                    Ok(())
+                }
+                .await?;
+                Ok::<(), ShellError>(())
+            };
             async {
                 private_io::run(&mut db_io, PrivateFs::new(db_terminal, bus, &DB_FILES)).await
             };
@@ -157,13 +325,16 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             };
             async {
                 let endpoint = a_vm.recv::<Loan<A_FILE>>().await?;
-                let [mut request, mut reply, mut schema] =
-                    [(); 3].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let [mut request, mut reply, mut schema, mut edit, mut defined] =
+                    [(); 5].map(|_| vec![0; GUEST_MEMORY_BYTES]);
                 let service = ChoreoFsFile::new(A_FILES[0], endpoint)
                     .write_as::<Implement>(&mut request)
                     .read_as::<Implemented>(&mut reply)
                     .file(A_FILES[1])?
-                    .read_as::<SchemaNotice>(&mut schema);
+                    .read_as::<SchemaNotice>(&mut schema)
+                    .file(A_FILES[2])?
+                    .write_as::<Edit<A_FILE>>(&mut edit)
+                    .read_as::<Defined<A_FILE>>(&mut defined);
                 let files = ChoreoFsFiles::new(a_vm).file(service)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -172,6 +343,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 let status = exit.status() as i32;
                 let (mut vm, (service, ())) = files.into_parts();
                 let mut service = service.into_endpoint();
+                service.send::<Closed<A_CLOSED>>(&()).await?;
                 service.send::<FileExit>(&status).await?;
                 vm.send::<Exit>(&status).await?;
                 vm.send::<Loan<A_FILE>>(service).await?;
@@ -184,6 +356,6 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
         result
     };
     let result = hibana_runtime::race(trial, io.run(bus)).await;
-    io.finish(bus, result, Some("schema_and_service_a_build"))
+    io.finish(bus, result, Some("schema_builds_and_shared_api"))
         .await
 }
