@@ -1,0 +1,47 @@
+{
+  "task": "12M",
+  "method": "Each compatible pair of oven and stovetop orders executes on a fresh common simulator. Both heads start together whenever they use disjoint appliances. Each dish combines as soon as its two materials are ready. Overlap means a strict intersection of recorded tool intervals. Delays are synthetic and unsuitable for performance comparison.",
+  "cases": 288,
+  "effects": 2592,
+  "complete_without_violations": 288,
+  "overlapping_effect_pairs": 240,
+  "overlap_counts_by_pair": {
+    "dessert + garnish": 60,
+    "dessert + sauce": 60,
+    "garnish + glaze": 60,
+    "glaze + sauce": 60
+  },
+  "cases_by_number_of_overlaps": {
+    "0": 96,
+    "1": 144,
+    "2": 48
+  },
+  "dish_completed_before_another_preparation_started": {
+    "appetizer": 188,
+    "dessert": 170,
+    "main_course": 188
+  },
+  "wasm_runs": 0,
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "new_task_qualifications": 0,
+  "test": "benchmark.tests.test_kitchen.KitchenWorld.test_advanced_equipment_orders_with_independent_effects_in_flight",
+  "raw": "output/verification/12m-equipment-orders-20261122/effects.jsonl",
+  "raw_sha256": "837bd51577c3d7c4c7f61e17a18181df791723253013a584c31f3aef1f373b4e",
+  "tested_inputs_sha256": {
+    "benchmark/environments/12M/sim.py": "030c37a544d4692fc6ede6cf52ad62a327b52494c56f97f502f463e46c5b4957",
+    "benchmark/tools/sim_kitchen.py": "c20ee9c7415fdb934d89212e4bd9daf49ffad9869b2b001f55be2a62f25d3142",
+    "benchmark/tools/_registry.py": "bfdbea09aef704a30051f4458184f30c1b00ffcdf55f497afe9925c42ac9c51a",
+    "benchmark/tools/sim_base.py": "6d1c284508764015b03194002040bd3bbeee8abb09617ebcee15613355088b84",
+    "benchmark/tests/test_kitchen.py": "71fa23392dfa47ab9975c24365e0ef0ed81c6bc0073e01521514febd73cc4657",
+    "benchmark/descriptions/12M/metadata.json": "bde21c318ea602c9bcbc29aad5ff79e0901bf6e183023eae971bbf45cc46c8c1",
+    "benchmark/descriptions/12M/tools.json": "de19d2cadddc5e1c0e40c64179d1ea128168a48aa4fb874bee0031ecd8391f59"
+  },
+  "reproduce": "PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 CHOREOFIX_KITCHEN_ORDER_TRACE=12m-effects.jsonl .venv/bin/python -m unittest benchmark.tests.test_kitchen.KitchenWorld.test_advanced_equipment_orders_with_independent_effects_in_flight",
+  "kitchen_suite": {
+    "command": "PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0 .venv/bin/python -m unittest benchmark.tests.test_kitchen",
+    "tests_passed": 31,
+    "raw": "output/verification/12m-equipment-orders-20261122/full-kitchen.log",
+    "sha256": "f9b515c9cf6244c732fccc1d3c1d2d95db8b73fa05e1bf35d69bbff3c3ab5684"
+  }
+}

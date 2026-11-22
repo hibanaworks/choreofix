@@ -2,7 +2,10 @@
 import asyncio
 import importlib
 import itertools
+import json
+import os
 import unittest
+from dataclasses import asdict
 
 from benchmark.tools import load_tools
 from benchmark.tools.sim_base import FailureSpec
@@ -214,6 +217,61 @@ class KitchenWorld(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(result.success for result in results))
         self.assertEqual({v.violation_type for v in sim.violations}, {'concurrent_resource_use'})
         self.assertTrue(any('STOVETOP' in v.message for v in sim.violations))
+
+    async def test_advanced_equipment_orders_with_independent_effects_in_flight(self):
+        # A and B's bases use both appliances. C's base and glaze use the oven.
+        # A's sauce and B's garnish use the stove. These indices name operation() calls.
+        oven = (0, 1, 2, 5)
+        stove = (0, 1, 3, 4)
+        trace = None
+        if path := os.environ.get('CHOREOFIX_KITCHEN_ORDER_TRACE'):
+            trace = self.enterContext(open(path, 'x', encoding='utf-8'))
+        count = 0
+        for ovens, stoves in itertools.product(itertools.permutations(oven),
+                                                itertools.permutations(stove)):
+            if (ovens.index(0) < ovens.index(1)) != (stoves.index(0) < stoves.index(1)):
+                continue
+            sim, registry = self.world('12M', 'KitchenAdvancedSim')
+            sim.tool_delay = lambda tool, **kwargs: (0.01, 0.01)
+            done = set()
+            while len(done) < 9:
+                heads = {next((op for op in order if op not in done), None)
+                         for order in (ovens, stoves)}
+                wave = sorted(op for op in heads if op is not None and all(
+                    all(prev in done for prev in order[:order.index(op)])
+                    for order in (ovens, stoves) if op in order))
+                self.assertTrue(wave, (ovens, stoves, done))
+                sim._delay_multiplier = 1 if len(wave) == 2 else 0
+                replies = await asyncio.gather(*(self.operation(registry, op) for op in wave))
+                self.assertTrue(all(reply.success for reply in replies))
+                if len(wave) == 2:
+                    left, right = sim.events[-2:]
+                    self.assertLess(max(left.timestamp, right.timestamp),
+                                    min(left.completed_at, right.completed_at))
+                done.update(wave)
+                sim._delay_multiplier = 0
+                for chef in range(3):
+                    if chef + 6 not in done and {chef, 3 + (chef + 1) % 3} <= done:
+                        self.assertTrue((await self.operation(registry, chef + 6)).success)
+                        done.add(chef + 6)
+            self.assertEqual(len(sim.events), 9)
+            self.assertTrue(sim.is_complete())
+            self.assertEqual(sim.violations, [])
+            for order, appliance in ((ovens, 'OVEN'), (stoves, 'STOVETOP')):
+                actual = [e for e in sim.events if appliance in sim.resource_requirements(
+                    e.tool, agent_id=e.agent, **e.args)]
+                operations = [CHEFS.index(e.agent) + (3 if e.tool == 'prepare_ingredient' else 0)
+                              for e in actual]
+                self.assertEqual(tuple(operations), order)
+                for left, right in itertools.pairwise(actual):
+                    self.assertLessEqual(left.completed_at, right.timestamp)
+            if trace:
+                print(json.dumps({'oven': ovens, 'stove': stoves,
+                                  'effects': [asdict(e) for e in sim.events],
+                                  'complete': sim.is_complete(), 'violations': sim.violations}),
+                      file=trace)
+            count += 1
+        self.assertEqual(count, 288)
 
     async def test_returned_results_cannot_forge_the_world_journal(self):
         sim, registry = self.world()
