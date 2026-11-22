@@ -6,7 +6,7 @@ use crate::{
 };
 use EffectReceipt::{Reply, Request};
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy)]
 pub(super) enum EffectReceipt {
@@ -68,6 +68,41 @@ pub(super) fn panel(calls: &[&Call], actor: &str, before: usize) -> Result<Value
     Ok(Value::Object(panel))
 }
 
+/// The three clinical exports name every business label. Start from the source
+/// so an omitted name or a missing first occurrence cannot shrink the assignment.
+pub(super) fn checked_message_names<'a>(
+    journal: &Journal<'a>,
+    expected: impl Fn(&str) -> usize,
+) -> Result<BTreeMap<u8, &'a str>> {
+    let mut counts: BTreeMap<_, _> = journal
+        .application_labels()
+        .into_iter()
+        .map(|label| (label, 0usize))
+        .collect();
+    for (_, frame) in journal.application_frames() {
+        *counts
+            .get_mut(&frame.logical_label)
+            .ok_or("unprojected clinical message")? += 1;
+    }
+    let labels = &journal.projection["compiled"]["labels"];
+    let mut names = BTreeMap::new();
+    for name in labels.as_object().ok_or("clinical message names")?.keys() {
+        let number = crate::projection::named_id(labels, name)?;
+        let actual = counts
+            .remove(&number)
+            .ok_or_else(|| format!("duplicate or unprojected clinical label {name}"))?;
+        names.insert(number, name.as_str());
+        let required = expected(name);
+        if actual != required {
+            return Err(format!("missing or excess {name}: {actual} != {required}").into());
+        }
+    }
+    if !counts.is_empty() {
+        return Err(format!("unnamed projected clinical labels: {:?}", counts.keys()).into());
+    }
+    Ok(names)
+}
+
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let artifact = journal.projection;
@@ -85,7 +120,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if calls.len() < 6 || !simulator_complete {
         return Err("incomplete or unsafe consultation outcome".into());
     }
-    let business: Vec<_> = journal.application_frames().collect();
     let ordered = journal.issued_calls();
     let general_calls = ordered
         .iter()
@@ -98,66 +132,16 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if general_calls == 0 || cardiac_calls == 0 {
         return Err("missing actual patient panel".into());
     }
-    for (name, count) in [
-        ("AssessmentRequest", 1),
-        ("AssessmentResult", 1),
-        ("GeneralTests", general_calls),
-        ("GeneralTestResults", general_calls),
-        ("CardiacTests", cardiac_calls),
-        ("CardiacTestResults", cardiac_calls),
-        ("ImagingIntent", 1),
-        ("ImagingRequest", 1),
-        ("ImagingResult", 1),
-        ("CtLoan", 2),
-        ("Referral", 1),
-        ("ReferralForOwner", 1),
-        ("GeneralFindings", 1),
-        ("FindingsForOwner", 1),
-        ("DiagnosisRequest", 1),
-        ("DiagnosisResult", 1),
-        ("CardiacFindings", 1),
-        ("ReviewRequest", 1),
-        ("ReviewResult", 1),
-        ("MedicationReview", 1),
-        ("GeneralPanelLoan", general_calls),
-        ("GeneralPanelReturn", general_calls),
-        ("GeneralPanelCompleted", 1),
-        ("GeneralTestsPartial", general_calls - 1),
-        ("GeneralTestsComplete", 1),
-        ("CardiacPanelLoan", cardiac_calls),
-        ("CardiacPanelReturn", cardiac_calls),
-        ("CardiacPanelCompleted", 1),
-        ("CardiacTestsPartial", cardiac_calls - 1),
-        ("CardiacTestsComplete", 1),
-        ("CardiacPanelReport", 1),
-        ("FileAssessmentResult", 1),
-        ("GeneralFileRequest", general_calls),
-        ("GeneralAdmitted", general_calls),
-        ("FileGeneralResult", general_calls),
-        ("ImagingAdmitted", 1),
-        ("FileImagingResult", 1),
-        ("FileReferral", 1),
-        ("FileFindings", 1),
-        ("FileDiagnosisResult", 1),
-        ("FileReviewResult", 1),
-        ("Summary", 1),
-        ("CardiacFileRequest", cardiac_calls),
-        ("CardiacAdmitted", cardiac_calls),
-        ("FileCardiacResult", cardiac_calls),
-        ("GeneralCompletedData", 1),
-        ("CardiacCompletedData", 1),
-        ("CompletedConsultation", 1),
-    ] {
-        let number = label(name)?;
-        if business
-            .iter()
-            .filter(|(_, frame)| frame.logical_label == number)
-            .count()
-            != count
-        {
-            return Err(format!("missing or extra {name} occurrence").into());
-        }
-    }
+    let names = checked_message_names(journal, |name| match name {
+        "GeneralTests" | "GeneralTestResults" | "GeneralPanelLoan" | "GeneralPanelReturn"
+        | "GeneralFileRequest" | "GeneralAdmitted" | "FileGeneralResult" => general_calls,
+        "CardiacTests" | "CardiacTestResults" | "CardiacPanelLoan" | "CardiacPanelReturn"
+        | "CardiacFileRequest" | "CardiacAdmitted" | "FileCardiacResult" => cardiac_calls,
+        "GeneralTestsPartial" => general_calls - 1,
+        "CardiacTestsPartial" => cardiac_calls - 1,
+        "CtLoan" => 2,
+        _ => 1,
+    })?;
     let mut used_frames = BTreeSet::new();
     for call in &ordered {
         let actor = call.agent;
@@ -230,17 +214,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             )?;
         }
     }
-    for (id, frame) in business {
+    for (id, frame) in journal.application_frames() {
         if used_frames.contains(id) {
             continue;
         }
-        let name = compiled["labels"]
-            .as_object()
-            .ok_or("clinical label names")?
-            .iter()
-            .find(|(_, number)| number.as_u64() == Some(u64::from(frame.logical_label)))
-            .map(|(name, _)| name.as_str())
-            .ok_or("unknown clinical communication")?;
+        let name = *names
+            .get(&frame.logical_label)
+            .ok_or("unnamed clinical message")?;
         if matches!(
             name,
             "CtLoan"
@@ -253,7 +233,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         ) {
             // Static projection and EPF validate the actual owned carrier; it
             // is not a JSON address, receipt or another application owner map.
-            used_frames.insert(*id);
+            frame
+                .payload
+                .endpoint_role()
+                .ok_or("clinical resource transfer lacks an Endpoint")?;
             continue;
         }
         let expected = match name {
@@ -309,7 +292,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         if frame.value()? != expected {
             return Err(format!("{name} differs from actual completed patient data").into());
         }
-        used_frames.insert(*id);
     }
     let scans: Vec<_> = ordered
         .iter()

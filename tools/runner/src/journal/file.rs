@@ -52,19 +52,22 @@ fn shell_io(label: u8, schema: u32, request: bool) -> bool {
     signatures.contains(&(label, schema))
 }
 
-pub(super) fn application_message(frame: &Frame, shell_edges: &BTreeSet<(u64, u64)>) -> bool {
+pub(super) fn application_message(
+    (source, target): (u64, u64),
+    label: u8,
+    payload: crate::projection::ProjectedPayload,
+    shell_edges: &BTreeSet<(u64, u64)>,
+) -> bool {
     use crate::projection::ProjectedPayload::{Endpoint, Wire};
-    let schema = match frame.payload {
+    let schema = match payload {
         // The file metadata owner lends its projected file endpoint to the guest.
         Endpoint(file) => {
-            return !(frame.logical_label == 47
-                && shell_edges.contains(&(u64::from(file), frame.source)));
+            return !(label == 47 && shell_edges.contains(&(u64::from(file), source)));
         }
         Wire(schema) => schema,
     };
-    let label = frame.logical_label;
-    let request = shell_edges.contains(&(frame.source, frame.target));
-    let reply = shell_edges.contains(&(frame.target, frame.source));
+    let request = shell_edges.contains(&(source, target));
+    let reply = shell_edges.contains(&(target, source));
     !(request
         && (shell_io(label, schema, true)
             || (matches!(label, 240 | 241) && schema == i32::SCHEMA_ID))
@@ -327,37 +330,40 @@ mod tests {
     fn application_data_uses_projected_schema_and_direction_even_for_invalid_json() {
         use crate::projection::ProjectedPayload::{Endpoint, Wire};
         let edge = BTreeSet::from([(1, 2)]);
+        let application = |f: &Frame| {
+            application_message((f.source, f.target), f.logical_label, f.payload, &edge)
+        };
         let mut f = frame(&[0xff]);
         f.source = 1;
         f.target = 2;
         let (open_label, open_schema) = PATH_OPEN;
         f.logical_label = open_label;
         f.payload = Wire(open_schema);
-        assert!(!application_message(&f, &edge));
+        assert!(!application(&f));
         f.payload = Wire(u32::SCHEMA_ID);
-        assert!(application_message(&f, &edge));
+        assert!(application(&f));
         f.payload = Wire(open_schema);
         f.target = 3;
-        assert!(application_message(&f, &edge));
+        assert!(application(&f));
         f.source = 2;
         f.target = 1;
-        assert!(application_message(&f, &edge));
+        assert!(application(&f));
         let (reply, schema) = signature::<protocol::PathOpenRetMsg>();
         f.logical_label = reply;
         f.payload = Wire(schema);
-        assert!(!application_message(&f, &edge));
+        assert!(!application(&f));
         f.logical_label = 241;
         f.payload = Wire(i32::SCHEMA_ID);
-        assert!(application_message(&f, &edge));
+        assert!(application(&f));
         f.source = 1;
         f.target = 2;
-        assert!(!application_message(&f, &edge));
+        assert!(!application(&f));
         f.payload = Endpoint(1);
         f.logical_label = 47;
-        assert!(application_message(&f, &edge));
+        assert!(application(&f));
         f.source = 2;
         f.target = 3;
-        assert!(!application_message(&f, &edge));
+        assert!(!application(&f));
     }
 
     #[test]

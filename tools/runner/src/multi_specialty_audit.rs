@@ -55,159 +55,28 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if calls.len() < 12 || !simulator_complete {
         return Err("incomplete or unsafe multi-specialty outcome".into());
     }
-    let business: Vec<_> = journal.application_frames().collect();
     let ordered = journal.issued_calls();
-    let tests = ordered.iter().filter(|c| c.tool == "order_tests").count();
-    for actor in ["ER_DOCTOR", "CARDIOLOGIST", "NEUROLOGIST"] {
-        if !ordered
+    let panels = ["ER_DOCTOR", "CARDIOLOGIST", "NEUROLOGIST"].map(|actor| {
+        ordered
             .iter()
-            .any(|c| c.agent == actor && c.tool == "order_tests")
-        {
-            return Err("missing actual panel".into());
-        }
-    }
-    let fixed = [
-        "CtOrder",
-        "MriOrder",
-        "CtOrderForOwner",
-        "MriOrderForOwner",
-        "CtPerformIntent",
-        "MriPerformIntent",
-        "CtPerformRequest",
-        "MriPerformRequest",
-        "CtImageResult",
-        "MriImageResult",
-        "CtInterpretIntent",
-        "MriInterpretIntent",
-        "CtInterpretRequest",
-        "MriInterpretRequest",
-        "CtReportResult",
-        "MriReportResult",
-        "GeneralForCard",
-        "GeneralForNeuro",
-        "GeneralForCardOwner",
-        "GeneralForNeuroOwner",
-        "GeneralForConference",
-        "CardPanelForNeuro",
-        "NeuroPanelForCard",
-        "CtForCard",
-        "CtForNeuro",
-        "CtForCardOwner",
-        "CtForNeuroOwner",
-        "CtForER",
-        "CtForConference",
-        "MriForCard",
-        "MriForNeuro",
-        "MriForCardOwner",
-        "MriForNeuroOwner",
-        "MriForER",
-        "MriForConference",
-        "CardDiagnosisRequest",
-        "CardDiagnosisResult",
-        "NeuroDiagnosisRequest",
-        "NeuroDiagnosisResult",
-        "CardDiagnosisForER",
-        "NeuroDiagnosisForER",
-        "CardDiagnosisForConference",
-        "NeuroDiagnosisForConference",
-        "AssessmentRequest",
-        "AssessmentResult",
-        "ReviewRequest",
-        "ReviewResult",
-        "ReviewForER",
-        "ReviewForConference",
-        "ConferenceIntent",
-        "RoomRequest",
-        "RoomResult",
-        "FinalForER",
-        "FinalForCard",
-        "FinalForNeuro",
-        "FinalForRad",
-        "FileAssessmentResult",
-        "CtPerformAdmitted",
-        "CtInterpretAdmitted",
-        "FileCtImageResult",
-        "FileCtReportResult",
-        "MriPerformAdmitted",
-        "MriInterpretAdmitted",
-        "FileMriImageResult",
-        "FileMriReportResult",
-        "FileCardDiagnosisResult",
-        "FileNeuroDiagnosisResult",
-        "FileReviewResult",
-        "FileConferenceResult",
-        "ConferenceAdmitted",
-        "FileCardReferral",
-        "FileNeuroReferral",
-        "FileCtOrder",
-        "FileMriOrder",
-        "FileCardFindings",
-        "FileNeuroFindings",
-        "Candidate",
-        "GeneralCompletedData",
-        "CardiacCompletedData",
-        "NeuroCompletedData",
-    ];
-    for (name, count) in fixed.into_iter().map(|name| (name, 1)).chain([
-        ("PanelLoan", tests),
-        ("PanelReturn", tests),
-        ("PanelCompleted", 3),
-        ("TestRequest", tests),
-        ("TestResult", tests),
-        ("PanelPartial", tests.checked_sub(3).ok_or("panel count")?),
-        ("PanelComplete", 3),
-        ("CardReferral", 1),
-        ("NeuroReferral", 1),
-        ("ReferralForOwner", 2),
-        ("CtLoan", 4),
-        ("MriLoan", 4),
-        ("RoomLoan", 2),
-    ]) {
-        let n = label(name)?;
-        if business
-            .iter()
-            .filter(|(_, f)| f.logical_label == n)
+            .filter(|c| c.agent == actor && c.tool == "order_tests")
             .count()
-            != count
-        {
-            return Err(format!("missing or excess {name}").into());
-        }
+    });
+    if panels.contains(&0) {
+        return Err("missing actual panel".into());
     }
-    for (actor, request, admitted, result) in [
-        (
-            "ER_DOCTOR",
-            "GeneralFileRequest",
-            "GeneralAdmitted",
-            "FileGeneralResult",
-        ),
-        (
-            "CARDIOLOGIST",
-            "CardiacFileRequest",
-            "CardiacAdmitted",
-            "FileCardiacResult",
-        ),
-        (
-            "NEUROLOGIST",
-            "NeuroFileRequest",
-            "NeuroAdmitted",
-            "FileNeuroResult",
-        ),
-    ] {
-        let expected = ordered
-            .iter()
-            .filter(|call| call.agent == actor && call.tool == "order_tests")
-            .count();
-        for name in [request, admitted, result] {
-            if business
-                .iter()
-                .filter(|(_, f)| f.logical_label == label(name).expect("declared file label"))
-                .count()
-                != expected
-            {
-                return Err(format!("missing or excess {name}").into());
-            }
-        }
-    }
+    let tests: usize = panels.iter().sum();
+    let names = crate::medical_audit::checked_message_names(journal, |name| match name {
+        "PanelLoan" | "PanelReturn" | "TestRequest" | "TestResult" => tests,
+        "PanelCompleted" | "PanelComplete" => 3,
+        "PanelPartial" => tests - 3,
+        "ReferralForOwner" | "RoomLoan" => 2,
+        "CtLoan" | "MriLoan" => 4,
+        "GeneralFileRequest" | "GeneralAdmitted" | "FileGeneralResult" => panels[0],
+        "CardiacFileRequest" | "CardiacAdmitted" | "FileCardiacResult" => panels[1],
+        "NeuroFileRequest" | "NeuroAdmitted" | "FileNeuroResult" => panels[2],
+        _ => 1,
+    })?;
     let conference = role("CONFERENCE_SERVICE")?;
     let mut used = BTreeSet::new();
     for call in &ordered {
@@ -390,22 +259,20 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
         }
     }
-    for (id, f) in business {
+    for (id, f) in journal.application_frames() {
         if used.contains(id) {
             continue;
         }
-        let name = compiled["labels"]
-            .as_object()
-            .ok_or("message labels")?
-            .iter()
-            .find(|(_, n)| n.as_u64() == Some(u64::from(f.logical_label)))
-            .map(|(name, _)| name.as_str())
-            .ok_or("unknown business label")?;
+        let name = *names
+            .get(&f.logical_label)
+            .ok_or("unnamed clinical message")?;
         if matches!(
             name,
             "PanelLoan" | "PanelReturn" | "PanelCompleted" | "CtLoan" | "MriLoan" | "RoomLoan"
         ) {
-            used.insert(*id);
+            f.payload
+                .endpoint_role()
+                .ok_or("clinical resource transfer lacks an Endpoint")?;
             continue;
         }
         let expected = match name {
@@ -495,7 +362,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         if f.value()? != expected {
             return Err(format!("{name} differs from actual patient data").into());
         }
-        used.insert(*id);
     }
     let mut overlaps = 0;
     let mut cross_scanner_overlaps = 0;

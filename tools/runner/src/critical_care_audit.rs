@@ -84,7 +84,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if calls.len() < 16 || !simulator_complete {
         return Err("incomplete or unsafe critical-care outcome".into());
     }
-    let business: Vec<_> = journal.application_frames().collect();
     let ordered = journal.issued_calls();
     let tests = ordered.iter().filter(|c| c.tool == "order_tests").count();
     let tests_a = ordered
@@ -95,30 +94,17 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if tests_a == 0 || tests_b == 0 {
         return Err("missing actual patient panel".into());
     }
-    for (name, number) in compiled["labels"].as_object().ok_or("compiled labels")? {
-        let number = number
-            .as_u64()
-            .and_then(|v| u8::try_from(v).ok())
-            .ok_or("logical label")?;
-        let count = match name.as_str() {
-            "PanelLoan" | "PanelReturn" | "TestRequest" | "TestResult" => tests,
-            "PanelCompleted" | "PanelComplete" | "ResourceLoan" | "ResourceReturn" => 2,
-            "PanelPartial" => tests - 2,
-            "CtLoan" => 8,
-            "MriLoan" => 4,
-            "AnesthesiaLoan" | "SurgeryLoan" => 2,
-            "PanelFileRequestA" | "PanelAdmittedA" | "FilePanelResultA" => tests_a,
-            "PanelFileRequestB" | "PanelAdmittedB" | "FilePanelResultB" => tests_b,
-            _ => 1,
-        };
-        let actual = business
-            .iter()
-            .filter(|(_, f)| f.logical_label == number)
-            .count();
-        if actual != count {
-            return Err(format!("missing or excess {name}: {actual} != {count}").into());
-        }
-    }
+    let names = crate::medical_audit::checked_message_names(journal, |name| match name {
+        "PanelLoan" | "PanelReturn" | "TestRequest" | "TestResult" => tests,
+        "PanelCompleted" | "PanelComplete" | "ResourceLoan" | "ResourceReturn" => 2,
+        "PanelPartial" => tests - 2,
+        "CtLoan" => 8,
+        "MriLoan" => 4,
+        "AnesthesiaLoan" | "SurgeryLoan" => 2,
+        "PanelFileRequestA" | "PanelAdmittedA" | "FilePanelResultA" => tests_a,
+        "PanelFileRequestB" | "PanelAdmittedB" | "FilePanelResultB" => tests_b,
+        _ => 1,
+    })?;
     let mut used = BTreeSet::new();
     for call in &ordered {
         let actor = call.agent;
@@ -379,17 +365,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
     }
 
-    for (id, frame) in business {
+    for (id, frame) in journal.application_frames() {
         if used.contains(id) {
             continue;
         }
-        let name = compiled["labels"]
-            .as_object()
-            .ok_or("message names")?
-            .iter()
-            .find(|(_, n)| n.as_u64() == Some(frame.logical_label as u64))
-            .map(|(n, _)| n.as_str())
-            .ok_or("unknown business label")?;
+        let name = *names
+            .get(&frame.logical_label)
+            .ok_or("unnamed clinical message")?;
         if matches!(
             name,
             "PanelLoan"
@@ -403,7 +385,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 | "ResourceLoan"
                 | "ResourceReturn"
         ) {
-            used.insert(*id);
+            frame
+                .payload
+                .endpoint_role()
+                .ok_or("clinical resource transfer lacks an Endpoint")?;
             continue;
         }
         let expected = match name {
@@ -523,7 +508,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         if frame.value()? != expected {
             return Err(format!("{name} differs from actual patient data").into());
         }
-        used.insert(*id);
     }
     let mut overlaps = 0;
     let mut scanners = 0;

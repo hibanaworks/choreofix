@@ -412,23 +412,40 @@ impl<'a> Journal<'a> {
         Ok(report)
     }
 
-    /// Enumerate ordinary messages and resource transfers outside typed shell I/O.
-    /// A standard private-I/O or metadata channel contains a typed path-open
-    /// request. On that channel only its shell ABI messages and exit are excluded.
-    /// Unknown contracts and malformed application bytes remain visible.
-    pub(crate) fn application_frames(&self) -> impl Iterator<Item = (&u64, &Frame<'a>)> {
+    fn shell_edges(&self) -> BTreeSet<(u64, u64)> {
         use crate::projection::ProjectedPayload::Wire;
-        let shell_edges = self
-            .contracts
+        self.contracts
             .values()
             .filter_map(|contract| {
                 (contract.label == file::PATH_OPEN.0 && contract.payload == Wire(file::PATH_OPEN.1))
                     .then_some((u64::from(contract.source), u64::from(contract.target)))
             })
-            .collect::<BTreeSet<_>>();
-        self.frames
-            .iter()
-            .filter(move |(_, f)| file::application_message(f, &shell_edges))
+            .collect()
+    }
+
+    /// Includes application messages in branches with no observed frame.
+    pub(crate) fn application_labels(&self) -> BTreeSet<u8> {
+        let edges = self.shell_edges();
+        self.contracts
+            .values()
+            .filter(|c| {
+                file::application_message(
+                    (u64::from(c.source), u64::from(c.target)),
+                    c.label,
+                    c.payload,
+                    &edges,
+                )
+            })
+            .map(|c| c.label)
+            .collect()
+    }
+
+    /// Select observations by their projected type and direction, including malformed bytes.
+    pub(crate) fn application_frames(&self) -> impl Iterator<Item = (&u64, &Frame<'a>)> {
+        let edges = self.shell_edges();
+        self.frames.iter().filter(move |(_, f)| {
+            file::application_message((f.source, f.target), f.logical_label, f.payload, &edges)
+        })
     }
 
     pub(crate) fn application_data(&self) -> impl Iterator<Item = (&u64, &Frame<'a>)> {
