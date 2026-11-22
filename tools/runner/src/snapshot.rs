@@ -97,6 +97,7 @@ pub fn freeze(task: &str, output: &Path) -> Result<Value> {
         "6H" => "STAGED_INTEGRATION",
         "8E" => "API",
         "8M" => "FULL_STACK_API",
+        "8H" => "MULTI_SERVICE_PLATFORM",
         "9E" | "9M" | "9H" => "PHILOSOPHERS",
         "15E" => "WAFER",
         "16E" => "CICD",

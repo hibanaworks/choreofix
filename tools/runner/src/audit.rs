@@ -19,7 +19,10 @@ pub(crate) fn check_assignments(
     metadata: &Value,
     schemas: &Value,
 ) -> Result<()> {
-    let operations = matches!(task, "4H" | "7H" | "8M" | "11M" | "14H" | "15E" | "16M");
+    let operations = matches!(
+        task,
+        "4H" | "7H" | "8M" | "8H" | "11M" | "14H" | "15E" | "16M"
+    );
     if (operations || fixture.get("tool_schemas").is_some()) && fixture["tool_schemas"] != *schemas
     {
         return Err("tool schemas differ from the common task".into());
@@ -431,6 +434,7 @@ pub(crate) fn task_audit(task: &str) -> Result<(&'static str, &'static str, Effe
         "7H" => large_document_audit,
         "8E" => api_audit,
         "8M" => full_stack_api_audit,
+        "8H" => multi_service_platform_audit,
         "9E" => philosophers_audit,
         "9M" => philosophers_audit,
         "9H" => philosophers_audit,

@@ -1,0 +1,48 @@
+{
+  "task": "8H",
+  "qualification": "open",
+  "scored_comparison": false,
+  "evidence_directory": "output/verification/8h-live-20261123",
+  "saved_wasm_audits": {
+    "cases": 19,
+    "effects": 223,
+    "epf_records": 122095,
+    "complete": 1,
+    "refused_requests": 200,
+    "violations": 0
+  },
+  "rejected_record_changes": [
+    "resource arguments",
+    "build used for review",
+    "receipt in file reply"
+  ],
+  "live": {
+    "depth": 0,
+    "elapsed_seconds": 681.1010385,
+    "events_sha256": "6920b8240531d1d75972547386a5cf38e51997f764a734f92fcdf152131e2d6e",
+    "error": "guest runtime failed: exit=1, protocol={\"error\":\"EndpointError { operation: \\\"send\\\", kind: SessionFault(EndpointDropped) }\",\"status\":\"failed\",\"type\":\"run_result\"}, error=null, backend_errors=[]",
+    "binaries": {
+      "runner": "96d5353b4919bf3aed218fdbcb987a284a74335cda38abfbc21ae864d2733807",
+      "runtime": "4bf21ffda2826a09fcc0be8cf374ffe40d5e9d95c4e1f0c457b0a6b30117d46b",
+      "wash.wasm": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca"
+    },
+    "compiled_projection_sha256": "d3d7df30a5330e986fe44f51fe328e75b797fbcd45906ccbf311a83b2ad3532a",
+    "model_participants": [
+      {
+        "status": "completed",
+        "count": 4
+      },
+      {
+        "status": "harness_error",
+        "count": 3
+      }
+    ],
+    "simulator": {
+      "complete": false,
+      "violations": [
+
+      ],
+      "events": 16
+    }
+  }
+}

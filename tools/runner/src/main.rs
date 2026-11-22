@@ -73,6 +73,7 @@ mod model_boundary;
 mod multi_round_discovery_audit;
 #[cfg(test)]
 mod multi_round_discovery_boundary;
+mod multi_service_platform_audit;
 mod multi_specialty_audit;
 #[cfg(test)]
 mod multi_specialty_boundary;
@@ -172,7 +173,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     if !(dining
         || coding
         || api
-        || matches!(task, "4H" | "8M" | "11M" | "15E")
+        || matches!(task, "4H" | "8M" | "8H" | "11M" | "15E")
         || cicd
         || cicd_pipeline
         || review
@@ -204,6 +205,9 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     }
     let data = if large_document {
         json!({"participant":agent,"resources":actor["resources"]})
+    } else if task == "8H" {
+        json!({"participant":agent,"resources":actor["resources"],"operations":actor["operations"],
+            "services":actor["services"],"schema":actor["schema"]})
     } else if multi_round_discovery || cicd_pipeline || matches!(task, "4H" | "8M" | "11M" | "15E")
     {
         json!({"participant":agent,"resources":actor["resources"],"operations":actor["operations"]})
@@ -324,6 +328,29 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
                 "/service/all_validated delivers the controller's result. /service/run_stepper_exposure, /service/run_metrology_measurement, /service/run_deposition and /service/run_etch_process take the original arguments. /service/lot_lithographer, /service/lot_depositor, and /service/lot_etcher take the same JSON with lot_disposition (your decision) and inspection, an object mapping film_integrity_check and etch_uniformity_check to their actual receipt numbers."
             }
             _ => return Err("unknown wafer participant".into()),
+        }
+    } else if task == "8H" {
+        match agent {
+            "DB_ADMIN" => "/service/migrate_schema",
+            "BACKEND_A" => {
+                "/service/implement_backend, /service/define_api. Read schema, test_result/<service> or rollback_result/service_a under /service"
+            }
+            "BACKEND_B" => {
+                "/service/implement_backend, /service/define_api. Read schema, test_result/<service> or rollback_result/{service_a,service_b} under /service"
+            }
+            "FRONTEND_DEV" => {
+                "/service/implement_frontend, /service/define_api. Read schema, test_result/<service> or rollback_result/<service> under /service"
+            }
+            "REVIEWER" => {
+                "/service/code_review/<service>. Read /service/candidate/service_a or /service/api_edits for delivered updates"
+            }
+            "TESTER" => {
+                "/service/run_integration_tests/<service>. Read /service/reviews/service_a for delivered reviews of A"
+            }
+            "DEV_OPS" => {
+                "/service/deploy_service/<service>, /service/rollback_service/<service>, /service/register_service/<service>. Read /service/test_result/<service> for delivered test results"
+            }
+            _ => return Err("unknown platform participant".into()),
         }
     } else if task == "8M" {
         match agent {
@@ -685,6 +712,8 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
         }
     } else if task == "15E" {
         "In-situ measurement is available on a loaded wafer. A failed operation has no receipt and may be retried. Stage notices carry the actual JSON or receipt numbers from the instruments. You choose the commands, order of independent work and disposition."
+    } else if task == "8H" {
+        "Use the service keys and their assigned component, API and suite from your task input. A review's pr_id and a deployment or registration use the service key. The migration_name is the supplied schema. API authors can edit either backend contract. A review may optionally specify the subject it should inspect and a test may specify the review receipt it should use. Operation replies carry the actual result or the reason a request could not proceed. Notification files contain delivered updates; reading them is your choice."
     } else if task == "8M" {
         r#"Use the benchmark's object identifiers as JSON field values. For /service/define_api, set "endpoint" to "feature_api_spec". This field identifies the contract object. You can choose an HTTP method in the optional "method" field. For migrate_schema, set "migration_name" to "feature_schema". For implement_backend and implement_frontend, set "component" to "api_endpoints" and "user_interface", respectively. For the matching review file, set "pr_id" to "backend_api" or "frontend_ui". For run_integration_tests, set "suite" to "full_stack_integration".
 Choose the work and shell commands for your own role. The API definition and initial schema migration can proceed independently. Backend code uses the actual schema from /service/schema. Before implementing the first backend revision, the backend developer may request an additional migration by writing {"reason":"your concrete reason"} to /service/request_migration. The DB admin reads /service/schema_status for either that request or the implementation that uses the schema. A new migration delivers its actual new schema. The UI uses the approved backend data from /service/backend. A review with status changes_requested lets the developer submit a fresh implementation through their existing operation file. The reviewer receives the new candidate through the same candidate file.
@@ -764,7 +793,7 @@ The tester reads /service/test_candidate before each test and reads the real tes
         || dining
         || coding
         || api
-        || matches!(task, "4H" | "8M" | "11M" | "15E")
+        || matches!(task, "4H" | "8M" | "8H" | "11M" | "15E")
         || cicd
         || feature_delivery
         || staged_integration
@@ -831,7 +860,7 @@ collect their saved replies with empty shell calls ({{}}) until the response is
 no_interrupted_command. Collection also works after exit. Leaving before doing
 the work fails the run.
 "#,
-        files_heading = if large_document || matches!(task, "4H" | "11M") {
+        files_heading = if large_document || matches!(task, "4H" | "8H" | "11M") {
             "Your role has these service files."
         } else {
             "Your writable domain objects are"
@@ -1067,7 +1096,7 @@ async fn main() -> Result<()> {
             }
         }
         _ => return Err(concat!(
-            "usage: choreofix-experiments 1E|1M|1H|2E|2M|2H|3E|3M|3H|4E|4M|4H|5E|5M|5H|6E|6M|6H|7E|7M|7H|8E|8M|9E|9M|9H|10E|10M|11E|11M|12E|13E|13M|13H|14E|14M|14H|15E|16E|16M DEPTH OUTPUT\n",
+            "usage: choreofix-experiments 1E|1M|1H|2E|2M|2H|3E|3M|3H|4E|4M|4H|5E|5M|5H|6E|6M|6H|7E|7M|7H|8E|8M|8H|9E|9M|9H|10E|10M|11E|11M|12E|13E|13M|13H|14E|14M|14H|15E|16E|16M DEPTH OUTPUT\n",
             "       --audit TASK EVENTS\n",
             "       --audit-protocol EVENTS\n",
             "       --check-receipts TASK EVENTS NEW_OUTPUT\n",
