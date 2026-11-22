@@ -429,8 +429,14 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
                 _ => assert_eq!(compiles, [first, other]),
             }
         }
-        let audit =
-            crate::journal::Evidence::open(&directory.join("events.jsonl"))?.audit("16M")?;
+        let record = crate::journal::Evidence::open(&directory.join("events.jsonl"))?;
+        let audit = if case == "build-and-qa-recovery" {
+            record
+                .check_receipt_mutations("16M", &directory.join("receipt-mutations"))?
+                .0
+        } else {
+            record.audit("16M")?
+        };
         assert_eq!(audit["dynamic"]["status"], "passed");
         assert_eq!(audit["runtime_binary_sha256"], runtime_sha);
         assert_eq!(audit["simulator_complete"], complete);
