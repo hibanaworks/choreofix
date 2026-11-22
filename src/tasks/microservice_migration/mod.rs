@@ -122,6 +122,10 @@ pub(super) async fn run_stdio(wash: &[u8]) -> ShellResult<()> {
             REVIEW_FILE,
             TEST_FILE,
             DEVOPS_FILE,
+            DEVOPS,
+            TESTER_A,
+            TESTER_B,
+            TESTER_C,
         ]
         .map(|role| (session, role)),
     );
@@ -141,15 +145,16 @@ pub(super) async fn run_stdio(wash: &[u8]) -> ShellResult<()> {
             let mut developer_a = rv.enter(session, &programs.developer_a)?;
             let mut reviewer_a = rv.enter(session, &programs.reviewer_a)?;
             let service_a = rv.enter(session, &programs.service_a)?;
-            let mut tester_a = rv.enter(session, &programs.tester_a)?;
+            let mut test_data = rv.enter(session, &programs.test_data)?;
+            let tester_a = rv.enter(session, &programs.tester_a)?;
             let mut developer_b = rv.enter(session, &programs.developer_b)?;
             let mut reviewer_b = rv.enter(session, &programs.reviewer_b)?;
             let service_b = rv.enter(session, &programs.service_b)?;
-            let mut tester_b = rv.enter(session, &programs.tester_b)?;
+            let tester_b = rv.enter(session, &programs.tester_b)?;
             let mut developer_c = rv.enter(session, &programs.developer_c)?;
             let mut reviewer_c = rv.enter(session, &programs.reviewer_c)?;
             let service_c = rv.enter(session, &programs.service_c)?;
-            let mut tester_c = rv.enter(session, &programs.tester_c)?;
+            let tester_c = rv.enter(session, &programs.tester_c)?;
             let mut env_owner = rv.enter(session, &programs.env_owner)?;
             let environment = rv.enter(session, &programs.environment)?;
             let mut architect_data = rv.enter(session, &programs.architect_data)?;
@@ -167,7 +172,6 @@ pub(super) async fn run_stdio(wash: &[u8]) -> ShellResult<()> {
             let mut review_data = rv.enter(session, &programs.review_data)?;
             let review_vm = rv.enter(session, &programs.review_vm)?;
             let mut review_io = rv.enter(session, &programs.review_io)?;
-            let mut test_data = rv.enter(session, &programs.test_data)?;
             let test_vm = rv.enter(session, &programs.test_vm)?;
             let mut test_io = rv.enter(session, &programs.test_io)?;
             // Each file's initial issuer is its metadata owner.
@@ -177,8 +181,8 @@ pub(super) async fn run_stdio(wash: &[u8]) -> ShellResult<()> {
             let c_file = rv.enter(session, &programs.c_file)?;
             let review_file = rv.enter(session, &programs.review_file)?;
             let test_file = rv.enter(session, &programs.test_file)?;
-            let mut devops_side = rv.enter(session, &programs.devops)?;
             let mut devops_data = rv.enter(session, &programs.devops_data)?;
+            let devops_side = rv.enter(session, &programs.devops)?;
             let devops_file = rv.enter(session, &programs.devops_file)?;
             let devops_vm = rv.enter(session, &programs.devops_vm)?;
             let mut devops_io = rv.enter(session, &programs.devops_io)?;
@@ -186,20 +190,34 @@ pub(super) async fn run_stdio(wash: &[u8]) -> ShellResult<()> {
             let mut owner = rv.enter(session, &programs.staging_owner)?;
             let mut server = rv.enter(session, &programs.staging_server)?;
             let mut registry = rv.enter(session, &programs.registry)?;
-            let [a, b, c] = devops_side.par()?;
-            async { devops_service::<TESTER_A, SERVICE_A, DEPLOY_A, ROLLBACK_A>(a).await };
-            async { devops_service::<TESTER_B, SERVICE_B, DEPLOY_B, ROLLBACK_B>(b).await };
-            async { devops_service::<TESTER_C, SERVICE_C, DEPLOY_C, ROLLBACK_C>(c).await };
             async { staging_owner(&mut owner).await };
             async { staging_server(&mut server, &simulator).await };
             async {
-                let [mut a, mut b, mut c] = registry.par()?;
-                async { a.recv::<Loan<SERVICE_A>>().await };
-                async { b.recv::<Loan<SERVICE_B>>().await };
-                async { c.recv::<Loan<SERVICE_C>>().await };
+                let [a_schema, a_stage, b_schema, b_stage, c_schema, c_stage] = registry.par()?;
+                async {
+                    register_service::<SERVICE_A, SCHEMA_A, DEPLOY_A, REGISTER_A>(
+                        a_schema, a_stage, &simulator,
+                    )
+                    .await
+                };
+                async {
+                    register_service::<SERVICE_B, SCHEMA_B, DEPLOY_B, REGISTER_B>(
+                        b_schema, b_stage, &simulator,
+                    )
+                    .await
+                };
+                async {
+                    register_service::<SERVICE_C, SCHEMA_C, DEPLOY_C, REGISTER_C>(
+                        c_schema, c_stage, &simulator,
+                    )
+                    .await
+                };
                 Ok::<(), crate::shell::ShellError>(())
             };
-            async { file_metadata::run(&mut devops_data, devops_file, DEVOPS_FILES).await };
+            async {
+                devops_data.send::<Loan<DEVOPS>>(devops_side).await?;
+                file_metadata::run(&mut devops_data, devops_file, DEVOPS_FILES).await
+            };
             async {
                 private_io::run(
                     &mut devops_io,
@@ -212,22 +230,13 @@ pub(super) async fn run_stdio(wash: &[u8]) -> ShellResult<()> {
             async {
                 reviewer::<REVIEWER_A, DEVELOPER_A, SERVICE_A>(&mut reviewer_a, &simulator).await
             };
-            async {
-                let _tested = tester::<TESTER_A, SERVICE_A>(&mut tester_a, &simulator).await?;
-            };
             async { developer(&mut developer_b, service_b, &simulator).await };
             async {
                 reviewer::<REVIEWER_B, DEVELOPER_B, SERVICE_B>(&mut reviewer_b, &simulator).await
             };
-            async {
-                let _tested = tester::<TESTER_B, SERVICE_B>(&mut tester_b, &simulator).await?;
-            };
             async { developer(&mut developer_c, service_c, &simulator).await };
             async {
                 reviewer::<REVIEWER_C, DEVELOPER_C, SERVICE_C>(&mut reviewer_c, &simulator).await
-            };
-            async {
-                let _tested = tester::<TESTER_C, SERVICE_C>(&mut tester_c, &simulator).await?;
             };
             async {
                 let _environment = test_environment(&mut env_owner, environment).await?;
@@ -267,7 +276,12 @@ pub(super) async fn run_stdio(wash: &[u8]) -> ShellResult<()> {
                 .await
             };
             async { review_guest(wash, review_vm).await };
-            async { file_metadata::run(&mut test_data, test_file, TEST_FILES).await };
+            async {
+                test_data.send::<Loan<TESTER_A>>(tester_a).await?;
+                test_data.send::<Loan<TESTER_B>>(tester_b).await?;
+                test_data.send::<Loan<TESTER_C>>(tester_c).await?;
+                file_metadata::run(&mut test_data, test_file, TEST_FILES).await
+            };
             async {
                 private_io::run(
                     &mut test_io,
@@ -275,7 +289,7 @@ pub(super) async fn run_stdio(wash: &[u8]) -> ShellResult<()> {
                 )
                 .await
             };
-            async { test_guest(wash, test_vm).await };
+            async { test_guest(wash, test_vm, &simulator).await };
             Ok(())
         }
         .await;
@@ -283,6 +297,5 @@ pub(super) async fn run_stdio(wash: &[u8]) -> ShellResult<()> {
         result
     };
     let result = hibana_runtime::race(trial, io.run(bus)).await;
-    io.finish(bus, result, Some("tested_services_on_staging"))
-        .await
+    io.finish(bus, result, Some("service_registration")).await
 }

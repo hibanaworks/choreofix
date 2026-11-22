@@ -82,6 +82,28 @@ impl ReceivedEffects for Journal {
             let arguments = arguments?;
             let (agent, tool) = P::RPC;
             let mut entries = self.0.take();
+            if tool == "register_service" {
+                let service = &arguments["service_name"];
+                let prior = |tool: &str, field: &str, value: &Value| {
+                    entries
+                        .iter()
+                        .rposition(|(_, name, args)| *name == tool && args[field] == *value)
+                        .expect("prior service effect")
+                        + 1
+                };
+                let candidate = prior("implement_feature", "feature_name", service);
+                let test = prior("run_tests", "suite", service);
+                let deployment = prior("deploy_service", "service", service);
+                let schema = prior(
+                    "migrate_schema",
+                    "migration_name",
+                    &json!(format!("{}_schema", service.as_str().unwrap())),
+                );
+                let result = json!({"tool_name":tool,"success":true,"data":{"agent":agent,"status":"registered","service":service,"service_name":service,"plan":1,"candidate":candidate,"test":test,"staging_test":test,"deployment":deployment,"schema":schema,"receipt":entries.len()+1}});
+                entries.push((agent, tool, arguments));
+                self.0.set(entries);
+                return Ok(result);
+            }
             if tool == "deploy_service" {
                 let service = &arguments["service"];
                 let prior = |name: &str, key: &str, target: &Value| {
@@ -205,7 +227,26 @@ impl ReceivedEffects for Journal {
 #[hibana_runtime::main]
 #[test]
 async fn approved_services_share_one_test_environment_in_each_chosen_order() -> ShellResult<()> {
-    let source = preparation();
+    use super::super::guests::{DEVOPS_DATA, DEVOPS_VM, TEST_DATA, TEST_VM};
+    let source = g::seq(
+        g::par(
+            g::seq(
+                g::send::<DEVOPS_DATA, DEVOPS_VM, Loan<DEVOPS>>(),
+                g::send::<DEVOPS_DATA, DEVOPS_VM, Loan<DEVOPS_FILE>>(),
+            ),
+            g::seq(
+                g::send::<TEST_DATA, TEST_VM, Loan<TESTER_A>>(),
+                g::seq(
+                    g::send::<TEST_DATA, TEST_VM, Loan<TESTER_B>>(),
+                    g::seq(
+                        g::send::<TEST_DATA, TEST_VM, Loan<TESTER_C>>(),
+                        g::send::<TEST_DATA, TEST_VM, Loan<TEST_FILE>>(),
+                    ),
+                ),
+            ),
+        ),
+        preparation(),
+    );
     for (index, order) in [
         [0, 1, 2],
         [0, 2, 1],
@@ -218,7 +259,20 @@ async fn approved_services_share_one_test_environment_in_each_chosen_order() -> 
     .enumerate()
     {
         let session = SessionId::new(404 + index as u32);
-        let bindings = [SERVICE_A, SERVICE_B, SERVICE_C, TEST_ENV, STAGING_ENV].map(|role| {
+        let bindings = [
+            SERVICE_A,
+            SERVICE_B,
+            SERVICE_C,
+            TEST_ENV,
+            STAGING_ENV,
+            DEVOPS,
+            DEVOPS_FILE,
+            TESTER_A,
+            TESTER_B,
+            TESTER_C,
+            TEST_FILE,
+        ]
+        .map(|role| {
             // SAFETY: each capability is freshly issued once for one distinct
             // service belonging only to this test execution.
             #[allow(unsafe_code)]
@@ -247,22 +301,39 @@ async fn approved_services_share_one_test_environment_in_each_chosen_order() -> 
         let testing = testing_storage
             .init()
             .rendezvous(&mut testing_slab, &transport)?;
-        let mut devops_side = testing.enter(session, &project::<DEVOPS>(&source))?;
+        let mut ops_issuer = testing.enter(session, &project::<DEVOPS_DATA>(&source))?;
+        let devops_side = testing.enter(session, &project::<DEVOPS>(&source))?;
         let mut staging_owner_side = testing.enter(session, &project::<STAGING_OWNER>(&source))?;
         let mut staging_server_side =
             testing.enter(session, &project::<STAGING_SERVER>(&source))?;
         let mut registry = testing.enter(session, &project::<REGISTRY>(&source))?;
-        let mut devops_file = testing.enter(session, &project::<DEVOPS_FILE>(&source))?;
-        let mut test_side_a = testing.enter(session, &project::<TESTER_A>(&source))?;
-        let mut test_side_b = testing.enter(session, &project::<TESTER_B>(&source))?;
-        let mut test_side_c = testing.enter(session, &project::<TESTER_C>(&source))?;
+        let devops_file = testing.enter(session, &project::<DEVOPS_FILE>(&source))?;
+        let mut test_issuer = testing.enter(session, &project::<TEST_DATA>(&source))?;
+        let test_side_a = testing.enter(session, &project::<TESTER_A>(&source))?;
+        let test_side_b = testing.enter(session, &project::<TESTER_B>(&source))?;
+        let test_side_c = testing.enter(session, &project::<TESTER_C>(&source))?;
+        let mut ops_vm = testing.enter(session, &project::<DEVOPS_VM>(&source))?;
+        ops_issuer.send::<Loan<DEVOPS>>(devops_side).await?;
+        let mut devops_side = ops_vm.recv::<Loan<DEVOPS>>().await?;
+        ops_issuer.send::<Loan<DEVOPS_FILE>>(devops_file).await?;
+        let mut devops_file = ops_vm.recv::<Loan<DEVOPS_FILE>>().await?;
+        let mut test_vm = testing.enter(session, &project::<TEST_VM>(&source))?;
+        test_issuer.send::<Loan<TESTER_A>>(test_side_a).await?;
+        let mut test_side_a = test_vm.recv::<Loan<TESTER_A>>().await?;
+        test_issuer.send::<Loan<TESTER_B>>(test_side_b).await?;
+        let mut test_side_b = test_vm.recv::<Loan<TESTER_B>>().await?;
+        test_issuer.send::<Loan<TESTER_C>>(test_side_c).await?;
+        let mut test_side_c = test_vm.recv::<Loan<TESTER_C>>().await?;
         let mut env_owner = testing.enter(session, &project::<ENV_OWNER>(&source))?;
         let environment = testing.enter(session, &project::<TEST_ENV>(&source))?;
-        let mut test_file = rv.enter(session, &project::<TEST_FILE>(&source))?;
+        let test_file = testing.enter(session, &project::<TEST_FILE>(&source))?;
+        test_issuer.send::<Loan<TEST_FILE>>(test_file).await?;
+        let mut test_file = test_vm.recv::<Loan<TEST_FILE>>().await?;
         let service_a = rv.enter(session, &project::<SERVICE_A>(&source))?;
         let service_b = rv.enter(session, &project::<SERVICE_B>(&source))?;
         let service_c = rv.enter(session, &project::<SERVICE_C>(&source))?;
         let journal = Journal::default();
+        transport.take_observations().for_each(drop);
         let a_args = Arguments(br#"{"feature_name":"microservice_a"}"#.to_vec());
         {
             let mut early = pin!(a_file.send::<Implement<DEVELOPER_A>>(&a_args));
@@ -309,16 +380,16 @@ async fn approved_services_share_one_test_environment_in_each_chosen_order() -> 
         async {
             async { architect(&mut architect_side, staging, &journal).await };
             let [ad, bd, cd] = devops_side.par()?;
-            async { devops_service::<TESTER_A, SERVICE_A, DEPLOY_A, ROLLBACK_A>(ad).await };
-            async { devops_service::<TESTER_B, SERVICE_B, DEPLOY_B, ROLLBACK_B>(bd).await };
-            async { devops_service::<TESTER_C, SERVICE_C, DEPLOY_C, ROLLBACK_C>(cd).await };
+            async { devops_service::<DEVELOPER_A, REVIEWER_A, TESTER_A, SERVICE_A, DEPLOY_A, ROLLBACK_A>(ad).await };
+            async { devops_service::<DEVELOPER_B, REVIEWER_B, TESTER_B, SERVICE_B, DEPLOY_B, ROLLBACK_B>(bd).await };
+            async { devops_service::<DEVELOPER_C, REVIEWER_C, TESTER_C, SERVICE_C, DEPLOY_C, ROLLBACK_C>(cd).await };
             async { staging_owner(&mut staging_owner_side).await };
             async { staging_server(&mut staging_server_side, &journal).await };
             async {
-                let [mut ar, mut br, mut cr] = registry.par()?;
-                async { ar.recv::<Loan<SERVICE_A>>().await };
-                async { br.recv::<Loan<SERVICE_B>>().await };
-                async { cr.recv::<Loan<SERVICE_C>>().await };
+                let [a_schema, a_stage, b_schema, b_stage, c_schema, c_stage] = registry.par()?;
+                async { register_service::<SERVICE_A, SCHEMA_A, DEPLOY_A, REGISTER_A>(a_schema, a_stage, &journal).await };
+                async { register_service::<SERVICE_B, SCHEMA_B, DEPLOY_B, REGISTER_B>(b_schema, b_stage, &journal).await };
+                async { register_service::<SERVICE_C, SCHEMA_C, DEPLOY_C, REGISTER_C>(c_schema, c_stage, &journal).await };
                 Ok::<(), ShellError>(())
             };
             async {
@@ -363,6 +434,16 @@ async fn approved_services_share_one_test_environment_in_each_chosen_order() -> 
                 devops_file.send::<Deploy<DEPLOY_B>>(&b).await?;
                 let b = decode(devops_file.recv::<Deployment<DEPLOY_B>>().await?)?;
                 assert_eq!(b["data"]["dependencies"][SERVICES[0]], a["data"]["receipt"]);
+                for index in order {
+                    let args = encode(&json!({"service_name":SERVICES[index]}))?;
+                    let registered = match index {
+                        0 => {devops_file.send::<Register<REGISTER_A>>(&Arguments(args)).await?; decode(devops_file.recv::<Registered<REGISTER_A>>().await?)?}
+                        1 => {devops_file.send::<Register<REGISTER_B>>(&Arguments(args)).await?; decode(devops_file.recv::<Registered<REGISTER_B>>().await?)?}
+                        2 => {devops_file.send::<Register<REGISTER_C>>(&Arguments(args)).await?; decode(devops_file.recv::<Registered<REGISTER_C>>().await?)?}
+                        _ => unreachable!(),
+                    };
+                    assert_eq!(registered["data"]["service"],SERVICES[index]);
+                }
                 devops_file.send::<Exit>(&0).await?;
                 Ok(())
             };
@@ -481,8 +562,17 @@ async fn approved_services_share_one_test_environment_in_each_chosen_order() -> 
                     assert!(matches!(outcome, Poll::Ready(Err(error)) if error.is_unavailable()), "{outcome:?}");
                 }
                 assert_eq!(transport.take_observations().len(), 0);
+                for stage in [
+                    decode(test_file.recv::<StageReport<TESTER_A>>().await?)?,
+                    decode(test_file.recv::<StageReport<TESTER_B>>().await?)?,
+                    decode(test_file.recv::<StageReport<TESTER_C>>().await?)?,
+                ] {
+                    assert_eq!(stage["data"]["status"], "deployed");
+                }
                 test_file.send::<Exit>(&0).await?;
                 let tested = decode(a_file.recv::<TestReport>().await?)?;
+                let staged = decode(a_file.recv::<StageReport<DEVELOPER_A>>().await?)?;
+                assert_eq!(staged["data"]["test"], tested["data"]["receipt"]);
                 assert_eq!(tested["data"]["service"], SERVICES[0]);
                 assert_eq!(tested["success"], true);
                 Ok(())
@@ -512,6 +602,8 @@ async fn approved_services_share_one_test_environment_in_each_chosen_order() -> 
                 same(&repaired["data"]["plan"], &failed["data"]["plan"])?;
                 let reviewed = decode(b_file.recv::<Reviewed<DEVELOPER_B>>().await?)?;
                 let tested = decode(b_file.recv::<TestReport>().await?)?;
+                let staged = decode(b_file.recv::<StageReport<DEVELOPER_B>>().await?)?;
+                assert_eq!(staged["data"]["test"], tested["data"]["receipt"]);
                 same(&tested["data"]["review"], &reviewed["data"]["receipt"])?;
                 same(&tested["data"]["candidate"], &repaired["data"]["receipt"])?;
                 assert_eq!(tested["success"], true);
@@ -532,6 +624,8 @@ async fn approved_services_share_one_test_environment_in_each_chosen_order() -> 
                 assert_eq!(reviewed["success"], true);
                 same(&reviewed["data"]["candidate"], &built["data"]["receipt"])?;
                 let tested = decode(c_file.recv::<TestReport>().await?)?;
+                let staged = decode(c_file.recv::<StageReport<DEVELOPER_C>>().await?)?;
+                assert_eq!(staged["data"]["test"], tested["data"]["receipt"]);
                 assert_eq!(tested["success"], true);
                 same(&tested["data"]["candidate"], &built["data"]["receipt"])
             };
@@ -551,6 +645,8 @@ async fn approved_services_share_one_test_environment_in_each_chosen_order() -> 
                         }
                         let tested = decode(a.recv::<Candidate<SERVICE_A>>().await?)?;
                         assert_eq!(tested["data"]["status"], "tests passed");
+                        let staged = decode(a.recv::<StageReport<REVIEWER_A>>().await?)?;
+                        assert_eq!(staged["data"]["test"], tested["data"]["receipt"]);
                         Ok(())
                     };
                     async {
@@ -572,6 +668,8 @@ async fn approved_services_share_one_test_environment_in_each_chosen_order() -> 
 
                         let tested = decode(b.recv::<Candidate<SERVICE_B>>().await?)?;
                         assert_eq!(tested["data"]["status"], "tests passed");
+                        let staged = decode(b.recv::<StageReport<REVIEWER_B>>().await?)?;
+                        assert_eq!(staged["data"]["test"], tested["data"]["receipt"]);
                         Ok::<(), ShellError>(())
                     };
                     async {
@@ -585,6 +683,8 @@ async fn approved_services_share_one_test_environment_in_each_chosen_order() -> 
                         same(&review["data"]["candidate"], &candidate["data"]["receipt"])?;
                         let tested = decode(c.recv::<Candidate<SERVICE_C>>().await?)?;
                         assert_eq!(tested["data"]["status"], "tests passed");
+                        let staged = decode(c.recv::<StageReport<REVIEWER_C>>().await?)?;
+                        assert_eq!(staged["data"]["test"], tested["data"]["receipt"]);
                         Ok::<(), ShellError>(())
                     };
                     Ok::<(), ShellError>(())
@@ -636,6 +736,9 @@ async fn approved_services_share_one_test_environment_in_each_chosen_order() -> 
                 ("DEVOPS", "migrate_schema"),
                 ("DEVOPS", "migrate_schema"),
                 ("DEVOPS", "migrate_schema"),
+                ("DEVOPS", "register_service"),
+                ("DEVOPS", "register_service"),
+                ("DEVOPS", "register_service"),
                 ("REVIEWER", "code_review"),
                 ("REVIEWER", "code_review"),
                 ("REVIEWER", "code_review"),

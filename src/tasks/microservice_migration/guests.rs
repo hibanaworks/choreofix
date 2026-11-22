@@ -54,21 +54,25 @@ const fn material(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
 }
 pub(super) const ARCHITECT_FILES: [ChoreoFsObject<'static>; 1] =
     [operation(b"service/design_proposal", 4)];
-pub(super) const DEVELOPER_FILES: [ChoreoFsObject<'static>; 4] = [
+pub(super) const DEVELOPER_FILES: [ChoreoFsObject<'static>; 5] = [
     material(b"service/plan", 4),
     operation(b"service/implement_feature", 5),
     material(b"service/review_result", 6),
     material(b"service/test_result", 7),
+    material(b"service/deployment_result", 8),
 ];
-pub(super) const REVIEW_FILES: [ChoreoFsObject<'static>; 6] = [
+pub(super) const REVIEW_FILES: [ChoreoFsObject<'static>; 9] = [
     material(b"service/candidate/microservice_a", 4),
     material(b"service/candidate/microservice_b", 5),
     material(b"service/candidate/microservice_c", 6),
     operation(b"service/code_review/microservice_a", 7),
     operation(b"service/code_review/microservice_b", 8),
     operation(b"service/code_review/microservice_c", 9),
+    material(b"service/deployment_result/microservice_a", 10),
+    material(b"service/deployment_result/microservice_b", 11),
+    material(b"service/deployment_result/microservice_c", 12),
 ];
-pub(super) const DEVOPS_FILES: [ChoreoFsObject<'static>; 13] = [
+pub(super) const DEVOPS_FILES: [ChoreoFsObject<'static>; 16] = [
     material(b"service/plan", 4),
     operation(b"service/migrate_schema/microservice_a", 5),
     operation(b"service/migrate_schema/microservice_b", 6),
@@ -82,14 +86,20 @@ pub(super) const DEVOPS_FILES: [ChoreoFsObject<'static>; 13] = [
     operation(b"service/rollback_service/microservice_a", 14),
     operation(b"service/rollback_service/microservice_b", 15),
     operation(b"service/rollback_service/microservice_c", 16),
+    operation(b"service/register_service/microservice_a", 17),
+    operation(b"service/register_service/microservice_b", 18),
+    operation(b"service/register_service/microservice_c", 19),
 ];
-pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 6] = [
+pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 9] = [
     material(b"service/candidate/microservice_a", 4),
     material(b"service/candidate/microservice_b", 5),
     material(b"service/candidate/microservice_c", 6),
     operation(b"service/run_tests/microservice_a", 7),
     operation(b"service/run_tests/microservice_b", 8),
     operation(b"service/run_tests/microservice_c", 9),
+    material(b"service/deployment_result/microservice_a", 10),
+    material(b"service/deployment_result/microservice_b", 11),
+    material(b"service/deployment_result/microservice_c", 12),
 ];
 fn metadata<const FILE: u8, const DATA: u8>() -> impl Projectable {
     g::seq(
@@ -111,7 +121,16 @@ pub(super) fn global() -> impl Projectable {
                     g::send::<C_DATA, C_VM, Loan<DEVELOPER_C_FILE>>(),
                     g::par(
                         g::send::<REVIEW_DATA, REVIEW_VM, Loan<REVIEW_FILE>>(),
-                        g::send::<TEST_DATA, TEST_VM, Loan<TEST_FILE>>(),
+                        g::seq(
+                            g::send::<TEST_DATA, TEST_VM, Loan<TESTER_A>>(),
+                            g::seq(
+                                g::send::<TEST_DATA, TEST_VM, Loan<TESTER_B>>(),
+                                g::seq(
+                                    g::send::<TEST_DATA, TEST_VM, Loan<TESTER_C>>(),
+                                    g::send::<TEST_DATA, TEST_VM, Loan<TEST_FILE>>(),
+                                ),
+                            ),
+                        ),
                     ),
                 ),
             ),
@@ -154,7 +173,10 @@ pub(super) fn global() -> impl Projectable {
     g::seq(
         g::par(
             files,
-            g::send::<DEVOPS_DATA, DEVOPS_VM, Loan<DEVOPS_FILE>>(),
+            g::seq(
+                g::send::<DEVOPS_DATA, DEVOPS_VM, Loan<DEVOPS>>(),
+                g::send::<DEVOPS_DATA, DEVOPS_VM, Loan<DEVOPS_FILE>>(),
+            ),
         ),
         g::par(
             preparation(),
@@ -202,7 +224,8 @@ pub(super) async fn developer_guest<const VM: u8, const FILE: u8, const DEVELOPE
         mut result_2,
         mut result_3,
         mut tested,
-    ] = [(); 5].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+        mut stage_developer,
+    ] = [(); 6].map(|_| vec![0; GUEST_MEMORY_BYTES]);
     let file = ChoreoFsFile::new(DEVELOPER_FILES[0], endpoint)
         .read_as::<Proposed<DEVELOPER>>(&mut result_1)
         .file(DEVELOPER_FILES[1])?
@@ -211,7 +234,9 @@ pub(super) async fn developer_guest<const VM: u8, const FILE: u8, const DEVELOPE
         .file(DEVELOPER_FILES[2])?
         .read_as::<Reviewed<DEVELOPER>>(&mut result_3)
         .file(DEVELOPER_FILES[3])?
-        .read_as::<TestReport>(&mut tested);
+        .read_as::<TestReport>(&mut tested)
+        .file(DEVELOPER_FILES[4])?
+        .read_as::<StageReport<DEVELOPER>>(&mut stage_developer);
     let files = ChoreoFsFiles::new(root).file(file)?;
     let mut memory = vec![0; GUEST_MEMORY_BYTES];
     let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -240,7 +265,10 @@ pub(super) async fn review_guest(
         mut result_5,
         mut request_6,
         mut result_6,
-    ] = [(); 9].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+        mut stage_reviewer_a,
+        mut stage_reviewer_b,
+        mut stage_reviewer_c,
+    ] = [(); 12].map(|_| vec![0; GUEST_MEMORY_BYTES]);
     let file = ChoreoFsFile::new(REVIEW_FILES[0], endpoint)
         .read_as::<Candidate<SERVICE_A>>(&mut result_1)
         .file(REVIEW_FILES[1])?
@@ -255,7 +283,13 @@ pub(super) async fn review_guest(
         .read_as::<Reviewed<DEVELOPER_B>>(&mut result_5)
         .file(REVIEW_FILES[5])?
         .write_as::<Review<SERVICE_C>>(&mut request_6)
-        .read_as::<Reviewed<DEVELOPER_C>>(&mut result_6);
+        .read_as::<Reviewed<DEVELOPER_C>>(&mut result_6)
+        .file(REVIEW_FILES[6])?
+        .read_as::<StageReport<REVIEWER_A>>(&mut stage_reviewer_a)
+        .file(REVIEW_FILES[7])?
+        .read_as::<StageReport<REVIEWER_B>>(&mut stage_reviewer_b)
+        .file(REVIEW_FILES[8])?
+        .read_as::<StageReport<REVIEWER_C>>(&mut stage_reviewer_c);
     let files = ChoreoFsFiles::new(root).file(file)?;
     let mut memory = vec![0; GUEST_MEMORY_BYTES];
     let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -268,7 +302,24 @@ pub(super) async fn review_guest(
     root.send::<Exit>(&status).await?;
     Ok(())
 }
-pub(super) async fn test_guest(module: &[u8], mut root: Endpoint<'_, TEST_VM>) -> ShellResult<()> {
+#[hibana_runtime::scope]
+pub(super) async fn test_guest(
+    module: &[u8],
+    mut root: Endpoint<'_, TEST_VM>,
+    effects: &impl crate::shell::imp::service::ReceivedEffects,
+) -> ShellResult<()> {
+    let mut a = root.recv::<Loan<TESTER_A>>().await?;
+    let mut b = root.recv::<Loan<TESTER_B>>().await?;
+    let mut c = root.recv::<Loan<TESTER_C>>().await?;
+    async {
+        tester::<TESTER_A, SERVICE_A>(&mut a, effects).await?;
+    };
+    async {
+        tester::<TESTER_B, SERVICE_B>(&mut b, effects).await?;
+    };
+    async {
+        tester::<TESTER_C, SERVICE_C>(&mut c, effects).await?;
+    };
     let endpoint = root.recv::<Loan<TEST_FILE>>().await?;
     let [
         mut result_1,
@@ -280,7 +331,10 @@ pub(super) async fn test_guest(module: &[u8], mut root: Endpoint<'_, TEST_VM>) -
         mut result_5,
         mut request_6,
         mut result_6,
-    ] = [(); 9].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+        mut stage_tester_a,
+        mut stage_tester_b,
+        mut stage_tester_c,
+    ] = [(); 12].map(|_| vec![0; GUEST_MEMORY_BYTES]);
     let file = ChoreoFsFile::new(TEST_FILES[0], endpoint)
         .read_as::<TestCandidate<SERVICE_A>>(&mut result_1)
         .file(TEST_FILES[1])?
@@ -295,7 +349,13 @@ pub(super) async fn test_guest(module: &[u8], mut root: Endpoint<'_, TEST_VM>) -
         .read_as::<Tested<TESTER_B>>(&mut result_5)
         .file(TEST_FILES[5])?
         .write_as::<RunTests<TESTER_C>>(&mut request_6)
-        .read_as::<Tested<TESTER_C>>(&mut result_6);
+        .read_as::<Tested<TESTER_C>>(&mut result_6)
+        .file(TEST_FILES[6])?
+        .read_as::<StageReport<TESTER_A>>(&mut stage_tester_a)
+        .file(TEST_FILES[7])?
+        .read_as::<StageReport<TESTER_B>>(&mut stage_tester_b)
+        .file(TEST_FILES[8])?
+        .read_as::<StageReport<TESTER_C>>(&mut stage_tester_c);
     let files = ChoreoFsFiles::new(root).file(file)?;
     let mut memory = vec![0; GUEST_MEMORY_BYTES];
     let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -310,10 +370,25 @@ pub(super) async fn test_guest(module: &[u8], mut root: Endpoint<'_, TEST_VM>) -
     Ok(())
 }
 
+#[hibana_runtime::scope]
 pub(super) async fn devops_guest(
     module: &[u8],
     mut root: Endpoint<'_, DEVOPS_VM>,
 ) -> ShellResult<()> {
+    let mut operations = root.recv::<Loan<DEVOPS>>().await?;
+    let [a, b, c] = operations.par()?;
+    async {
+        devops_service::<DEVELOPER_A, REVIEWER_A, TESTER_A, SERVICE_A, DEPLOY_A, ROLLBACK_A>(a)
+            .await
+    };
+    async {
+        devops_service::<DEVELOPER_B, REVIEWER_B, TESTER_B, SERVICE_B, DEPLOY_B, ROLLBACK_B>(b)
+            .await
+    };
+    async {
+        devops_service::<DEVELOPER_C, REVIEWER_C, TESTER_C, SERVICE_C, DEPLOY_C, ROLLBACK_C>(c)
+            .await
+    };
     let endpoint = root.recv::<Loan<DEVOPS_FILE>>().await?;
     let [
         mut plan,
@@ -338,7 +413,13 @@ pub(super) async fn devops_guest(
         mut rolled_b,
         mut rollback_c,
         mut rolled_c,
-    ] = [(); 22].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+        mut register_a,
+        mut registered_a,
+        mut register_b,
+        mut registered_b,
+        mut register_c,
+        mut registered_c,
+    ] = [(); 28].map(|_| vec![0; GUEST_MEMORY_BYTES]);
     let file = ChoreoFsFile::new(DEVOPS_FILES[0], endpoint)
         .read_as::<Proposed<DEVOPS_FILE>>(&mut plan)
         .file(DEVOPS_FILES[1])?
@@ -373,7 +454,16 @@ pub(super) async fn devops_guest(
         .read_as::<RolledBack<ROLLBACK_B>>(&mut rolled_b)
         .file(DEVOPS_FILES[12])?
         .write_as::<Rollback<ROLLBACK_C>>(&mut rollback_c)
-        .read_as::<RolledBack<ROLLBACK_C>>(&mut rolled_c);
+        .read_as::<RolledBack<ROLLBACK_C>>(&mut rolled_c)
+        .file(DEVOPS_FILES[13])?
+        .write_as::<Register<REGISTER_A>>(&mut register_a)
+        .read_as::<Registered<REGISTER_A>>(&mut registered_a)
+        .file(DEVOPS_FILES[14])?
+        .write_as::<Register<REGISTER_B>>(&mut register_b)
+        .read_as::<Registered<REGISTER_B>>(&mut registered_b)
+        .file(DEVOPS_FILES[15])?
+        .write_as::<Register<REGISTER_C>>(&mut register_c)
+        .read_as::<Registered<REGISTER_C>>(&mut registered_c);
     let files = ChoreoFsFiles::new(root).file(file)?;
     let mut memory = vec![0; GUEST_MEMORY_BYTES];
     let mut storage = Box::new(HibanaWasiGuestStorage::uninit());

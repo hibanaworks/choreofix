@@ -54,18 +54,25 @@ pub(super) const DEPLOY_C: u8 = 98;
 pub(super) const ROLLBACK_A: u8 = 102;
 pub(super) const ROLLBACK_B: u8 = 103;
 pub(super) const ROLLBACK_C: u8 = 104;
+pub(super) type StageReport<'a, const LOCAL: u8> = g::Msg<LOCAL, ReviewReply<'a, true>>;
 type Staged<'a, const OP: u8> = g::Msg<OP, ReviewReply<'a, true>>;
 type DeploymentFailed<'a, const OP: u8> = g::Msg<OP, ReviewReply<'a, false>>;
 pub(super) type Rollback<const OP: u8> = g::Msg<OP, Arguments<OP>>;
 pub(super) type RolledBack<'a, const OP: u8> = g::Msg<OP, &'a [u8]>;
 pub(super) type Migrate<const S: u8> = g::Msg<S, Arguments<S>>;
+type SchemaReceipt<'a, const SCHEMA: u8> = g::Msg<SCHEMA, ReviewReply<'a, true>>;
 pub(super) type Migrated<'a, const S: u8> = g::Msg<S, &'a [u8]>;
 pub(super) type Deploy<const SERVICE: u8> = g::Msg<SERVICE, Arguments<SERVICE>>;
 pub(super) type Deployment<'a, const OP: u8> = g::Msg<OP, &'a [u8]>;
 type OnStaging<'a, const OP: u8> = g::Msg<OP, StagingRequest<'a, OP>>;
 type StagingResult<'a> = g::Msg<101, &'a [u8]>;
-type Deferred<'a, const SERVICE: u8> = g::Msg<SERVICE, &'a [u8]>;
+type Deferred<'a, const LABEL: u8> = g::Msg<LABEL, ReviewReply<'a, false>>;
 pub(super) const REGISTRY: u8 = 48;
+pub(super) const REGISTER_A: u8 = 105;
+pub(super) const REGISTER_B: u8 = 106;
+pub(super) const REGISTER_C: u8 = 107;
+pub(super) type Register<const OP: u8> = g::Msg<OP, Arguments<OP>>;
+pub(super) type Registered<'a, const OP: u8> = g::Msg<OP, &'a [u8]>;
 
 const SERVICES: [&str; 3] = ["microservice_a", "microservice_b", "microservice_c"];
 const PLAN: u8 = 0;
@@ -78,11 +85,15 @@ pub(super) type Candidate<'a, const SERVICE: u8> = g::Msg<SERVICE, &'a [u8]>;
 pub(super) type Review<const SERVICE: u8> = g::Msg<SERVICE, Arguments<SERVICE>>;
 pub(super) type Reviewed<'a, const DEVELOPER: u8> = g::Msg<DEVELOPER, &'a [u8]>;
 type Approved<'a> = g::Msg<84, ReviewReply<'a, true>>;
-type Rejected<'a> = g::Msg<85, ReviewReply<'a, false>>;
+const CHANGES_REQUESTED: u8 = 85;
+const RECOVERY_CHANGES_REQUESTED: u8 = 108;
+type Rejected<'a, const LABEL: u8 = CHANGES_REQUESTED> = g::Msg<LABEL, ReviewReply<'a, false>>;
 pub(super) type TestCandidate<'a, const SERVICE: u8> = g::Msg<SERVICE, ReviewReply<'a, true>>;
 
 type Passed<'a> = g::Msg<93, ReviewReply<'a, true>>;
-type Failed<'a> = g::Msg<94, ReviewReply<'a, false>>;
+const TEST_FAILURE: u8 = 94;
+const RECOVERY_TEST_FAILURE: u8 = 110;
+type Failed<'a, const LABEL: u8 = TEST_FAILURE> = g::Msg<LABEL, ReviewReply<'a, false>>;
 pub(super) type StagingCandidate<'a, const TESTER: u8> = g::Msg<TESTER, ReviewReply<'a, true>>;
 pub(super) type TestReport<'a> = g::Msg<95, &'a [u8]>;
 
@@ -136,6 +147,9 @@ impl<const OPERATION: u8> WirePayload for Arguments<OPERATION> {
             TESTER_A => ("suite", SERVICES[0]),
             TESTER_B => ("suite", SERVICES[1]),
             TESTER_C => ("suite", SERVICES[2]),
+            REGISTER_A => ("service_name", SERVICES[0]),
+            REGISTER_B => ("service_name", SERVICES[1]),
+            REGISTER_C => ("service_name", SERVICES[2]),
             ROLLBACK_A => ("service", SERVICES[0]),
             ROLLBACK_B => ("service", SERVICES[1]),
             ROLLBACK_C => ("service", SERVICES[2]),
@@ -165,6 +179,7 @@ impl<const OPERATION: u8> SimulatorOperation for Arguments<OPERATION> {
         DEVELOPER_B => ("DEVELOPER_B", "implement_feature"),
         DEVELOPER_C => ("DEVELOPER_C", "implement_feature"),
         SERVICE_A | SERVICE_B | SERVICE_C => ("REVIEWER", "code_review"),
+        REGISTER_A | REGISTER_B | REGISTER_C => ("DEVOPS", "register_service"),
         _ => panic!("not a physical migration request"),
     };
 }
@@ -284,7 +299,13 @@ fn review_candidate<const DEVELOPER: u8, const REVIEWER: u8, const SERVICE: u8>(
     )
 }
 
-fn reviewed_revision<const DEVELOPER: u8, const FILE: u8, const SERVICE: u8, const VERDICT: u8>(
+fn reviewed_revision<
+    const DEVELOPER: u8,
+    const FILE: u8,
+    const SERVICE: u8,
+    const VERDICT: u8,
+    const REJECTION: u8,
+>(
     review: impl Projectable + Copy,
     returned: impl Projectable,
 ) -> impl Projectable {
@@ -298,32 +319,12 @@ fn reviewed_revision<const DEVELOPER: u8, const FILE: u8, const SERVICE: u8, con
     );
     let approved = g::seq(g::send::<VERDICT, DEVELOPER, Approved>(), report);
     let rejected = g::seq(
-        g::send::<VERDICT, DEVELOPER, Rejected>(),
+        g::send::<VERDICT, DEVELOPER, Rejected<REJECTION>>(),
         g::seq(report, returned),
     );
     g::seq(
         attempt,
         g::route(approved, g::seq(g::seq(rejected, attempt).roll(), approved)),
-    )
-}
-
-fn build<const DEVELOPER: u8, const FILE: u8, const SERVICE: u8, const TESTER: u8>(
-    review: impl Projectable + Copy,
-    returned: impl Projectable,
-    handoff: impl Projectable,
-) -> impl Projectable {
-    g::seq(
-        g::send::<ARCHITECT, DEVELOPER, Proposed<DEVELOPER>>(),
-        g::seq(
-            g::send::<ARCHITECT, FILE, Proposed<DEVELOPER>>(),
-            g::seq(
-                reviewed_revision::<DEVELOPER, FILE, SERVICE, SERVICE>(review, returned),
-                g::seq(
-                    g::send::<SERVICE, TESTER, TestCandidate<SERVICE>>(),
-                    handoff,
-                ),
-            ),
-        ),
     )
 }
 
@@ -340,7 +341,7 @@ fn test_session<const TESTER: u8>() -> impl Projectable + Copy {
 fn request_test<const SERVICE: u8, const TESTER: u8>() -> impl Projectable + Copy {
     g::seq(
         g::send::<SERVICE, TEST_FILE, TestCandidate<SERVICE>>(),
-        g::send::<TEST_FILE, ENV_OWNER, RunTests<TESTER>>(),
+        g::send::<TEST_FILE, SERVICE, RunTests<TESTER>>(),
     )
 }
 
@@ -350,14 +351,11 @@ fn test_result<
     const REVIEWER: u8,
     const DEVELOPER: u8,
     const FILE: u8,
-    const DEPLOY: u8,
-    const UNDO: u8,
->() -> impl Projectable {
+    const REJECTION: u8,
+    const FAILURE: u8,
+>() -> impl Projectable + Copy {
     let report = g::send::<DEVELOPER, FILE, TestReport>();
-    let reply = g::seq(
-        g::send::<SERVICE, ENV_OWNER, TestReport>(),
-        g::send::<ENV_OWNER, TEST_FILE, Tested<TESTER>>(),
-    );
+    let reply = g::send::<SERVICE, TEST_FILE, Tested<TESTER>>();
     let passed = g::seq(
         g::seq(g::send::<SERVICE, DEVELOPER, Passed>(), reply),
         g::par(
@@ -370,22 +368,19 @@ fn test_result<
                         g::send::<TESTER, DEVOPS, StagingCandidate<TESTER>>(),
                         g::seq(
                             g::send::<TESTER, DEVOPS, Loan<SERVICE>>(),
-                            g::seq(
-                                g::send::<SERVICE, DEVOPS_FILE, StagingCandidate<TESTER>>(),
-                                deploy_candidate::<SERVICE, DEPLOY, UNDO>(),
-                            ),
+                            g::send::<SERVICE, DEVOPS_FILE, StagingCandidate<TESTER>>(),
                         ),
                     ),
                 ),
             ),
         ),
     );
-    let repair = reviewed_revision::<DEVELOPER, FILE, SERVICE, REVIEWER>(
+    let repair = reviewed_revision::<DEVELOPER, FILE, SERVICE, REVIEWER, REJECTION>(
         review_candidate::<DEVELOPER, REVIEWER, SERVICE>(),
         g::send::<REVIEWER, DEVELOPER, Loan<SERVICE>>(),
     );
     let failed = g::seq(
-        g::seq(g::send::<SERVICE, DEVELOPER, Failed>(), reply),
+        g::seq(g::send::<SERVICE, DEVELOPER, Failed<FAILURE>>(), reply),
         g::seq(
             report,
             g::seq(
@@ -409,7 +404,51 @@ fn test_result<
     )
 }
 
-fn deploy_candidate<const SERVICE: u8, const OP: u8, const UNDO: u8>() -> impl Projectable {
+fn stage_reports<const DEVELOPER: u8, const FILE: u8, const REVIEWER: u8, const TESTER: u8>()
+-> impl Projectable + Copy {
+    g::par(
+        g::seq(
+            g::send::<DEVOPS, DEVELOPER, StageReport<DEVELOPER>>(),
+            g::send::<DEVELOPER, FILE, StageReport<DEVELOPER>>(),
+        ),
+        g::par(
+            g::seq(
+                g::send::<DEVOPS, REVIEWER, StageReport<REVIEWER>>(),
+                g::send::<REVIEWER, REVIEW_FILE, StageReport<REVIEWER>>(),
+            ),
+            g::seq(
+                g::send::<DEVOPS, TESTER, StageReport<TESTER>>(),
+                g::send::<TESTER, TEST_FILE, StageReport<TESTER>>(),
+            ),
+        ),
+    )
+}
+
+fn tested_revision<
+    const SERVICE: u8,
+    const DEVELOPER: u8,
+    const FILE: u8,
+    const REVIEWER: u8,
+    const TESTER: u8,
+    const REJECTION: u8,
+    const FAILURE: u8,
+>() -> impl Projectable {
+    g::seq(
+        reviewed_revision::<DEVELOPER, FILE, SERVICE, SERVICE, REJECTION>(
+            review_candidate::<DEVELOPER, REVIEWER, SERVICE>(),
+            g::send::<REVIEWER, DEVELOPER, Loan<SERVICE>>(),
+        ),
+        g::seq(
+            g::send::<SERVICE, TESTER, TestCandidate<SERVICE>>(),
+            g::seq(
+                g::send::<REVIEWER, TESTER, Loan<SERVICE>>(),
+                test_result::<SERVICE, TESTER, REVIEWER, DEVELOPER, FILE, REJECTION, FAILURE>(),
+            ),
+        ),
+    )
+}
+
+fn staging_submission<const SERVICE: u8, const OP: u8, const REFUSAL: u8>() -> impl Projectable {
     let request = g::seq(
         g::send::<DEVOPS_FILE, SERVICE, Deploy<OP>>(),
         g::seq(
@@ -420,15 +459,40 @@ fn deploy_candidate<const SERVICE: u8, const OP: u8, const UNDO: u8>() -> impl P
             ),
         ),
     );
-    let answer = g::seq(
-        g::send::<STAGING_OWNER, DEVOPS, Loan<SERVICE>>(),
-        g::send::<SERVICE, DEVOPS_FILE, Deployment<OP>>(),
+    let returned = g::send::<STAGING_OWNER, DEVOPS, Loan<SERVICE>>();
+    let deferred = g::seq(
+        g::send::<SERVICE, DEVOPS, Deferred<REFUSAL>>(),
+        g::seq(returned, g::send::<SERVICE, DEVOPS_FILE, Deployment<OP>>()),
     );
-    let retry = g::seq(
-        g::send::<SERVICE, DEVOPS, Deferred<SERVICE>>(),
-        g::seq(answer, request),
+    let completed = g::send::<SERVICE, DEVOPS_FILE, Deployment<OP>>();
+    g::seq(
+        request,
+        g::route(
+            completed,
+            g::seq(g::seq(deferred, request).roll(), completed),
+        ),
+    )
+}
+
+fn service_pipeline<
+    const SERVICE: u8,
+    const OP: u8,
+    const UNDO: u8,
+    const DEVELOPER: u8,
+    const FILE: u8,
+    const REVIEWER: u8,
+    const TESTER: u8,
+>() -> impl Projectable {
+    let staged = g::seq(
+        g::send::<SERVICE, DEVOPS, Staged<OP>>(),
+        g::seq(
+            g::send::<STAGING_OWNER, REGISTRY, Loan<SERVICE>>(),
+            g::par(
+                stage_reports::<DEVELOPER, FILE, REVIEWER, TESTER>(),
+                g::send::<DEVOPS, REGISTRY, Staged<OP>>(),
+            ),
+        ),
     );
-    let staged = g::seq(g::send::<SERVICE, DEVOPS, Staged<OP>>(), answer);
     let rollback = g::seq(
         g::send::<DEVOPS_FILE, SERVICE, Rollback<UNDO>>(),
         g::seq(
@@ -441,33 +505,70 @@ fn deploy_candidate<const SERVICE: u8, const OP: u8, const UNDO: u8>() -> impl P
     );
     let failed = g::seq(
         g::send::<SERVICE, DEVOPS, DeploymentFailed<UNDO>>(),
-        g::seq(answer, rollback),
+        g::seq(g::send::<STAGING_OWNER, DEVOPS, Loan<SERVICE>>(), rollback),
     );
-    let done = g::seq(
-        g::route(staged, failed),
-        g::send::<DEVOPS, REGISTRY, Loan<SERVICE>>(),
+    let rework = g::seq(
+        failed,
+        g::seq(
+            stage_reports::<DEVELOPER, FILE, REVIEWER, TESTER>(),
+            g::seq(
+                g::send::<DEVOPS, DEVELOPER, Loan<SERVICE>>(),
+                tested_revision::<
+                    SERVICE,
+                    DEVELOPER,
+                    FILE,
+                    REVIEWER,
+                    TESTER,
+                    RECOVERY_CHANGES_REQUESTED,
+                    RECOVERY_TEST_FAILURE,
+                >(),
+            ),
+        ),
     );
-    g::seq(request, g::route(done, g::seq(retry.roll(), done)))
+    let attempt = g::seq(rework, staging_submission::<SERVICE, OP, TESTER>());
+    g::seq(
+        g::send::<ARCHITECT, DEVELOPER, Proposed<DEVELOPER>>(),
+        g::seq(
+            g::send::<ARCHITECT, FILE, Proposed<DEVELOPER>>(),
+            g::seq(
+                tested_revision::<
+                    SERVICE,
+                    DEVELOPER,
+                    FILE,
+                    REVIEWER,
+                    TESTER,
+                    CHANGES_REQUESTED,
+                    TEST_FAILURE,
+                >(),
+                g::seq(
+                    staging_submission::<SERVICE, OP, SERVICE>(),
+                    g::route(staged, g::seq(attempt.roll(), staged)),
+                ),
+            ),
+        ),
+    )
 }
 
-fn schema<const S: u8>() -> impl Projectable + Copy {
+fn cutover<const SERVICE: u8, const SCHEMA: u8, const REGISTER: u8>(
+    work: impl Projectable,
+) -> impl Projectable {
+    let migration = g::seq(
+        g::send::<DEVOPS_FILE, STAGING_OWNER, Migrate<SCHEMA>>(),
+        g::seq(
+            g::send::<STAGING_OWNER, REGISTRY, SchemaReceipt<SCHEMA>>(),
+            g::send::<STAGING_OWNER, DEVOPS_FILE, Migrated<SCHEMA>>(),
+        ),
+    );
     g::seq(
-        g::send::<DEVOPS_FILE, STAGING_OWNER, Migrate<S>>(),
-        g::send::<STAGING_OWNER, DEVOPS_FILE, Migrated<S>>(),
+        g::par(migration, work),
+        g::seq(
+            g::send::<DEVOPS_FILE, SERVICE, Register<REGISTER>>(),
+            g::send::<SERVICE, DEVOPS_FILE, Registered<REGISTER>>(),
+        ),
     )
 }
 
 pub(super) fn preparation() -> impl Projectable {
-    let ma = schema::<SCHEMA_A>();
-    let mb = schema::<SCHEMA_B>();
-    let mc = schema::<SCHEMA_C>();
-    let migrations = g::route(
-        g::seq(ma, g::route(g::seq(mb, mc), g::seq(mc, mb))),
-        g::route(
-            g::seq(mb, g::route(g::seq(ma, mc), g::seq(mc, ma))),
-            g::seq(mc, g::route(g::seq(ma, mb), g::seq(mb, ma))),
-        ),
-    );
     let operations = g::route(
         g::route(
             g::send::<STAGING_ENV, STAGING_SERVER, OnStaging<SCHEMA_A>>(),
@@ -501,68 +602,55 @@ pub(super) fn preparation() -> impl Projectable {
         .roll(),
         g::send::<STAGING_ENV, STAGING_SERVER, Exit>(),
     );
-    let service_a = g::seq(
-        build::<DEVELOPER_A, DEVELOPER_A_FILE, SERVICE_A, TESTER_A>(
-            review_candidate::<DEVELOPER_A, REVIEWER_A, SERVICE_A>(),
-            g::send::<REVIEWER_A, DEVELOPER_A, Loan<SERVICE_A>>(),
-            g::send::<REVIEWER_A, TESTER_A, Loan<SERVICE_A>>(),
+    let service_a = service_pipeline::<
+        SERVICE_A,
+        DEPLOY_A,
+        ROLLBACK_A,
+        DEVELOPER_A,
+        DEVELOPER_A_FILE,
+        REVIEWER_A,
+        TESTER_A,
+    >();
+    let service_b = service_pipeline::<
+        SERVICE_B,
+        DEPLOY_B,
+        ROLLBACK_B,
+        DEVELOPER_B,
+        DEVELOPER_B_FILE,
+        REVIEWER_B,
+        TESTER_B,
+    >();
+    let service_c = service_pipeline::<
+        SERVICE_C,
+        DEPLOY_C,
+        ROLLBACK_C,
+        DEVELOPER_C,
+        DEVELOPER_C_FILE,
+        REVIEWER_C,
+        TESTER_C,
+    >();
+    let test_requests = g::par(
+        g::send::<TESTER_A, ENV_OWNER, RunTests<TESTER_A>>().roll(),
+        g::par(
+            g::send::<TESTER_B, ENV_OWNER, RunTests<TESTER_B>>().roll(),
+            g::send::<TESTER_C, ENV_OWNER, RunTests<TESTER_C>>().roll(),
         ),
-        test_result::<
-            SERVICE_A,
-            TESTER_A,
-            REVIEWER_A,
-            DEVELOPER_A,
-            DEVELOPER_A_FILE,
-            DEPLOY_A,
-            ROLLBACK_A,
-        >(),
     );
-    let service_b = g::seq(
-        build::<DEVELOPER_B, DEVELOPER_B_FILE, SERVICE_B, TESTER_B>(
-            review_candidate::<DEVELOPER_B, REVIEWER_B, SERVICE_B>(),
-            g::send::<REVIEWER_B, DEVELOPER_B, Loan<SERVICE_B>>(),
-            g::send::<REVIEWER_B, TESTER_B, Loan<SERVICE_B>>(),
-        ),
-        test_result::<
-            SERVICE_B,
-            TESTER_B,
-            REVIEWER_B,
-            DEVELOPER_B,
-            DEVELOPER_B_FILE,
-            DEPLOY_B,
-            ROLLBACK_B,
-        >(),
-    );
-    let service_c = g::seq(
-        build::<DEVELOPER_C, DEVELOPER_C_FILE, SERVICE_C, TESTER_C>(
-            review_candidate::<DEVELOPER_C, REVIEWER_C, SERVICE_C>(),
-            g::send::<REVIEWER_C, DEVELOPER_C, Loan<SERVICE_C>>(),
-            g::send::<REVIEWER_C, TESTER_C, Loan<SERVICE_C>>(),
-        ),
-        test_result::<
-            SERVICE_C,
-            TESTER_C,
-            REVIEWER_C,
-            DEVELOPER_C,
-            DEVELOPER_C_FILE,
-            DEPLOY_C,
-            ROLLBACK_C,
-        >(),
-    );
-    let a = test_session::<TESTER_A>().roll();
-    let b = test_session::<TESTER_B>().roll();
-    let c = test_session::<TESTER_C>().roll();
     let tests = g::seq(
-        g::route(
-            g::seq(a, g::route(g::seq(b, c), g::seq(c, b))),
+        g::par(
+            test_requests,
             g::route(
-                g::seq(b, g::route(g::seq(a, c), g::seq(c, a))),
-                g::seq(c, g::route(g::seq(a, b), g::seq(b, a))),
-            ),
+                test_session::<TESTER_A>(),
+                g::route(test_session::<TESTER_B>(), test_session::<TESTER_C>()),
+            )
+            .roll(),
         ),
         g::send::<TEST_FILE, ENV_OWNER, Exit>(),
     );
-    let workshop = g::par(g::par(service_a, g::par(service_b, service_c)), tests);
+    let a = cutover::<SERVICE_A, SCHEMA_A, REGISTER_A>(service_a);
+    let b = cutover::<SERVICE_B, SCHEMA_B, REGISTER_B>(service_b);
+    let c = cutover::<SERVICE_C, SCHEMA_C, REGISTER_C>(service_c);
+    let workshop = g::par(g::par(a, g::par(b, c)), tests);
     g::seq(
         g::send::<ARCHITECT_FILE, ARCHITECT, Propose>(),
         g::par(
@@ -573,17 +661,11 @@ pub(super) fn preparation() -> impl Projectable {
                     g::send::<ARCHITECT, STAGING_OWNER, Loan<STAGING_ENV>>(),
                     g::seq(
                         g::par(
-                            workshop,
-                            g::par(
-                                g::seq(
-                                    g::send::<STAGING_OWNER, DEVOPS_FILE, Proposed<DEVOPS_FILE>>(),
-                                    g::seq(
-                                        migrations,
-                                        g::send::<DEVOPS_FILE, STAGING_OWNER, Exit>(),
-                                    ),
-                                ),
-                                physical,
+                            g::seq(
+                                g::send::<STAGING_OWNER, DEVOPS_FILE, Proposed<DEVOPS_FILE>>(),
+                                g::seq(workshop, g::send::<DEVOPS_FILE, STAGING_OWNER, Exit>()),
                             ),
+                            physical,
                         ),
                         g::send::<STAGING_OWNER, ARCHITECT, Loan<STAGING_ENV>>(),
                     ),
@@ -756,6 +838,9 @@ pub(super) async fn staging_owner(owner: &mut Endpoint<'_, STAGING_OWNER>) -> Sh
                     &args["migration_name"],
                     &plan["data"]["receipt"],
                 )?;
+                owner
+                    .send::<SchemaReceipt<SCHEMA_A>>(&ReviewReply::from_bytes(&result)?)
+                    .await?;
                 owner.send::<Migrated<SCHEMA_A>>(&result.as_slice()).await?;
             }
             SCHEMA_B => {
@@ -771,6 +856,9 @@ pub(super) async fn staging_owner(owner: &mut Endpoint<'_, STAGING_OWNER>) -> Sh
                     &args["migration_name"],
                     &plan["data"]["receipt"],
                 )?;
+                owner
+                    .send::<SchemaReceipt<SCHEMA_B>>(&ReviewReply::from_bytes(&result)?)
+                    .await?;
                 owner.send::<Migrated<SCHEMA_B>>(&result.as_slice()).await?;
             }
             SCHEMA_C => {
@@ -786,6 +874,9 @@ pub(super) async fn staging_owner(owner: &mut Endpoint<'_, STAGING_OWNER>) -> Sh
                     &args["migration_name"],
                     &plan["data"]["receipt"],
                 )?;
+                owner
+                    .send::<SchemaReceipt<SCHEMA_C>>(&ReviewReply::from_bytes(&result)?)
+                    .await?;
                 owner.send::<Migrated<SCHEMA_C>>(&result.as_slice()).await?;
             }
             SERVICE_A => {
@@ -803,9 +894,13 @@ pub(super) async fn staging_owner(owner: &mut Endpoint<'_, STAGING_OWNER>) -> Sh
                 let prerequisites = match deployment_inputs(required, &deployed) {
                     Ok(receipts) => receipts,
                     Err(missing) => {
-                        service
-                            .send::<Deferred<SERVICE_A>>(&encode(&missing)?.as_slice())
-                            .await?;
+                        let bytes = encode(&missing)?;
+                        let refused = ReviewReply::from_bytes(&bytes)?;
+                        if deployed[0].is_some() {
+                            service.send::<Deferred<TESTER_A>>(&refused).await?;
+                        } else {
+                            service.send::<Deferred<SERVICE_A>>(&refused).await?;
+                        }
                         owner.send::<Loan<SERVICE_A>>(service).await?;
                         continue;
                     }
@@ -816,6 +911,9 @@ pub(super) async fn staging_owner(owner: &mut Endpoint<'_, STAGING_OWNER>) -> Sh
                 let bytes = staging.recv::<StagingResult>().await?.to_vec();
                 let result = decode(&bytes)?;
                 checked_deployment(&result, &test, &prerequisites)?;
+                service
+                    .send::<Deployment<DEPLOY_A>>(&bytes.as_slice())
+                    .await?;
                 if result["success"] == true {
                     service
                         .send::<Staged<DEPLOY_A>>(&ReviewReply::from_bytes(&bytes)?)
@@ -858,9 +956,13 @@ pub(super) async fn staging_owner(owner: &mut Endpoint<'_, STAGING_OWNER>) -> Sh
                 let prerequisites = match deployment_inputs(required, &deployed) {
                     Ok(receipts) => receipts,
                     Err(missing) => {
-                        service
-                            .send::<Deferred<SERVICE_B>>(&encode(&missing)?.as_slice())
-                            .await?;
+                        let bytes = encode(&missing)?;
+                        let refused = ReviewReply::from_bytes(&bytes)?;
+                        if deployed[1].is_some() {
+                            service.send::<Deferred<TESTER_B>>(&refused).await?;
+                        } else {
+                            service.send::<Deferred<SERVICE_B>>(&refused).await?;
+                        }
                         owner.send::<Loan<SERVICE_B>>(service).await?;
                         continue;
                     }
@@ -871,6 +973,9 @@ pub(super) async fn staging_owner(owner: &mut Endpoint<'_, STAGING_OWNER>) -> Sh
                 let bytes = staging.recv::<StagingResult>().await?.to_vec();
                 let result = decode(&bytes)?;
                 checked_deployment(&result, &test, &prerequisites)?;
+                service
+                    .send::<Deployment<DEPLOY_B>>(&bytes.as_slice())
+                    .await?;
                 if result["success"] == true {
                     service
                         .send::<Staged<DEPLOY_B>>(&ReviewReply::from_bytes(&bytes)?)
@@ -913,9 +1018,13 @@ pub(super) async fn staging_owner(owner: &mut Endpoint<'_, STAGING_OWNER>) -> Sh
                 let prerequisites = match deployment_inputs(required, &deployed) {
                     Ok(receipts) => receipts,
                     Err(missing) => {
-                        service
-                            .send::<Deferred<SERVICE_C>>(&encode(&missing)?.as_slice())
-                            .await?;
+                        let bytes = encode(&missing)?;
+                        let refused = ReviewReply::from_bytes(&bytes)?;
+                        if deployed[2].is_some() {
+                            service.send::<Deferred<TESTER_C>>(&refused).await?;
+                        } else {
+                            service.send::<Deferred<SERVICE_C>>(&refused).await?;
+                        }
                         owner.send::<Loan<SERVICE_C>>(service).await?;
                         continue;
                     }
@@ -926,6 +1035,9 @@ pub(super) async fn staging_owner(owner: &mut Endpoint<'_, STAGING_OWNER>) -> Sh
                 let bytes = staging.recv::<StagingResult>().await?.to_vec();
                 let result = decode(&bytes)?;
                 checked_deployment(&result, &test, &prerequisites)?;
+                service
+                    .send::<Deployment<DEPLOY_C>>(&bytes.as_slice())
+                    .await?;
                 if result["success"] == true {
                     service
                         .send::<Staged<DEPLOY_C>>(&ReviewReply::from_bytes(&bytes)?)
@@ -1028,7 +1140,10 @@ pub(super) async fn staging_server(
     }
 }
 
+#[hibana_runtime::scope]
 pub(super) async fn devops_service<
+    const DEVELOPER: u8,
+    const REVIEWER: u8,
     const TESTER: u8,
     const SERVICE: u8,
     const OP: u8,
@@ -1036,68 +1151,180 @@ pub(super) async fn devops_service<
 >(
     mut endpoint: hibana::EndpointBorrow<'_, '_, DEVOPS>,
 ) -> ShellResult<()> {
-    let tested = endpoint.recv::<StagingCandidate<TESTER>>().await?.to_vec();
-    let test = decode(&tested)?;
-    let mut service = endpoint.recv::<Loan<SERVICE>>().await?;
-    service
-        .send::<StagingCandidate<TESTER>>(&ReviewReply::from_bytes(&tested)?)
-        .await?;
     loop {
-        let received = service.recv::<Deploy<OP>>().await?;
-        let args = Arguments::<OP>(received.as_bytes().to_vec());
-        same(&decode(&args.0)?["service"], &test["data"]["service"])?;
+        let tested = endpoint.recv::<StagingCandidate<TESTER>>().await?.to_vec();
+        let test = decode(&tested)?;
+        let mut service = endpoint.recv::<Loan<SERVICE>>().await?;
         service
-            .send::<StagingCandidate<SERVICE>>(&ReviewReply::from_bytes(&tested)?)
+            .send::<StagingCandidate<TESTER>>(&ReviewReply::from_bytes(&tested)?)
             .await?;
-        endpoint.send::<Loan<SERVICE>>(service).await?;
-        endpoint.send::<Deploy<OP>>(&args).await?;
-        let choice = endpoint.offer().await?;
-        match choice.label() {
-            label if label == SERVICE => {
-                let blocked = choice.recv::<Deferred<SERVICE>>().await?.to_vec();
-                service = endpoint.recv::<Loan<SERVICE>>().await?;
-                service.send::<Deployment<OP>>(&blocked.as_slice()).await?;
-            }
-            label if label == OP || label == UNDO => {
-                let bytes = if label == OP {
-                    choice.recv::<Staged<OP>>().await?.to_vec()
-                } else {
-                    choice.recv::<DeploymentFailed<UNDO>>().await?.to_vec()
-                };
-                service = endpoint.recv::<Loan<SERVICE>>().await?;
-                let result = decode(&bytes)?;
-                let data = &result["data"];
-                if data["candidate"] != test["data"]["candidate"]
-                    || data["test"] != test["data"]["receipt"]
-                    || data["plan"] != test["data"]["plan"]
-                    || data["service"] != test["data"]["service"]
-                {
-                    return Err(ShellError::message(
-                        "deployment does not match the tested service",
-                    ));
+        let result = loop {
+            let received = service.recv::<Deploy<OP>>().await?;
+            let args = Arguments::<OP>(received.as_bytes().to_vec());
+            same(&decode(&args.0)?["service"], &test["data"]["service"])?;
+            service
+                .send::<StagingCandidate<SERVICE>>(&ReviewReply::from_bytes(&tested)?)
+                .await?;
+            endpoint.send::<Loan<SERVICE>>(service).await?;
+            endpoint.send::<Deploy<OP>>(&args).await?;
+            let choice = endpoint.offer().await?;
+            match choice.label() {
+                label if label == OP => break choice.recv::<Staged<OP>>().await?.to_vec(),
+                label if label == UNDO => {
+                    break choice.recv::<DeploymentFailed<UNDO>>().await?.to_vec();
                 }
-                service.send::<Deployment<OP>>(&bytes.as_slice()).await?;
-                if label == UNDO {
-                    let received = service.recv::<Rollback<UNDO>>().await?;
-                    let request = Arguments::<UNDO>(received.as_bytes().to_vec());
-                    service.send::<Rollback<UNDO>>(&request).await?;
-                    let rolled = service.recv::<RolledBack<UNDO>>().await?.to_vec();
-                    checked_rollback(
-                        &decode(&rolled)?,
-                        data["service"]
-                            .as_str()
-                            .ok_or_else(|| ShellError::message("missing deployed service"))?,
-                        &result,
-                    )?;
-                    service.send::<RolledBack<UNDO>>(&rolled.as_slice()).await?;
+                label if label == TESTER => {
+                    let refused = choice.recv::<Deferred<TESTER>>().await?.to_vec();
+                    service = endpoint.recv::<Loan<SERVICE>>().await?;
+                    service.send::<Deployment<OP>>(&refused.as_slice()).await?;
                 }
-                endpoint.send::<Loan<SERVICE>>(service).await?;
-                return Ok(());
+                label if label == SERVICE => {
+                    let refused = choice.recv::<Deferred<SERVICE>>().await?.to_vec();
+                    service = endpoint.recv::<Loan<SERVICE>>().await?;
+                    service.send::<Deployment<OP>>(&refused.as_slice()).await?;
+                }
+                _ => return Err(ShellError::message("unexpected staging response")),
             }
-            _ => return Err(ShellError::message("unexpected staging response")),
+        };
+        let deployed = decode(&result)?;
+        for key in ["candidate", "plan", "service"] {
+            same(&deployed["data"][key], &test["data"][key])?;
         }
+        same(&deployed["data"]["test"], &test["data"]["receipt"])?;
+        if deployed["success"] == true {
+            async {
+                let [mut dev, mut review, mut test, mut registry] = endpoint.par()?;
+                async {
+                    dev.send::<StageReport<DEVELOPER>>(&ReviewReply::from_bytes(&result)?)
+                        .await?;
+                };
+                async {
+                    review
+                        .send::<StageReport<REVIEWER>>(&ReviewReply::from_bytes(&result)?)
+                        .await?;
+                };
+                async {
+                    test.send::<StageReport<TESTER>>(&ReviewReply::from_bytes(&result)?)
+                        .await?;
+                };
+                async {
+                    registry
+                        .send::<Staged<OP>>(&ReviewReply::from_bytes(&result)?)
+                        .await?;
+                };
+                Ok::<(), ShellError>(())
+            }
+            .await?;
+            return Ok(());
+        }
+        let mut service = endpoint.recv::<Loan<SERVICE>>().await?;
+        let args = service.recv::<Rollback<UNDO>>().await?;
+        let request = Arguments::<UNDO>(args.as_bytes().to_vec());
+        service.send::<Rollback<UNDO>>(&request).await?;
+        let rolled = service.recv::<RolledBack<UNDO>>().await?.to_vec();
+        let subject = deployed["data"]["service"]
+            .as_str()
+            .ok_or_else(|| ShellError::message("missing deployed service"))?;
+        checked_rollback(&decode(&rolled)?, subject, &deployed)?;
+        service.send::<RolledBack<UNDO>>(&rolled.as_slice()).await?;
+        async {
+            let [mut dev, mut review, mut test] = endpoint.par()?;
+            async {
+                dev.send::<StageReport<DEVELOPER>>(&ReviewReply::from_bytes(&rolled)?)
+                    .await?;
+            };
+            async {
+                review
+                    .send::<StageReport<REVIEWER>>(&ReviewReply::from_bytes(&rolled)?)
+                    .await?;
+            };
+            async {
+                test.send::<StageReport<TESTER>>(&ReviewReply::from_bytes(&rolled)?)
+                    .await?;
+            };
+            Ok::<(), ShellError>(())
+        }
+        .await?;
+        endpoint.send::<Loan<SERVICE>>(service).await?;
     }
 }
+#[hibana_runtime::scope]
+pub(super) async fn register_service<
+    const SERVICE: u8,
+    const SCHEMA: u8,
+    const DEPLOY: u8,
+    const REGISTER: u8,
+>(
+    mut schema: hibana::EndpointBorrow<'_, '_, REGISTRY>,
+    mut staging: hibana::EndpointBorrow<'_, '_, REGISTRY>,
+    effects: &impl ReceivedEffects,
+) -> ShellResult<()> {
+    let (migrated, (deployed, mut service)) = async {
+        async { Ok::<_, ShellError>(decode(schema.recv::<SchemaReceipt<SCHEMA>>().await?)?) };
+        async {
+            let service = staging.recv::<Loan<SERVICE>>().await?;
+            let deployed = decode(staging.recv::<Staged<DEPLOY>>().await?)?;
+            Ok::<_, ShellError>((deployed, service))
+        };
+    }
+    .await?;
+    let migration = &migrated["data"];
+    let deployment = &deployed["data"];
+    if migrated["tool_name"] != "migrate_schema"
+        || migrated["success"] != true
+        || migration["agent"] != "DEVOPS"
+        || migration["status"] != "migrated"
+        || deployment["agent"] != "DEVOPS"
+        || deployment["status"] != "deployed"
+        || [
+            &migration["receipt"],
+            &deployment["receipt"],
+            &deployment["plan"],
+            &deployment["candidate"],
+            &deployment["test"],
+        ]
+        .iter()
+        .any(|id| id.as_u64().is_none_or(|n| n == 0))
+        || deployed["tool_name"] != "deploy_service"
+        || deployed["success"] != true
+        || migration["service"] != deployment["service"]
+        || migration["plan"] != deployment["plan"]
+    {
+        return Err(ShellError::message(
+            "service registration prerequisites disagree",
+        ));
+    }
+    let request = service.recv::<Register<REGISTER>>().await?;
+    same(
+        &decode(request.as_bytes())?["service_name"],
+        &deployment["service"],
+    )?;
+    let result = effects.apply(request).await?;
+    let data = &result["data"];
+    if result["success"] != true
+        || result["tool_name"] != "register_service"
+        || data["agent"] != "DEVOPS"
+        || data["status"] != "registered"
+        || data["service"] != deployment["service"]
+        || data["service_name"] != deployment["service"]
+        || data["schema"] != migration["receipt"]
+        || data["deployment"] != deployment["receipt"]
+        || data["candidate"] != deployment["candidate"]
+        || data["test"] != deployment["test"]
+        || data["staging_test"] != deployment["test"]
+        || data["plan"] != deployment["plan"]
+        || data["receipt"].as_u64().is_none_or(|n| n == 0)
+    {
+        return Err(ShellError::message(
+            "registry result differs from the migrated and deployed service",
+        ));
+    }
+    service
+        .send::<Registered<REGISTER>>(&encode(&result)?.as_slice())
+        .await?;
+    Ok(())
+}
+
 fn checked_build(result: &Value, agent: &str, service: &str, plan: &Value) -> ShellResult<()> {
     let data = &result["data"];
     if result["tool_name"] != "implement_feature"
@@ -1116,6 +1343,35 @@ fn checked_build(result: &Value, agent: &str, service: &str, plan: &Value) -> Sh
     Ok(())
 }
 
+fn checked_stage_report(bytes: &[u8], test: &Value) -> ShellResult<Value> {
+    let notice = decode(bytes)?;
+    let data = &notice["data"];
+    if notice["success"] != true
+        || data["agent"] != "DEVOPS"
+        || data["service"] != test["data"]["service"]
+        || data["receipt"].as_u64().is_none_or(|n| n == 0)
+    {
+        return Err(ShellError::message(
+            "staging notice differs from the tested service",
+        ));
+    }
+    match (notice["tool_name"].as_str(), data["status"].as_str()) {
+        (Some("deploy_service"), Some("deployed"))
+            if data["test"] == test["data"]["receipt"]
+                && data["candidate"] == test["data"]["candidate"]
+                && data["plan"] == test["data"]["plan"] =>
+        {
+            Ok(notice)
+        }
+        (Some("rollback_service"), Some("rolled back"))
+            if data["deployment"].as_u64().is_some_and(|id| id > 0) =>
+        {
+            Ok(notice)
+        }
+        _ => Err(ShellError::message("invalid staging notice")),
+    }
+}
+
 pub(super) async fn developer<'run, const DEVELOPER: u8, const SERVICE: u8>(
     endpoint: &mut Endpoint<'run, DEVELOPER>,
     mut candidate: Endpoint<'run, SERVICE>,
@@ -1128,10 +1384,18 @@ pub(super) async fn developer<'run, const DEVELOPER: u8, const SERVICE: u8>(
         _ => return Err(ShellError::message("unknown migration developer")),
     };
     let plan = decode(endpoint.recv::<Proposed<DEVELOPER>>().await?)?;
-    loop {
+    let mut rollback_receipt = None;
+    'revision: loop {
         let received = candidate.recv::<Implement<DEVELOPER>>().await?;
         let result = effects.apply(received).await?;
         checked_build(&result, agent, service, &plan)?;
+        if rollback_receipt.is_some_and(|n| {
+            result["data"]["receipt"]
+                .as_u64()
+                .is_none_or(|build| build <= n)
+        }) {
+            return Err(ShellError::message("build predates the rollback"));
+        }
         let implemented = encode(&result)?;
         candidate
             .send::<Implemented>(&implemented.as_slice())
@@ -1153,10 +1417,27 @@ pub(super) async fn developer<'run, const DEVELOPER: u8, const SERVICE: u8>(
                         <Passed as g::Message>::LOGICAL_LABEL => {
                             let result = tested.recv::<Passed>().await?.to_vec();
                             endpoint.send::<TestReport>(&result.as_slice()).await?;
-                            return Ok(());
+                            let notice = endpoint.recv::<StageReport<DEVELOPER>>().await?.to_vec();
+                            let stage = checked_stage_report(&notice, &decode(&result)?)?;
+                            endpoint
+                                .send::<StageReport<DEVELOPER>>(&ReviewReply::from_bytes(&notice)?)
+                                .await?;
+                            if stage["tool_name"] == "deploy_service" {
+                                return Ok(());
+                            }
+                            rollback_receipt = stage["data"]["receipt"].as_u64();
+                            candidate = endpoint.recv::<Loan<SERVICE>>().await?;
+                            continue 'revision;
                         }
-                        <Failed as g::Message>::LOGICAL_LABEL => {
-                            let result = tested.recv::<Failed>().await?.to_vec();
+                        label @ (TEST_FAILURE | RECOVERY_TEST_FAILURE) => {
+                            let result = if label == RECOVERY_TEST_FAILURE {
+                                tested
+                                    .recv::<Failed<RECOVERY_TEST_FAILURE>>()
+                                    .await?
+                                    .to_vec()
+                            } else {
+                                tested.recv::<Failed>().await?.to_vec()
+                            };
                             endpoint.send::<TestReport>(&result.as_slice()).await?;
                             let failed = decode(&result)?;
                             let mut prior = failed["data"]["candidate"].clone();
@@ -1186,8 +1467,15 @@ pub(super) async fn developer<'run, const DEVELOPER: u8, const SERVICE: u8>(
                                             .await?;
                                         break;
                                     }
-                                    <Rejected as g::Message>::LOGICAL_LABEL => {
-                                        let result = decision.recv::<Rejected>().await?.to_vec();
+                                    label @ (CHANGES_REQUESTED | RECOVERY_CHANGES_REQUESTED) => {
+                                        let result = if label == RECOVERY_CHANGES_REQUESTED {
+                                            decision
+                                                .recv::<Rejected<RECOVERY_CHANGES_REQUESTED>>()
+                                                .await?
+                                                .to_vec()
+                                        } else {
+                                            decision.recv::<Rejected>().await?.to_vec()
+                                        };
                                         endpoint
                                             .send::<Reviewed<DEVELOPER>>(&result.as_slice())
                                             .await?;
@@ -1204,8 +1492,15 @@ pub(super) async fn developer<'run, const DEVELOPER: u8, const SERVICE: u8>(
                     }
                 }
             }
-            <Rejected as g::Message>::LOGICAL_LABEL => {
-                let result = branch.recv::<Rejected>().await?.to_vec();
+            label @ (CHANGES_REQUESTED | RECOVERY_CHANGES_REQUESTED) => {
+                let result = if label == RECOVERY_CHANGES_REQUESTED {
+                    branch
+                        .recv::<Rejected<RECOVERY_CHANGES_REQUESTED>>()
+                        .await?
+                        .to_vec()
+                } else {
+                    branch.recv::<Rejected>().await?.to_vec()
+                };
                 endpoint
                     .send::<Reviewed<DEVELOPER>>(&result.as_slice())
                     .await?;
@@ -1237,111 +1532,147 @@ pub(super) async fn reviewer<const REVIEWER: u8, const DEVELOPER: u8, const SERV
     endpoint: &mut Endpoint<'_, REVIEWER>,
     effects: &impl ReceivedEffects,
 ) -> ShellResult<()> {
-    loop {
-        let mut service = endpoint.recv::<Loan<SERVICE>>().await?;
-        let bytes = endpoint.recv::<Candidate<SERVICE>>().await?.to_vec();
-        let candidate = decode(&bytes)?;
-        service
-            .send::<Candidate<SERVICE>>(&bytes.as_slice())
-            .await?;
-        let received = service.recv::<Review<SERVICE>>().await?;
-        let arguments = decode(received.as_bytes())?;
-        let pr = arguments["pr_id"].clone();
-        same(&pr, &candidate["data"]["service"])?;
-        let result = effects.apply(received).await?;
-        checked_review(&result, &pr, &candidate)?;
-        let result_bytes = encode(&result)?;
-        match (
-            result["success"].as_bool(),
-            result["data"]["status"].as_str(),
-        ) {
-            (Some(true), Some("reviewed")) => {
-                let approval = ReviewReply::<true>::from_bytes(&result_bytes)?;
-                service.send::<Approved>(&approval).await?;
-                service
-                    .send::<Reviewed<DEVELOPER>>(&result_bytes.as_slice())
-                    .await?;
-                service.send::<TestCandidate<SERVICE>>(&approval).await?;
-                endpoint.send::<Loan<SERVICE>>(service).await?;
-                break;
+    let mut rollback_receipt = None;
+    'revision: loop {
+        loop {
+            let mut service = endpoint.recv::<Loan<SERVICE>>().await?;
+            let bytes = endpoint.recv::<Candidate<SERVICE>>().await?.to_vec();
+            let candidate = decode(&bytes)?;
+            if rollback_receipt.is_some_and(|n| {
+                candidate["data"]["receipt"]
+                    .as_u64()
+                    .is_none_or(|build| build <= n)
+            }) {
+                return Err(ShellError::message("candidate predates the rollback"));
             }
-            (Some(false), Some("changes_requested")) => {
-                service
-                    .send::<Rejected>(&ReviewReply::<false>::from_bytes(result_bytes.as_slice())?)
-                    .await?;
-                service
-                    .send::<Reviewed<DEVELOPER>>(&result_bytes.as_slice())
-                    .await?;
-                endpoint.send::<Loan<SERVICE>>(service).await?;
-            }
-            _ => {
-                return Err(ShellError::message(
-                    "unknown result from the migration reviewer",
-                ));
+            service
+                .send::<Candidate<SERVICE>>(&bytes.as_slice())
+                .await?;
+            let received = service.recv::<Review<SERVICE>>().await?;
+            let arguments = decode(received.as_bytes())?;
+            let pr = arguments["pr_id"].clone();
+            same(&pr, &candidate["data"]["service"])?;
+            let result = effects.apply(received).await?;
+            checked_review(&result, &pr, &candidate)?;
+            let result_bytes = encode(&result)?;
+            match (
+                result["success"].as_bool(),
+                result["data"]["status"].as_str(),
+            ) {
+                (Some(true), Some("reviewed")) => {
+                    let approval = ReviewReply::<true>::from_bytes(&result_bytes)?;
+                    service.send::<Approved>(&approval).await?;
+                    service
+                        .send::<Reviewed<DEVELOPER>>(&result_bytes.as_slice())
+                        .await?;
+                    service.send::<TestCandidate<SERVICE>>(&approval).await?;
+                    endpoint.send::<Loan<SERVICE>>(service).await?;
+                    break;
+                }
+                (Some(false), Some("changes_requested")) => {
+                    let rejected = ReviewReply::<false>::from_bytes(&result_bytes)?;
+                    if rollback_receipt.is_some() {
+                        service
+                            .send::<Rejected<RECOVERY_CHANGES_REQUESTED>>(&rejected)
+                            .await?;
+                    } else {
+                        service.send::<Rejected>(&rejected).await?;
+                    }
+                    service
+                        .send::<Reviewed<DEVELOPER>>(&result_bytes.as_slice())
+                        .await?;
+                    endpoint.send::<Loan<SERVICE>>(service).await?;
+                }
+                _ => {
+                    return Err(ShellError::message(
+                        "unknown result from the migration reviewer",
+                    ));
+                }
             }
         }
-    }
-    loop {
-        let outcome = endpoint.offer().await?;
-        match outcome.label() {
-            <Passed as g::Message>::LOGICAL_LABEL => {
-                let tested = outcome.recv::<Passed>().await?.to_vec();
-                endpoint
-                    .send::<Candidate<SERVICE>>(&tested.as_slice())
-                    .await?;
-                return Ok(());
-            }
-            <Loan<SERVICE> as g::Message>::LOGICAL_LABEL => {
-                let mut service = outcome.recv::<Loan<SERVICE>>().await?;
-                loop {
-                    let bytes = endpoint.recv::<Candidate<SERVICE>>().await?.to_vec();
-                    let candidate = decode(&bytes)?;
-                    service
-                        .send::<Candidate<SERVICE>>(&bytes.as_slice())
+        loop {
+            let outcome = endpoint.offer().await?;
+            match outcome.label() {
+                <Passed as g::Message>::LOGICAL_LABEL => {
+                    let tested = outcome.recv::<Passed>().await?.to_vec();
+                    endpoint
+                        .send::<Candidate<SERVICE>>(&tested.as_slice())
                         .await?;
-                    let received = service.recv::<Review<SERVICE>>().await?;
-                    let arguments = decode(received.as_bytes())?;
-                    same(&arguments["pr_id"], &candidate["data"]["service"])?;
-                    let result = effects.apply(received).await?;
-                    checked_review(&result, &arguments["pr_id"], &candidate)?;
-                    let bytes = encode(&result)?;
-                    match (
-                        result["success"].as_bool(),
-                        result["data"]["status"].as_str(),
-                    ) {
-                        (Some(true), Some("reviewed")) => {
-                            let approval = ReviewReply::<true>::from_bytes(&bytes)?;
-                            endpoint.send::<Approved>(&approval).await?;
-                            service
-                                .send::<Reviewed<DEVELOPER>>(&bytes.as_slice())
-                                .await?;
+                    let notice = endpoint.recv::<StageReport<REVIEWER>>().await?.to_vec();
+                    let stage = checked_stage_report(&notice, &decode(&tested)?)?;
+                    endpoint
+                        .send::<StageReport<REVIEWER>>(&ReviewReply::from_bytes(&notice)?)
+                        .await?;
+                    if stage["tool_name"] == "deploy_service" {
+                        return Ok(());
+                    }
+                    rollback_receipt = stage["data"]["receipt"].as_u64();
+                    continue 'revision;
+                }
+                <Loan<SERVICE> as g::Message>::LOGICAL_LABEL => {
+                    let mut service = outcome.recv::<Loan<SERVICE>>().await?;
+                    loop {
+                        let bytes = endpoint.recv::<Candidate<SERVICE>>().await?.to_vec();
+                        let candidate = decode(&bytes)?;
+                        if rollback_receipt.is_some_and(|n| {
+                            candidate["data"]["receipt"]
+                                .as_u64()
+                                .is_none_or(|build| build <= n)
+                        }) {
+                            return Err(ShellError::message("candidate predates the rollback"));
+                        }
+                        service
+                            .send::<Candidate<SERVICE>>(&bytes.as_slice())
+                            .await?;
+                        let received = service.recv::<Review<SERVICE>>().await?;
+                        let arguments = decode(received.as_bytes())?;
+                        same(&arguments["pr_id"], &candidate["data"]["service"])?;
+                        let result = effects.apply(received).await?;
+                        checked_review(&result, &arguments["pr_id"], &candidate)?;
+                        let bytes = encode(&result)?;
+                        match (
+                            result["success"].as_bool(),
+                            result["data"]["status"].as_str(),
+                        ) {
+                            (Some(true), Some("reviewed")) => {
+                                let approval = ReviewReply::<true>::from_bytes(&bytes)?;
+                                endpoint.send::<Approved>(&approval).await?;
+                                service
+                                    .send::<Reviewed<DEVELOPER>>(&bytes.as_slice())
+                                    .await?;
 
-                            service.send::<TestCandidate<SERVICE>>(&approval).await?;
-                            endpoint.send::<Loan<SERVICE>>(service).await?;
-                            break;
-                        }
-                        (Some(false), Some("changes_requested")) => {
-                            endpoint
-                                .send::<Rejected>(&ReviewReply::<false>::from_bytes(&bytes)?)
-                                .await?;
-                            service
-                                .send::<Reviewed<DEVELOPER>>(&bytes.as_slice())
-                                .await?;
-                            endpoint.send::<Loan<SERVICE>>(service).await?;
-                            service = endpoint.recv::<Loan<SERVICE>>().await?;
-                        }
-                        _ => {
-                            return Err(ShellError::message(
-                                "unknown result from the migration reviewer",
-                            ));
+                                service.send::<TestCandidate<SERVICE>>(&approval).await?;
+                                endpoint.send::<Loan<SERVICE>>(service).await?;
+                                break;
+                            }
+                            (Some(false), Some("changes_requested")) => {
+                                let rejected = ReviewReply::<false>::from_bytes(&bytes)?;
+                                if rollback_receipt.is_some() {
+                                    endpoint
+                                        .send::<Rejected<RECOVERY_CHANGES_REQUESTED>>(&rejected)
+                                        .await?;
+                                } else {
+                                    endpoint.send::<Rejected>(&rejected).await?;
+                                }
+                                service
+                                    .send::<Reviewed<DEVELOPER>>(&bytes.as_slice())
+                                    .await?;
+                                endpoint.send::<Loan<SERVICE>>(service).await?;
+                                service = endpoint.recv::<Loan<SERVICE>>().await?;
+                            }
+                            _ => {
+                                return Err(ShellError::message(
+                                    "unknown result from the migration reviewer",
+                                ));
+                            }
                         }
                     }
                 }
-            }
-            _ => {
-                return Err(ShellError::message(
-                    "unexpected migration review continuation",
-                ));
+                _ => {
+                    return Err(ShellError::message(
+                        "unexpected migration review continuation",
+                    ));
+                }
             }
         }
     }
@@ -1351,6 +1682,7 @@ pub(super) async fn tester<'run, const TESTER: u8, const SERVICE: u8>(
     endpoint: &mut Endpoint<'run, TESTER>,
     effects: &impl ReceivedEffects,
 ) -> ShellResult<Value> {
+    let mut rollback_receipt = None;
     loop {
         let approval = endpoint.recv::<TestCandidate<SERVICE>>().await?.to_vec();
         let mut service = endpoint.recv::<Loan<SERVICE>>().await?;
@@ -1358,9 +1690,25 @@ pub(super) async fn tester<'run, const TESTER: u8, const SERVICE: u8>(
             .send::<TestCandidate<SERVICE>>(&ReviewReply::from_bytes(&approval)?)
             .await?;
         let reviewed = decode(&approval)?;
+        if rollback_receipt.is_some_and(|n| {
+            reviewed["data"]["candidate"]
+                .as_u64()
+                .is_none_or(|build| build <= n)
+        }) {
+            return Err(ShellError::message(
+                "approved candidate predates the rollback",
+            ));
+        }
+        let submission = service.recv::<RunTests<TESTER>>().await?;
+        let admitted = Arguments::<TESTER>(submission.as_bytes().to_vec());
+        same(&decode(&admitted.0)?["suite"], &reviewed["data"]["service"])?;
+        endpoint.send::<RunTests<TESTER>>(&admitted).await?;
         let received = endpoint.recv::<EnvironmentRequest<TESTER>>().await?;
-        let arguments = decode(received.as_bytes())?;
-        same(&arguments["suite"], &reviewed["data"]["service"])?;
+        if received.as_bytes() != admitted.0 {
+            return Err(ShellError::message(
+                "test environment changed the submitted suite",
+            ));
+        }
         let run_tests = effects.apply(received);
         let environment = endpoint.recv::<Loan<TEST_ENV>>().await?;
         let result = run_tests.await?;
@@ -1387,7 +1735,7 @@ pub(super) async fn tester<'run, const TESTER: u8, const SERVICE: u8>(
             service
                 .send::<Passed>(&ReviewReply::from_bytes(&bytes)?)
                 .await?;
-            service.send::<TestReport>(&bytes.as_slice()).await?;
+            service.send::<Tested<TESTER>>(&bytes.as_slice()).await?;
             endpoint.send::<Loan<TEST_ENV>>(environment).await?;
             service
                 .send::<Passed>(&ReviewReply::from_bytes(&bytes)?)
@@ -1396,12 +1744,25 @@ pub(super) async fn tester<'run, const TESTER: u8, const SERVICE: u8>(
                 .send::<StagingCandidate<TESTER>>(&ReviewReply::from_bytes(&bytes)?)
                 .await?;
             endpoint.send::<Loan<SERVICE>>(service).await?;
-            return Ok(result);
-        } else {
-            service
-                .send::<Failed>(&ReviewReply::from_bytes(&bytes)?)
+            let notice = endpoint.recv::<StageReport<TESTER>>().await?.to_vec();
+            let stage = checked_stage_report(&notice, &result)?;
+            endpoint
+                .send::<StageReport<TESTER>>(&ReviewReply::from_bytes(&notice)?)
                 .await?;
-            service.send::<TestReport>(&bytes.as_slice()).await?;
+            if stage["tool_name"] == "deploy_service" {
+                return Ok(result);
+            }
+            rollback_receipt = stage["data"]["receipt"].as_u64();
+        } else {
+            let failure = ReviewReply::from_bytes(&bytes)?;
+            if rollback_receipt.is_some() {
+                service
+                    .send::<Failed<RECOVERY_TEST_FAILURE>>(&failure)
+                    .await?;
+            } else {
+                service.send::<Failed>(&failure).await?;
+            }
+            service.send::<Tested<TESTER>>(&bytes.as_slice()).await?;
             endpoint.send::<Loan<TEST_ENV>>(environment).await?;
             endpoint.send::<Loan<SERVICE>>(service).await?;
         }
@@ -1444,14 +1805,7 @@ pub(super) async fn test_environment<'run>(
             _ => return Err(ShellError::message("unknown migration test suite")),
         }
         owner.send::<Loan<TEST_ENV>>(environment).await?;
-        let result = owner.recv::<TestReport>().await?.to_vec();
         environment = owner.recv::<Loan<TEST_ENV>>().await?;
-        match suite {
-            TESTER_A => owner.send::<Tested<TESTER_A>>(&result.as_slice()).await?,
-            TESTER_B => owner.send::<Tested<TESTER_B>>(&result.as_slice()).await?,
-            TESTER_C => owner.send::<Tested<TESTER_C>>(&result.as_slice()).await?,
-            _ => unreachable!(),
-        }
     }
     Ok(environment)
 }

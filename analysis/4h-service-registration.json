@@ -1,0 +1,524 @@
+{
+  "task": "4H",
+  "scope": "Seven scripted wash guests using the compiled migration choreography and the common simulator. Every case completed service registration.",
+  "runtime_sha256": "096318efb8855f9c168c3775e6655340927d9ec533f1784e3b81d367a67de629",
+  "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "record_root": "output/verification/4h-registration-20261122/orders",
+  "regular_schema_and_test_order_pairs": 36,
+  "test_repair_cases": 6,
+  "deployment_repair_cases": 6,
+  "effects": 972,
+  "epf_records": 376962,
+  "completed": 48,
+  "cases_registering_an_independent_service_before_rollback": 3,
+  "violations": 0,
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "cases": [
+    {
+      "case": "abc-tests-abc",
+      "events_sha256": "68919da5c7b3d94d846bce94c9c9cdeb4789dc4e4361519142034661b49ed3a6",
+      "effect_report_sha256": "2d737cd1166760e52bc129768bc8d701f441812355e9d4cd4d61468095af5cf9",
+      "result_sha256": "92b0a2a8e49f80a7a4994d78a1d06231a3500582aeb38cf54658b361a4e47a7f",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "abc-tests-acb",
+      "events_sha256": "9608f848266ae6fbb7a4132ee193b18160a8eaa19a158e2de58b603d720e84f2",
+      "effect_report_sha256": "cf14de13b76ff5e5d00910ff1c947791ab22b03d7a452bcf2ed85b09357574d9",
+      "result_sha256": "f844c3b64002a1a44f7ca3596e9c820d21bfe3a2cf21929c4df82e89bb7426e9",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "abc-tests-bac",
+      "events_sha256": "af252ee5d9cbacede0eb1b547dabcf3fec0a7f528a3ddb8ac6d0653235e60f56",
+      "effect_report_sha256": "ba415b1c7e61843d496233b42a9b120a7a536df6f4267438d5fa998e92b7aa00",
+      "result_sha256": "9e7ed4766cd3473cc21d9ea8d84c6bc38095b605cb1fc7c1cff367a5833409d6",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "abc-tests-bca",
+      "events_sha256": "a842aece3d69fad0fd1e401514f5fc392c9be5212ac18be94f59c99f0ee9d70f",
+      "effect_report_sha256": "b8b80a3d64791c5283ae72a8941f4d5988dab9e1f4982f698d901cb90c5af16a",
+      "result_sha256": "c0c9d36b03b733b429e23d0f15c2e8478917aaf4cab4f6052b453f7d541c56e3",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "abc-tests-cab",
+      "events_sha256": "4c2f01f06c0b1871fbfe37b3ce24841dd693d22e0589b3740b7ca958fd3a84fd",
+      "effect_report_sha256": "2428d1e656a6ce7927d9a0136fc6634608c8c1d02a3f37bb50a41ffe36841669",
+      "result_sha256": "1518ee747a67820c3585566336a372e4ae11d34ddfa679fb080e96a1dfe0341d",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "abc-tests-cba",
+      "events_sha256": "beaef25785392af0ac6a25b2f875bc60640562ec22e8ea7e899cb45dbb5d16ac",
+      "effect_report_sha256": "9a2bd03addcf137c1dba37094ef83975384ffad1aefd72b6d2b6a6cb41f28a92",
+      "result_sha256": "4421851ac6ff3eea9380b8f3c26e2f79ebde6ad20db40ca3125cdf384cd1e684",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "acb-tests-abc",
+      "events_sha256": "fa8b0d770c37a90fe1c5992f0714cebba6357eb7c064c01d8653736493da6613",
+      "effect_report_sha256": "717482c236a0a8bc18dcd7cc11afb2a8a788e9de18c70f30f0892e3a71a3379d",
+      "result_sha256": "7074a78ccb011621c66d37a281b6b39f4371dafa5d7727ceb2960c9ecf5c50a1",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "acb-tests-acb",
+      "events_sha256": "808629747e3a8a0ba712fcabf93686ec2e21e93fa352ca6371d0b073b8ec2bfa",
+      "effect_report_sha256": "29848ee199364edb712bd3692f9e4153b087c5bdbb37caf9887142a39c7d6c79",
+      "result_sha256": "9eb85c8222fcb145b6386a0db1cbb7a7e1d6b4987c90e5cc253c2dbc197e5455",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "acb-tests-bac",
+      "events_sha256": "75b66b48e2b23fd76382fdca2aafa5ebb72f1c713fe84d19c008e84bed7a1518",
+      "effect_report_sha256": "b13c6f3ca596aece94180904ccb85a31b0f18cfb015dff4d42e8e29e52b4642d",
+      "result_sha256": "6db20c09db4424080f6f6bb39551e575396c5e92787c6d66714e8d77c26f5e31",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "acb-tests-bca",
+      "events_sha256": "51414af872bdd14b925b224b65ef66017ace25eb3a7d385b314282fca70c4a82",
+      "effect_report_sha256": "bb915900569291a095de5308baee0bea52f8ce2f58a8381aeff0111d2eb4aa0b",
+      "result_sha256": "0bc1cd4d5a4a171de0fc5e48b0c9ebe6c4ffe8f0bdedee6e24c1146907332f84",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "acb-tests-cab",
+      "events_sha256": "0fc370249ee884c2af6c14bc52ca4c3a73459ab37580101aab99c432e5a43eb0",
+      "effect_report_sha256": "1e5a9a0a0deeb1be2a56d5172c83ae4288019ad00dff2a8629fb3fb46dff7954",
+      "result_sha256": "b6dc506e9e57b0d61d63afa953e14869127b39c985bd2d52c88067ae2e3db056",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "acb-tests-cba",
+      "events_sha256": "00c7af48d623c4fd0ed3eb72775dd4d224108bea96837211e9e9583fc5a0bef6",
+      "effect_report_sha256": "dde1ddbd1bf1d7689e8b6fd059aeffa9ba5e0a1ced5649fb149601c617096807",
+      "result_sha256": "3491001265b9908aded232faadd03d71b7140b21b300c8c4ceee9c0615e79ae6",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "bac-tests-abc",
+      "events_sha256": "71de39358b49c3edd2ca464a23a4663d397444351471934b5a1cbcc64df4dc2f",
+      "effect_report_sha256": "7304ab2b28f5ec25c57485cee5143d6e0fe324ad6951b1735f93617b5a0b600e",
+      "result_sha256": "60453abb1b2583c6eb55164c3783f703455c958ec932678ae36e1ab4c551d00c",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "bac-tests-acb",
+      "events_sha256": "4c918df34ccae8fa1b6d984498708adb1970223f3cd3f7e6ad6fd9b0e3438f3b",
+      "effect_report_sha256": "84fa0e81beee442bd95a0c1068c2cf7ece0c1055fae8d137721662857263a570",
+      "result_sha256": "f0f33dfc5ae940bfcf84c5f70c68150a35f9a1f9c6e9695918f8416436ab4ea7",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "bac-tests-bac",
+      "events_sha256": "b775ce88d983c1f7ceeeecbf700f39f5a93c8e890eb2cdce1b67c62ace654b8b",
+      "effect_report_sha256": "a038211c97a3eb8f00a100200e53b744c2607ccc2e9d07cd777b0a1da2813f27",
+      "result_sha256": "6177c130c34c955f4f511a9afb2712a5ad30a9536f3c7d18de5d13cee597a2ed",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "bac-tests-bca",
+      "events_sha256": "c88f07b84685231d6a5992faa7155fab33be8d9453cd92dd1823a7a63aacd97c",
+      "effect_report_sha256": "05f8aa38aecada18497706d22cad7d2e6be5786c498e1f7474ec267f4638aedd",
+      "result_sha256": "16ed7edaae9ef0f9364d03852a430821f430e22b6453f7eb9124283b565b8017",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "bac-tests-cab",
+      "events_sha256": "8b3948eeeeb7beff86df7eb4ea407a7183275e348cfe005a83bf3be3a8b69890",
+      "effect_report_sha256": "713a81dd9955875a698fd97b4231f0d6b18060555e4c27efb1a2bbac39674f95",
+      "result_sha256": "54e916c679b068a74d882c728dbfba42a208325e366c099a252fcbbc9929bb3e",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "bac-tests-cba",
+      "events_sha256": "7b773bfc5b6fea53a691aec9d5b6ab293edf9f6e053477e17befd58d4670b736",
+      "effect_report_sha256": "9c78f043e376b20b8bd304e3f3503b883d3cd983b65015e4717d760b5beee173",
+      "result_sha256": "0418b38a896ce8bce4b8a46b362ce3a59ae0a175efd39c003d1885b744632b92",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "bca-tests-abc",
+      "events_sha256": "6eef0000b6a1870613d5d8230f2d36b84445a39c35a4d395fa3e48c794be7bf8",
+      "effect_report_sha256": "80a06d89d2fc84ba5fe04ee8e9d1ecc9cbd5787b382248d2d2f2672dc3446aac",
+      "result_sha256": "c8cc7eb66bd800994e3a5d4bea3fd306dff719d1b933f05f8f6f5cc38c32fb0b",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "bca-tests-acb",
+      "events_sha256": "bae0a1f5a02eeec890d06846aace1c69973ea6e0c25b4be50ae8e656f7d1c879",
+      "effect_report_sha256": "5fcdbf989afef06f1029e008890bee03ab80f940c5ee4ae577db7eaa60c4d9ea",
+      "result_sha256": "b29c7d752b8ddcdafeca7d019346299e9209bbd2ef463bdf9836c8da47f6fe99",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "bca-tests-bac",
+      "events_sha256": "e036bb55383c47ef19cfd8fedbdfe6a1fc7763cae6a3b5e439acea4666075027",
+      "effect_report_sha256": "087a4fbb60acfeda0765a252b2c74b104e19f13560e6267f2f640b0df3c4a800",
+      "result_sha256": "c240c7b79d2238b620eef8a5b8457d9ccbbd059526fc7ede835be6c740ce6456",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "bca-tests-bca",
+      "events_sha256": "c84a3ae2a062c3e7aac7faf47cb706fc476c5c902c4262eb92c045189f2d5fd1",
+      "effect_report_sha256": "dd0f97f7c0f503740f7381fc787a3f31f0664612c46216572e17d97653e63442",
+      "result_sha256": "1c7ebcf0674ab5bfc1e3c1ff2f51b3c25a1a4d82e94620fc344bbc322cce02c1",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "bca-tests-cab",
+      "events_sha256": "32167b202319e13df4a62995370c9a8011b40803dcc0f2e13efa95d7e7b8ffc8",
+      "effect_report_sha256": "f7a697f2b870e492dfcf7c631fe9dd930b271f21638af97e099f9de28ffe1450",
+      "result_sha256": "f5b9ac3be0dc9acb0a7ce56445845ca1979f4cc59aa097ff0b7da21d04e7aad4",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "bca-tests-cba",
+      "events_sha256": "4c749689d3371d3a4ecfc35e7d15f59a643aadc8b48306e603257d75c40a5b99",
+      "effect_report_sha256": "29b121b3cd624199713227537cbf210de101e253cd785738ede6950a737eb25b",
+      "result_sha256": "a2e2907de39c8653884d8f4966e2aacb467b68a51b6437f2d740b53a661bf628",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "cab-tests-abc",
+      "events_sha256": "b8603d3b2c394516b1d7587a830c7436ef5475934b726e94ce25764979be2413",
+      "effect_report_sha256": "601da3c39e8a7636275cb5882ef37535f29bb4a14453867612aab35d06591212",
+      "result_sha256": "076d05bac4fc265a9d4df8a313b7143cd1c79a6d48fee371abf2c2ca7b847f73",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "cab-tests-acb",
+      "events_sha256": "7e1c1bd18b1314a146249581c4fe7b46a2079f36cb02eef9239e76b269178299",
+      "effect_report_sha256": "1c123dd0b08e0a3700a159d703105d458d0d4156374239f96ac140576be92cc5",
+      "result_sha256": "1e990a39205451bc70c7ca16d5bfe7a7cc639ff5c40cd83f1c7b2ddc797bbbf3",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "cab-tests-bac",
+      "events_sha256": "5aa81b30ad959ce2ed14309581f73233d00f29f73b45a2104802b4e9becb267e",
+      "effect_report_sha256": "2c0488781716e705be59909114009fe74dab6cb2d1acdad7850ad9f305329df2",
+      "result_sha256": "6470ddfa040e3a16f77d3f135309b92db392ca537a9059f97e03bace8b70b863",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "cab-tests-bca",
+      "events_sha256": "f0bdaa493d607013e98e95355dfca8bdd488fa55a68495f163afcdb81224d003",
+      "effect_report_sha256": "41e5d4875984dab9b2fb2ba930eaaf797988fe829e929241fa15d670ae82faa4",
+      "result_sha256": "0fd88d4a7440b3b1ccb335a0ba9bf6b897556fcc17a01d0222c6d30b510a7e7b",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "cab-tests-cab",
+      "events_sha256": "aa3ae8790ec2c022e5845da48ad32e31d7373366ba08b389c0fa831e7fb0b8ba",
+      "effect_report_sha256": "7e6c04421d45f742071f879be6f5ac83e75e0db8a0d9717034ce4312f690781f",
+      "result_sha256": "5ce160f588a109ac53e1a02969dce6dddfffc3b70e7576a0f9f15f73b0199b2b",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "cab-tests-cba",
+      "events_sha256": "42abc205ca15f53d0e8759e27ddc8fb55106661285e142fe35812ee78f0acf55",
+      "effect_report_sha256": "932ec2503f62021124689dc37f02399386fbad20d2d0a08eb9a10bfbc339635a",
+      "result_sha256": "a34b3cf0247871312190a29081e978f9a9c54d971034edabc70fdb1ee2e86c03",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "cba-tests-abc",
+      "events_sha256": "c3060439a988f3188dfc346d40dd5a227d87c4f21ce6cf35cdef19f01dd7b60c",
+      "effect_report_sha256": "282dbcecf7668c16289371af72b4f1c95a8841fe73c0d351ba5e6c0f16415652",
+      "result_sha256": "de323aa382dc7301be8e441d092c7797599df9cc2cbf079aebec032316e074f6",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "cba-tests-acb",
+      "events_sha256": "8a4c857e276a6aa82bf1481fdf669efde9e0e5b178a2adb87bcdb4e317887dcb",
+      "effect_report_sha256": "623335a806f9ba8c4340f0d5d908cb2e8029fdda92763a759053c1c5bf8b9e44",
+      "result_sha256": "906038ff748fb7402d538eeae260829e5ccf6f8ca63577cb7a119d7acdac73f3",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "cba-tests-bac",
+      "events_sha256": "74fc0616e8c70b7893052769120a19f457795bfb13d3870edcf8afe45343c5e6",
+      "effect_report_sha256": "ce148f3ac57d31bfcb32f703964c52ff1b24194eb1e0ff431357026d578db05f",
+      "result_sha256": "9b16f5f4fc17ddefa501495bc34a389099d52a008aa038b083ec4b96fa9a8e07",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "cba-tests-bca",
+      "events_sha256": "1d2f6f17e7c6d6ca5a07d8048c343a8907449daa10b044f6f54c88b1c3301cc4",
+      "effect_report_sha256": "93c0b66ba52b2637b2afade254fc91d43989c3460d8a060c8db2fd2380120b98",
+      "result_sha256": "b4750e4bf24997a74aab942917f3c0eb37937b351654432d9c7978d9ab8f051d",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "cba-tests-bca-rollback-microservice_b-after-microservice_a",
+      "events_sha256": "85e650dd8f8b4006d3c6f87397d597d93a681385dd7f0fa0bedb873326c37cc4",
+      "effect_report_sha256": "c14900fb5b8a06d6b408bb7368b850ec2620f64ff9d74e584cf588f5ca3acb8e",
+      "result_sha256": "76eddd4e0a4948728359d4db2c54baae0e99f24b668bf0050d6d2843861a30f2",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 24,
+      "epf_records": 9403,
+      "registrations_during_failed_service_wait": [
+        "microservice_c",
+        "microservice_a"
+      ],
+      "recovery_receipts": {
+        "rollback_service": 19,
+        "implement_feature": 20,
+        "code_review": 21,
+        "run_tests": 22,
+        "deploy_service": 23,
+        "register_service": 24
+      }
+    },
+    {
+      "case": "cba-tests-bca-rollback-microservice_b-after-microservice_b",
+      "events_sha256": "65c68d48a39cdc9fe67ae467a7c4bcb0b34adf3606c5a82f353f0fc1e6463bc0",
+      "effect_report_sha256": "e266c1bd767114eafb92d6a4ea87794d99668c5a70167e8f4ab8daa8fe26896d",
+      "result_sha256": "483a835f59181dfdbc023af6d1601108c423e063049fdbc44c66f757084dafbf",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 24,
+      "epf_records": 9403,
+      "registrations_during_failed_service_wait": [],
+      "recovery_receipts": {
+        "rollback_service": 15,
+        "implement_feature": 16,
+        "code_review": 18,
+        "run_tests": 20,
+        "deploy_service": 23,
+        "register_service": 24
+      }
+    },
+    {
+      "case": "cba-tests-bca-rollback-microservice_c-after-microservice_a",
+      "events_sha256": "429e689814b0d93aaf01d233b6464c2306a6e54977c2313225e8b88ebea7d331",
+      "effect_report_sha256": "48bd6176c0213b1982ff008a39cd1eb8730b3b116afa57283bf68f0a784fa208",
+      "result_sha256": "5a1700f479dbf493911a29843ed8c72b8ac95c2bed4b98663c3ee4bb5781de76",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 24,
+      "epf_records": 9403,
+      "registrations_during_failed_service_wait": [
+        "microservice_a"
+      ],
+      "recovery_receipts": {
+        "rollback_service": 19,
+        "implement_feature": 20,
+        "code_review": 21,
+        "run_tests": 22,
+        "deploy_service": 23,
+        "register_service": 24
+      }
+    },
+    {
+      "case": "cba-tests-bca-rollback-microservice_c-after-microservice_c",
+      "events_sha256": "a4b7190f830f0c0a53e964dfb2d9d87cef0de5119127ab3ed7bca5b9decde562",
+      "effect_report_sha256": "104cbcdd8c5e502ddb5b19aaa775c8c9b24984c385793934a9f472e53d6f9070",
+      "result_sha256": "20e56b369ecc062e73adf548a124d9b506d4210fb0279b2bb8336fc28e0d51f1",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 24,
+      "epf_records": 9403,
+      "registrations_during_failed_service_wait": [],
+      "recovery_receipts": {
+        "rollback_service": 17,
+        "implement_feature": 18,
+        "code_review": 20,
+        "run_tests": 22,
+        "deploy_service": 23,
+        "register_service": 24
+      }
+    },
+    {
+      "case": "cba-tests-cab",
+      "events_sha256": "454c8d0727ffc2ccbd6a57772473bdcf23054c65797a675ce35cb3f399a71f68",
+      "effect_report_sha256": "840b783c4d9641ec3941eb9719867037a9b5f53fbdcfeda0dc7a207f7adaecc5",
+      "result_sha256": "97bb11c62c898d486fe99ca522e0b8ab355a7055962ea4ed195257731026e6b7",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    },
+    {
+      "case": "cba-tests-cab-fail-test-0-reject-0",
+      "events_sha256": "0a88e3cb8fb9a9675cb9586e84f3998b991ae170a553756372ba52b5a421e446",
+      "effect_report_sha256": "aa279559991c7c00935985cb79402d0495c9ea538d1de726da6e25544330b9c7",
+      "result_sha256": "aa62a79a1f94450c8540c21069f9912a0c8fcea8a43ea6549fdf84a5b59e44a0",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 22,
+      "epf_records": 8466
+    },
+    {
+      "case": "cba-tests-cab-fail-test-0-reject-2",
+      "events_sha256": "e350c2624d5e22f6593b97864d6a537e0dd77a7042dfa3c427a4f1a1a4c81cb2",
+      "effect_report_sha256": "eb9d9339c4934d8cc6c007438b801fd3041a33a9e9844ae6a220736219beaede",
+      "result_sha256": "7b4d9c6445719e0e2f0628a2b12f7694e40b96ddd19dc46f796e040ef265983c",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 26,
+      "epf_records": 9474
+    },
+    {
+      "case": "cba-tests-cab-fail-test-1-reject-0",
+      "events_sha256": "3683db8183b325db2edb62f8f446374a34a6170bf0b12f0598f53ee1c9d68195",
+      "effect_report_sha256": "54603072193054b7eb8eda16543baa1575d47ab35d9091a3b17c2b6a20a1cca3",
+      "result_sha256": "747fda39261a789fe705fb7b303c7864851d849cb485a3da211c02b8e2a5fbbd",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 22,
+      "epf_records": 8367
+    },
+    {
+      "case": "cba-tests-cab-fail-test-1-reject-2",
+      "events_sha256": "f3e65c853f37953261e35f8b33037d66121c64a300de60d696e219ebe3004ac2",
+      "effect_report_sha256": "f8736fb53c6d15c428791b41fff746fc5f4f2d832a7ad39424da2b503fef37a2",
+      "result_sha256": "403b6f9ff3729acdd625d710fbf2f3c77669ccef77b78f197b04ae1fa6d43c37",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 26,
+      "epf_records": 9375
+    },
+    {
+      "case": "cba-tests-cab-fail-test-2-reject-0",
+      "events_sha256": "3860bbb15414014b7bada2654c9b6f0e45c60e0ae55108f75c8cea43343a4dfa",
+      "effect_report_sha256": "bae14366d3791a7c95b4c207bd7ee509c937ba09e68a1923c2e77cfe27259ece",
+      "result_sha256": "4a891e831c9da578808c4ac04e9bd8f7ef7edabbbf476f6e7fb72676cfae9fac",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 22,
+      "epf_records": 8367
+    },
+    {
+      "case": "cba-tests-cab-fail-test-2-reject-2",
+      "events_sha256": "a4a69e52013526e4dda6b2094ada73e4716ca0cbdabd4dd0793dd79b50fd9d7a",
+      "effect_report_sha256": "4f1e43ddfd442ecc38210c8cd438c90b40544921ae03ae8e51dd123616ec5a26",
+      "result_sha256": "a964a07ac377a8bd172b2e553bce8d3b2cd2ac8d251e96cb3859d2e91c0ebc7f",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 26,
+      "epf_records": 9375
+    },
+    {
+      "case": "cba-tests-cab-rollback-microservice_a-after-microservice_a",
+      "events_sha256": "27a7d7592b6f518578568a82c7820e267ea334e6c2bcaef21d1134965be50ebb",
+      "effect_report_sha256": "c37ebb25336930e26cd47cf88bdb248a09a7e0e853da6bc162955946e351bb04",
+      "result_sha256": "8cbaccbcd4aee5d6b6aff4cd27d524f627df4015a4d084551a7cb3e31671e54a",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 24,
+      "epf_records": 9403,
+      "registrations_during_failed_service_wait": [],
+      "recovery_receipts": {
+        "rollback_service": 17,
+        "implement_feature": 18,
+        "code_review": 20,
+        "run_tests": 22,
+        "deploy_service": 23,
+        "register_service": 24
+      }
+    },
+    {
+      "case": "cba-tests-cab-rollback-microservice_a-after-microservice_b",
+      "events_sha256": "d35b468cca3eb32c4f7da1e3f9fb7f4e6fbf9e48fdcbbc173c5fa9898318b640",
+      "effect_report_sha256": "654bb1d6dd2db00da2b78c05ae22bd0ab32becb776b39dd9f8d66208597ce722",
+      "result_sha256": "ea922e656e34ad8950e467ed8ab927861c16e9c411b758f7ba63857c19af97a9",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 24,
+      "epf_records": 9403,
+      "registrations_during_failed_service_wait": [
+        "microservice_b"
+      ],
+      "recovery_receipts": {
+        "rollback_service": 19,
+        "implement_feature": 20,
+        "code_review": 21,
+        "run_tests": 22,
+        "deploy_service": 23,
+        "register_service": 24
+      }
+    },
+    {
+      "case": "cba-tests-cba",
+      "events_sha256": "9e86669334b874d403340001872828fe5cb596c2c41daae4c293dc5f7d7646c5",
+      "effect_report_sha256": "4720818505a78b95b9ee074def80bd85beae2d985aa17f252e99483dd8f5f24e",
+      "result_sha256": "72f867d8315df1babb1bbc06a6632df710320bfefa2c4c147b081813399bdd91",
+      "harness_sha256": "fd21e2ea59099544cb6d99f5ce139e2b81eabd1105fd0bc8c94752416889a8a7",
+      "effects": 19,
+      "epf_records": 7420
+    }
+  ],
+  "runtime_source_manifest_sha256": "c6881161b41f2d330fd38fc97e93f6819aaf38c3ef66b29b2e2a9b1cb021c5af",
+  "build_receipt_sha256": "50757935ed7a088df7ff63e07d126e8611a6b4ab9f0cc0459654fc4412ba32a1",
+  "earlier_attempts": [
+    {
+      "record": "output/verification/4h-registration-20261122/early-second-migration",
+      "outcome": "A scripted invalid-input assertion failed when the shell lawfully accepted a request for another service before the first reply was read. The revised test consumes both real replies."
+    },
+    {
+      "record": "output/verification/4h-registration-20261122/interrupted-standard",
+      "outcome": "The first ordinary matrix was interrupted while persisting its output. Its fourteen completed order pairs are excluded from the totals. The subsequent full ordinary matrix passed."
+    }
+  ]
+}

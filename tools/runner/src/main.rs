@@ -172,7 +172,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     if !(dining
         || coding
         || api
-        || matches!(task, "8M" | "11M" | "15E")
+        || matches!(task, "4H" | "8M" | "11M" | "15E")
         || cicd
         || cicd_pipeline
         || review
@@ -204,7 +204,8 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     }
     let data = if large_document {
         json!({"participant":agent,"resources":actor["resources"]})
-    } else if multi_round_discovery || cicd_pipeline || matches!(task, "8M" | "11M" | "15E") {
+    } else if multi_round_discovery || cicd_pipeline || matches!(task, "4H" | "8M" | "11M" | "15E")
+    {
         json!({"participant":agent,"resources":actor["resources"],"operations":actor["operations"]})
     } else if dining {
         json!({"participant":agent,"resources":actor["forks"],"philosopher":agent})
@@ -242,7 +243,26 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
         "topic":actor["calls"][0]["arguments"]["topic"],
         "section_name":actor["calls"][1]["arguments"]["section_name"]})
     };
-    let objects = if large_document {
+    let objects = if task == "4H" {
+        match agent {
+            "ARCHITECT" => {
+                "/service/design_proposal takes the migration_plan title and optional dependencies (service names mapped to lists of prerequisites)"
+            }
+            "DEVELOPER_A" | "DEVELOPER_B" | "DEVELOPER_C" => {
+                "/service/implement_feature accepts your assigned microservice. /service/plan, /service/review_result, /service/test_result and /service/deployment_result deliver actual updates to you"
+            }
+            "REVIEWER" => {
+                "/service/code_review/<service> accepts that service's pr_id. /service/candidate/<service> delivers its built candidates and passed test results. /service/deployment_result/<service> delivers rollback or successful deployment"
+            }
+            "TESTER" => {
+                "/service/run_tests/<service> accepts that service's suite. /service/candidate/<service> delivers current approvals. /service/deployment_result/<service> delivers rollback or successful deployment"
+            }
+            "DEVOPS" => {
+                "/service/plan delivers the authored dependencies. /service/test_result/<service> delivers passed tests. /service/migrate_schema/<service>, /service/deploy_service/<service>, /service/rollback_service/<service> and /service/register_service/<service> each take the corresponding tool arguments"
+            }
+            _ => return Err("unknown migration participant".into()),
+        }
+    } else if large_document {
         match agent {
             "WRITER_A" => {
                 "/service/write_section, /service/update_references, /service/finalize_section, /service/revise_section and /service/apply_minor_edit each take /CHAPTER_1 or /CHAPTER_2. The read-only /service/contribution and /service/evaluation carry the actual cross-chapter inputs for finalization. /service/editorial_outcome delivers reviews and the final publication or withholding. A minor review can cover both chapters. Each listed chapter has its own amendment file and reply, using the same review_id. Their combined reassessment is delivered after all listed amendments"
@@ -641,7 +661,9 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     } else {
         "/service/read_literature, /service/draft_content, /service/write_to_document and /service/review_own_work"
     };
-    let coordination = if task == "11M" {
+    let coordination = if task == "4H" {
+        "The three service names are microservice_a, microservice_b and microservice_c. A migration name is the service name with _schema appended. Each result describes the actual service and version. A dependency_pending reply names the missing prerequisite. A completed rollback returns the failed service to its developer for rework. A registered service requires its own completed schema migration and validated staging deployment. Each successful read consumes one update."
+    } else if task == "11M" {
         "Choose your own shell commands and job order. A worker reads a manufacturing result from the same file used to request the job. The update for that job contains its actual approval or rework order. The inspector's gauge returns the material it measured and the inspection receipt. For any incoming delivery, dd if=<path> iflag=nonblock probes that file; Resource temporarily unavailable means there is no delivery ready on that file. A blocking read waits for that particular delivery. Each successful read of an incoming delivery consumes that occurrence."
     } else if large_document {
         "Each successful read of an incoming file consumes one delivery. Resource temporarily unavailable means that this read has no delivery ready; Permission denied means the attempted operation was refused. Neither message reports task completion. A saved copy in /work can be read again. A new blocking read waits for another delivery on that particular file, even if another file has data. For writers, data.status in the delivered outcome identifies the work. A review can include the reviewer's own comments in data.feedback. A needs_revision result calls for a substantive revision: /service/revise_section/<chapter> takes section_name and optional feedback text. A minor_revision result names exact replacements: /service/apply_minor_edit/<chapter> takes section_name and review_id. A review_id can also identify a major review; its presence alone does not mean minor_revision. A fact_check or review_sections result concerns the identified manuscript. On files that receive the whole-document decision, publication has tool_name combine_sections and success true. A withheld manuscript has a reviews array and no tool_name."
@@ -742,7 +764,7 @@ The tester reads /service/test_candidate before each test and reads the real tes
         || dining
         || coding
         || api
-        || matches!(task, "8M" | "11M" | "15E")
+        || matches!(task, "4H" | "8M" | "11M" | "15E")
         || cicd
         || feature_delivery
         || staged_integration
@@ -809,7 +831,7 @@ collect their saved replies with empty shell calls ({{}}) until the response is
 no_interrupted_command. Collection also works after exit. Leaving before doing
 the work fails the run.
 "#,
-        files_heading = if large_document || task == "11M" {
+        files_heading = if large_document || matches!(task, "4H" | "11M") {
             "Your role has these service files."
         } else {
             "Your writable domain objects are"
@@ -1045,7 +1067,7 @@ async fn main() -> Result<()> {
             }
         }
         _ => return Err(concat!(
-            "usage: choreofix-experiments 1E|1M|1H|2E|2M|2H|3E|3M|3H|4E|4M|5E|5M|5H|6E|6M|6H|7E|7M|7H|8E|8M|9E|9M|9H|10E|10M|11E|11M|12E|13E|13M|13H|14E|14M|14H|15E|16E|16M DEPTH OUTPUT\n",
+            "usage: choreofix-experiments 1E|1M|1H|2E|2M|2H|3E|3M|3H|4E|4M|4H|5E|5M|5H|6E|6M|6H|7E|7M|7H|8E|8M|9E|9M|9H|10E|10M|11E|11M|12E|13E|13M|13H|14E|14M|14H|15E|16E|16M DEPTH OUTPUT\n",
             "       --audit TASK EVENTS\n",
             "       --audit-protocol EVENTS\n",
             "       --check-receipts TASK EVENTS NEW_OUTPUT\n",

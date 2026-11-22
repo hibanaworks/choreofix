@@ -8,7 +8,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let artifact = history.projection;
     let roles = &artifact["compiled"]["roles"];
     let role = |name: &str| crate::projection::named_id(roles, name).map(u64::from);
-    if history.simulator_complete {
+    if !history.simulator_complete {
         return Err("4H score and effect inventory disagree or contain a violation".into());
     }
 
@@ -32,6 +32,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "implement_feature" => args["feature_name"].as_str().ok_or("build target")?,
             "code_review" => args["pr_id"].as_str().ok_or("review target")?,
             "run_tests" => args["suite"].as_str().ok_or("suite target")?,
+            "register_service" => args["service_name"].as_str().ok_or("registry target")?,
             "deploy_service" | "rollback_service" => {
                 args["service"].as_str().ok_or("staging target")?
             }
@@ -77,7 +78,13 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 "REVIEW_VM",
                 "REVIEWER",
             ),
-            "run_tests" => ("TEST_FILE", "ENV_OWNER", "ENV_OWNER", "TEST_VM", "TESTER"),
+            "run_tests" => (
+                "TEST_FILE",
+                service.as_str(),
+                "TEST_VM",
+                "TEST_VM",
+                "TESTER",
+            ),
             "migrate_schema" => (
                 "DEVOPS_FILE",
                 "STAGING_OWNER",
@@ -88,7 +95,14 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "deploy_service" | "rollback_service" => (
                 "DEVOPS_FILE",
                 service.as_str(),
+                "DEVOPS_VM",
+                "DEVOPS_VM",
                 "DEVOPS",
+            ),
+            "register_service" => (
+                "DEVOPS_FILE",
+                service.as_str(),
+                "REGISTRY",
                 "DEVOPS_VM",
                 "DEVOPS",
             ),
@@ -96,6 +110,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         };
         let (file, receiver, actor, vm) = (role(file)?, role(receiver)?, role(actor)?, role(vm)?);
         let (key, success_status, failure_status) = match tool {
+            "register_service" => ("service_name", "registered", None),
             "design_proposal" => ("title", "proposed", None),
             "implement_feature" => ("feature_name", "implemented", None),
             "code_review" => ("pr_id", "reviewed", Some("changes_requested")),
@@ -166,14 +181,26 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 committed(file, receiver, vm, actor, args, None, Some(call.emitted))?;
             let mut reply_after = completed;
             let effect_request = if tool == "run_tests" {
-                request_edges.insert((role("TEST_ENV")?, role(&tester)?));
-                committed(
-                    role("TEST_ENV")?,
-                    role(&tester)?,
+                let environment = role("ENV_OWNER")?;
+                let tester = role(&tester)?;
+                request_edges.insert((tester, environment));
+                let (_, submitted) = committed(
+                    tester,
+                    environment,
                     actor,
-                    role(&tester)?,
+                    environment,
                     args,
                     Some(at),
+                    Some(call.emitted),
+                )?;
+                request_edges.insert((role("TEST_ENV")?, tester));
+                committed(
+                    role("TEST_ENV")?,
+                    tester,
+                    environment,
+                    actor,
+                    args,
+                    Some(submitted),
                     Some(call.emitted),
                 )?
                 .0
@@ -281,6 +308,32 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         } else {
             prior("design_proposal", "", "plan")?;
         }
+        if tool == "register_service" {
+            let staged = prior("deploy_service", subject, "deployment")?;
+            prior("migrate_schema", subject, "schema")?;
+            prior("implement_feature", subject, "candidate")?;
+            prior("run_tests", subject, "test")?;
+            if latest.contains_key(&(tool, subject))
+                || data["candidate"] != staged["candidate"]
+                || data["test"] != staged["test"]
+                || data["staging_test"] != staged["test"]
+            {
+                return Err("duplicate registration or mismatched staged candidate".into());
+            }
+        }
+        if tool == "implement_feature"
+            && let Some((_, previous)) = latest.get(&("deploy_service", subject))
+        {
+            let (at, rolled) = latest
+                .get(&("rollback_service", subject))
+                .ok_or("rebuild without rollback")?;
+            if previous["success"] != false
+                || *at >= call.emitted
+                || rolled["data"]["deployment"] != previous["data"]["receipt"]
+            {
+                return Err("rebuild does not follow rollback of the failed service".into());
+            }
+        }
         if tool == "deploy_service" {
             let test = prior("run_tests", subject, "test")?;
             if test["candidate"] != data["candidate"] || args["environment"] != "staging" {
@@ -330,23 +383,28 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let (candidate, informed) = committed(
                 tester,
                 devops,
-                tester,
-                devops,
+                role("TEST_VM")?,
+                role("DEVOPS_VM")?,
                 result,
                 Some(completed),
                 None,
             )?;
-            let (&loan, transfer) = journal::one(history.frames.iter().filter(|(_, f)| {
-                f.direction(tester, devops)
-                    && f.logical_label == 47
-                    && matches!(f.bytes.as_slice(), [view, _, _] if u64::from(*view) == service)
-                    && f.sent > history.frames[&candidate].sent
-            }))?;
+            let (&loan, transfer) = history
+                .frames
+                .iter()
+                .filter(|(_, f)| {
+                    f.direction(tester, devops)
+                        && f.logical_label == 47
+                        && matches!(f.bytes.as_slice(), [view, _, _] if u64::from(*view) == service)
+                        && f.sent > history.frames[&candidate].sent
+                })
+                .min_by_key(|(_, f)| f.sent)
+                .ok_or("missing tested service transfer")?;
             let granted = transfer.received;
             let (delivery, _) = committed(
                 service,
                 file,
-                devops,
+                role("DEVOPS_VM")?,
                 role("DEVOPS_VM")?,
                 result,
                 Some(granted),
@@ -358,8 +416,8 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 .ok_or("missing service transfer commit")?
                 .receipt;
             if informed >= granted
-                || owned["send_actor"] != tester
-                || owned["receive_commit"]["actor"] != devops
+                || owned["send_actor"] != role("TEST_VM")?
+                || owned["receive_commit"]["actor"] != role("DEVOPS_VM")?
                 || u64::from(history.frames[&candidate].logical_label) != tester
                 || u64::from(history.frames[&delivery].logical_label) != tester
                 || !used.insert(loan)
@@ -408,6 +466,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "code_review",
             "run_tests",
             "migrate_schema",
+            "register_service",
         ]
         .into_iter()
         .any(|tool| {
@@ -417,19 +476,9 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }) {
             return Err("incomplete 4H preparation effects".into());
         }
-        let (_, deployment) = latest
-            .get(&("deploy_service", service.as_str()))
-            .ok_or("missing staging deployment")?;
-        if deployment["success"] != true
-            && latest
-                .get(&("rollback_service", service.as_str()))
-                .is_none_or(|(_, r)| r["data"]["deployment"] != deployment["data"]["receipt"])
-        {
-            return Err("failed staging deployment lacks its completed rollback".into());
-        }
     }
     Ok(json!({
-        "scope": "tested_services_on_staging",
+        "scope": "service_registration",
         "effects": correspondence,
     }))
 }
@@ -462,7 +511,7 @@ fn deployment_attempts(
                 .get(i + 1)
                 .map_or(usize::MAX, |(_, next)| next.sent);
             let args = request.value()?;
-            if args == json!({"service":name}) {
+            if args == json!({"service":name}) || args == json!({"service_name":name}) {
                 continue;
             }
             let admission = history
@@ -472,19 +521,24 @@ fn deployment_attempts(
                 .receipt;
             if args != json!({"service":name,"environment":"staging"})
                 || admission["send_actor"] != vm
-                || admission["receive_commit"]["actor"] != devops
+                || admission["receive_commit"]["actor"] != vm
                 || !used.insert(id)
             {
                 return Err("invalid deployment file request".into());
             }
-            let evidence = journal::one(history.calls.values().filter_map(|c| {
-                let (at, test) = c.result;
-                (c.tool == "run_tests"
-                    && at < request.sent
-                    && test["data"]["service"] == name
-                    && test["success"] == true)
-                    .then_some(test)
-            }))?;
+            let evidence = history
+                .calls
+                .values()
+                .filter(|c| {
+                    c.tool == "run_tests"
+                        && c.result.0 < request.sent
+                        && c.result.1["data"]["service"] == name
+                })
+                .max_by_key(|c| c.result.0)
+                .filter(|c| c.result.1["success"] == true)
+                .ok_or("no successful current test at deployment")?
+                .result
+                .1;
             let frame = |from,
                          to,
                          label: Option<u8>,
@@ -505,35 +559,37 @@ fn deployment_attempts(
             let (reply_id, reply) = frame(svc, file, Some(request.logical_label), None)?;
             let outcome = reply.value()?;
             let (answer_id, answer) = frame(svc, devops, None, Some(&outcome))?;
-            let (return_id, returned) = frame(owner, devops, Some(47), None)?;
+            let deferred = outcome["status"] == "dependency_pending";
+            let returns_to = if !deferred && outcome["success"] == true {
+                role("REGISTRY")?
+            } else {
+                devops
+            };
+            let holder = if returns_to == devops { vm } else { returns_to };
+            let (return_id, returned) = frame(owner, returns_to, Some(47), None)?;
             if !(request.received < test.sent
                 && test.sent < grant.sent
                 && test.received < grant.received
                 && grant.received < forward.received
                 && forward.received < answer.sent
-                && answer.sent < returned.sent
-                && answer.received < returned.received
-                && returned.received < reply.sent)
+                && answer.sent < returned.sent)
+                || if deferred {
+                    !(answer.received < returned.received && returned.received < reply.sent)
+                } else {
+                    !(forward.received < reply.sent && reply.sent < answer.sent)
+                }
             {
                 return Err("deployment service custody and response are out of order".into());
             }
             for (id, sender, receiver) in [
-                (test_id, devops, owner),
-                (grant_id, devops, owner),
-                (forward_id, devops, owner),
-                (answer_id, owner, devops),
-                (return_id, owner, devops),
-                (reply_id, devops, vm),
+                (test_id, vm, owner),
+                (grant_id, vm, owner),
+                (forward_id, vm, owner),
+                (answer_id, owner, vm),
+                (return_id, owner, holder),
+                (reply_id, if deferred { vm } else { owner }, vm),
             ] {
-                let epf = history
-                    .frames
-                    .get(&id)
-                    .ok_or("absent deployment commit")?
-                    .receipt;
-                if epf["send_actor"] != sender
-                    || epf["receive_commit"]["actor"] != receiver
-                    || !used.insert(id)
-                {
+                if !history.frames[&id].actors(sender, receiver) || !used.insert(id) {
                     return Err("wrong or reused deployment occurrence".into());
                 }
             }
@@ -562,7 +618,8 @@ fn deployment_attempts(
                 .1;
                 if outcome["success"] != false
                     || !physical.is_empty()
-                    || u64::from(answer.logical_label) != svc
+                    || ![svc, role(&format!("TESTER_{suffix}"))?]
+                        .contains(&u64::from(answer.logical_label))
                     || !design["data"]["dependencies"][&name]
                         .as_array()
                         .is_some_and(|deps| deps.contains(&json!(dependency)))
