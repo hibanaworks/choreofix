@@ -1,4 +1,5 @@
 mod global;
+mod notices;
 
 use crate::{
     imp::{
@@ -52,7 +53,16 @@ programs!(database: DATABASE, migrator: MIGRATOR, a_file: A_FILE, builder: BUILD
           review_request: REVIEW_REQUEST, request_data: REQUEST_DATA,
           test_env: TEST_ENV, test_vm: TEST_VM, test_io: TEST_IO, test_data: TEST_DATA, test_lab: TEST_LAB, test_inbox: TEST_INBOX, inbox_data: INBOX_DATA,
           staging_env: STAGING_ENV, ops_vm: OPS_VM, ops_io: OPS_IO, stage_data: STAGE_DATA, staging_service: STAGING_SERVICE,
-          registry_file: REGISTRY_FILE, registry_data: REGISTRY_DATA, builder_b: BUILDER_B, dependent_review: DEPENDENT_REVIEW, builder_ui: BUILDER_UI);
+          registry_file: REGISTRY_FILE, registry_data: REGISTRY_DATA, builder_b: BUILDER_B, dependent_review: DEPENDENT_REVIEW, builder_ui: BUILDER_UI,
+
+          a_notices: A_NOTICES, a_notice_data: A_NOTICE_DATA,
+
+          b_notices: B_NOTICES, b_notice_data: B_NOTICE_DATA,
+
+          ui_notices: UI_NOTICES, ui_notice_data: UI_NOTICE_DATA,
+
+          ops_notices: OPS_NOTICES, ops_notice_data: OPS_NOTICE_DATA,
+          test_a_results: A_TEST_RESULTS, test_b_results: B_TEST_RESULTS, test_ui_results: UI_TEST_RESULTS, rollback_a_results: A_ROLLBACK_RESULTS, rollback_b_results: B_ROLLBACK_RESULTS);
 
 fn api_revision(endpoint: &str, methods: &[Option<String>; 3], author: usize) -> Option<Value> {
     let method = methods[author].as_ref()?;
@@ -202,6 +212,15 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             (session, TEST_INBOX),
             (session, STAGING_ENV),
             (session, REGISTRY_FILE),
+            (session, A_NOTICES),
+            (session, B_NOTICES),
+            (session, UI_NOTICES),
+            (session, OPS_NOTICES),
+            (session, A_TEST_RESULTS),
+            (session, B_TEST_RESULTS),
+            (session, UI_TEST_RESULTS),
+            (session, A_ROLLBACK_RESULTS),
+            (session, B_ROLLBACK_RESULTS),
         ],
     );
     let (bus, simulator) = connection.split();
@@ -228,6 +247,14 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             let mut ui_vm = rv.enter(session, &programs.ui_vm)?;
             let mut ui_io = rv.enter(session, &programs.ui_io)?;
             let database = rv.enter(session, &programs.database)?;
+            let a_notice_data = rv.enter(session, &programs.a_notice_data)?;
+            let a_notices = rv.enter(session, &programs.a_notices)?;
+            let b_notice_data = rv.enter(session, &programs.b_notice_data)?;
+            let b_notices = rv.enter(session, &programs.b_notices)?;
+            let ui_notice_data = rv.enter(session, &programs.ui_notice_data)?;
+            let ui_notices = rv.enter(session, &programs.ui_notices)?;
+            let ops_notice_data = rv.enter(session, &programs.ops_notice_data)?;
+            let ops_notices = rv.enter(session, &programs.ops_notices)?;
             let mut migrator = rv.enter(session, &programs.migrator)?;
             let a_file = rv.enter(session, &programs.a_file)?;
             let mut builder_b = rv.enter(session, &programs.builder_b)?;
@@ -243,6 +270,8 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             let mut inbox_data = rv.enter(session, &programs.inbox_data)?;
             let test_inbox = rv.enter(session, &programs.test_inbox)?;
             let mut stage_data = rv.enter(session, &programs.stage_data)?;
+            let rollback_a_results = rv.enter(session, &programs.rollback_a_results)?;
+            let rollback_b_results = rv.enter(session, &programs.rollback_b_results)?;
             let mut registry_data = rv.enter(session, &programs.registry_data)?;
             let registry_file = rv.enter(session, &programs.registry_file)?;
             let stage_env = rv.enter(session, &programs.staging_env)?;
@@ -250,6 +279,9 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             let mut ops_io = rv.enter(session, &programs.ops_io)?;
             let mut stage = rv.enter(session, &programs.staging_service)?;
             let mut test_data = rv.enter(session, &programs.test_data)?;
+            let test_a_results = rv.enter(session, &programs.test_a_results)?;
+            let test_b_results = rv.enter(session, &programs.test_b_results)?;
+            let test_ui_results = rv.enter(session, &programs.test_ui_results)?;
             let test_env = rv.enter(session, &programs.test_env)?;
             let mut test_vm = rv.enter(session, &programs.test_vm)?;
             let mut test_io = rv.enter(session, &programs.test_io)?;
@@ -266,13 +298,15 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 let request = migrator.recv::<Migrate>().await?;
                 let result = simulator.apply(request).await?;
                 let bytes = encode(&result)?;
-                let [mut admin, mut notice, mut backend] = migrator.par()?;
+                let [mut admin, mut notice, mut b_notice, mut ui_notice, mut backend] = migrator.par()?;
                 async {
                     admin.send::<Migrated>(&bytes.as_slice()).await?;
                 };
                 async {
                     notice.send::<SchemaNotice>(&bytes.as_slice()).await?;
                 };
+                async { b_notice.send::<SchemaForB>(&bytes.as_slice()).await?; };
+                async { ui_notice.send::<SchemaForUi>(&bytes.as_slice()).await?; };
                 async {
                     backend.send::<SchemaReady>(&bytes.as_slice()).await?;
                 };
@@ -877,6 +911,14 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                     Ok::<(), ShellError>(())
                 }.await?;
                 request_data.send::<Closed<REQUEST_DATA>>(&()).await?;
+                async {
+                    let [mut a, mut b, mut ui, mut ops] = request_data.par()?;
+                    async { a.send::<ANoticesClosed>(&()).await?; };
+                    async { b.send::<BNoticesClosed>(&()).await?; };
+                    async { ui.send::<UiNoticesClosed>(&()).await?; };
+                    async { ops.send::<OpsNoticesClosed>(&()).await?; };
+                    Ok::<(), ShellError>(())
+                }.await?;
                 Ok::<(), ShellError>(())
             };
             async {
@@ -918,7 +960,11 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 vm.send::<Loan<REVIEW_REQUEST>>(request).await?;
                 Ok::<(), ShellError>(())
             };
-            async { file_metadata::run(&mut test_data, test_env, [TEST_FILES[0],TEST_FILES[2],TEST_FILES[3]]).await };
+            async {
+                test_data.send::<Loan<A_TEST_RESULTS>>(test_a_results).await?;
+                test_data.send::<Loan<B_TEST_RESULTS>>(test_b_results).await?;
+                test_data.send::<Loan<UI_TEST_RESULTS>>(test_ui_results).await?;
+                file_metadata::run(&mut test_data, test_env, [TEST_FILES[0],TEST_FILES[2],TEST_FILES[3]]).await };
             async {
                 file_metadata::run(&mut inbox_data, test_inbox, [TEST_FILES[1]]).await
             };
@@ -953,74 +999,109 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 Ok::<(), ShellError>(())
             };
             async {
+                let mut test_a_results = test_lab.recv::<Loan<A_TEST_RESULTS>>().await?;
+                let mut test_b_results = test_lab.recv::<Loan<B_TEST_RESULTS>>().await?;
+                let mut test_ui_results = test_lab.recv::<Loan<UI_TEST_RESULTS>>().await?;
                 let mut last_test: Option<Value> = None;
                 let mut last_b_test: Option<Value> = None;
                 let mut last_ui_test: Option<Value> = None;
                 loop {
                     let branch = test_lab.offer().await?;
                     let result = match branch.label() {
-                        VersionedSuiteUi::LOGICAL_LABEL => {
-                            let request = branch.recv::<VersionedSuiteUi>().await?;
-                            let material = decode(request.as_bytes())?;
-                            let result = if last_ui_test.as_ref().is_some_and(|t|
-                                t["data"]["status"] == "tests_failed" && t["data"]["subject"] == material["subject"]) {
-                                test_lab.send::<TestUiSampled>(&()).await?;
-                                json!({"success":false,"status":"rework_required","service":"frontend_dev"})
-                            } else {
-                                let reply = simulator.submit(request)?;
-                                test_lab.send::<TestUiSampled>(&()).await?;
-                                let actual = reply.await?;
-                                if !suite_matches(&actual, &material, "frontend_dev") {
-                                    return Err(ShellError::message("8H frontend test used different inputs"));
+                        VersionedSuiteUi::LOGICAL_LABEL | TestUiUnavailable::LOGICAL_LABEL => {
+                            let result = if branch.label() == VersionedSuiteUi::LOGICAL_LABEL {
+                                let request = branch.recv::<VersionedSuiteUi>().await?;
+                                let material = decode(request.as_bytes())?;
+                                if last_ui_test.as_ref().is_some_and(|t|
+                                    t["data"]["status"] == "tests_failed" && t["data"]["subject"] == material["subject"]) {
+                                    test_lab.send::<TestUiSampled>(&()).await?;
+                                    json!({"success":false,"status":"rework_required","service":"frontend_dev"})
+                                } else {
+                                    let reply = simulator.submit(request)?;
+                                    test_lab.send::<TestUiSampled>(&()).await?;
+                                    let actual = reply.await?;
+                                    if !suite_matches(&actual, &material, "frontend_dev") {
+                                        return Err(ShellError::message("8H frontend test used different inputs"));
+                                    }
+                                    last_ui_test = Some(actual.clone());
+                                    actual
                                 }
-                                last_ui_test = Some(actual.clone());
-                                actual
+                            } else {
+                                let reason = std::str::from_utf8(branch.recv::<TestUiUnavailable>().await?)
+                                    .map_err(|_| ShellError::message("invalid 8H frontend test response"))?.to_owned();
+                                test_lab.send::<TestUiSampled>(&()).await?;
+                                json!({"success":false,"status":reason,"service":"frontend_dev"})
                             };
-                            test_lab.send::<TestedUi>(&encode(&result)?.as_slice()).await?;
-                            continue;
-                        }
-                        TestUiUnavailable::LOGICAL_LABEL => {
-                            let reason = std::str::from_utf8(branch.recv::<TestUiUnavailable>().await?)
-                                .map_err(|_| ShellError::message("invalid 8H frontend test response"))?.to_owned();
-                            test_lab.send::<TestUiSampled>(&()).await?;
-                            let result = encode(&json!({"success":false,"status":reason,"service":"frontend_dev"}))?;
-                            test_lab.send::<TestedUi>(&result.as_slice()).await?;
+                            let report = encode(&result)?;
+                            test_lab.send::<TestedUi>(&report.as_slice()).await?;
+                            async {
+                                let [mut a, mut b, mut ui, mut ops] = test_ui_results.par()?;
+                                async { a.send::<TestUiForA>(&report.as_slice()).await?; };
+                                async { b.send::<TestUiForB>(&report.as_slice()).await?; };
+                                async { ui.send::<TestUiForUi>(&report.as_slice()).await?; };
+                                async { ops.send::<TestUiForOps>(&report.as_slice()).await?; };
+                                Ok::<(), ShellError>(())
+                            }.await?;
                             continue;
                         }
                         <Closed<UI_TEST_CLOSED>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<UI_TEST_CLOSED>>().await?;
+                            async {
+                                let [mut a, mut b, mut ui, mut ops] = test_ui_results.par()?;
+                                async { a.send::<TestUiForA>(&[].as_slice()).await?; };
+                                async { b.send::<TestUiForB>(&[].as_slice()).await?; };
+                                async { ui.send::<TestUiForUi>(&[].as_slice()).await?; };
+                                async { ops.send::<TestUiForOps>(&[].as_slice()).await?; };
+                                Ok::<(), ShellError>(())
+                            }.await?;
                             continue;
                         }
-                        VersionedSuiteB::LOGICAL_LABEL => {
-                            let request = branch.recv::<VersionedSuiteB>().await?;
-                            let material = decode(request.as_bytes())?;
-                            let result = if last_b_test.as_ref().is_some_and(|t|
-                                t["data"]["status"] == "tests_failed" && t["data"]["subject"] == material["subject"]) {
-                                test_lab.send::<TestBSampled>(&()).await?;
-                                json!({"success":false,"status":"rework_required","service":"service_b"})
-                            } else {
-                                let reply = simulator.submit(request)?;
-                                test_lab.send::<TestBSampled>(&()).await?;
-                                let actual = reply.await?;
-                                if !suite_matches(&actual, &material, "service_b") {
-                                    return Err(ShellError::message("8H B test used different inputs"));
+                        VersionedSuiteB::LOGICAL_LABEL | TestBUnavailable::LOGICAL_LABEL => {
+                            let result = if branch.label() == VersionedSuiteB::LOGICAL_LABEL {
+                                let request = branch.recv::<VersionedSuiteB>().await?;
+                                let material = decode(request.as_bytes())?;
+                                if last_b_test.as_ref().is_some_and(|t|
+                                    t["data"]["status"] == "tests_failed" && t["data"]["subject"] == material["subject"]) {
+                                    test_lab.send::<TestBSampled>(&()).await?;
+                                    json!({"success":false,"status":"rework_required","service":"service_b"})
+                                } else {
+                                    let reply = simulator.submit(request)?;
+                                    test_lab.send::<TestBSampled>(&()).await?;
+                                    let actual = reply.await?;
+                                    if !suite_matches(&actual, &material, "service_b") {
+                                        return Err(ShellError::message("8H B test used different inputs"));
+                                    }
+                                    last_b_test = Some(actual.clone());
+                                    actual
                                 }
-                                last_b_test = Some(actual.clone());
-                                actual
+                            } else {
+                                let reason = std::str::from_utf8(branch.recv::<TestBUnavailable>().await?)
+                                    .map_err(|_| ShellError::message("invalid 8H B test response"))?.to_owned();
+                                test_lab.send::<TestBSampled>(&()).await?;
+                                json!({"success":false,"status":reason,"service":"service_b"})
                             };
-                            test_lab.send::<TestedB>(&encode(&result)?.as_slice()).await?;
-                            continue;
-                        }
-                        TestBUnavailable::LOGICAL_LABEL => {
-                            let reason = std::str::from_utf8(branch.recv::<TestBUnavailable>().await?)
-                                .map_err(|_| ShellError::message("invalid 8H B test response"))?.to_owned();
-                            test_lab.send::<TestBSampled>(&()).await?;
-                            let result = encode(&json!({"success":false,"status":reason,"service":"service_b"}))?;
-                            test_lab.send::<TestedB>(&result.as_slice()).await?;
+                            let report = encode(&result)?;
+                            test_lab.send::<TestedB>(&report.as_slice()).await?;
+                            async {
+                                let [mut a, mut b, mut ui, mut ops] = test_b_results.par()?;
+                                async { a.send::<TestBForA>(&report.as_slice()).await?; };
+                                async { b.send::<TestBForB>(&report.as_slice()).await?; };
+                                async { ui.send::<TestBForUi>(&report.as_slice()).await?; };
+                                async { ops.send::<TestBForOps>(&report.as_slice()).await?; };
+                                Ok::<(), ShellError>(())
+                            }.await?;
                             continue;
                         }
                         <Closed<TEST_ENV>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<TEST_ENV>>().await?;
+                            async {
+                                let [mut a, mut b, mut ui, mut ops] = test_b_results.par()?;
+                                async { a.send::<TestBForA>(&[].as_slice()).await?; };
+                                async { b.send::<TestBForB>(&[].as_slice()).await?; };
+                                async { ui.send::<TestBForUi>(&[].as_slice()).await?; };
+                                async { ops.send::<TestBForOps>(&[].as_slice()).await?; };
+                                Ok::<(), ShellError>(())
+                            }.await?;
                             continue;
                         }
                         VersionedSuite::LOGICAL_LABEL => {
@@ -1052,6 +1133,14 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         <Closed<TEST_LAB>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<TEST_LAB>>().await?;
+                            async {
+                                let [mut a, mut b, mut ui, mut ops] = test_a_results.par()?;
+                                async { a.send::<TestAForA>(&[].as_slice()).await?; };
+                                async { b.send::<TestAForB>(&[].as_slice()).await?; };
+                                async { ui.send::<TestAForUi>(&[].as_slice()).await?; };
+                                async { ops.send::<TestAForOps>(&[].as_slice()).await?; };
+                                Ok::<(), ShellError>(())
+                            }.await?;
                             continue;
                         }
                         backend_release::StageReview::LOGICAL_LABEL => {
@@ -1144,12 +1233,23 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         label => return Err(ShellError::message(format!("unexpected 8H integration test {label}"))),
                     };
-                    let bytes = encode(&result)?;
-                    test_lab.send::<Tested>(&bytes.as_slice()).await?;
+                    let report = encode(&result)?;
+                    test_lab.send::<Tested>(&report.as_slice()).await?;
+                    async {
+                        let [mut a, mut b, mut ui, mut ops] = test_a_results.par()?;
+                        async { a.send::<TestAForA>(&report.as_slice()).await?; };
+                        async { b.send::<TestAForB>(&report.as_slice()).await?; };
+                        async { ui.send::<TestAForUi>(&report.as_slice()).await?; };
+                        async { ops.send::<TestAForOps>(&report.as_slice()).await?; };
+                        Ok::<(), ShellError>(())
+                    }.await?;
                 }
                 Ok::<(), ShellError>(())
             };
-            async { file_metadata::run(&mut stage_data, stage_env, [STAGE_FILES[0],STAGE_FILES[1],STAGE_FILES[3],STAGE_FILES[4],STAGE_FILES[6],STAGE_FILES[7]]).await };
+            async {
+                stage_data.send::<Loan<A_ROLLBACK_RESULTS>>(rollback_a_results).await?;
+                stage_data.send::<Loan<B_ROLLBACK_RESULTS>>(rollback_b_results).await?;
+                file_metadata::run(&mut stage_data, stage_env, [STAGE_FILES[0],STAGE_FILES[1],STAGE_FILES[3],STAGE_FILES[4],STAGE_FILES[6],STAGE_FILES[7]]).await };
             async { file_metadata::run(&mut registry_data, registry_file, [STAGE_FILES[2],STAGE_FILES[5],STAGE_FILES[8]]).await };
             async { private_io::run(&mut ops_io, PrivateFs::new(ops_terminal, bus, &STAGE_FILES)).await };
             async {
@@ -1172,13 +1272,16 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                     .write_as::<Register>(&mut register).read_as::<Registered>(&mut registered)
                     .file(STAGE_FILES[5])?.write_as::<backend_release::Register>(&mut register_b).read_as::<backend_release::Registered>(&mut registered_b)
                     .file(STAGE_FILES[8])?.write_as::<frontend_release::Register>(&mut register_ui).read_as::<frontend_release::Registered>(&mut registered_ui);
-                let files = ChoreoFsFiles::new(ops_vm).file(stage)?.file(registry)?;
+                let notices = ops_vm.recv::<Loan<OPS_NOTICES>>().await?;
+                let notices = ChoreoFsFile::new(STAGE_FILES[9], notices).file(STAGE_FILES[10])?.file(STAGE_FILES[11])?;
+                let files = ChoreoFsFiles::new(ops_vm).file(stage)?.file(registry)?.file(notices)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
                 let guest = storage.init(wash, GuestMemory::new(&mut memory), files)?;
                 let (exit,files) = guest.run().await?;
                 let status = exit.status() as i32;
-                let (mut vm,(registry,(stage,()))) = files.into_parts();
+                let (mut vm,(notices,(registry,(stage,())))) = files.into_parts();
+                notices.into_endpoint().send::<FileExit>(&status).await?;
                 let mut registry = registry.into_endpoint();
                 registry.send::<Closed<REGISTRY_FILE>>(&()).await?;
                 registry.send::<Closed<{ backend_release::REGISTRY_CLOSED }>>(&()).await?;
@@ -1186,11 +1289,13 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 registry.send::<FileExit>(&status).await?;
                 let mut stage = stage.into_endpoint();
                 async {
-                    let [mut deploy,mut deploy_b,mut deploy_ui,mut rollback,mut metadata] = stage.par()?;
+                    let [mut deploy,mut deploy_b,mut deploy_ui,mut rollback,mut rollback_b,mut rollback_ui,mut metadata] = stage.par()?;
                     async { deploy.send::<Closed<STAGING_SERVICE>>(&()).await?; };
                     async { deploy_b.send::<Closed<{ backend_release::STAGE_CLOSED }>>(&()).await?; };
                     async { deploy_ui.send::<Closed<{ frontend_release::STAGE_CLOSED }>>(&()).await?; };
                     async { rollback.send::<Closed<STAGING_ENV>>(&()).await?; };
+                    async { rollback_b.send::<Closed<ROLLBACK_B_CLOSED>>(&()).await?; };
+                    async { rollback_ui.send::<Closed<ROLLBACK_UI_CLOSED>>(&()).await?; };
                     async { metadata.send::<FileExit>(&status).await?; };
                     Ok::<(),ShellError>(())
                 }.await?;
@@ -1200,6 +1305,8 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 Ok::<(),ShellError>(())
             };
             async {
+                let mut rollback_a_results = stage.recv::<Loan<A_ROLLBACK_RESULTS>>().await?;
+                let mut rollback_b_results = stage.recv::<Loan<B_ROLLBACK_RESULTS>>().await?;
                 let mut last_stage: Option<Value> = None;
                 let mut last_b_stage: Option<Value> = None;
                 let mut last_ui_stage: Option<Value> = None;
@@ -1245,7 +1352,14 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             } else {
                                 json!({"success":false,"status":"no_failed_deployment","service":"service_b"})
                             };
-                            stage.send::<backend_release::RolledBack>(&encode(&result)?.as_slice()).await?;
+                            let report = encode(&result)?;
+                            stage.send::<backend_release::RolledBack>(&report.as_slice()).await?;
+                            async {
+                                let [mut b, mut ui] = rollback_b_results.par()?;
+                                async { b.send::<RollbackBForB>(&report.as_slice()).await?; };
+                                async { ui.send::<RollbackBForUi>(&report.as_slice()).await?; };
+                                Ok::<(), ShellError>(())
+                            }.await?;
                             continue;
                         }
                         backend_release::RegistrationTest::LOGICAL_LABEL => {
@@ -1301,7 +1415,9 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             } else {
                                 json!({"success":false,"status":"no_failed_deployment","service":"frontend_dev"})
                             };
-                            stage.send::<frontend_release::RolledBack>(&encode(&result)?.as_slice()).await?;
+                            let report = encode(&result)?;
+                            stage.send::<frontend_release::RolledBack>(&report.as_slice()).await?;
+                            stage.send::<RollbackUiForUi>(&report.as_slice()).await?;
                             continue;
                         }
                         frontend_release::RegistrationTest::LOGICAL_LABEL => {
@@ -1352,7 +1468,15 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             } else {
                                 json!({"success":false,"status":"no_failed_deployment","service":"service_a"})
                             };
-                            stage.send::<RolledBack>(&encode(&result)?.as_slice()).await?;
+                            let report = encode(&result)?;
+                            stage.send::<RolledBack>(&report.as_slice()).await?;
+                            async {
+                                let [mut a, mut b, mut ui] = rollback_a_results.par()?;
+                                async { a.send::<RollbackAForA>(&report.as_slice()).await?; };
+                                async { b.send::<RollbackAForB>(&report.as_slice()).await?; };
+                                async { ui.send::<RollbackAForUi>(&report.as_slice()).await?; };
+                                Ok::<(), ShellError>(())
+                            }.await?;
                             continue;
                         }
                         RegistrationTest::LOGICAL_LABEL => {
@@ -1371,6 +1495,28 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         <Closed<STAGING_ENV>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<STAGING_ENV>>().await?;
+                            async {
+                                let [mut a, mut b, mut ui] = rollback_a_results.par()?;
+                                async { a.send::<RollbackAForA>(&[].as_slice()).await?; };
+                                async { b.send::<RollbackAForB>(&[].as_slice()).await?; };
+                                async { ui.send::<RollbackAForUi>(&[].as_slice()).await?; };
+                                Ok::<(), ShellError>(())
+                            }.await?;
+                            continue;
+                        }
+                        <Closed<ROLLBACK_B_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<ROLLBACK_B_CLOSED>>().await?;
+                            async {
+                                let [mut b, mut ui] = rollback_b_results.par()?;
+                                async { b.send::<RollbackBForB>(&[].as_slice()).await?; };
+                                async { ui.send::<RollbackBForUi>(&[].as_slice()).await?; };
+                                Ok::<(), ShellError>(())
+                            }.await?;
+                            continue;
+                        }
+                        <Closed<ROLLBACK_UI_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<ROLLBACK_UI_CLOSED>>().await?;
+                            stage.send::<RollbackUiForUi>(&[].as_slice()).await?;
                             continue;
                         }
                         <Loan<STAGING_ENV>>::LOGICAL_LABEL => {
@@ -1687,8 +1833,8 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 }
                 Ok::<(), ShellError>(())
             };
-            async { file_metadata::run(&mut b_data, b_file, B_FILES).await };
-            async { file_metadata::run(&mut ui_data, ui_file, UI_FILES).await };
+            async { file_metadata::run(&mut b_data, b_file, [B_FILES[0], B_FILES[1]]).await };
+            async { file_metadata::run(&mut ui_data, ui_file, [UI_FILES[0], UI_FILES[1]]).await };
             async {
                 private_io::run(&mut b_io, PrivateFs::new(b_terminal, bus, &B_FILES)).await
             };
@@ -1703,13 +1849,16 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                     .write_as::<Edit<B_FILE>>(&mut request)
                     .read_as::<Defined<B_FILE>>(&mut reply)
                     .file(B_FILES[1])?.write_as::<BuildB>(&mut build).read_as::<BuiltB>(&mut built);
-                let files = ChoreoFsFiles::new(b_vm).file(edit)?;
+                let notices = b_vm.recv::<Loan<B_NOTICES>>().await?;
+                let notices = ChoreoFsFile::new(B_FILES[2], notices).file(B_FILES[3])?.file(B_FILES[4])?.file(B_FILES[5])?.file(B_FILES[6])?.file(B_FILES[7])?;
+                let files = ChoreoFsFiles::new(b_vm).file(edit)?.file(notices)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
                 let guest = storage.init(wash, GuestMemory::new(&mut memory), files)?;
                 let (exit, files) = guest.run().await?;
                 let status = exit.status() as i32;
-                let (mut b_vm, (edit, ())) = files.into_parts();
+                let (mut b_vm, (notices,(edit, ()))) = files.into_parts();
+                notices.into_endpoint().send::<FileExit>(&status).await?;
                 let mut file = edit.into_endpoint();
                 file.send::<Closed<B_CLOSED>>(&()).await?;
                 file.send::<Closed<BUILDER_B>>(&()).await?;
@@ -1726,13 +1875,16 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                     .write_as::<Edit<UI_FILE>>(&mut request)
                     .read_as::<Defined<UI_FILE>>(&mut reply)
                     .file(UI_FILES[1])?.write_as::<BuildUi>(&mut build).read_as::<BuiltUi>(&mut built);
-                let files = ChoreoFsFiles::new(ui_vm).file(edit)?;
+                let notices = ui_vm.recv::<Loan<UI_NOTICES>>().await?;
+                let notices = ChoreoFsFile::new(UI_FILES[2], notices).file(UI_FILES[3])?.file(UI_FILES[4])?.file(UI_FILES[5])?.file(UI_FILES[6])?.file(UI_FILES[7])?.file(UI_FILES[8])?;
+                let files = ChoreoFsFiles::new(ui_vm).file(edit)?.file(notices)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
                 let guest = storage.init(wash, GuestMemory::new(&mut memory), files)?;
                 let (exit, files) = guest.run().await?;
                 let status = exit.status() as i32;
-                let (mut ui_vm, (edit, ())) = files.into_parts();
+                let (mut ui_vm, (notices,(edit, ()))) = files.into_parts();
+                notices.into_endpoint().send::<FileExit>(&status).await?;
                 let mut file = edit.into_endpoint();
                 file.send::<Closed<UI_CLOSED>>(&()).await?;
                 file.send::<Closed<UI_BUILD_CLOSED>>(&()).await?;
@@ -1741,9 +1893,13 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 ui_vm.send::<Loan<UI_FILE>>(file).await?;
                 Ok::<(), ShellError>(())
             };
+            async { notices::a(a_notice_data, a_notices).await };
+            async { notices::b(b_notice_data, b_notices).await };
+            async { notices::ui(ui_notice_data, ui_notices).await };
+            async { notices::ops(ops_notice_data, ops_notices).await };
             async { file_metadata::run(&mut db_data, database, DB_FILES).await };
             async {
-                file_metadata::run(&mut a_data, a_file, A_FILES).await?;
+                file_metadata::run(&mut a_data, a_file, [A_FILES[0], A_FILES[1], A_FILES[2]]).await?;
                 async {
                     let [mut a, mut b, mut ui] = a_data.par()?;
                     async {
@@ -1806,13 +1962,16 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                     .file(A_FILES[2])?
                     .write_as::<Edit<A_FILE>>(&mut edit)
                     .read_as::<Defined<A_FILE>>(&mut defined);
-                let files = ChoreoFsFiles::new(a_vm).file(service)?;
+                let notices = a_vm.recv::<Loan<A_NOTICES>>().await?;
+                let notices = ChoreoFsFile::new(A_FILES[3], notices).file(A_FILES[4])?.file(A_FILES[5])?.file(A_FILES[6])?;
+                let files = ChoreoFsFiles::new(a_vm).file(service)?.file(notices)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
                 let guest = storage.init(wash, GuestMemory::new(&mut memory), files)?;
                 let (exit, files) = guest.run().await?;
                 let status = exit.status() as i32;
-                let (mut vm, (service, ())) = files.into_parts();
+                let (mut vm, (notices,(service, ()))) = files.into_parts();
+                notices.into_endpoint().send::<FileExit>(&status).await?;
                 let mut service = service.into_endpoint();
                 service.send::<Closed<A_CLOSED>>(&()).await?;
                 service.send::<FileExit>(&status).await?;

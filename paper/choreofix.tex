@@ -607,9 +607,20 @@ installed. Across nineteen scripted trials on this executable the simulator
 recorded 223 effects and zero violations. EPF checked 114,917 observations.
 We matched both UI deployment attempts, one rollback and one registration
 to Endpoint receives and shell replies. Twenty-three further UI requests
-produced no effect. Outcome notifications and live 8H qualification remain
-open. See \path{analysis/8h-platform-release.json} for the release evidence
+produced no effect. See \path{analysis/8h-platform-release.json} for the release evidence
 and \path{analysis/8h-frontend-integration.json} for the observed build overlap.
+
+On a subsequent executable, seven scripted wash guests could read the
+test and rollback results from their own service files. The 29 integration
+tests produced 116 deliveries to the three developers and DevOps. Four
+rollbacks produced nine deliveries to affected developers. All four readers
+saw the same receipt for B's failed test. The UI developer read its
+rollback receipt again after a duplicate request produced no further effect.
+A developer could exit with unread results while the remaining participants
+continued. Nineteen trials accounted for 223 simulator effects and 122,095
+EPF observations. One trial registered all three services. The others tested
+specific orders and recovery paths. Live 8H qualification remains open.
+See \path{analysis/8h-outcome-deliveries.json}.
 
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid

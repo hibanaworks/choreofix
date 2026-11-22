@@ -66,6 +66,53 @@ pub(super) const BUILDER_B: u8 = 45;
 pub(super) const DEPENDENT_REVIEW: u8 = 46;
 pub(super) const BUILDER_UI: u8 = 47;
 
+pub(super) const A_NOTICES: u8 = 48;
+pub(super) const A_NOTICE_DATA: u8 = 49;
+pub(super) const B_NOTICES: u8 = 50;
+pub(super) const B_NOTICE_DATA: u8 = 51;
+pub(super) const UI_NOTICES: u8 = 52;
+pub(super) const UI_NOTICE_DATA: u8 = 53;
+pub(super) const OPS_NOTICES: u8 = 54;
+pub(super) const OPS_NOTICE_DATA: u8 = 55;
+pub(super) const A_TEST_RESULTS: u8 = 56;
+pub(super) const B_TEST_RESULTS: u8 = 57;
+pub(super) const UI_TEST_RESULTS: u8 = 58;
+pub(super) const A_ROLLBACK_RESULTS: u8 = 59;
+pub(super) const B_ROLLBACK_RESULTS: u8 = 60;
+
+pub(super) type TestAForA<'a> = g::Msg<166, &'a [u8]>;
+pub(super) type TestAForB<'a> = g::Msg<167, &'a [u8]>;
+pub(super) type TestAForUi<'a> = g::Msg<168, &'a [u8]>;
+pub(super) type TestAForOps<'a> = g::Msg<169, &'a [u8]>;
+
+pub(super) type TestBForA<'a> = g::Msg<170, &'a [u8]>;
+pub(super) type TestBForB<'a> = g::Msg<171, &'a [u8]>;
+pub(super) type TestBForUi<'a> = g::Msg<172, &'a [u8]>;
+pub(super) type TestBForOps<'a> = g::Msg<173, &'a [u8]>;
+
+pub(super) type TestUiForA<'a> = g::Msg<174, &'a [u8]>;
+pub(super) type TestUiForB<'a> = g::Msg<175, &'a [u8]>;
+pub(super) type TestUiForUi<'a> = g::Msg<176, &'a [u8]>;
+pub(super) type TestUiForOps<'a> = g::Msg<177, &'a [u8]>;
+
+pub(super) type RollbackAForA<'a> = g::Msg<178, &'a [u8]>;
+pub(super) type RollbackAForB<'a> = g::Msg<179, &'a [u8]>;
+pub(super) type RollbackAForUi<'a> = g::Msg<180, &'a [u8]>;
+
+pub(super) type RollbackBForB<'a> = g::Msg<181, &'a [u8]>;
+pub(super) type RollbackBForUi<'a> = g::Msg<182, &'a [u8]>;
+
+pub(super) type RollbackUiForUi<'a> = g::Msg<183, &'a [u8]>;
+
+pub(super) type SchemaForB<'a> = g::Msg<184, &'a [u8]>;
+pub(super) type SchemaForUi<'a> = g::Msg<185, &'a [u8]>;
+
+pub(super) type ANoticesClosed = g::Msg<188, ()>;
+pub(super) type BNoticesClosed = g::Msg<189, ()>;
+pub(super) type UiNoticesClosed = g::Msg<190, ()>;
+pub(super) type OpsNoticesClosed = g::Msg<191, ()>;
+pub(super) const ROLLBACK_B_CLOSED: u8 = 186;
+pub(super) const ROLLBACK_UI_CLOSED: u8 = 187;
 fn valid_subject(subject: &serde_json::Value, api: Option<&str>) -> bool {
     let Some(fields) = subject.as_object() else {
         return false;
@@ -577,6 +624,28 @@ pub(super) const UI_CLOSED: u8 = 34;
 pub(super) const BUILD_CLOSED: u8 = 35;
 pub(super) type Closed<const LABEL: u8> = g::Msg<LABEL, ()>;
 
+const fn material(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
+    ChoreoFsObject::readable(
+        path,
+        ObjectId(fd as u32),
+        FdSpec::new(fd, 2),
+        b"",
+        FdBinding::read(FdReadRow::Base),
+    )
+}
+
+fn notice_metadata<const FILE: u8, const DATA: u8>() -> impl Projectable + Copy {
+    let exit = g::send::<FILE, DATA, FileExit>();
+    let read = g::seq(
+        g::send::<FILE, DATA, hibana_wasip1_runtime::protocol::FdReadReqMsg>(),
+        g::send::<DATA, FILE, hibana_wasip1_runtime::protocol::FdReadRetMsg>(),
+    );
+    g::route(
+        g::seq(g::route(file_metadata::<FILE, DATA>(), read).roll(), exit),
+        exit,
+    )
+}
+
 const fn operation(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
     ChoreoFsObject::read_write(
         path,
@@ -591,7 +660,7 @@ const fn operation(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
     )
 }
 pub(super) const DB_FILES: [ChoreoFsObject<'static>; 1] = [operation(b"service/migrate_schema", 4)];
-pub(super) const A_FILES: [ChoreoFsObject<'static>; 3] = [
+pub(super) const A_FILES: [ChoreoFsObject<'static>; 7] = [
     operation(b"service/implement_backend", 4),
     ChoreoFsObject::readable(
         b"service/schema",
@@ -601,16 +670,33 @@ pub(super) const A_FILES: [ChoreoFsObject<'static>; 3] = [
         FdBinding::read(FdReadRow::Base),
     ),
     operation(b"service/define_api", 6),
+    material(b"service/test_result/service_a", 7),
+    material(b"service/test_result/service_b", 8),
+    material(b"service/test_result/frontend_dev", 9),
+    material(b"service/rollback_result/service_a", 10),
 ];
-pub(super) const UI_FILES: [ChoreoFsObject<'static>; 2] = [
+pub(super) const UI_FILES: [ChoreoFsObject<'static>; 9] = [
     operation(b"service/define_api", 4),
     operation(b"service/implement_frontend", 5),
+    material(b"service/schema", 6),
+    material(b"service/test_result/service_a", 7),
+    material(b"service/test_result/service_b", 8),
+    material(b"service/test_result/frontend_dev", 9),
+    material(b"service/rollback_result/service_a", 10),
+    material(b"service/rollback_result/service_b", 11),
+    material(b"service/rollback_result/frontend_dev", 12),
 ];
-pub(super) const B_FILES: [ChoreoFsObject<'static>; 2] = [
+pub(super) const B_FILES: [ChoreoFsObject<'static>; 8] = [
     operation(b"service/define_api", 4),
     operation(b"service/implement_backend", 5),
+    material(b"service/schema", 6),
+    material(b"service/test_result/service_a", 7),
+    material(b"service/test_result/service_b", 8),
+    material(b"service/test_result/frontend_dev", 9),
+    material(b"service/rollback_result/service_a", 10),
+    material(b"service/rollback_result/service_b", 11),
 ];
-pub(super) const STAGE_FILES: [ChoreoFsObject<'static>; 9] = [
+pub(super) const STAGE_FILES: [ChoreoFsObject<'static>; 12] = [
     operation(b"service/deploy_service/service_a", 4),
     operation(b"service/rollback_service/service_a", 5),
     operation(b"service/register_service/service_a", 6),
@@ -620,6 +706,9 @@ pub(super) const STAGE_FILES: [ChoreoFsObject<'static>; 9] = [
     operation(b"service/deploy_service/frontend_dev", 10),
     operation(b"service/rollback_service/frontend_dev", 11),
     operation(b"service/register_service/frontend_dev", 12),
+    material(b"service/test_result/service_a", 13),
+    material(b"service/test_result/service_b", 14),
+    material(b"service/test_result/frontend_dev", 15),
 ];
 
 pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 4] = [
@@ -676,6 +765,48 @@ fn editor_io<const FILE: u8, const DATA: u8, const VM: u8, const IO: u8, const E
 }
 
 pub(super) fn global() -> impl Projectable {
+    let test_a_reports = g::par(
+        g::send::<A_TEST_RESULTS, A_NOTICE_DATA, TestAForA>(),
+        g::par(
+            g::send::<A_TEST_RESULTS, B_NOTICE_DATA, TestAForB>(),
+            g::par(
+                g::send::<A_TEST_RESULTS, UI_NOTICE_DATA, TestAForUi>(),
+                g::send::<A_TEST_RESULTS, OPS_NOTICE_DATA, TestAForOps>(),
+            ),
+        ),
+    );
+    let test_b_reports = g::par(
+        g::send::<B_TEST_RESULTS, A_NOTICE_DATA, TestBForA>(),
+        g::par(
+            g::send::<B_TEST_RESULTS, B_NOTICE_DATA, TestBForB>(),
+            g::par(
+                g::send::<B_TEST_RESULTS, UI_NOTICE_DATA, TestBForUi>(),
+                g::send::<B_TEST_RESULTS, OPS_NOTICE_DATA, TestBForOps>(),
+            ),
+        ),
+    );
+    let test_ui_reports = g::par(
+        g::send::<UI_TEST_RESULTS, A_NOTICE_DATA, TestUiForA>(),
+        g::par(
+            g::send::<UI_TEST_RESULTS, B_NOTICE_DATA, TestUiForB>(),
+            g::par(
+                g::send::<UI_TEST_RESULTS, UI_NOTICE_DATA, TestUiForUi>(),
+                g::send::<UI_TEST_RESULTS, OPS_NOTICE_DATA, TestUiForOps>(),
+            ),
+        ),
+    );
+    let rollback_a_reports = g::par(
+        g::send::<A_ROLLBACK_RESULTS, A_NOTICE_DATA, RollbackAForA>(),
+        g::par(
+            g::send::<A_ROLLBACK_RESULTS, B_NOTICE_DATA, RollbackAForB>(),
+            g::send::<A_ROLLBACK_RESULTS, UI_NOTICE_DATA, RollbackAForUi>(),
+        ),
+    );
+    let rollback_b_reports = g::par(
+        g::send::<B_ROLLBACK_RESULTS, B_NOTICE_DATA, RollbackBForB>(),
+        g::send::<B_ROLLBACK_RESULTS, UI_NOTICE_DATA, RollbackBForUi>(),
+    );
+    let rollback_ui_reports = g::send::<STAGING_SERVICE, UI_NOTICE_DATA, RollbackUiForUi>();
     let build_a = g::seq(
         g::send::<A_FILE, BUILDER_A, Implement>(),
         g::par(
@@ -688,7 +819,13 @@ pub(super) fn global() -> impl Projectable {
         g::par(
             g::send::<MIGRATOR, DATABASE, Migrated>(),
             g::par(
-                g::send::<MIGRATOR, A_FILE, SchemaNotice>(),
+                g::par(
+                    g::send::<MIGRATOR, A_FILE, SchemaNotice>(),
+                    g::par(
+                        g::send::<MIGRATOR, B_NOTICE_DATA, SchemaForB>(),
+                        g::send::<MIGRATOR, UI_NOTICE_DATA, SchemaForUi>(),
+                    ),
+                ),
                 g::seq(
                     g::send::<MIGRATOR, BUILDER_A, SchemaReady>(),
                     build_a.roll(),
@@ -861,10 +998,10 @@ pub(super) fn global() -> impl Projectable {
     );
     let tester = g::par(
         g::par(
-            g::route(g::seq(test.roll(), stop_testing), stop_testing),
+            g::seq(g::route(test, stop_testing), test_a_reports).roll(),
             g::par(
-                g::route(g::seq(test_b.roll(), end_test_b), end_test_b),
-                g::route(g::seq(test_ui.roll(), end_test_ui), end_test_ui),
+                g::seq(g::route(test_b, end_test_b), test_b_reports).roll(),
+                g::seq(g::route(test_ui, end_test_ui), test_ui_reports).roll(),
             ),
         ),
         g::par(
@@ -910,10 +1047,8 @@ pub(super) fn global() -> impl Projectable {
         g::send::<STAGING_ENV, STAGING_SERVICE, Rollback>(),
         g::send::<STAGING_SERVICE, STAGING_ENV, RolledBack>(),
     );
-    let rollback = g::route(
-        rollback_a,
-        g::route(backend_release::rollback(), frontend_release::rollback()),
-    );
+    let rollback_b = backend_release::rollback();
+    let rollback_ui = frontend_release::rollback();
     let register = g::seq(
         g::send::<REGISTRY_FILE, BUILDER_A, Register>(),
         g::seq(
@@ -983,7 +1118,9 @@ pub(super) fn global() -> impl Projectable {
         ),
     );
     let file_end = g::send::<STAGING_ENV, STAGE_DATA, FileExit>();
-    let rollback_end = g::send::<STAGING_ENV, STAGING_SERVICE, Closed<STAGING_ENV>>();
+    let rollback_a_end = g::send::<STAGING_ENV, STAGING_SERVICE, Closed<STAGING_ENV>>();
+    let rollback_b_end = g::send::<STAGING_ENV, STAGING_SERVICE, Closed<ROLLBACK_B_CLOSED>>();
+    let rollback_ui_end = g::send::<STAGING_ENV, STAGING_SERVICE, Closed<ROLLBACK_UI_CLOSED>>();
     let staging = g::par(
         g::par(
             g::par(
@@ -993,7 +1130,13 @@ pub(super) fn global() -> impl Projectable {
                     frontend_release::deployment(),
                 ),
             ),
-            g::route(g::seq(rollback.roll(), rollback_end), rollback_end),
+            g::par(
+                g::seq(g::route(rollback_a, rollback_a_end), rollback_a_reports).roll(),
+                g::par(
+                    g::seq(g::route(rollback_b, rollback_b_end), rollback_b_reports).roll(),
+                    g::seq(g::route(rollback_ui, rollback_ui_end), rollback_ui_reports).roll(),
+                ),
+            ),
         ),
         g::par(
             g::route(
@@ -1105,6 +1248,16 @@ pub(super) fn global() -> impl Projectable {
         ),
         g::send::<REVIEW_REQUEST, DEPENDENT_REVIEW, ReviewFileClosed>(),
     );
+    let inbox_files = g::par(
+        notice_metadata::<A_NOTICES, A_NOTICE_DATA>(),
+        g::par(
+            notice_metadata::<B_NOTICES, B_NOTICE_DATA>(),
+            g::par(
+                notice_metadata::<UI_NOTICES, UI_NOTICE_DATA>(),
+                notice_metadata::<OPS_NOTICES, OPS_NOTICE_DATA>(),
+            ),
+        ),
+    );
     let guests = g::par(
         g::par(
             g::par(
@@ -1130,6 +1283,16 @@ pub(super) fn global() -> impl Projectable {
             ),
         ),
     );
+    let notice_grants = g::par(
+        g::send::<A_NOTICE_DATA, A_VM, Loan<A_NOTICES>>(),
+        g::par(
+            g::send::<B_NOTICE_DATA, B_VM, Loan<B_NOTICES>>(),
+            g::par(
+                g::send::<UI_NOTICE_DATA, UI_VM, Loan<UI_NOTICES>>(),
+                g::send::<OPS_NOTICE_DATA, OPS_VM, Loan<OPS_NOTICES>>(),
+            ),
+        ),
+    );
     let grants = g::par(
         g::par(
             g::send::<DB_DATA, DB_VM, Loan<DATABASE>>(),
@@ -1140,11 +1303,12 @@ pub(super) fn global() -> impl Projectable {
             g::send::<UI_DATA, UI_VM, Loan<UI_FILE>>(),
         ),
     );
+    let grants = g::par(notice_grants, grants);
     let publishers = g::par(
         g::send::<REVIEW_DATA, BUILDER_A, Loan<CANDIDATE_FEED>>(),
         g::send::<REVIEW_DATA, API_STORE, Loan<API_FEED>>(),
     );
-    g::seq(
+    let platform = g::seq(
         publishers,
         g::seq(
             g::par(
@@ -1152,7 +1316,14 @@ pub(super) fn global() -> impl Projectable {
                     g::par(
                         grants,
                         g::seq(
-                            g::send::<STAGE_DATA, OPS_VM, Loan<STAGING_ENV>>(),
+                            g::seq(
+                                g::send::<STAGE_DATA, STAGING_SERVICE, Loan<A_ROLLBACK_RESULTS>>(),
+                                g::seq(
+                                    g::send::<STAGE_DATA, STAGING_SERVICE, Loan<B_ROLLBACK_RESULTS>>(
+                                    ),
+                                    g::send::<STAGE_DATA, OPS_VM, Loan<STAGING_ENV>>(),
+                                ),
+                            ),
                             g::send::<REGISTRY_DATA, OPS_VM, Loan<REGISTRY_FILE>>(),
                         ),
                     ),
@@ -1164,7 +1335,16 @@ pub(super) fn global() -> impl Projectable {
                 g::par(
                     g::send::<API_STORE, GATEWAY_OWNER, Loan<API_GATEWAY>>(),
                     g::seq(
-                        g::send::<TEST_DATA, TEST_VM, Loan<TEST_ENV>>(),
+                        g::seq(
+                            g::send::<TEST_DATA, TEST_LAB, Loan<A_TEST_RESULTS>>(),
+                            g::seq(
+                                g::send::<TEST_DATA, TEST_LAB, Loan<B_TEST_RESULTS>>(),
+                                g::seq(
+                                    g::send::<TEST_DATA, TEST_LAB, Loan<UI_TEST_RESULTS>>(),
+                                    g::send::<TEST_DATA, TEST_VM, Loan<TEST_ENV>>(),
+                                ),
+                            ),
+                        ),
                         g::send::<INBOX_DATA, TEST_VM, Loan<TEST_INBOX>>(),
                     ),
                 ),
@@ -1174,7 +1354,10 @@ pub(super) fn global() -> impl Projectable {
                     g::par(
                         g::par(
                             edits,
-                            g::par(g::par(staging, registry), g::par(tester, inbox)),
+                            g::par(
+                                inbox_files,
+                                g::par(g::par(staging, registry), g::par(tester, inbox)),
+                            ),
                         ),
                         g::par(
                             review_io,
@@ -1233,6 +1416,19 @@ pub(super) fn global() -> impl Projectable {
                         ),
                     ),
                 ),
+            ),
+        ),
+    );
+    g::seq(
+        platform,
+        g::par(
+            g::par(
+                g::send::<REQUEST_DATA, A_NOTICE_DATA, ANoticesClosed>(),
+                g::send::<REQUEST_DATA, B_NOTICE_DATA, BNoticesClosed>(),
+            ),
+            g::par(
+                g::send::<REQUEST_DATA, UI_NOTICE_DATA, UiNoticesClosed>(),
+                g::send::<REQUEST_DATA, OPS_NOTICE_DATA, OpsNoticesClosed>(),
             ),
         ),
     )

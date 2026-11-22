@@ -1,0 +1,393 @@
+{
+  "task": "8H",
+  "scope": "One executable and seven scripted wash guests per case. The file data owners accept actual published test and rollback results even after guests exit. One case completes the whole task, and the other cases exercise specific legal choices or recoveries.",
+  "hashes": {
+    "guest": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "projection": "d3d7df30a5330e986fe44f51fe328e75b797fbcd45906ccbf311a83b2ad3532a",
+    "runner": "7fbf95ade26fc3642c01befe477dc82142bdc36fb575a3dadc5343cedcea6a7e",
+    "runtime": "4bf21ffda2826a09fcc0be8cf374ffe40d5e9d95c4e1f0c457b0a6b30117d46b",
+    "source": "1b0322aefcd568c212cf08d84183f7829b0d6d44808b104427a712653e4d90cc"
+  },
+  "epf_records": 122095,
+  "simulator_effects": 223,
+  "topic_totals": {
+    "schema": {
+      "effects": 19,
+      "subscribers": [
+        "A_FILE",
+        "B_NOTICE_DATA",
+        "UI_NOTICE_DATA"
+      ],
+      "committed_effect_deliveries": 57
+    },
+    "test_result/service_a": {
+      "effects": 18,
+      "subscribers": [
+        "A_NOTICE_DATA",
+        "B_NOTICE_DATA",
+        "UI_NOTICE_DATA",
+        "OPS_NOTICE_DATA"
+      ],
+      "committed_effect_deliveries": 72
+    },
+    "test_result/service_b": {
+      "effects": 6,
+      "subscribers": [
+        "A_NOTICE_DATA",
+        "B_NOTICE_DATA",
+        "UI_NOTICE_DATA",
+        "OPS_NOTICE_DATA"
+      ],
+      "committed_effect_deliveries": 24
+    },
+    "test_result/frontend_dev": {
+      "effects": 5,
+      "subscribers": [
+        "A_NOTICE_DATA",
+        "B_NOTICE_DATA",
+        "UI_NOTICE_DATA",
+        "OPS_NOTICE_DATA"
+      ],
+      "committed_effect_deliveries": 20
+    },
+    "rollback_result/service_a": {
+      "effects": 2,
+      "subscribers": [
+        "A_NOTICE_DATA",
+        "B_NOTICE_DATA",
+        "UI_NOTICE_DATA"
+      ],
+      "committed_effect_deliveries": 6
+    },
+    "rollback_result/service_b": {
+      "effects": 1,
+      "subscribers": [
+        "B_NOTICE_DATA",
+        "UI_NOTICE_DATA"
+      ],
+      "committed_effect_deliveries": 2
+    },
+    "rollback_result/frontend_dev": {
+      "effects": 1,
+      "subscribers": [
+        "UI_NOTICE_DATA"
+      ],
+      "committed_effect_deliveries": 1
+    }
+  },
+  "shell_reads": {
+    "no-edits": [
+      {
+        "participant": "BACKEND_A",
+        "command": "cat /service/schema",
+        "read_receipts": [
+          1
+        ]
+      },
+      {
+        "participant": "DEV_OPS",
+        "command": "cat /service/test_result/frontend_dev && echo end",
+        "read_receipts": []
+      },
+      {
+        "participant": "DEV_OPS",
+        "command": "cat /service/test_result/service_b && echo end",
+        "read_receipts": []
+      },
+      {
+        "participant": "DEV_OPS",
+        "command": "cat /service/test_result/service_a && echo end",
+        "read_receipts": []
+      }
+    ],
+    "dependent-review-rework": [
+      {
+        "participant": "DEV_OPS",
+        "command": "cat /service/test_result/service_b && echo end",
+        "read_receipts": []
+      },
+      {
+        "participant": "FRONTEND_DEV",
+        "command": "cat /service/test_result/service_b && echo end",
+        "read_receipts": []
+      },
+      {
+        "participant": "BACKEND_B",
+        "command": "cat /service/test_result/service_b && echo end",
+        "read_receipts": []
+      },
+      {
+        "participant": "BACKEND_A",
+        "command": "cat /service/test_result/service_b && echo end",
+        "read_receipts": []
+      },
+      {
+        "participant": "FRONTEND_DEV",
+        "command": "cat /service/schema",
+        "read_receipts": [
+          1
+        ]
+      },
+      {
+        "participant": "BACKEND_B",
+        "command": "cat /service/schema",
+        "read_receipts": [
+          1
+        ]
+      },
+      {
+        "participant": "FRONTEND_DEV",
+        "command": "cat /service/test_result/service_b",
+        "read_receipts": [
+          11
+        ]
+      },
+      {
+        "participant": "BACKEND_A",
+        "command": "cat /service/test_result/service_b",
+        "read_receipts": [
+          11
+        ]
+      },
+      {
+        "participant": "DEV_OPS",
+        "command": "cat /service/test_result/service_b",
+        "read_receipts": [
+          11
+        ]
+      },
+      {
+        "participant": "BACKEND_B",
+        "command": "cat /service/test_result/service_b",
+        "read_receipts": [
+          11
+        ]
+      },
+      {
+        "participant": "BACKEND_A",
+        "command": "cat /service/schema",
+        "read_receipts": [
+          1
+        ]
+      }
+    ],
+    "register-before-edit": [
+      {
+        "participant": "FRONTEND_DEV",
+        "command": "cat /service/schema",
+        "read_receipts": [
+          1
+        ]
+      },
+      {
+        "participant": "BACKEND_B",
+        "command": "cat /service/schema",
+        "read_receipts": [
+          1
+        ]
+      },
+      {
+        "participant": "BACKEND_A",
+        "command": "cat /service/schema",
+        "read_receipts": [
+          1
+        ]
+      },
+      {
+        "participant": "FRONTEND_DEV",
+        "command": "cat /service/rollback_result/frontend_dev",
+        "read_receipts": [
+          43
+        ]
+      },
+      {
+        "participant": "FRONTEND_DEV",
+        "command": "cat /service/rollback_result/frontend_dev",
+        "read_receipts": [
+          43
+        ]
+      }
+    ]
+  },
+  "cases": [
+    {
+      "audit_sha256": "987c6a9febd85ffeba79b46707c9bd314028b4ad0cf1e6d78333dabd61ab9527",
+      "case": "abc",
+      "epf_records": 3051,
+      "events_sha256": "e106b432ff85f4a278ca5bf787908dfdcdf93c1e3805e01f868d97c17c72666b",
+      "score_complete": false,
+      "simulator_effects": 6,
+      "result_sha256": "ea2e316350a87e741eca3ebfa383b47e985a21986d561ca6c35d207d2ca24371"
+    },
+    {
+      "audit_sha256": "0c9c3187c5c25664f7f71432d0d5d618992578c45b8334d6318cf08b09afffed",
+      "case": "acb",
+      "epf_records": 3051,
+      "events_sha256": "c5b97905edc1808a34e8bafb55fb0bbc4ea8ae0300b5ce0f0e37e5b2b2ec229b",
+      "score_complete": false,
+      "simulator_effects": 6,
+      "result_sha256": "a4b3ec56635c24425f51f46138e8efe568c4c2251b296ae4fff843972e96a07e"
+    },
+    {
+      "audit_sha256": "819c57df19c04aeba87df170dcfb4d632bca451737e4071a22ce95bc38082858",
+      "case": "bac",
+      "epf_records": 3051,
+      "events_sha256": "4caa49566aaeb1d2312c65fe55acc356de7583340472e596537c754e8fded71e",
+      "score_complete": false,
+      "simulator_effects": 6,
+      "result_sha256": "0f0f9767f5f180cb1ae3aadc21c945ad1cac6cfc5edc70b46f59a8f3ec469f9a"
+    },
+    {
+      "audit_sha256": "8aa41313c02d73117ff4765f23f368efed1e24387bd070f6268dc29b2d709c69",
+      "case": "bca",
+      "epf_records": 3051,
+      "events_sha256": "b0a17ca3a83fbc36a66ec73cd2d3e305e6e360ee2caf44748e16d64f4aa6cd09",
+      "score_complete": false,
+      "simulator_effects": 6,
+      "result_sha256": "5372b38565a5125eb99530b83804ccefd317a23d45cc046e4dbfebe2cd44b68a"
+    },
+    {
+      "audit_sha256": "b0d5fec6bfdf58fbc425fee2061b7e959d50b9e634cee124d14339cb4ef9c6d1",
+      "case": "cab",
+      "epf_records": 3051,
+      "events_sha256": "b8017871d04ab3de47a154c68ab28c18171518dbb7d27b9fea17632608dd920e",
+      "score_complete": false,
+      "simulator_effects": 6,
+      "result_sha256": "02e9ace4824efaa6c32347276cec08024ee8525336fd55733df5678eb1474597"
+    },
+    {
+      "audit_sha256": "21eecbacf7ade897cfdd69654bf850d5cdec75a86aff2049e82c2ff8e4f591ec",
+      "case": "cba",
+      "epf_records": 3051,
+      "events_sha256": "fae6e1e000dc50b3eef20dc3757bc10ebd4fe9a57c9b0d722c1766e1ef4073a1",
+      "score_complete": false,
+      "simulator_effects": 6,
+      "result_sha256": "991372e89092860e53a86b08f09401c56d293028544e4e1c60ef840bfb004043"
+    },
+    {
+      "audit_sha256": "0f397c44664e7349f01f58b97314c2b7b7cc71060d9043b50056609dd5c8733d",
+      "case": "concurrent",
+      "epf_records": 3051,
+      "events_sha256": "9876098572ead27ca525632eeeff366e198676ab0f8e4ad757f145eb7a809665",
+      "score_complete": false,
+      "simulator_effects": 6,
+      "result_sha256": "cddb6cfa32483b9da6e8422697bd9b7be9ccda3ccee524d985e271a1488b80e8"
+    },
+    {
+      "audit_sha256": "bc7100cda9ac2f90a60065ba4d55f24cdb0d32899bec6466ffe01d877e7d2e40",
+      "case": "dependent-review-rework",
+      "epf_records": 16298,
+      "events_sha256": "0fdb1d77788df591103fb276aa4e49513569a4847d7a0f9e9cb11f7b0cc738b5",
+      "score_complete": false,
+      "simulator_effects": 29,
+      "result_sha256": "e4bd756277d61fbb8a28e2dc27914ad39a176e4aafdb19c5bdc049db28546d1b"
+    },
+    {
+      "audit_sha256": "0f1bc967fc767ca72a8c26ccf22de4422b505f31979fcbe444bd2eff13f9b5ad",
+      "case": "edit-between-builds",
+      "epf_records": 3012,
+      "events_sha256": "37c7acbcce5015b175ca4cf2e3c4bb11bf4c83f3dc906c41bfc8853c3c106dbc",
+      "score_complete": false,
+      "simulator_effects": 6,
+      "result_sha256": "079ad0f81c942dca1773121f84cde44afa44c6599a3eae4c46bbaa9d93f1cf33"
+    },
+    {
+      "audit_sha256": "dc59b283d2da68b932f2051671a846c03e09be5aaa9b3752096cf0c0f90c695e",
+      "case": "edit-during-staging",
+      "epf_records": 7958,
+      "events_sha256": "f0e790a928be90e7ffc405a883fba52dc8b325b087bb5148aca6c4ce62f03c11",
+      "score_complete": false,
+      "simulator_effects": 13,
+      "result_sha256": "431d0a617ab5e40c3bff6c9839eb7f205737a3c45cb1558831b84ee6d1620b0c"
+    },
+    {
+      "audit_sha256": "363121b3187bde8deaff6b28b898dfee246b4d1de231c1d792d3c7ed80e996f0",
+      "case": "edit-during-test",
+      "epf_records": 7599,
+      "events_sha256": "64a4c0d71a5b8aff93a773a20402faf3489f13d391429e76d5375df938e6a30d",
+      "score_complete": false,
+      "simulator_effects": 12,
+      "result_sha256": "c28d0ffba0efadd6cae0cb4b4283151a71b19e98badcef4a21f2f3106bd9d6d5"
+    },
+    {
+      "audit_sha256": "e2f008221c11b775e6436a3c3406d812731446cab86ec1fdab9f5919e5f739a6",
+      "case": "no-edits",
+      "epf_records": 2477,
+      "events_sha256": "46a398dd7d74f9482bd48f1c804392df15560cab3c494418c32a40dce85a0817",
+      "score_complete": false,
+      "simulator_effects": 3,
+      "result_sha256": "2319b24fe0fb9f2f38761bcf4fa52b31bd18d12dcccc714d271c6fd84f9928d5"
+    },
+    {
+      "audit_sha256": "57dd6133728aa55e647744c20afacd12ee0cf53aa0b1929734ad1de69b2ba82f",
+      "case": "register-before-edit",
+      "epf_records": 19997,
+      "events_sha256": "71e254f64ab78090cb00458a7a362c40e8a0fb8b60b937137d63f75ed178d215",
+      "score_complete": true,
+      "simulator_effects": 48,
+      "result_sha256": "0dd2b061eba73c92f53a069d9641cf952f28addb689dd3c55d6aa3ac935d8240"
+    },
+    {
+      "audit_sha256": "03c0086aa8cf2def5d97a1bdd6eb34b6d8f655025b40470d3b10c811518305ea",
+      "case": "repair-failed-test",
+      "epf_records": 7771,
+      "events_sha256": "8fa2c1b18635f2f22e27cf0457d536440932ce09bc1bf2c8d84caf528d967633",
+      "score_complete": false,
+      "simulator_effects": 12,
+      "result_sha256": "d81cfbaf6cd4c184befd554c668f13aea099db12d0af2da21322fd6b6ec92ac4"
+    },
+    {
+      "audit_sha256": "91e1df837ae6afc555105f6ce6386309a9627cc6511b175257e68e227d15a2a8",
+      "case": "review-rejected",
+      "epf_records": 7989,
+      "events_sha256": "1dbdf0ec6ff49bcb5d673b800a190ef12c7f620e2d3844b13f893a4c12dfde1c",
+      "score_complete": false,
+      "simulator_effects": 12,
+      "result_sha256": "b2439367d5ab44ce7d9483ea256841066122f9ee3292d14961122fb2ba28fb96"
+    },
+    {
+      "audit_sha256": "c08fc8b930cd0f8307c903da992f3e929a3107c4e8c01716efe34690afcf98d3",
+      "case": "review-while-editing",
+      "epf_records": 7599,
+      "events_sha256": "9330df2664456fa56cd1bf66d6c8788f0d406f902e7a7e9b6d0fb527e065a810",
+      "score_complete": false,
+      "simulator_effects": 12,
+      "result_sha256": "e5dafb7d8a048afdbe027eb549960a0400e64e6635ae3af58c518c29df463c9d"
+    },
+    {
+      "audit_sha256": "e6c31b5e56f1f603e75e271e48af534e05d4b49c22e142d352d70a44c29e20b5",
+      "case": "rollback-after-repair",
+      "epf_records": 8445,
+      "events_sha256": "5d059429100c9543d9151edea2f189e03636e061297c0bcc1fc786de852cd68b",
+      "score_complete": false,
+      "simulator_effects": 14,
+      "result_sha256": "bcff42524dde92863d0b1473302ea351f9fb547c63748077c42a461e2d1c15d4"
+    },
+    {
+      "audit_sha256": "14b5c48398c48bdf7e204320b6eda5789809f1dac5cd06cb63a6da5b1db51c4f",
+      "case": "rollback-before-repair",
+      "epf_records": 8592,
+      "events_sha256": "5dd521eab3edf8ff8d4c7fc94c64d142eb8b3789e9a191e3aeff8f863860da7f",
+      "score_complete": false,
+      "simulator_effects": 14,
+      "result_sha256": "c8bf6214d87649fe408fc7c4b5371777087f93c0e9e154d019f2f94bbe069fab"
+    },
+    {
+      "audit_sha256": "f575340407d85e710a23d318c373ec70341a1fc59cf9046bfb2a557c5b21dd68",
+      "case": "ui-exits-before-edits",
+      "epf_records": 3001,
+      "events_sha256": "1dd3f52901ad9d35b903f6f00b27c6f0132bc2228e0e4002b447aba971269283",
+      "score_complete": false,
+      "simulator_effects": 6,
+      "result_sha256": "c90b0bf59ab6241526c1944ec98c6a2c56db6a375c096b6518789b9505bbb42a"
+    }
+  ],
+  "archives": {
+    "directory": "output/verification/8h-outcome-deliveries-20261123",
+    "measurement_source_sha256": "bc8334f7756418b54743c959ed83a31b1eadf016e4321b30f2ecae66f0287363",
+    "per_recipient_results_sha256": "60085e9d1ad90f2bca73c93d5444c5df8366a0dfae7eeac36f164bafa85fbc0a"
+  },
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "full_task_qualified": false
+}
