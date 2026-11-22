@@ -1,4 +1,94 @@
 {
+  "shell_status_and_published_results": {
+    "implementation": "b51264f8b26303ff906d1497fd550868c7e5ebba",
+    "runner_src_tree": "17ea9771f8dab7bd77e67ac6af0ba3f93f6301c1",
+    "verifier_sha256": "78383c9e1819ced22d7280d378d992c3c09a4a210db29e2465c86d4e63fb790a",
+    "archive": "output/verification/shell-status-audit-20261122",
+    "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09), macOS arm64",
+    "build": "cargo +stable build --offline --locked --manifest-path tools/runner/Cargo.toml --config 'profile.dev.package.choreofix-experiments.opt-level=2' (debug info and incremental compilation disabled)",
+    "checks": {
+      "rustfmt": "passed",
+      "clippy_all_targets": "passed, -D warnings",
+      "runner_tests_passed": 70,
+      "ignored_integration_tests": 144,
+      "local_test_context": "Pre-existing local changes to oracle/tests.rs were present in the test target. The verifier executable excludes that module."
+    },
+    "task_checker_files": 34,
+    "task_checker_lines_before": 14595,
+    "task_checker_lines_after": 14464,
+    "task_checker_lines_at_start": 19993,
+    "separate_boundary_test_lines": 15023,
+    "separate_boundary_test_files": 34,
+    "mutation_entry_lines_within_task_checkers": 1210,
+    "scope": "Projected operation-file I/O, i32 exit statuses on shell edges, required dining exits, full published score and protocol result. Task-specific receipt-to-effect bindings remain trusted.",
+    "replay": {
+      "cases": 40,
+      "effects": 718,
+      "epf_capture_records": 615711,
+      "score_incomplete": [
+        "13H",
+        "4H",
+        "8E"
+      ],
+      "inputs": "Same events and projection SHA-256 pairs as cases. Reports agree with benchmark_bound_assignments after excluding the verifier identity in 6H.",
+      "report_digests": "fe4684fb65c8b0a286cf709c75fffe615638b07417719ad682ec24385746757b"
+    },
+    "previous_verifier_sha256": "ef2ab110d3e6fd07aaf8895dc8385a2d174c0168e90dea5a3c49e950ead1c360",
+    "10E_nonzero_exit": {
+      "journal_send_row_zero_based": 2008,
+      "frame_id": 309,
+      "edge": [
+        16,
+        48
+      ],
+      "label": 241,
+      "changed_i32": [
+        0,
+        1
+      ],
+      "mutant_events_sha256": "88da668c91ee13edfcd25e7a656b341209513a6d9030e484b4b8a0582c365f9f",
+      "previous": "accepted",
+      "current": "rejected"
+    },
+    "8E_removed_published_score_event": {
+      "published_event_count": [
+        3,
+        2
+      ],
+      "complete": true,
+      "events_sha256": "6140faed0c4c2fbf63a0436dcfee12947b3560a957f5d95c9be6da9da75592e9",
+      "unchanged_simulator_events": 3,
+      "previous": "accepted",
+      "current": "saved guest score differs from its journal observation"
+    },
+    "frozen_model_bundles": {
+      "11M": "92497a32e9238bd1b3df93417767297f41805f1a7e0d27042198abe4ab52a2ba",
+      "8E": "6140faed0c4c2fbf63a0436dcfee12947b3560a957f5d95c9be6da9da75592e9"
+    },
+    "8E_full_bundle_mutations": {
+      "rejected": 12,
+      "report_sha256": "519d1044e63240e9f39402f35a7dfad0b0f10655c30e5bee98eabc4702f8d4af",
+      "reasons": {
+        "forged_model": "failed or altered participant report",
+        "incorrect_inclusive_usage": "invalid inclusive token accounting",
+        "forged_command": "model completed an unknown shell call",
+        "missing_tool_reply": "shell call closed before its reply",
+        "false_simulator_score": "API task score differs from actual terminal result",
+        "altered_published_effect_count": "saved guest score differs from its journal observation",
+        "changed_upstream_source": "common simulator bytes or metadata differ from the fixed manifest",
+        "unqualified_runtime": "runtime, source or build receipt differs",
+        "missing_guest_artifact": "missing or unexpected executable in the evidence bundle",
+        "wrong_participant_set": "task identity, depth or participant set differs from original inputs",
+        "simulator_contract_mismatch": "task identity, depth or participant set differs from original inputs",
+        "artificial_delay_in_model_fixture": "model fixture settings differ"
+      },
+      "original_files_and_tree_digest_before_and_after": "2340 6ad137516b02558b4abe6f6a0c98bc7fb1ec7b64f9dd451e0176819fd68929d0"
+    },
+    "new_wasm_trials": 0,
+    "new_live_model_trials": 0,
+    "new_task_qualifications": 0,
+    "new_scored_runs": 0
+  },
   "benchmark_bound_assignments": {
     "assignment_verifier": "cfe8f1dcdbfabb3b9b736d25fea5616149b96a53",
     "unit_wire_verifier": "e59677e5aaaa81da35595eb80d4861a09c8340f0",
