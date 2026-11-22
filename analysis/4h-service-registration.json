@@ -520,5 +520,77 @@
       "record": "output/verification/4h-registration-20261122/interrupted-standard",
       "outcome": "The first ordinary matrix was interrupted while persisting its output. Its fourteen completed order pairs are excluded from the totals. The subsequent full ordinary matrix passed."
     }
+  ],
+  "live_pilots": [
+    {
+      "depth": 2,
+      "participants": 7,
+      "elapsed_seconds": 132.104362084,
+      "events_sha256": "25f9210cf011cfb9b482334f107cb4eca6d74faad1cbe0bedd460cbd679e5df4",
+      "runtime_sha256": "096318efb8855f9c168c3775e6655340927d9ec533f1784e3b81d367a67de629",
+      "prompt_reviewer_sha256": "d2a706256ed6105263e6d68b81c030df28a52c2f5bf3508a0b4b020eee6f70e4",
+      "result_sha256": "a05ff9b78de174aadb9b783e410947db3ca5a99677586677e060ae77256970ed",
+      "architect_dependencies": {
+        "microservice_a": [],
+        "microservice_b": [
+          "microservice_a"
+        ],
+        "microservice_c": [
+          "microservice_b"
+        ]
+      },
+      "simulator_complete": false,
+      "violations": 0,
+      "effects": 13,
+      "registrations": 0,
+      "protocol": {
+        "error": "EndpointError { operation: \"send\", kind: SessionFault(EndpointDropped) }",
+        "status": "failed",
+        "type": "run_result"
+      },
+      "epf_records": 8439,
+      "epf": "passed",
+      "terminal_command": {
+        "agent": "REVIEWER",
+        "command": "exit 0"
+      },
+      "observed": "The reviewer exited while A awaited review of its rebuilt candidate following a failed test. The seven-agent trial ended before registration.",
+      "record_root": "output/verification/4h-registration-20261122/live-depth2"
+    },
+    {
+      "depth": 0,
+      "participants": 7,
+      "elapsed_seconds": 88.341275375,
+      "events_sha256": "548f0941e8087c4b45957b2c2e592f4167875f157abecdf4f251920a34b86cd9",
+      "runtime_sha256": "096318efb8855f9c168c3775e6655340927d9ec533f1784e3b81d367a67de629",
+      "prompt_reviewer_sha256": "d2a706256ed6105263e6d68b81c030df28a52c2f5bf3508a0b4b020eee6f70e4",
+      "result_sha256": "14a6192a6ed81978bd12d024490550ffa46c135314524a54c00dc7a2aff6c7d8",
+      "architect_dependencies": {
+        "microservice_a": [],
+        "microservice_b": [
+          "microservice_a"
+        ],
+        "microservice_c": [
+          "microservice_a"
+        ]
+      },
+      "simulator_complete": false,
+      "violations": 0,
+      "effects": 11,
+      "registrations": 0,
+      "protocol": {
+        "error": "EndpointError { operation: \"send\", kind: SessionFault(EndpointDropped) }",
+        "status": "failed",
+        "type": "run_result"
+      },
+      "epf_records": 6556,
+      "epf": "passed",
+      "terminal_command": {
+        "agent": "REVIEWER",
+        "command": "exit 0"
+      },
+      "observed": "The reviewer exited after reviewing all three candidates. A had deployed; B and C had not.",
+      "record_root": "output/verification/4h-registration-20261122/live-depth0"
+    }
   ]
 }
