@@ -287,8 +287,13 @@ The project maintains both the localsides and these checkers. For example,
 the dining checker imports the application's role and message identifiers.
 The workshop checker separately encodes which worker and station correspond
 to each job. A mistaken assignment can therefore be shared by the application
-and its checker. At runner revision \texttt{c1728e8}, the 34 task checker
-files contain 15,076 lines, down from 19,993. This includes 1,211 lines
+and its checker. In the codebase and writing tasks, one matcher now links
+the two assigned physical resources to each simulator call and its replies.
+It checks that both resources received the submitted arguments before the
+call and that each reply was sent after the simulator returned its result.
+The task-specific code still checks the identity and contents of the artifact.
+At runner revision \texttt{4fcaeb9}, the 34 task checker files contain
+14,741 lines, down from 19,993. This includes 1,211 lines
 in functions that generate or run record mutations. The 34 separate
 boundary-test files contain another 15,021 lines, compiled only for tests.
 These counts include comments and blank lines. The common reader and EPF

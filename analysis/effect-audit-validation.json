@@ -3268,5 +3268,144 @@
       "final_per_task_audit_lines": 15456,
       "final_all_tools_rust_lines": 45489
     }
+  },
+  "submission_and_review_receipts": {
+    "runner_commit": "4fcaeb9e92820458efc003fa08f807341ba4fe0e",
+    "runner_src_tree": "b8b9b6ced490189e9e3dec5835c38ef235abb4b3",
+    "verifier_sha256": "437c847f534f25e9adf450888b3b9432074206d5923880fc21f6fa84aab8aa49",
+    "dependencies_and_build": "Same four dependency revisions and build command as receipt_matcher_replay.",
+    "archive": "output/verification/submission-receipts-20261122",
+    "inputs": "The ten original journals and projections are identified by task in cases[]. Replay with --audit TASK EVENTS. The 3E mutation suite uses --check-report-mutants EVENTS OUTPUT. The other mutation suites use --check-receipts TASK EVENTS OUTPUT.",
+    "reports": [
+      {
+        "task": "1E",
+        "effects": 12,
+        "report_sha256": "ae89be553593b89046eb7d24671271dd8d7e95c85ec23e9b8fa614ec4a19041c"
+      },
+      {
+        "task": "1M",
+        "effects": 20,
+        "report_sha256": "2bbabfb7cfe6baf7647da8860e63358d5ed627e9172d2bc00a1b3bd1300e8fba"
+      },
+      {
+        "task": "2E",
+        "effects": 12,
+        "report_sha256": "95cc4dfffffb9f8c99d1d85091f60f85d3ee9c18c19f38f93572dc0a9f078e41"
+      },
+      {
+        "task": "2M",
+        "effects": 20,
+        "report_sha256": "53c1114a56d3bb0e8dc95d0becc0a100ade60a9d02440a16490a58b1745492a8"
+      },
+      {
+        "task": "2H",
+        "effects": 28,
+        "report_sha256": "de7bfd9b28452a5d2cad147e480c541bd50ece749ea90e61e7c4337c7369b0a4"
+      },
+      {
+        "task": "3E",
+        "effects": 9,
+        "report_sha256": "451b98cf4e03fff587c83c92d431ef2bcc5ba58e21245d16d68b876f3aeacff5"
+      },
+      {
+        "task": "6E",
+        "effects": 14,
+        "report_sha256": "b6ca8080f3888f05f2ad851ccb9dee8f9ab91d3abe6a0bdb9bcf45daa09b798f"
+      },
+      {
+        "task": "6M",
+        "effects": 26,
+        "report_sha256": "78addf6248b87ddc18b5613364cd6fcdcb01a2d045ae645c9c04288bf031d39b"
+      },
+      {
+        "task": "6H",
+        "effects": 21,
+        "report_sha256": "efd346edacf9522505c8a680b180e803bfe1b6e089ec86d379b3f16134aedcde"
+      },
+      {
+        "task": "1H",
+        "effects": 112,
+        "report_sha256": "0788e2534b00a4be17540fec8eaa20a1484f160521508cf23527f7bf98869bce"
+      }
+    ],
+    "simulator_effects": 274,
+    "report_comparison": "Compared with receipt_matcher_replay. Nine reports match byte-for-byte. In 6H, substituting the previous verifier_binary_sha256 restores the previous report hash.",
+    "mutations": [
+      {
+        "task": "1E",
+        "rejected": 119,
+        "kinds": {
+          "missing_frame": 39,
+          "duplicate_frame": 39,
+          "coherent_payload_change": 39,
+          "coherent_wrong_frame_label": 1,
+          "coherent_wrong_lane": 1
+        },
+        "summary_sha256": "0f55bc6525cd20fe557c4fe659f683e5d96970832852b4589b12aaf841ec90ff"
+      },
+      {
+        "task": "2M",
+        "rejected": 242,
+        "kinds": {
+          "missing_frame": 80,
+          "duplicate_frame": 80,
+          "coherent_payload_change": 80,
+          "coherent_wrong_frame_label": 1,
+          "coherent_wrong_lane": 1
+        },
+        "summary_sha256": "a2f44db285d42b900eb2d4d841a3826754158a2598f0ebc17d2a262d2666b8b9"
+      },
+      {
+        "task": "3E",
+        "rejected": 193,
+        "kinds": {
+          "missing_frame": 63,
+          "duplicate_frame": 63,
+          "coherent_payload_change": 63,
+          "coherent_wrong_frame_label": 1,
+          "coherent_wrong_lane": 1,
+          "effect_before_actual_receive": 1,
+          "reply_before_actual_result": 1
+        },
+        "summary_sha256": "ad17f3422b17b0b3eb0c73ab58d9e10a2ac972f2f6e6645577349561013b27c1"
+      },
+      {
+        "task": "6E",
+        "rejected": 143,
+        "kinds": {
+          "missing_frame": 47,
+          "duplicate_frame": 47,
+          "coherent_payload_change": 47,
+          "coherent_wrong_frame_label": 1,
+          "coherent_wrong_lane": 1
+        },
+        "summary_sha256": "3c581e48e65048234e91128e8dc62285e7084d09e84d8d34f151ba7b9e04ffe1"
+      }
+    ],
+    "total_rejected": 697,
+    "peak_replay_process_tree_bytes": 588317680,
+    "source_lines": {
+      "task_checker_files": 34,
+      "before": 15076,
+      "after": 14741,
+      "net_runner_lines_including_shared_code_and_tests": -118,
+      "tracked_tools_rust": 45107,
+      "lines_in_check_mutants": 1211,
+      "boundary_test_files": 34,
+      "boundary_test_lines": 15021
+    },
+    "local_checks": {
+      "fmt": "passed",
+      "clippy_locked_all_targets": "passed with -D warnings",
+      "runner_unit_tests": {
+        "passed": 66,
+        "failed": 0,
+        "ignored": 144,
+        "PYTHONHASHSEED": "0",
+        "test_only_worktree_file": "tools/runner/src/oracle/tests.rs",
+        "test_only_worktree_sha256": "4b35e5ec4a3f369956f7578ac0b13a57707da44f99a307050f635748588365ff"
+      }
+    },
+    "scope": "Archived captures replayed by the final verifier. The task code still identifies the physical resources and checks application-specific values against the simulator. No new client, guest, live-model or scored trials."
   }
 }
