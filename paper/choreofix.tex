@@ -514,6 +514,16 @@ to the shell. These trials and ten input-order cases cover service A on one
 executable. Full 8H qualification and scored comparisons remain open.
 See \path{analysis/8h-service-review.json}.
 
+Adding a sixth scripted Wasm guest let us test whether service A's integration
+tests could start before the reviewer had approved a build. In one run, the
+tester started a GET test while its review was pending. B changed the API to
+POST before either operation finished. The GET test passed with no approval
+receipt. A later test of the rebuilt POST version returned its new approval
+receipt. Across fourteen cases, eight integration-test effects matched their
+committed requests, selected builds, simulator results and replies. These
+cases cover testing through the shell. Deployment and registration remain
+outside this measurement. See \path{analysis/8h-integration-tests.json}.
+
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid
 retry in the same session. Both arms must expose the same admissible orders,

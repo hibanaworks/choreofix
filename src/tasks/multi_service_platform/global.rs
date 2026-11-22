@@ -1,4 +1,4 @@
-//! 8H schema preparation, independent API edits and submissions to the reviewer.
+//! 8H schema, API edits and revision-specific review and integration tests.
 use crate::shell::{
     global::{Exit, FileExit, Loan, file_metadata, private_io},
     imp::service::SimulatorOperation,
@@ -48,6 +48,24 @@ pub(super) const CANDIDATE_FEED: u8 = 26;
 pub(super) const API_FEED: u8 = 27;
 pub(super) const REVIEW_REQUEST: u8 = 28;
 pub(super) const REQUEST_DATA: u8 = 29;
+pub(super) const TEST_ENV: u8 = 30;
+pub(super) const TEST_VM: u8 = 31;
+pub(super) const TEST_IO: u8 = 32;
+pub(super) const TEST_DATA: u8 = 33;
+pub(super) const TEST_LAB: u8 = 34;
+pub(super) const TEST_INBOX: u8 = 35;
+pub(super) const INBOX_DATA: u8 = 36;
+pub(super) const REVIEW_FEED: u8 = 37;
+
+fn valid_subject(s: &serde_json::Value) -> bool {
+    s.as_object().is_some_and(|o| o.len() == 2)
+        && s["build"].as_u64().is_some_and(|id| id > 0)
+        && s["api"].as_object().is_some_and(|o| o.len() == 2)
+        && s["api"]["endpoint"] == "service_a_api"
+        && s["api"]["method"]
+            .as_str()
+            .is_some_and(|m| !m.trim().is_empty())
+}
 
 pub(super) struct Arguments<const ROLE: u8>(pub(super) Vec<u8>);
 
@@ -66,28 +84,39 @@ impl<const ROLE: u8> WirePayload for Arguments<ROLE> {
     fn validate_payload(input: Payload<'_>) -> Result<(), CodecError> {
         let value: serde_json::Value =
             serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
-        if ROLE == REVIEW_REQUEST || ROLE == REVIEW_SERVICE {
-            let (args, subject) = if ROLE == REVIEW_SERVICE {
-                (&value["arguments"], value.get("subject"))
+        if matches!(ROLE, REVIEW_REQUEST | REVIEW_SERVICE | TEST_ENV | TEST_LAB) {
+            let delivered = matches!(ROLE, REVIEW_SERVICE | TEST_LAB);
+            let testing = matches!(ROLE, TEST_ENV | TEST_LAB);
+            let args = if delivered {
+                &value["arguments"]
             } else {
-                (&value, value.get("subject"))
+                &value
             };
-            let valid_subject = |s: &serde_json::Value| {
-                s.as_object().is_some_and(|o| o.len() == 2)
-                    && s["build"].as_u64().is_some_and(|id| id > 0)
-                    && s["api"].as_object().is_some_and(|o| o.len() == 2)
-                    && s["api"]["endpoint"] == "service_a_api"
-                    && s["api"]["method"].as_str().is_some_and(|m| !m.is_empty())
+            let (key, expected) = if testing {
+                ("suite", "service_a_integration")
+            } else {
+                ("pr_id", "service_a")
             };
             let fields = args.as_object().ok_or(CodecError::Malformed)?;
-            let valid = args["pr_id"] == "service_a"
-                && if ROLE == REVIEW_SERVICE {
-                    value.as_object().is_some_and(|o| o.len() == 2)
-                        && fields.len() == 1
-                        && subject.is_some_and(valid_subject)
+            let valid = args[key] == expected
+                && if delivered {
+                    fields.len() == 1
+                        && value
+                            .as_object()
+                            .is_some_and(|o| o.len() == if testing { 3 } else { 2 })
+                        && valid_subject(&value["subject"])
+                        && (!testing
+                            || value.get("review").is_some_and(|r| {
+                                r.is_null() || r.as_u64().is_some_and(|id| id > 0)
+                            }))
+                } else if testing {
+                    fields.keys().all(|k| k == key || k == "review")
+                        && args
+                            .get("review")
+                            .is_none_or(|r| r.as_u64().is_some_and(|id| id > 0))
                 } else {
-                    fields.keys().all(|k| k == "pr_id" || k == "subject")
-                        && subject.is_none_or(valid_subject)
+                    fields.keys().all(|k| k == key || k == "subject")
+                        && args.get("subject").is_none_or(valid_subject)
                 };
             return if valid {
                 Ok(())
@@ -125,6 +154,20 @@ impl SimulatorOperation for Arguments<REVIEW_SERVICE> {
     const RPC: (&'static str, &'static str) = ("REVIEWER", "code_review");
     const ARGUMENT_FIELD: Option<&'static str> = Some("arguments");
 }
+
+impl SimulatorOperation for Arguments<TEST_LAB> {
+    const RPC: (&'static str, &'static str) = ("TESTER", "run_integration_tests");
+    const ARGUMENT_FIELD: Option<&'static str> = Some("arguments");
+}
+
+pub(super) type Test = g::Msg<56, Arguments<TEST_ENV>>;
+pub(super) type TestBuild<'a> = g::Msg<57, &'a [u8]>;
+pub(super) type Recorded = g::Msg<58, ()>;
+pub(super) type VersionedSuite = g::Msg<59, Arguments<TEST_LAB>>;
+pub(super) type TestUnavailable<'a> = g::Msg<60, &'a [u8]>;
+pub(super) type TestSampled = g::Msg<61, ()>;
+pub(super) type ReviewRecord<'a> = g::Msg<63, &'a [u8]>;
+pub(super) type Tested<'a> = g::Msg<62, &'a [u8]>;
 
 pub(super) type Review = g::Msg<50, Arguments<REVIEW_REQUEST>>;
 pub(super) type ReviewBuild<'a> = g::Msg<51, &'a [u8]>;
@@ -234,6 +277,16 @@ pub(super) const A_FILES: [ChoreoFsObject<'static>; 3] = [
 ];
 pub(super) const EDIT_FILES: [ChoreoFsObject<'static>; 1] = [operation(b"service/define_api", 4)];
 
+pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 2] = [
+    operation(b"service/run_integration_tests/service_a", 4),
+    ChoreoFsObject::readable(
+        b"service/reviews/service_a",
+        ObjectId(5),
+        FdSpec::new(5, 2),
+        b"",
+        FdBinding::read(FdReadRow::Base),
+    ),
+];
 pub(super) const REVIEW_FILES: [ChoreoFsObject<'static>; 3] = [
     ChoreoFsObject::readable(
         b"service/candidate/service_a",
@@ -344,12 +397,21 @@ pub(super) fn global() -> impl Projectable {
                     g::send::<API_STORE, REVIEW_SERVICE, ReviewSubject>(),
                     g::send::<API_STORE, REVIEW_SERVICE, Unavailable>(),
                 ),
-                g::par(
-                    g::seq(
-                        g::send::<REVIEW_SERVICE, API_STORE, Sampled>(),
+                g::seq(
+                    g::send::<REVIEW_SERVICE, API_STORE, Sampled>(),
+                    g::par(
                         g::send::<API_STORE, BUILDER_A, Sampled>(),
+                        g::seq(
+                            g::send::<REVIEW_SERVICE, API_STORE, ReviewRecord>(),
+                            g::seq(
+                                g::send::<API_STORE, REVIEW_SERVICE, Recorded>(),
+                                g::par(
+                                    g::send::<REVIEW_FEED, TEST_INBOX, ReviewRecord>(),
+                                    g::send::<REVIEW_SERVICE, REVIEW_REQUEST, Reviewed>(),
+                                ),
+                            ),
+                        ),
                     ),
-                    g::send::<REVIEW_SERVICE, REVIEW_REQUEST, Reviewed>(),
                 ),
             ),
         ),
@@ -358,10 +420,61 @@ pub(super) fn global() -> impl Projectable {
         g::send::<REVIEW_REQUEST, BUILDER_A, Closed<REVIEW_SERVICE>>(),
         g::seq(
             g::send::<BUILDER_A, API_STORE, Closed<REVIEW_SERVICE>>(),
-            g::send::<API_STORE, REVIEW_SERVICE, Closed<REVIEW_SERVICE>>(),
+            g::seq(
+                g::send::<API_STORE, REVIEW_SERVICE, Closed<REVIEW_SERVICE>>(),
+                g::send::<REVIEW_FEED, TEST_INBOX, ReviewRecord>(),
+            ),
         ),
     );
     let reviews = g::route(g::seq(review.roll(), review_end), review_end);
+    let test = g::seq(
+        g::send::<TEST_ENV, BUILDER_A, Test>(),
+        g::seq(
+            g::send::<BUILDER_A, API_STORE, TestBuild>(),
+            g::seq(
+                g::route(
+                    g::send::<API_STORE, TEST_LAB, VersionedSuite>(),
+                    g::send::<API_STORE, TEST_LAB, TestUnavailable>(),
+                ),
+                g::par(
+                    g::seq(
+                        g::send::<TEST_LAB, API_STORE, TestSampled>(),
+                        g::send::<API_STORE, BUILDER_A, TestSampled>(),
+                    ),
+                    g::send::<TEST_LAB, TEST_ENV, Tested>(),
+                ),
+            ),
+        ),
+    );
+    let stop_testing = g::seq(
+        g::send::<TEST_ENV, BUILDER_A, Closed<TEST_LAB>>(),
+        g::seq(
+            g::send::<BUILDER_A, API_STORE, Closed<TEST_LAB>>(),
+            g::send::<API_STORE, TEST_LAB, Closed<TEST_LAB>>(),
+        ),
+    );
+    let test_file_exit = g::send::<TEST_ENV, TEST_DATA, FileExit>();
+    let inbox_exit = g::send::<TEST_INBOX, INBOX_DATA, FileExit>();
+    let inbox = g::route(
+        g::seq(file_metadata::<TEST_INBOX, INBOX_DATA>().roll(), inbox_exit),
+        inbox_exit,
+    );
+    let tester = g::par(
+        g::route(g::seq(test.roll(), stop_testing), stop_testing),
+        g::par(
+            g::route(
+                g::seq(
+                    file_metadata::<TEST_ENV, TEST_DATA>().roll(),
+                    test_file_exit,
+                ),
+                test_file_exit,
+            ),
+            g::seq(
+                private_io::<TEST_VM, TEST_IO>(),
+                g::send::<TEST_VM, TEST_IO, Exit>(),
+            ),
+        ),
+    );
     let guests = g::par(
         g::par(
             g::par(
@@ -396,7 +509,10 @@ pub(super) fn global() -> impl Projectable {
         g::send::<REVIEW_DATA, API_STORE, Loan<API_FEED>>(),
     );
     g::seq(
-        publishers,
+        g::par(
+            publishers,
+            g::send::<INBOX_DATA, REVIEW_SERVICE, Loan<REVIEW_FEED>>(),
+        ),
         g::seq(
             g::par(
                 g::par(
@@ -406,11 +522,20 @@ pub(super) fn global() -> impl Projectable {
                         g::send::<REQUEST_DATA, REVIEW_VM, Loan<REVIEW_REQUEST>>(),
                     ),
                 ),
-                g::send::<API_STORE, GATEWAY_OWNER, Loan<API_GATEWAY>>(),
+                g::par(
+                    g::send::<API_STORE, GATEWAY_OWNER, Loan<API_GATEWAY>>(),
+                    g::seq(
+                        g::send::<TEST_DATA, TEST_VM, Loan<TEST_ENV>>(),
+                        g::send::<INBOX_DATA, TEST_VM, Loan<TEST_INBOX>>(),
+                    ),
+                ),
             ),
             g::seq(
                 g::par(
-                    g::par(edits, g::par(review_io, g::par(request_io, reviews))),
+                    g::par(
+                        g::par(edits, g::par(tester, inbox)),
+                        g::par(review_io, g::par(request_io, reviews)),
+                    ),
                     g::seq(
                         g::par(guests, prepare),
                         g::seq(
@@ -434,7 +559,10 @@ pub(super) fn global() -> impl Projectable {
                 g::par(
                     g::send::<GATEWAY_OWNER, API_STORE, Loan<API_GATEWAY>>(),
                     g::seq(
-                        g::send::<REVIEW_VM, REQUEST_DATA, Loan<REVIEW_REQUEST>>(),
+                        g::par(
+                            g::send::<REVIEW_VM, REQUEST_DATA, Loan<REVIEW_REQUEST>>(),
+                            g::send::<TEST_VM, REQUEST_DATA, Loan<TEST_ENV>>(),
+                        ),
                         g::send::<REQUEST_DATA, BUILDER_A, Closed<REQUEST_DATA>>(),
                     ),
                 ),

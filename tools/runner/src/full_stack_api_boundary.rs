@@ -137,6 +137,9 @@ async fn platform_reviewer_reads_builds_and_api_edits_in_either_order() -> Resul
                     assert_eq!(reply["stdout"].as_str().map(str::trim), Some("end\nwash>"), "{reply}");
                 }
                 assert_eq!(guest.command("REVIEWER", "exit 0".into()).await?["exit_status"], 0);
+                let end = guest.command("TESTER", "cat /service/reviews/service_a && echo end".into()).await?;
+                assert_eq!(end["stdout"].as_str().map(str::trim), Some("end\nwash>"), "{end}");
+                assert_eq!(guest.command("TESTER", "exit 0".into()).await?["exit_status"], 0);
                 Ok(submissions_seen)
             };
             async { exit.await };
@@ -144,7 +147,7 @@ async fn platform_reviewer_reads_builds_and_api_edits_in_either_order() -> Resul
         save(&output.join("result.json"), &result)?;
         assert_eq!(result["runtime_exit_code"], 0);
         assert_eq!(result["backend_errors"], json!([]));
-        assert_eq!(result["protocol"]["scope"], "service_a_review");
+        assert_eq!(result["protocol"]["scope"], "service_a_integration_tests");
         assert_eq!(result["protocol"]["status"], "complete");
         assert_eq!(result["score"]["complete"], false);
         let effects = result["score"]["events"]
@@ -465,21 +468,23 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
     let receipt = PathBuf::from(std::env::var(
         "CHOREOFIX_MULTI_SERVICE_PLATFORM_BUILD_RECEIPT",
     )?);
-    for reject_first in [false, true] {
-        let output =
-            PathBuf::from(std::env::var("CHOREOFIX_EVIDENCE_ROOT")?).join(if reject_first {
-                "review-rejected"
-            } else {
-                "review-while-editing"
-            });
+    for case in [
+        "review-while-editing",
+        "review-rejected",
+        "edit-during-test",
+        "repair-failed-test",
+    ] {
+        let reject_first = case == "review-rejected";
+        let fail_test = case == "repair-failed-test";
+        let output = PathBuf::from(std::env::var("CHOREOFIX_EVIDENCE_ROOT")?).join(case);
         fs::create_dir(&output)?;
         let build = archive_build_receipt(&runtime, &receipt, &output)?;
         let artifact = projection::archive(&runtime, &output, "8H")?;
         let delays = json!({
-            "code_review":[35.,35.],"migrate_schema":[1.,1.],
+            "code_review":[35.,35.],"run_integration_tests":[35.,35.],"migrate_schema":[1.,1.],
             "implement_backend":[1.,1.],"define_api":[1.,1.]
         });
-        let trial = json!({"task":"8H","reject_first":reject_first,"delay_scale":0.02,"delays":delays,
+        let trial = json!({"task":"8H","case":case,"fail_first_test":fail_test,"reject_first":reject_first,"delay_scale":0.02,"delays":delays,
             "model_calls":0,"scored_benchmark":false,
             "runtime_binary_sha256":digest(&runtime)?,"build":build,
             "guest_wasm_sha256":digest(&wasm)?,"compiled_projection_sha256":digest(&output.join("projection.json"))?,
@@ -488,6 +493,8 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
         let trace = Trace::create(&output.join("events.jsonl"))?;
         let failures = if reject_first {
             &[("code_review", 0)][..]
+        } else if fail_test {
+            &[("run_integration_tests", 0)][..]
         } else {
             &[][..]
         };
@@ -495,15 +502,24 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
         // This scripted case holds the first review open long enough to exercise a genuine overlapping edit.
         world.set_test_delays(delays).await?;
         let (guest, exits) = process::guest(&runtime, &wasm, &[], &output, trace, world.clone())?;
-        let ((first, second, conflict, stale), result) = hibana_runtime::race(async {
+        let ((first, second, conflict, stale, tested), result) = hibana_runtime::race(async {
             async {
                 let path = "/service/code_review/service_a";
                 let review = |args: &Value| format!("echo '{args}' > {path} && cat {path}");
                 let current = json!({"pr_id":"service_a"});
+                let suite = json!({"suite":"service_a_integration"});
+                let verdict_file = "cat /service/reviews/service_a";
+                let run = |args: &Value| format!("echo '{args}' > /service/run_integration_tests/service_a && cat /service/run_integration_tests/service_a");
+                let bad_suite = guest.command("TESTER", run(&json!({"suite":"wrong"}))).await?;
+                assert!(bad_suite["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")));
+                let early_test = process::response(&guest.command("TESTER", run(&suite)).await?)?;
+                assert_eq!(early_test["status"], "unavailable_inputs");
+                let mut tested = Vec::new();
                 let bad = guest.command("REVIEWER", review(&json!({"pr_id":"service_b"}))).await?;
                 assert!(bad["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{bad}");
                 let early = process::response(&guest.command("REVIEWER", review(&current)).await?)?;
                 assert_eq!(early["status"], "unavailable_inputs", "{early}");
+                assert_eq!(process::response(&guest.command("TESTER",verdict_file.into()).await?)?, early);
                 assert!(world.observed_events().await?.is_empty());
                 guest.command("DB_ADMIN", r#"echo '{"migration_name":"shared_db_schema"}' > /service/migrate_schema && cat /service/migrate_schema"#.into()).await?;
                 let build = r#"echo '{"component":"service_a_user_mgmt"}' > /service/implement_backend && cat /service/implement_backend"#;
@@ -513,11 +529,19 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 assert_eq!(candidate, original);
                 let no_api = process::response(&guest.command("REVIEWER", review(&current)).await?)?;
                 assert_eq!(no_api["status"], "unavailable_inputs");
+                assert_eq!(process::response(&guest.command("TESTER",verdict_file.into()).await?)?, no_api);
                 let get = process::response(&guest.command("BACKEND_A", edit("GET")).await?)?;
                 let actual = process::response(&guest.command("REVIEWER","cat /service/api_edits".into()).await?)?;
                 assert_eq!(actual, get);
                 let selected = json!({"pr_id":"service_a","subject":{"build":candidate["data"]["receipt"],
                     "api":{"endpoint":actual["data"]["endpoint"],"method":actual["data"]["method"]}}});
+                if reject_first {
+                    let preliminary = process::response(&guest.command("TESTER",run(&suite)).await?)?;
+                    assert_eq!(preliminary["success"], true);
+                    assert_eq!(preliminary["data"]["subject"], selected["subject"]);
+                    assert_eq!(preliminary["data"].get("review"), Some(&Value::Null));
+                    tested.push(preliminary);
+                }
                 let first = if reject_first {
                     let first = process::response(&guest.command("REVIEWER", review(&selected)).await?)?;
                     assert_eq!(first["data"]["status"], "changes_requested", "{first}");
@@ -525,31 +549,83 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                     assert_eq!(repeated["status"], "rework_required");
                     guest.command("BACKEND_B", edit("POST")).await?;
                     first
-                } else {
-                    let (reviewed, _) = async {
+                } else if case == "review-while-editing" {
+                    let (reviewed, exploratory, _) = async {
                         async { guest.command("REVIEWER", review(&selected)).await };
                         async {
                             loop {
                                 if world.observed_events().await?.iter().any(|e| e["tool"] == "code_review") { break; }
                                 hibana_runtime::host::sleep(Duration::from_millis(5)).await?;
                             }
+                            guest.command("TESTER", run(&suite)).await
+                        };
+                        async {
+                            loop {
+                                if world.observed_events().await?.iter().any(|e| e["tool"] == "run_integration_tests") { break; }
+                                hibana_runtime::host::sleep(Duration::from_millis(5)).await?;
+                            }
                             guest.command("BACKEND_B", edit("POST")).await
                         };
                     }.await?;
+                    let exploratory = process::response(&exploratory)?;
+                    assert_eq!(exploratory["success"], true);
+                    assert_eq!(exploratory["data"]["subject"], selected["subject"]);
+                    assert_eq!(exploratory["data"].get("review"), Some(&Value::Null));
+                    tested.push(exploratory);
                     process::response(&reviewed)?
+                } else {
+                    process::response(&guest.command("REVIEWER", review(&selected)).await?)?
                 };
+                let seen = process::response(&guest.command("TESTER", verdict_file.into()).await?)?;
+                assert_eq!(seen, first);
+                if reject_first {
+                    let repeated = process::response(&guest.command("TESTER",verdict_file.into()).await?)?;
+                    assert_eq!(repeated["status"], "rework_required");
+                }
+                if case == "edit-during-test" || fail_test {
+                    let pinned = json!({"suite":"service_a_integration","review":seen["data"]["receipt"]});
+                    let checked = if fail_test {
+                        let checked = process::response(&guest.command("TESTER",run(&pinned)).await?)?;
+                        let repeated = process::response(&guest.command("TESTER",run(&pinned)).await?)?;
+                        assert_eq!(repeated["status"], "rework_required");
+                        guest.command("BACKEND_B", edit("POST")).await?;
+                        checked
+                    } else {
+                        let (checked, _) = async {
+                            async { guest.command("TESTER",run(&pinned)).await };
+                            async {
+                                loop {
+                                    if world.observed_events().await?.iter().any(|e| e["tool"] == "run_integration_tests") { break; }
+                                    hibana_runtime::host::sleep(Duration::from_millis(5)).await?;
+                                }
+                                guest.command("BACKEND_B",edit("POST")).await
+                            };
+                        }.await?;
+                        process::response(&checked)?
+                    };
+                    assert_eq!(checked["success"], !fail_test);
+                    assert_eq!(checked["data"]["review"], seen["data"]["receipt"]);
+                    assert_eq!(checked["data"]["subject"], seen["data"]["subject"]);
+                    tested.push(checked);
+                }
                 assert_eq!(first["data"]["subject"], selected["subject"]);
                 assert_eq!(first["success"], !reject_first);
                 let conflict = process::response(&guest.command("REVIEWER",review(&current)).await?)?;
                 assert_eq!(conflict["status"], "unavailable_inputs");
+                assert_eq!(process::response(&guest.command("TESTER",verdict_file.into()).await?)?, conflict);
                 let revised = process::response(&guest.command("BACKEND_A", edit("POST")).await?)?;
+                let previous = json!({"suite":"service_a_integration","review":seen["data"]["receipt"]});
+                let changed = process::response(&guest.command("TESTER",run(&previous)).await?)?;
+                assert_eq!(changed["status"], "stale_review");
                 let stale = process::response(&guest.command("REVIEWER",review(&selected)).await?)?;
                 assert_eq!(stale["status"], "stale_subject");
+                assert_eq!(process::response(&guest.command("TESTER",verdict_file.into()).await?)?, stale);
                 let rebuilt = process::response(&guest.command("BACKEND_A", build.into()).await?)?;
                 let prior_build = json!({"pr_id":"service_a","subject":{"build":selected["subject"]["build"],
                     "api":{"endpoint":"service_a_api","method":revised["data"]["method"]}}});
                 let stale_build = process::response(&guest.command("REVIEWER",review(&prior_build)).await?)?;
                 assert_eq!(stale_build["status"], "stale_subject");
+                assert_eq!(process::response(&guest.command("TESTER",verdict_file.into()).await?)?, stale_build);
                 for file in ["/service/api_edits", "/service/api_edits", "/service/candidate/service_a"] {
                     let read = process::response(&guest.command("REVIEWER", format!("cat {file}")).await?)?;
                     assert_eq!(read["success"], true);
@@ -567,7 +643,20 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 assert_eq!(second["data"]["subject"], json!({"build":rebuilt["data"]["receipt"],
                     "api":{"endpoint":"service_a_api","method":revised["data"]["method"]}}));
                 assert_eq!(guest.command("REVIEWER","exit 0".into()).await?["exit_status"],0);
-                Ok((first,second,conflict,stale))
+                let approval = process::response(&guest.command("TESTER",verdict_file.into()).await?)?;
+                assert_eq!(approval, second);
+                let old = json!({"suite":"service_a_integration","review":seen["data"]["receipt"]});
+                let expired = process::response(&guest.command("TESTER",run(&old)).await?)?;
+                assert_eq!(expired["status"], "stale_review");
+                let checked = process::response(&guest.command("TESTER",run(&suite)).await?)?;
+                assert_eq!(checked["success"], true);
+                assert_eq!(checked["data"]["subject"], approval["data"]["subject"]);
+                assert_eq!(checked["data"]["review"], approval["data"]["receipt"]);
+                tested.push(checked);
+                let end = guest.command("TESTER",format!("{verdict_file} && echo end")).await?;
+                assert_eq!(end["stdout"].as_str().map(str::trim), Some("end\nwash>"));
+                assert_eq!(guest.command("TESTER","exit 0".into()).await?["exit_status"], 0);
+                Ok((first,second,conflict,stale,tested))
             };
             async { exits.await };
         }, hibana_runtime::host::deadline(Duration::from_secs(45))).await?;
@@ -604,7 +693,30 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
         let edit_start = edit["timestamp"].as_f64().ok_or("missing edit start")?;
         let edit_end = edit["completed_at"].as_f64().ok_or("missing edit end")?;
         let overlap = review_start < edit_start && edit_start <= edit_end && edit_end < review_end;
-        assert_eq!(overlap, !reject_first);
+        assert_eq!(overlap, case == "review-while-editing");
+        let tests: Vec<_> = events
+            .iter()
+            .filter(|e| e["tool"] == "run_integration_tests")
+            .collect();
+        assert_eq!(tests.len(), tested.len());
+        for (effect, reply) in tests.iter().zip(&tested) {
+            assert_eq!(effect["agent"], "TESTER");
+            assert_eq!(effect["args"], json!({"suite":"service_a_integration"}));
+            assert_eq!(effect["result"], reply["data"]);
+            assert_eq!(effect["success"], reply["success"]);
+        }
+        let test_start = tests[0]["timestamp"].as_f64().ok_or("missing test start")?;
+        let test_end = tests[0]["completed_at"]
+            .as_f64()
+            .ok_or("missing test end")?;
+        let test_overlap = test_start < edit_start && edit_end < test_end;
+        assert_eq!(
+            test_overlap,
+            matches!(case, "edit-during-test" | "review-while-editing")
+        );
+        if case == "review-while-editing" {
+            assert!(review_start < test_start && test_start < review_end);
+        }
         let journal = output.join("events.jsonl");
         let evidence = crate::journal::Evidence::open(&journal)?;
         let replay = projection::check_dynamic(&artifact, &evidence.rows)?;
@@ -612,6 +724,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
             &output.join("audit.json"),
             &json!({"epf":replay,"events_sha256":digest(&journal)?,
             "review_replies":[first,second],"conflicting_review":conflict,"stale_review":stale,
+            "test_replies":tested, "edit_finished_during_test":test_overlap,
             "edit_finished_during_review":overlap, "effect_count":events.len(),
             "full_task_complete":false, "model_calls":0, "scored_benchmark":false}),
         )?;

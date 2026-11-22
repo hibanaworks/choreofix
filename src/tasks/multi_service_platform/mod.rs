@@ -50,7 +50,18 @@ programs!(database: DATABASE, migrator: MIGRATOR, a_file: A_FILE, builder: BUILD
           gateway: API_GATEWAY, store: API_STORE, owner: GATEWAY_OWNER,
           review_file: REVIEW_FILE, review_vm: REVIEW_VM, review_io: REVIEW_IO, review_data: REVIEW_DATA,
           review_service: REVIEW_SERVICE, candidate_feed: CANDIDATE_FEED, api_feed: API_FEED,
-          review_request: REVIEW_REQUEST, request_data: REQUEST_DATA);
+          review_request: REVIEW_REQUEST, request_data: REQUEST_DATA,
+          test_env: TEST_ENV, test_vm: TEST_VM, test_io: TEST_IO, test_data: TEST_DATA, test_lab: TEST_LAB, test_inbox: TEST_INBOX, inbox_data: INBOX_DATA, review_feed: REVIEW_FEED);
+
+fn service_a_subject(build: &Value, methods: &[Option<String>; 3]) -> Option<Value> {
+    let build = build.as_u64()?;
+    let method = methods[0].as_ref()?;
+    methods[1..]
+        .iter()
+        .flatten()
+        .all(|other| other == method)
+        .then(|| json!({"build":build,"api":{"endpoint":"service_a_api","method":method}}))
+}
 
 async fn editing_guest<const VM: u8, const FILE: u8, const END: u8>(
     mut vm: Endpoint<'_, VM>,
@@ -88,6 +99,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             b_terminal,
             ui_terminal,
             review_terminal,
+            test_terminal,
         ],
     ) = Bus::open(
         [
@@ -96,6 +108,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             "BACKEND_B",
             "FRONTEND_DEV",
             "REVIEWER",
+            "TESTER",
         ],
         [
             (session, DATABASE),
@@ -107,6 +120,9 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             (session, CANDIDATE_FEED),
             (session, API_FEED),
             (session, REVIEW_REQUEST),
+            (session, TEST_ENV),
+            (session, TEST_INBOX),
+            (session, REVIEW_FEED),
         ],
     );
     let (bus, simulator) = connection.split();
@@ -142,6 +158,14 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             let mut a_io = rv.enter(session, &programs.a_io)?;
             let mut review_data = rv.enter(session, &programs.review_data)?;
             let review_file = rv.enter(session, &programs.review_file)?;
+            let mut inbox_data = rv.enter(session, &programs.inbox_data)?;
+            let review_feed = rv.enter(session, &programs.review_feed)?;
+            let test_inbox = rv.enter(session, &programs.test_inbox)?;
+            let mut test_data = rv.enter(session, &programs.test_data)?;
+            let test_env = rv.enter(session, &programs.test_env)?;
+            let mut test_vm = rv.enter(session, &programs.test_vm)?;
+            let mut test_io = rv.enter(session, &programs.test_io)?;
+            let mut test_lab = rv.enter(session, &programs.test_lab)?;
             let mut request_data = rv.enter(session, &programs.request_data)?;
             let review_request = rv.enter(session, &programs.review_request)?;
             let mut review_vm = rv.enter(session, &programs.review_vm)?;
@@ -181,11 +205,21 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                     && result["data"]["status"] == "migrated")
                                 .ok_or_else(|| ShellError::message("8H incomplete schema migration"))?);
                         }
+                        Test::LOGICAL_LABEL => {
+                            let request = branch.recv::<Test>().await?;
+                            let data = encode(&json!({"request":decode(request.as_bytes())?, "build":build}))?;
+                            builder.send::<TestBuild>(&data.as_slice()).await?;
+                            builder.recv::<TestSampled>().await?;
+                        }
                         Review::LOGICAL_LABEL => {
                             let request = branch.recv::<Review>().await?;
                             let data = encode(&json!({"request":decode(request.as_bytes())?, "build":build}))?;
                             builder.send::<ReviewBuild>(&data.as_slice()).await?;
                             builder.recv::<Sampled>().await?;
+                        }
+                        <Closed<TEST_LAB>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<TEST_LAB>>().await?;
+                            builder.send::<Closed<TEST_LAB>>(&()).await?;
                         }
                         <Closed<REVIEW_SERVICE>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<REVIEW_SERVICE>>().await?;
@@ -236,6 +270,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 let mut feed = store.recv::<Loan<API_FEED>>().await?;
                 store.send::<Loan<API_GATEWAY>>(gateway).await?;
                 // The last actual definition of service_a_api from each of its three authors.
+                let mut last_review: Option<Value> = None;
                 let mut methods: [Option<String>; 3] = [None, None, None];
                 loop {
                     let branch = store.offer().await?;
@@ -255,24 +290,62 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                 .apply(branch.recv::<Apply<UI_FILE>>().await?)
                                 .await?
                         }
+                        ReviewRecord::LOGICAL_LABEL => {
+                            let outcome = decode(branch.recv::<ReviewRecord>().await?)?;
+                            if outcome["data"]["receipt"].as_u64().is_some() {
+                                last_review = Some(outcome);
+                            }
+                            store.send::<Recorded>(&()).await?;
+                            continue;
+                        }
+                        TestBuild::LOGICAL_LABEL => {
+                            let input = decode(branch.recv::<TestBuild>().await?)?;
+                            let request = &input["request"];
+                            if let Some(subject) = service_a_subject(&input["build"], &methods) {
+                                let review = last_review.as_ref().filter(|r|
+                                    r["success"] == true && r["data"]["status"] == "reviewed"
+                                        && r["data"]["subject"] == subject)
+                                    .and_then(|r| r["data"]["receipt"].as_u64());
+                                if request.get("review").is_some_and(|pin| pin.as_u64() != review) {
+                                    store.send::<TestUnavailable>(&b"stale_review".as_slice()).await?;
+                                } else {
+                                    let data = encode(&json!({"arguments":{"suite":request["suite"]},
+                                        "subject":subject,"review":review}))?;
+                                    store.send::<VersionedSuite>(&Arguments(data)).await?;
+                                }
+                            } else {
+                                store.send::<TestUnavailable>(&b"unavailable_inputs".as_slice()).await?;
+                            }
+                            store.recv::<TestSampled>().await?;
+                            store.send::<TestSampled>(&()).await?;
+                            continue;
+                        }
                         ReviewBuild::LOGICAL_LABEL => {
                             let input = decode(branch.recv::<ReviewBuild>().await?)?;
-                            let method = methods[0].as_ref()
-                                .filter(|own| methods[1..].iter().flatten().all(|m| m == *own));
                             let request = &input["request"];
-                            if let (Some(build), Some(method)) = (input["build"].as_u64(), method) {
-                                let subject = json!({"build":build,"api":{"endpoint":"service_a_api","method":method}});
-                                if request.get("subject").is_none_or(|expected| expected == &subject) {
+                            if let Some(subject) = service_a_subject(&input["build"], &methods) {
+                                if request.get("subject").is_some_and(|pin| pin != &subject) {
+                                    store.send::<Unavailable>(&b"stale_subject".as_slice()).await?;
+                                } else if last_review.as_ref().is_some_and(|r|
+                                    r["data"]["status"] == "changes_requested" && r["data"]["subject"] == subject)
+                                {
+                                    store.send::<Unavailable>(&b"rework_required".as_slice()).await?;
+                                } else {
                                     let data = encode(&json!({"arguments":{"pr_id":request["pr_id"]}, "subject":subject}))?;
                                     store.send::<ReviewSubject>(&Arguments(data)).await?;
-                                } else {
-                                    store.send::<Unavailable>(&b"stale_subject".as_slice()).await?;
+                                    // A superseding review makes the previous receipt unavailable to a new test.
+                                    last_review = None;
                                 }
                             } else {
                                 store.send::<Unavailable>(&b"unavailable_inputs".as_slice()).await?;
                             }
                             store.recv::<Sampled>().await?;
                             store.send::<Sampled>(&()).await?;
+                            continue;
+                        }
+                        <Closed<TEST_LAB>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<TEST_LAB>>().await?;
+                            store.send::<Closed<TEST_LAB>>(&()).await?;
                             continue;
                         }
                         <Closed<REVIEW_SERVICE>>::LOGICAL_LABEL => {
@@ -369,29 +442,20 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 Ok::<(), ShellError>(())
             };
             async {
-                let mut last_review: Option<Value> = None;
+                let mut feed = reviews.recv::<Loan<REVIEW_FEED>>().await?;
                 loop {
                     let branch = reviews.offer().await?;
                     let result = match branch.label() {
                         ReviewSubject::LOGICAL_LABEL => {
                             let request = branch.recv::<ReviewSubject>().await?;
                             let subject = decode(request.as_bytes())?["subject"].take();
-                            if last_review.as_ref().is_some_and(|actual| {
-                                actual["data"]["status"] == "changes_requested" && actual["data"]["subject"] == subject
-                            }) {
-                                reviews.send::<Sampled>(&()).await?;
-                                json!({"success":false,"status":"rework_required","service":"service_a"})
-                            } else {
-                                // The physical call enters the FIFO before either author can change its inputs.
-                                let reply = simulator.submit(request)?;
-                                reviews.send::<Sampled>(&()).await?;
-                                let reply = reply.await?;
-                                if reply["data"]["subject"] != subject {
-                                    return Err(ShellError::message("8H review used different material"));
-                                }
-                                last_review = Some(reply.clone());
-                                reply
+                            let reply = simulator.submit(request)?;
+                            reviews.send::<Sampled>(&()).await?;
+                            let actual = reply.await?;
+                            if actual["data"]["subject"] != subject {
+                                return Err(ShellError::message("8H review used different material"));
                             }
+                            actual
                         }
                         Unavailable::LOGICAL_LABEL => {
                             let reason = std::str::from_utf8(branch.recv::<Unavailable>().await?)
@@ -401,12 +465,19 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         <Closed<REVIEW_SERVICE>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<REVIEW_SERVICE>>().await?;
+                            feed.send::<ReviewRecord>(&[].as_slice()).await?;
                             break;
                         }
                         label => return Err(ShellError::message(format!("unexpected 8H review {label}"))),
                     };
                     let data = encode(&result)?;
-                    reviews.send::<Reviewed>(&data.as_slice()).await?;
+                    reviews.send::<ReviewRecord>(&data.as_slice()).await?;
+                    reviews.recv::<Recorded>().await?;
+                    async {
+                        async { reviews.send::<Reviewed>(&data.as_slice()).await?; };
+                        async { feed.send::<ReviewRecord>(&data.as_slice()).await?; };
+                        Ok::<(), ShellError>(())
+                    }.await?;
                 }
                 Ok::<(), ShellError>(())
             };
@@ -421,7 +492,12 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             };
             async {
                 file_metadata::run(&mut request_data, review_request, [REVIEW_FILES[2]]).await?;
-                let _returned = request_data.recv::<Loan<REVIEW_REQUEST>>().await?;
+                async {
+                    let [mut reviewer, mut tester] = request_data.par()?;
+                    async { let _request = reviewer.recv::<Loan<REVIEW_REQUEST>>().await?; };
+                    async { let _env = tester.recv::<Loan<TEST_ENV>>().await?; };
+                    Ok::<(), ShellError>(())
+                }.await?;
                 request_data.send::<Closed<REQUEST_DATA>>(&()).await?;
                 Ok::<(), ShellError>(())
             };
@@ -456,6 +532,78 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 inbox.into_endpoint().send::<FileExit>(&status).await?;
                 vm.send::<Exit>(&status).await?;
                 vm.send::<Loan<REVIEW_REQUEST>>(request).await?;
+                Ok::<(), ShellError>(())
+            };
+            async { file_metadata::run(&mut test_data, test_env, [TEST_FILES[0]]).await };
+            async {
+                inbox_data.send::<Loan<REVIEW_FEED>>(review_feed).await?;
+                file_metadata::run(&mut inbox_data, test_inbox, [TEST_FILES[1]]).await
+            };
+            async { private_io::run(&mut test_io, PrivateFs::new(test_terminal, bus, &TEST_FILES)).await };
+            async {
+                let env = test_vm.recv::<Loan<TEST_ENV>>().await?;
+                let inbox = test_vm.recv::<Loan<TEST_INBOX>>().await?;
+                let [mut request, mut reply, mut record] = [(); 3].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let outcomes = ChoreoFsFile::new(TEST_FILES[1], inbox).read_as::<ReviewRecord>(&mut record);
+                let suite = ChoreoFsFile::new(TEST_FILES[0], env)
+                    .write_as::<Test>(&mut request)
+                    .read_as::<Tested>(&mut reply);
+                let files = ChoreoFsFiles::new(test_vm).file(suite)?.file(outcomes)?;
+                let mut memory = vec![0; GUEST_MEMORY_BYTES];
+                let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
+                let guest = storage.init(wash, GuestMemory::new(&mut memory), files)?;
+                let (exit, files) = guest.run().await?;
+                let status = exit.status() as i32;
+                let (mut vm, (inbox, (suite, ()))) = files.into_parts();
+                let mut env = suite.into_endpoint();
+                env.send::<Closed<TEST_LAB>>(&()).await?;
+                env.send::<FileExit>(&status).await?;
+                inbox.into_endpoint().send::<FileExit>(&status).await?;
+                vm.send::<Exit>(&status).await?;
+                vm.send::<Loan<TEST_ENV>>(env).await?;
+                Ok::<(), ShellError>(())
+            };
+            async {
+                let mut last_test: Option<Value> = None;
+                loop {
+                    let branch = test_lab.offer().await?;
+                    let result = match branch.label() {
+                        VersionedSuite::LOGICAL_LABEL => {
+                            let request = branch.recv::<VersionedSuite>().await?;
+                            let material = decode(request.as_bytes())?;
+                            if last_test.as_ref().is_some_and(|actual|
+                                actual["data"]["status"] == "tests_failed" && actual["data"]["subject"] == material["subject"])
+                            {
+                                test_lab.send::<TestSampled>(&()).await?;
+                                json!({"success":false,"status":"rework_required","service":"service_a"})
+                            } else {
+                                let reply = simulator.submit(request)?;
+                                test_lab.send::<TestSampled>(&()).await?;
+                                let actual = reply.await?;
+                                if actual["data"]["subject"] != material["subject"]
+                                    || (!material["review"].is_null() && actual["data"]["review"] != material["review"])
+                                {
+                                    return Err(ShellError::message("8H test used a different review or revision"));
+                                }
+                                last_test = Some(actual.clone());
+                                actual
+                            }
+                        }
+                        TestUnavailable::LOGICAL_LABEL => {
+                            let reason = std::str::from_utf8(branch.recv::<TestUnavailable>().await?)
+                                .map_err(|_| ShellError::message("invalid 8H test response"))?.to_owned();
+                            test_lab.send::<TestSampled>(&()).await?;
+                            json!({"success":false,"status":reason,"service":"service_a"})
+                        }
+                        <Closed<TEST_LAB>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<TEST_LAB>>().await?;
+                            break;
+                        }
+                        label => return Err(ShellError::message(format!("unexpected 8H integration test {label}"))),
+                    };
+                    let bytes = encode(&result)?;
+                    test_lab.send::<Tested>(&bytes.as_slice()).await?;
+                }
                 Ok::<(), ShellError>(())
             };
             async { file_metadata::run(&mut b_data, b_file, EDIT_FILES).await };
@@ -552,5 +700,6 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
         result
     };
     let result = hibana_runtime::race(trial, io.run(bus)).await;
-    io.finish(bus, result, Some("service_a_review")).await
+    io.finish(bus, result, Some("service_a_integration_tests"))
+        .await
 }
