@@ -1,24 +1,15 @@
 //! Real three-guest requests; schedules are test inputs, never world permissions.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     fs,
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-
-fn response(reply: &Value) -> Result<Value> {
-    let text = reply["stdout"].as_str().ok_or("medical terminal output")?;
-    let start = text.find('{').ok_or("missing medical response")?;
-    serde_json::Deserializer::from_str(&text[start..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty medical response")?
-        .map_err(Into::into)
-}
 
 #[hibana_runtime::main]
 #[test]

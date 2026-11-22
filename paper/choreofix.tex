@@ -489,6 +489,18 @@ and C depend on B. The three registrations followed those dependencies.
 EPF replay accepted 10,933 observations, the effect audit matched all 19
 requests and replies, and the common simulator recorded zero violations.
 
+In task 8H we tested whether a reviewer waiting for one input constrains the
+other participants. Five scripted Wasm guests ran ten cases on one executable.
+In every case the reviewer's first file-open request reached its Endpoint before
+the first simulator operation started. The developers could edit the shared API
+and build service A while the read was pending. The reviewer could read either
+stream first. In one run, B and A revised the same API between A's two builds.
+We matched all 20 build results and 27 API revisions to the originating effect,
+the reviewer's receive commit and the value printed by its shell. EPF accepted
+22,086 observations. These runs cover submission to the reviewer; full 8H
+qualification also requires review, testing and release.
+Individual records are identified in \path{analysis/8h-review-inputs.json}.
+
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid
 retry in the same session. Both arms must expose the same admissible orders,

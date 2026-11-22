@@ -1,4 +1,5 @@
 //! Actual Wasm calls, pre-admission errors and real CI/CD result messages.
+use crate::process::response;
 use crate::{
     cicd_audit,
     evidence::{Result, Trace, archive_build_receipt, digest, save},
@@ -11,15 +12,6 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-fn response(value: &Value) -> Result<Value> {
-    let output = value["stdout"].as_str().ok_or("terminal stdout")?;
-    let start = output.find('{').ok_or("missing result JSON")?;
-    serde_json::Deserializer::from_str(&output[start..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty result")?
-        .map_err(Into::into)
-}
 async fn participant(guest: &process::Guest, actor: Value, adversarial: bool) -> Result<()> {
     let agent = actor["agent"].as_str().ok_or("participant")?;
     let call = &actor["calls"][0];

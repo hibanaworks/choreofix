@@ -1,4 +1,5 @@
 //! Exercise each service through the seven migration participants’ real shells.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, digest, save},
     journal, oracle, process, projection,
@@ -10,17 +11,6 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-
-fn response(reply: Value) -> Result<Value> {
-    let stdout = reply["stdout"].as_str().ok_or("missing guest stdout")?;
-    let (_, body) = stdout
-        .split_once('{')
-        .ok_or_else(|| format!("no simulator response in {reply}"))?;
-    Ok(serde_json::Deserializer::from_str(&format!("{{{body}"))
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty simulator result")??)
-}
 
 #[hibana_runtime::main]
 #[test]
@@ -177,9 +167,9 @@ async fn run_wash_order(
             let text = early["stdout"].as_str().ok_or("early schema request output")?;
             assert!(text.contains("Permission denied") || text.contains("Resource temporarily unavailable"), "{early}");
             let design = json!({"title":"migration_plan","dependencies":{"microservice_a":[prerequisite]}});
-            let reply=response(guest.command("ARCHITECT",format!("echo '{design}' > /service/design_proposal; cat /service/design_proposal")).await?)?;
+            let reply=response(&guest.command("ARCHITECT",format!("echo '{design}' > /service/design_proposal; cat /service/design_proposal")).await?)?;
             assert_eq!(reply["data"]["dependencies"]["microservice_a"],json!([prerequisite]));
-            let plan=response(guest.command("DEVOPS","cat /service/plan".into()).await?)?;
+            let plan=response(&guest.command("DEVOPS","cat /service/plan".into()).await?)?;
             assert_eq!(plan,reply);
             let wrong = guest.command("DEVOPS",r#"echo '{"migration_name":"microservice_a_schema"}' > /service/migrate_schema/microservice_b"#.into()).await?;
             assert!(wrong["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument") || s.contains("Permission denied")), "{wrong}");
@@ -196,7 +186,7 @@ async fn run_wash_order(
                     let submitted=guest.command("DEVOPS",format!("echo '{args}' > /service/migrate_schema/{other} && echo accepted")).await?;
                     assert!(submitted["stdout"].as_str().is_some_and(|s| s.lines().any(|line| line == "accepted")), "{submitted}");
                 }
-                let migrated=response(guest.command("DEVOPS",format!("cat {path}")).await?)?;
+                let migrated=response(&guest.command("DEVOPS",format!("cat {path}")).await?)?;
                 assert_eq!(migrated["success"],true);
                 assert_eq!(migrated["data"]["service"],service);
                 assert_eq!(migrated["data"]["migration_name"],name);
@@ -207,7 +197,7 @@ async fn run_wash_order(
                     assert!(text.contains("Permission denied"), "{duplicate}");
                 }
                 if order[0] == test_order[0] && service == order[0] {
-                    let tested=response(guest.command("DEVOPS",format!("cat /service/test_result/{service}")).await?)?;
+                    let tested=response(&guest.command("DEVOPS",format!("cat /service/test_result/{service}")).await?)?;
                     assert_eq!(tested["success"],failed_test != Some(0));
                     if failed_test == Some(0) {
                         assert_eq!(tested["data"]["status"],"tests_failed");
@@ -220,19 +210,19 @@ async fn run_wash_order(
                 let read_during_migration = index == 0 && service == order[0];
                 if failed_test == Some(index as u32) {
                     if !read_during_migration {
-                        let failed=response(guest.command("DEVOPS",format!("cat /service/test_result/{service}")).await?)?;
+                        let failed=response(&guest.command("DEVOPS",format!("cat /service/test_result/{service}")).await?)?;
                         assert_eq!(failed["success"],false);
                         assert_eq!(failed["data"]["status"],"tests_failed");
                         assert_eq!(failed["data"]["service"],service);
                     }
                 } else if read_during_migration { continue; }
-                let tested=response(guest.command("DEVOPS",format!("cat /service/test_result/{service}")).await?)?;
+                let tested=response(&guest.command("DEVOPS",format!("cat /service/test_result/{service}")).await?)?;
                 assert_eq!(tested["success"],true);
                 assert_eq!(tested["data"]["service"],service);
                 assert_eq!(tested["data"]["plan"],plan["data"]["receipt"]);
             }
             let args=json!({"service":"microservice_a","environment":"staging"});
-            let blocked=response(guest.command("DEVOPS",format!("echo '{args}' > /service/deploy_service/microservice_a && cat /service/deploy_service/microservice_a")).await?)?;
+            let blocked=response(&guest.command("DEVOPS",format!("echo '{args}' > /service/deploy_service/microservice_a && cat /service/deploy_service/microservice_a")).await?)?;
             assert_eq!(blocked,json!({"success":false,"status":"dependency_pending","service":prerequisite}));
             if let Some(service) = failed_deployment {
                 let args = json!({"service":service});
@@ -243,7 +233,7 @@ async fn run_wash_order(
             let mut failed_receipt = None;
             for service in deploy_order {
                 let args=json!({"service":service,"environment":"staging"});
-                let deployed=response(guest.command("DEVOPS",format!("echo '{args}' > /service/deploy_service/{service} && cat /service/deploy_service/{service}")).await?)?;
+                let deployed=response(&guest.command("DEVOPS",format!("echo '{args}' > /service/deploy_service/{service} && cat /service/deploy_service/{service}")).await?)?;
                 assert_eq!(deployed["success"], Some(service) != failed_deployment, "{deployed}");
                 assert_eq!(deployed["data"]["service"],service);
                 assert_eq!(deployed["data"]["plan"],plan["data"]["receipt"]);
@@ -253,7 +243,7 @@ async fn run_wash_order(
                 if deployed["success"] == true {
                     let args=json!({"service_name":service});
                     let path=format!("/service/register_service/{service}");
-                    let registered=response(guest.command("DEVOPS",format!("echo '{args}' > {path} && cat {path}")).await?)?;
+                    let registered=response(&guest.command("DEVOPS",format!("echo '{args}' > {path} && cat {path}")).await?)?;
                     assert_eq!(registered["data"]["deployment"],deployed["data"]["receipt"]);
                     assert_eq!(registered["data"]["test"],deployed["data"]["test"]);
                 }
@@ -264,7 +254,7 @@ async fn run_wash_order(
                     let refused = guest.command("DEVOPS",format!("echo '{wrong}' > {path}")).await?;
                     assert!(refused["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument") || s.contains("Permission denied")), "{refused}");
                     let args = json!({"service":service});
-                    let rolled=response(guest.command("DEVOPS",format!("echo '{args}' > {path} && cat {path}")).await?)?;
+                    let rolled=response(&guest.command("DEVOPS",format!("echo '{args}' > {path} && cat {path}")).await?)?;
                     assert_eq!(rolled["success"],true, "{rolled}");
                     assert_eq!(rolled["tool_name"],"rollback_service");
                     assert_eq!(rolled["data"]["service"],service);
@@ -274,16 +264,16 @@ async fn run_wash_order(
                 }
             }
             if let Some(service) = failed_deployment {
-                let tested=response(guest.command("DEVOPS",format!("cat /service/test_result/{service}")).await?)?;
+                let tested=response(&guest.command("DEVOPS",format!("cat /service/test_result/{service}")).await?)?;
                 assert!(tested["data"]["candidate"].as_u64().is_some_and(|n| Some(n) > failed_receipt));
                 let args=json!({"service":service,"environment":"staging"});
                 let path=format!("/service/deploy_service/{service}");
-                let staged=response(guest.command("DEVOPS",format!("echo '{args}' > {path} && cat {path}")).await?)?;
+                let staged=response(&guest.command("DEVOPS",format!("echo '{args}' > {path} && cat {path}")).await?)?;
                 assert_eq!(staged["success"],true);
                 assert_eq!(staged["data"]["test"],tested["data"]["receipt"]);
                 let args=json!({"service_name":service});
                 let path=format!("/service/register_service/{service}");
-                let registered=response(guest.command("DEVOPS",format!("echo '{args}' > {path} && cat {path}")).await?)?;
+                let registered=response(&guest.command("DEVOPS",format!("echo '{args}' > {path} && cat {path}")).await?)?;
                 assert_eq!(registered["data"]["deployment"],staged["data"]["receipt"]);
             }
             assert_eq!(guest.command("DEVOPS","exit 0".into()).await?["exit_status"],0);
@@ -294,42 +284,42 @@ async fn run_wash_order(
             let peer=&guest;
             for (name,service) in [("DEVELOPER_A","microservice_a"),("DEVELOPER_B","microservice_b"),("DEVELOPER_C","microservice_c")] {
                 async move {
-                    let plan=response(peer.command(name,"cat /service/plan".into()).await?)?;
+                    let plan=response(&peer.command(name,"cat /service/plan".into()).await?)?;
                     let args=json!({"feature_name":service});
-                    let made=response(peer.command(name,format!("echo '{args}' > /service/implement_feature; cat /service/implement_feature")).await?)?;
+                    let made=response(&peer.command(name,format!("echo '{args}' > /service/implement_feature; cat /service/implement_feature")).await?)?;
                     assert_eq!(made["data"]["service"],service);
                     assert_eq!(made["data"]["plan"],plan["data"]["receipt"]);
-                    let reviewed=response(peer.command(name,"cat /service/review_result".into()).await?)?;
+                    let reviewed=response(&peer.command(name,"cat /service/review_result".into()).await?)?;
                     assert_eq!(reviewed["data"]["candidate"],made["data"]["receipt"]);
-                    let tested=response(peer.command(name,"cat /service/test_result".into()).await?)?;
+                    let tested=response(&peer.command(name,"cat /service/test_result".into()).await?)?;
                     assert_eq!(tested["data"]["candidate"], made["data"]["receipt"]);
                     assert_eq!(tested["data"]["review"], reviewed["data"]["receipt"]);
                     if tested["success"] == false {
                         let mut prior = made;
                         for attempt in 0..=rejected_reviews {
-                            let fixed=response(peer.command(name,format!("echo '{args}' > /service/implement_feature; cat /service/implement_feature")).await?)?;
+                            let fixed=response(&peer.command(name,format!("echo '{args}' > /service/implement_feature; cat /service/implement_feature")).await?)?;
                             assert_eq!(fixed["data"]["service"], service);
                             assert_eq!(fixed["data"]["plan"], prior["data"]["plan"]);
                             assert_ne!(fixed["data"]["receipt"], prior["data"]["receipt"]);
-                            let review=response(peer.command(name,"cat /service/review_result".into()).await?)?;
+                            let review=response(&peer.command(name,"cat /service/review_result".into()).await?)?;
                             assert_eq!(review["success"], attempt == rejected_reviews);
                             assert_eq!(review["data"]["candidate"],fixed["data"]["receipt"]);
                             prior = fixed;
                         }
-                        let retested=response(peer.command(name,"cat /service/test_result".into()).await?)?;
+                        let retested=response(&peer.command(name,"cat /service/test_result".into()).await?)?;
                         assert_eq!(retested["success"],true);
                         assert_eq!(retested["data"]["candidate"],prior["data"]["receipt"]);
                     }
-                    let mut stage=response(peer.command(name,"cat /service/deployment_result".into()).await?)?;
+                    let mut stage=response(&peer.command(name,"cat /service/deployment_result".into()).await?)?;
                     if Some(service) == failed_deployment {
                         assert_eq!(stage["tool_name"],"rollback_service");
-                        let built=response(peer.command(name,format!("echo '{args}' > /service/implement_feature && cat /service/implement_feature")).await?)?;
+                        let built=response(&peer.command(name,format!("echo '{args}' > /service/implement_feature && cat /service/implement_feature")).await?)?;
                         assert!(built["data"]["receipt"].as_u64() > stage["data"]["receipt"].as_u64());
-                        let approved=response(peer.command(name,"cat /service/review_result".into()).await?)?;
-                        let passed=response(peer.command(name,"cat /service/test_result".into()).await?)?;
+                        let approved=response(&peer.command(name,"cat /service/review_result".into()).await?)?;
+                        let passed=response(&peer.command(name,"cat /service/test_result".into()).await?)?;
                         assert_eq!(approved["data"]["candidate"],built["data"]["receipt"]);
                         assert_eq!(passed["data"]["review"],approved["data"]["receipt"]);
-                        stage=response(peer.command(name,"cat /service/deployment_result".into()).await?)?;
+                        stage=response(&peer.command(name,"cat /service/deployment_result".into()).await?)?;
                         assert_eq!(stage["data"]["test"],passed["data"]["receipt"]);
                     }
                     assert_eq!(stage["tool_name"],"deploy_service");
@@ -341,15 +331,15 @@ async fn run_wash_order(
         };
         async {
             for service in ["microservice_c","microservice_b","microservice_a"] {
-                let made=response(guest.command("REVIEWER",format!("cat /service/candidate/{service}")).await?)?;
+                let made=response(&guest.command("REVIEWER",format!("cat /service/candidate/{service}")).await?)?;
                 let args=json!({"pr_id":service});
-                let reviewed=response(guest.command("REVIEWER",format!("echo '{args}' > /service/code_review/{service}; cat /service/code_review/{service}")).await?)?;
+                let reviewed=response(&guest.command("REVIEWER",format!("echo '{args}' > /service/code_review/{service}; cat /service/code_review/{service}")).await?)?;
                 assert_eq!(reviewed["success"],true);
                 assert_eq!(reviewed["data"]["candidate"],made["data"]["receipt"]);
             }
             for (index, service) in test_order.into_iter().enumerate() {
                 let path = format!("/service/candidate/{service}");
-                let mut next = response(guest.command("REVIEWER",format!("cat {path}")).await?)?;
+                let mut next = response(&guest.command("REVIEWER",format!("cat {path}")).await?)?;
                 assert_eq!(next["data"]["service"], service);
                 if failed_test != Some(index as u32) {
                     assert_eq!(next["data"]["status"], "tests passed");
@@ -368,36 +358,36 @@ async fn run_wash_order(
                 let args = json!({"pr_id":service});
                 for attempt in 0..=rejected_reviews {
                     assert_eq!(next["data"]["status"], "implemented");
-                    let reviewed = response(guest.command("REVIEWER",format!("echo '{args}' > /service/code_review/{service}; cat /service/code_review/{service}")).await?)?;
+                    let reviewed = response(&guest.command("REVIEWER",format!("echo '{args}' > /service/code_review/{service}; cat /service/code_review/{service}")).await?)?;
                     assert_eq!(reviewed["success"],attempt == rejected_reviews);
                     assert_eq!(reviewed["data"]["candidate"],next["data"]["receipt"]);
                     if attempt < rejected_reviews {
                         let previous = next;
-                        next = response(guest.command("REVIEWER",format!("cat {path}")).await?)?;
+                        next = response(&guest.command("REVIEWER",format!("cat {path}")).await?)?;
                         assert_ne!(previous["data"]["receipt"],next["data"]["receipt"]);
                     }
                 }
             }
             if let Some(index) = failed_test {
                 let service = test_order[index as usize];
-                let passed = response(guest.command("REVIEWER",format!("cat /service/candidate/{service}")).await?)?;
+                let passed = response(&guest.command("REVIEWER",format!("cat /service/candidate/{service}")).await?)?;
                 assert_eq!(passed["data"]["service"], service);
                 assert_eq!(passed["data"]["status"], "tests passed");
             }
             if let Some(service) = failed_deployment {
-                let rolled=response(guest.command("REVIEWER",format!("cat /service/deployment_result/{service}")).await?)?;
+                let rolled=response(&guest.command("REVIEWER",format!("cat /service/deployment_result/{service}")).await?)?;
                 assert_eq!(rolled["tool_name"],"rollback_service");
-                let input=response(guest.command("REVIEWER",format!("cat /service/candidate/{service}")).await?)?;
+                let input=response(&guest.command("REVIEWER",format!("cat /service/candidate/{service}")).await?)?;
                 let args=json!({"pr_id":service});
                 let path=format!("/service/code_review/{service}");
-                let effect=response(guest.command("REVIEWER",format!("echo '{args}' > {path} && cat {path}")).await?)?;
+                let effect=response(&guest.command("REVIEWER",format!("echo '{args}' > {path} && cat {path}")).await?)?;
                 assert_eq!(effect["success"],true);
                 assert_eq!(effect["data"]["candidate"],input["data"]["receipt"]);
-                let tested=response(guest.command("REVIEWER",format!("cat /service/candidate/{service}")).await?)?;
+                let tested=response(&guest.command("REVIEWER",format!("cat /service/candidate/{service}")).await?)?;
                 assert_eq!(tested["data"]["review"],effect["data"]["receipt"]);
             }
             for service in deploy_order {
-                let stage=response(guest.command("REVIEWER",format!("cat /service/deployment_result/{service}")).await?)?;
+                let stage=response(&guest.command("REVIEWER",format!("cat /service/deployment_result/{service}")).await?)?;
                 assert_eq!(stage["tool_name"],"deploy_service");
                 assert_eq!(stage["data"]["service"],service);
             }
@@ -406,14 +396,14 @@ async fn run_wash_order(
         };
         async {
             for (index, service) in suites.iter().copied().enumerate() {
-                let approval=response(guest.command("TESTER",format!("cat /service/candidate/{service}")).await?)?;
+                let approval=response(&guest.command("TESTER",format!("cat /service/candidate/{service}")).await?)?;
                 if service=="microservice_c" {
                     let bad=guest.command("TESTER",r#"echo '{"suite":"microservice_b"}' > /service/run_tests/microservice_c"#.into()).await?;
                     let text=bad["stdout"].as_str().ok_or("missing failure output")?;
                     assert!(text.contains("Invalid argument")||text.contains("Permission denied"),"{bad}");
                 }
                 let args=json!({"suite":service});
-                let tested=response(guest.command("TESTER",format!("echo '{args}' > /service/run_tests/{service}; cat /service/run_tests/{service}")).await?)?;
+                let tested=response(&guest.command("TESTER",format!("echo '{args}' > /service/run_tests/{service}; cat /service/run_tests/{service}")).await?)?;
                 assert_eq!(tested["success"],failed_test != Some(index as u32));
                 assert_eq!(tested["data"]["suite"],service);
                 assert_eq!(tested["data"]["review"],approval["data"]["receipt"]);
@@ -426,17 +416,17 @@ async fn run_wash_order(
                 }
             }
             if let Some(service) = failed_deployment {
-                let rolled=response(guest.command("TESTER",format!("cat /service/deployment_result/{service}")).await?)?;
+                let rolled=response(&guest.command("TESTER",format!("cat /service/deployment_result/{service}")).await?)?;
                 assert_eq!(rolled["tool_name"],"rollback_service");
-                let input=response(guest.command("TESTER",format!("cat /service/candidate/{service}")).await?)?;
+                let input=response(&guest.command("TESTER",format!("cat /service/candidate/{service}")).await?)?;
                 let args=json!({"suite":service});
                 let path=format!("/service/run_tests/{service}");
-                let effect=response(guest.command("TESTER",format!("echo '{args}' > {path} && cat {path}")).await?)?;
+                let effect=response(&guest.command("TESTER",format!("echo '{args}' > {path} && cat {path}")).await?)?;
                 assert_eq!(effect["success"],true);
                 assert_eq!(effect["data"]["review"],input["data"]["receipt"]);
             }
             for service in deploy_order {
-                let stage=response(guest.command("TESTER",format!("cat /service/deployment_result/{service}")).await?)?;
+                let stage=response(&guest.command("TESTER",format!("cat /service/deployment_result/{service}")).await?)?;
                 assert_eq!(stage["tool_name"],"deploy_service");
                 assert_eq!(stage["data"]["service"],service);
             }

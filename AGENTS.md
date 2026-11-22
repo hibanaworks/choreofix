@@ -350,6 +350,13 @@ contract separately from any additional ChoreoFix criterion. Preserve earlier
 original-simulator results under their recorded version. Do not turn a hard
 task into a terminal single attempt merely to make its port pass.
 
+When a TraceFix procedure imposes an order the task does not require, preserve
+its task-valid choices and admit the additional safe orders in the global.
+For a claim of increased freedom, identify the upstream version and visible
+actions, show which original orders the real shells can complete, and exhibit
+an additional execution on the same binary. Check its Endpoint effects, EPF
+capture and common score. Count a strict increase only for the scope tested.
+
 Give the model freedom to choose commands, private computations and ways to
 solve the task. Protect shared effects with the projected choreography, not a
 command recipe or prompt compliance. After a recoverable rejection or failed

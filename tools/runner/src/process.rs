@@ -42,6 +42,20 @@ pub struct Guest {
     notify: Notification,
 }
 
+/// Decode the first JSON value printed by a wash service command.
+#[cfg(test)]
+pub(crate) fn response(reply: &Value) -> Result<Value> {
+    let stdout = reply["stdout"].as_str().ok_or("missing terminal stdout")?;
+    let start = stdout
+        .find('{')
+        .ok_or_else(|| format!("no service result in {reply}"))?;
+    serde_json::Deserializer::from_str(&stdout[start..])
+        .into_iter::<Value>()
+        .next()
+        .ok_or("empty service result")?
+        .map_err(Into::into)
+}
+
 impl Guest {
     #[cfg(test)]
     pub(crate) fn test_input() -> Result<(Self, mpsc::Receiver<Result<Request>>, Io)> {

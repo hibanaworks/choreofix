@@ -1,5 +1,6 @@
 //! Scripted requests through real WASI guests and the unchanged 3E simulator.
 //! These inputs test the implementation; they cannot grant a protocol step.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process,
@@ -30,16 +31,6 @@ struct Case {
     delay: f64,
     extra: &'static [u32],
     adversarial_inputs: bool,
-}
-
-fn response(reply: &Value) -> Result<Value> {
-    let text = reply["stdout"].as_str().ok_or("report terminal output")?;
-    let at = text.find('{').ok_or("missing report service response")?;
-    serde_json::Deserializer::from_str(&text[at..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty report response")?
-        .map_err(Into::into)
 }
 
 async fn prepare(

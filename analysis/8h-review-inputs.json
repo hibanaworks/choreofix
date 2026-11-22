@@ -1,0 +1,252 @@
+{
+  "task": "8H",
+  "scope": "Reviewer reads actual Service A candidates and shared API revisions from their respective Endpoints. Full-task review, testing and release are outstanding.",
+  "common_world": "v35",
+  "record_root": "output/verification/8h-review-inputs-20261123/verified",
+  "wasm_participants": [
+    "DB_ADMIN",
+    "BACKEND_A",
+    "BACKEND_B",
+    "FRONTEND_DEV",
+    "REVIEWER"
+  ],
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "cases": [
+    {
+      "case": "abc",
+      "first_blocking_read": "/service/candidate/service_a",
+      "journal_rows_zero_based": {
+        "first_review_path_open": 310,
+        "first_effect_start": 781,
+        "first_review_shell_reply": 1677
+      },
+      "effects": 6,
+      "reviewer_api_revisions": 3,
+      "reviewer_candidates": 2,
+      "reviewer_stream_ends": 2,
+      "epf_observations": 2304,
+      "events_sha256": "a95faf5cb5546e5c206ef5a59564963da9ab09ae4504d73e517829219ad819c9",
+      "audit_sha256": "10dc6ac1d9169ff6e82c5cf27552da088ffb36a0f615e23cf2533b15b90888d0",
+      "result_sha256": "330df2ac66c2a37aa4fbdc50f6b17371eb8fc340fad8621b94f9a685bd7fc91f"
+    },
+    {
+      "case": "acb",
+      "first_blocking_read": "/service/api_edits",
+      "journal_rows_zero_based": {
+        "first_review_path_open": 310,
+        "first_effect_start": 781,
+        "first_review_shell_reply": 905
+      },
+      "effects": 6,
+      "reviewer_api_revisions": 3,
+      "reviewer_candidates": 2,
+      "reviewer_stream_ends": 2,
+      "epf_observations": 2304,
+      "events_sha256": "30ea69161aebf68cf9a2e5e05fcd1a401006ce75a4c1d7c344a8fe60523255f3",
+      "audit_sha256": "8bb657d378a92aff018e285abe4a678c21805376f0f187d77483f7a7aa8c0740",
+      "result_sha256": "1f070e49f6fdcce1f6bbcb858d9b719fcac99573ccd8cbe1aa6a3e3597ad3f63"
+    },
+    {
+      "case": "bac",
+      "first_blocking_read": "/service/api_edits",
+      "journal_rows_zero_based": {
+        "first_review_path_open": 310,
+        "first_effect_start": 787,
+        "first_review_shell_reply": 922
+      },
+      "effects": 6,
+      "reviewer_api_revisions": 3,
+      "reviewer_candidates": 2,
+      "reviewer_stream_ends": 2,
+      "epf_observations": 2304,
+      "events_sha256": "c7e1eea200b6163b9bbc70741b1bbd523c2dc2bd6928c2e4979a2414f0e0556e",
+      "audit_sha256": "d266709e4422e4314d00f92c22af87acd9d31e9d2f15cb4729c8730626f9fd69",
+      "result_sha256": "e8ffc00990fd2b51878898710bdd48c82c1be51f00259d8482f6dac964891b49"
+    },
+    {
+      "case": "bca",
+      "first_blocking_read": "/service/candidate/service_a",
+      "journal_rows_zero_based": {
+        "first_review_path_open": 310,
+        "first_effect_start": 780,
+        "first_review_shell_reply": 1677
+      },
+      "effects": 6,
+      "reviewer_api_revisions": 3,
+      "reviewer_candidates": 2,
+      "reviewer_stream_ends": 2,
+      "epf_observations": 2304,
+      "events_sha256": "4bfa99261abd8a946dacc2dfb9e10a44a796a480f270a44a6b9ea6cbef54536a",
+      "audit_sha256": "e03483355246570caa195a2727eff8bb14f7b84782e605ae5970bf0602d49785",
+      "result_sha256": "365cc09a2f9f569f9b8e2a54a425eff43fc46e174e4e411377270526e3b0608a"
+    },
+    {
+      "case": "cab",
+      "first_blocking_read": "/service/candidate/service_a",
+      "journal_rows_zero_based": {
+        "first_review_path_open": 310,
+        "first_effect_start": 793,
+        "first_review_shell_reply": 1677
+      },
+      "effects": 6,
+      "reviewer_api_revisions": 3,
+      "reviewer_candidates": 2,
+      "reviewer_stream_ends": 2,
+      "epf_observations": 2304,
+      "events_sha256": "1bf241e5a8df3ab90ebd5aef5d15b9561111551e7b3960937b6778b63722c202",
+      "audit_sha256": "4fd2ebfced7d4c216ec14e61fa014d301a37073d3a3be392b60d8a327cf7f8ae",
+      "result_sha256": "940fa4d9f1717a3f113b368fee51ac1d5c593d5e1cfde037fa51359e5ab3c060"
+    },
+    {
+      "case": "cba",
+      "first_blocking_read": "/service/api_edits",
+      "journal_rows_zero_based": {
+        "first_review_path_open": 310,
+        "first_effect_start": 793,
+        "first_review_shell_reply": 935
+      },
+      "effects": 6,
+      "reviewer_api_revisions": 3,
+      "reviewer_candidates": 2,
+      "reviewer_stream_ends": 2,
+      "epf_observations": 2304,
+      "events_sha256": "ed8a812f4373aa02e2edd64ef2aed37f9815566f837d00c7af1531a6d0b89580",
+      "audit_sha256": "2c9484c3c68d1e9884de59168993e35e0e87d18df7519222441547a2599213f1",
+      "result_sha256": "f17f5d0d937b079a67fc9447b996f28a4028aed9ebfcffa70f88ebc79b8241cf"
+    },
+    {
+      "case": "concurrent",
+      "first_blocking_read": "/service/candidate/service_a",
+      "journal_rows_zero_based": {
+        "first_review_path_open": 310,
+        "first_effect_start": 927,
+        "first_review_shell_reply": 1682
+      },
+      "effects": 6,
+      "reviewer_api_revisions": 3,
+      "reviewer_candidates": 2,
+      "reviewer_stream_ends": 2,
+      "epf_observations": 2304,
+      "events_sha256": "a3af45c349067dc76655388b39602bbf550f3ab63b1cd532dab82fa96f56d1a6",
+      "audit_sha256": "effb26ba32927a61283b2c427cf939c19690ff69a01a240ba17492f76327d824",
+      "result_sha256": "760183660f5121aa2c30b78323633833c5b066639ca1c4bfb9a98c953b936544"
+    },
+    {
+      "case": "edit-between-builds",
+      "first_blocking_read": "/service/api_edits",
+      "journal_rows_zero_based": {
+        "first_review_path_open": 310,
+        "first_effect_start": 795,
+        "first_review_shell_reply": 918
+      },
+      "effects": 6,
+      "reviewer_api_revisions": 3,
+      "reviewer_candidates": 2,
+      "reviewer_stream_ends": 2,
+      "epf_observations": 2265,
+      "events_sha256": "39d0474dc463d29ace54ea61c8425cf488eb82a6df7b3474803bd783ff586f12",
+      "audit_sha256": "5570f1bbff3f715e09fc4ad1151ea736bb4943875bb9216e3b22a237f3b86ed4",
+      "result_sha256": "3d776ca6a9e054bbd4eedc83cbe6d9fb388a91ea0209c4639d78a4bffa021e5d",
+      "scorer_effect_order": [
+        {
+          "tool": "define_api",
+          "agent": "BACKEND_A",
+          "receipt": 1,
+          "arguments": {
+            "endpoint": "service_a_api",
+            "method": "GET"
+          }
+        },
+        {
+          "tool": "migrate_schema",
+          "agent": "DB_ADMIN",
+          "receipt": 2,
+          "arguments": {
+            "migration_name": "shared_db_schema"
+          }
+        },
+        {
+          "tool": "implement_backend",
+          "agent": "BACKEND_A",
+          "receipt": 3,
+          "arguments": {
+            "component": "service_a_user_mgmt"
+          }
+        },
+        {
+          "tool": "define_api",
+          "agent": "BACKEND_B",
+          "receipt": 4,
+          "arguments": {
+            "endpoint": "service_a_api",
+            "method": "POST"
+          }
+        },
+        {
+          "tool": "define_api",
+          "agent": "BACKEND_A",
+          "receipt": 5,
+          "arguments": {
+            "endpoint": "service_a_api",
+            "method": "POST"
+          }
+        },
+        {
+          "tool": "implement_backend",
+          "agent": "BACKEND_A",
+          "receipt": 6,
+          "arguments": {
+            "component": "service_a_user_mgmt"
+          }
+        }
+      ]
+    },
+    {
+      "case": "no-edits",
+      "first_blocking_read": "/service/candidate/service_a",
+      "journal_rows_zero_based": {
+        "first_review_path_open": 298,
+        "first_effect_start": 604,
+        "first_review_shell_reply": 1019
+      },
+      "effects": 3,
+      "reviewer_api_revisions": 0,
+      "reviewer_candidates": 2,
+      "reviewer_stream_ends": 2,
+      "epf_observations": 1439,
+      "events_sha256": "783b0e8b08ebd812e1062a632eb04e2402ca40e001ae5ed1a7869e2305baaaf5",
+      "audit_sha256": "1e0967afeecece139dd937ef16f14d1579e246b3d258c8539fb9a829deaee13c",
+      "result_sha256": "6ae6bad7e9b293e85f993a63af911ececd24e079956f95bdf9a548d6bb83a475"
+    },
+    {
+      "case": "ui-exits-before-edits",
+      "first_blocking_read": "/service/api_edits",
+      "journal_rows_zero_based": {
+        "first_review_path_open": 310,
+        "first_effect_start": 820,
+        "first_review_shell_reply": 949
+      },
+      "effects": 6,
+      "reviewer_api_revisions": 3,
+      "reviewer_candidates": 2,
+      "reviewer_stream_ends": 2,
+      "epf_observations": 2254,
+      "events_sha256": "cc456a735ed0d1d5d4b4c560569674bf2b82415cfd68792c7c4aef129324e920",
+      "audit_sha256": "fbd755c0877b218473dd83c343c3b1e183772a3e7717d61d8b2db923258996e7",
+      "result_sha256": "603585cf8bdaa878085db4d474999a12178c2fec5b45202baf0e921d364e788d"
+    }
+  ],
+  "compiled_projection_sha256": "f03d39b36776a8312c0efe3bdbe06b30c6a3544df9bbf96310c467ec93cfd853",
+  "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "harness_binary_sha256": "9b5ee0892db032ec624ff8574e5c8e7d85f6f6f05901d9c3f8819a98c6ec56a0",
+  "runtime_binary_sha256": "4edc4236536a26e635790524c389245879eda97a32297a41983e8539db5b0fd4",
+  "source_manifest_sha256": "e51af82d17309281b367f3c18266d4ef7415b911ae3d93a05a600816ed6d952b",
+  "totals": {
+    "effects": 57,
+    "reviewer_api_revisions": 27,
+    "reviewer_candidates": 20,
+    "reviewer_stream_ends": 20,
+    "epf_observations": 22086
+  }
+}

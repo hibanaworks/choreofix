@@ -1,4 +1,5 @@
 //! Scripted shell inputs drive the actual WASI guests and original environment.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, digest, save},
     oracle, philosophers_audit, process, snapshot,
@@ -9,16 +10,6 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-
-fn response(reply: &Value) -> Result<Value> {
-    let text = reply["stdout"].as_str().ok_or("terminal output")?;
-    let start = text.find('{').ok_or("service result missing")?;
-    serde_json::Deserializer::from_str(&text[start..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty service result")?
-        .map_err(Into::into)
-}
 
 async fn participant(
     guest: &process::Guest,

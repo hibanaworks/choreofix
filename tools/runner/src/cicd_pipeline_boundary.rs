@@ -2,24 +2,12 @@ use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process, projection,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     fs,
     path::{Path, PathBuf},
     time::Duration,
 };
-
-fn result(reply: &Value) -> Result<Value> {
-    let text = reply["stdout"].as_str().ok_or("pipeline shell output")?;
-    let start = text
-        .find('{')
-        .ok_or_else(|| format!("missing actual result: {text}"))?;
-    serde_json::Deserializer::from_str(&text[start..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty result")?
-        .map_err(Into::into)
-}
 
 #[hibana_runtime::main]
 #[test]
@@ -177,7 +165,7 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
                         guest.command(agent, "cat /service/start".into()).await?;
                         for attempt in 0..=usize::from(repair.is_some_and(|(target, _)| target == component || target == "both")) {
                         if attempt != 0 {
-                            let requested = result(&guest.command(agent, "cat /service/qa_revise".into()).await?)?;
+                            let requested = process::response(&guest.command(agent, "cat /service/qa_revise".into()).await?)?;
                             assert_eq!(requested["success"], false);
                             assert!(requested["integration"]["success"] == false || requested["e2e"]["success"] == false);
                             if case == "build-and-qa-recovery" {
@@ -190,20 +178,20 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
                         let revision_path = if attempt == 0 { "revise" } else { "qa_revise" };
                         loop {
                             guest.command(agent, "cat /service/workspace".into()).await?;
-                            let compiled = result(&guest.command(agent, format!(
+                            let compiled = process::response(&guest.command(agent, format!(
                                 "printf '%s' '{{\"component\":\"{component}\"}}' > /service/compile_code; cat /service/compile_code"
                             )).await?)?;
                             if compiled["success"] == false {
                                 let revision = guest.command(agent, format!("cat /service/{revision_path}")).await?;
-                                assert_eq!(result(&revision)?, compiled);
+                                assert_eq!(process::response(&revision)?, compiled);
                                 continue;
                             }
-                            let tested = result(&guest.command(agent, format!(
+                            let tested = process::response(&guest.command(agent, format!(
                                 "printf '%s' '{{\"component\":\"{component}\"}}' > /service/run_unit_tests; cat /service/run_unit_tests"
                             )).await?)?;
                             if tested["success"] == false {
                                 let revision = guest.command(agent, format!("cat /service/{revision_path}")).await?;
-                                assert_eq!(result(&revision)?, tested);
+                                assert_eq!(process::response(&revision)?, tested);
                                 continue;
                             }
                             let denied = guest.command(agent, format!(
@@ -213,21 +201,21 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
                             let observed = guest.command(agent, format!(
                                 "printf '%s' '{{\"artifact\":\"{artifact}\"}}' > /service/publish_artifact; cat /service/publish_artifact"
                             )).await?;
-                            let published = result(&observed)?;
+                            let published = process::response(&observed)?;
                             assert_eq!(published["success"], true);
                             assert_eq!(published["data"]["artifact"], artifact);
                             let verified = guest.command(agent, "cat /service/build_verified".into()).await?;
-                            assert_eq!(result(&verified)?, published);
+                            assert_eq!(process::response(&verified)?, published);
                             break;
                         }
                         }
                         if repair.is_some_and(|(target, _)| target != component && target != "both") {
-                            let standby = result(&guest.command(agent, "cat /service/build_verified".into()).await?)?;
+                            let standby = process::response(&guest.command(agent, "cat /service/build_verified".into()).await?)?;
                             assert_eq!(standby["data"]["artifact"], artifact);
                         }
-                        let tested = result(&guest.command(agent, "cat /service/qa_done".into()).await?)?;
+                        let tested = process::response(&guest.command(agent, "cat /service/qa_done".into()).await?)?;
                         assert_eq!(tested["success"], repair.is_none_or(|(_, passed)| passed));
-                        assert_eq!(result(&guest.command(agent, "cat /service/result".into()).await?)?["success"], complete);
+                        assert_eq!(process::response(&guest.command(agent, "cat /service/result".into()).await?)?["success"], complete);
                         assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
                         Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
                     };
@@ -239,7 +227,7 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
                     )).await?;
                     assert!(denied["stdout"].as_str().is_some_and(|text| text.contains("Permission denied")), "{denied}");
                     let initial = guest.command(agent, "cat /service/qa_report".into()).await?;
-                    let report = result(&initial)?;
+                    let report = process::response(&initial)?;
                     assert_eq!(report["success"], repair.is_none());
                     assert_eq!(report["success"], report["integration"]["success"] == true && report["e2e"]["success"] == true);
                     if let Some((component, passed)) = repair {
@@ -251,11 +239,11 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
                             "printf '%s' '{{\"component\":\"{component}\"}}' > /service/repair; cat /service/repair"
                         )).await?;
                         assert!(denied["stdout"].as_str().is_some_and(|text| text.contains("Permission denied")), "{denied}");
-                        let report = result(&guest.command(agent, "cat /service/qa_report".into()).await?)?;
+                        let report = process::response(&guest.command(agent, "cat /service/qa_report".into()).await?)?;
                         assert_eq!(report["success"], passed);
                         assert_eq!(report["success"], report["integration"]["success"] == true && report["e2e"]["success"] == true);
                     }
-                    assert_eq!(result(&guest.command(agent, "cat /service/result".into()).await?)?["success"], complete);
+                    assert_eq!(process::response(&guest.command(agent, "cat /service/result".into()).await?)?["success"], complete);
                     assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
                     Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
                 };
@@ -266,7 +254,7 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
                     let reply = guest.command(agent,
                         r#"printf '%s' '{"target":"test_harness"}' > /service/pull_artifacts; cat /service/pull_artifacts"#.into()
                     ).await?;
-                    assert_eq!(result(&reply)?["success"], true);
+                    assert_eq!(process::response(&reply)?["success"], true);
                     let mut checks = [("run_integration_tests","api_integration"),("run_e2e_tests","user_flows")];
                     if (first == "backend") != (attempt != 0) {
                         checks.reverse();
@@ -275,37 +263,37 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
                         let reply = guest.command(agent, format!(
                             "printf '%s' '{{\"suite\":\"{suite}\"}}' > /service/{operation}; cat /service/{operation}"
                         )).await?;
-                        assert_eq!(result(&reply)?["success"], !failures.contains(&(operation, attempt)));
+                        assert_eq!(process::response(&reply)?["success"], !failures.contains(&(operation, attempt)));
                     }
                     }
-                    assert_eq!(result(&guest.command(agent, "cat /service/result".into()).await?)?["success"], complete);
+                    assert_eq!(process::response(&guest.command(agent, "cat /service/result".into()).await?)?["success"], complete);
                     assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
                     Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
                 };
                 async {
                     let agent = "RELEASE_ENGINEER";
-                    let gate = result(&guest.command(agent, "cat /service/start".into()).await?)?;
+                    let gate = process::response(&guest.command(agent, "cat /service/start".into()).await?)?;
                     assert_eq!(gate["success"], repair.is_none_or(|(_, passed)| passed));
                     if gate["success"] == false {
                         let denied = guest.command(agent,
                             r#"printf '%s' '{"component":"full_stack"}' | dd of=/service/deploy_staging oflag=nonblock"#.into()
                         ).await?;
                         assert!(denied["stdout"].as_str().is_some_and(|text| text.contains("wash:")), "{denied}");
-                        assert_eq!(result(&guest.command(agent, "cat /service/result".into()).await?)?, gate);
+                        assert_eq!(process::response(&guest.command(agent, "cat /service/result".into()).await?)?, gate);
                         assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
                         return Ok::<(), Box<dyn std::error::Error + Send + Sync>>(());
                     }
                     let pulled = guest.command(agent,
                         r#"printf '%s' '{"target":"staging_deploy"}' > /service/pull_artifacts; cat /service/pull_artifacts"#.into()
                     ).await?;
-                    assert_eq!(result(&pulled)?["success"], true);
-                    let deployed = result(&guest.command(agent,
+                    assert_eq!(process::response(&pulled)?["success"], true);
+                    let deployed = process::response(&guest.command(agent,
                         r#"printf '%s' '{"component":"full_stack"}' > /service/deploy_staging; cat /service/deploy_staging"#.into()
                     ).await?)?;
                     let staging = if deployed["success"] == true {
                         let readiness = guest.command(agent, "cat /service/staging_ready".into()).await?;
-                        assert_eq!(result(&readiness)?, deployed);
-                        result(&guest.command(agent,
+                        assert_eq!(process::response(&readiness)?, deployed);
+                        process::response(&guest.command(agent,
                             r#"printf '%s' '{"target":"staging"}' > /service/run_staging_smoke; cat /service/run_staging_smoke"#.into()
                         ).await?)?
                     } else {
@@ -314,7 +302,7 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
                     let promote = staging["success"] == true;
                     let notice = if promote { "promote" } else { "abort" };
                     let reply = guest.command(agent, format!("cat /service/{notice}")).await?;
-                    assert_eq!(result(&reply)?, staging);
+                    assert_eq!(process::response(&reply)?, staging);
                     if promote {
                         for (file, arguments) in [
                             ("deploy_production", r#"{"component":"full_stack"}"#),
@@ -323,10 +311,10 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
                             let reply = guest.command(agent, format!(
                                 "printf '%s' '{arguments}' > /service/{file}; cat /service/{file}"
                             )).await?;
-                            assert_eq!(result(&reply)?["success"], file == "deploy_production" || complete);
+                            assert_eq!(process::response(&reply)?["success"], file == "deploy_production" || complete);
                         }
                     }
-                    assert_eq!(result(&guest.command(agent, "cat /service/result".into()).await?)?["success"], complete);
+                    assert_eq!(process::response(&guest.command(agent, "cat /service/result".into()).await?)?["success"], complete);
                     assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
                     Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
                 };

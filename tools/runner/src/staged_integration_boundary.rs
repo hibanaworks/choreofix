@@ -1,4 +1,5 @@
 //! Free-shell operation stimuli through seven actual Wasm guests; no model calls.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process,
@@ -20,17 +21,6 @@ const SUITES: [&str; 3] = [
     "full_suite_after_payment",
     "full_suite_after_notification",
 ];
-fn response(reply: &Value) -> Result<Value> {
-    let stdout = reply["stdout"].as_str().ok_or("guest stdout")?;
-    let at = stdout
-        .find('{')
-        .ok_or_else(|| format!("missing guest result: {reply}"))?;
-    serde_json::Deserializer::from_str(&stdout[at..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty guest result")?
-        .map_err(Into::into)
-}
 
 #[hibana_runtime::main]
 #[test]

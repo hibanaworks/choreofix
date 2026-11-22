@@ -1,4 +1,5 @@
 //! Shell stimuli for actual section-delegating Wasm guests and original tasks.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process,
@@ -10,17 +11,6 @@ use std::{
     process::{Command, Stdio},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-fn response(reply: &Value) -> Result<Value> {
-    let text = reply["stdout"].as_str().ok_or("stdout")?;
-    let start = text
-        .find('{')
-        .ok_or_else(|| format!("no JSON result: {reply}"))?;
-    serde_json::Deserializer::from_str(&text[start..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty result")?
-        .map_err(Into::into)
-}
 async fn participant(guest: &process::Guest, actor: Value, terminal: bool) -> Result<()> {
     let agent = actor["agent"].as_str().ok_or("agent")?;
     for call in actor["calls"].as_array().ok_or("calls")?.iter().skip(1) {

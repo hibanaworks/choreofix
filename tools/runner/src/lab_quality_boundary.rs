@@ -1,4 +1,5 @@
 //! Finite real-Wasm QC inputs. These scripts are mechanism fixtures, not AI recipes.
+use crate::process::response;
 use crate::qualification::LAB_QUALITY_CASES as CASES;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
@@ -10,19 +11,6 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-fn response(reply: &Value) -> Result<Value> {
-    let text = reply["stdout"]
-        .as_str()
-        .ok_or("scientific command output")?;
-    let start = text
-        .find('{')
-        .ok_or_else(|| format!("missing scientific response: {reply}"))?;
-    serde_json::Deserializer::from_str(&text[start..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty scientific response")?
-        .map_err(Into::into)
-}
 #[hibana_runtime::main]
 #[test]
 #[ignore = "requires current direct QC runtime, wash and checked build receipt"]

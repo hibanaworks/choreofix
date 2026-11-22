@@ -1,10 +1,11 @@
 //! The common world's complete finite causal-order domain, through real Wasm.
+use crate::process::response;
 use crate::qualification::LAB_CASES as CASES;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -18,19 +19,6 @@ const PREFIXES: [[usize; 4]; 6] = [
     [1, 0, 3, 2],
     [1, 3, 0, 2],
 ];
-fn response(reply: &Value) -> Result<Value> {
-    let text = reply["stdout"]
-        .as_str()
-        .ok_or("laboratory command output")?;
-    let at = text
-        .find('{')
-        .ok_or_else(|| format!("missing actual scientific result: {reply}"))?;
-    serde_json::Deserializer::from_str(&text[at..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty scientific response")?
-        .map_err(Into::into)
-}
 #[hibana_runtime::main]
 #[test]
 #[ignore = "requires the current direct laboratory runtime, wash and source receipt"]

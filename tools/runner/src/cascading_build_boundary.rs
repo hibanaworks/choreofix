@@ -1,4 +1,5 @@
 //! Actual five-wash path; protocol and common-world evidence are kept distinct.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process, projection,
@@ -10,18 +11,6 @@ use std::{
     process::{Command, Stdio},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-
-fn response(reply: &Value) -> Result<Value> {
-    let text = reply["stdout"].as_str().ok_or("build terminal output")?;
-    let offset = text
-        .find('{')
-        .ok_or_else(|| format!("missing build reply: {reply}"))?;
-    serde_json::Deserializer::from_str(&text[offset..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty build reply")?
-        .map_err(Into::into)
-}
 
 async fn compile(
     guest: &process::Guest,

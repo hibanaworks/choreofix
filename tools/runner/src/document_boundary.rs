@@ -1,4 +1,5 @@
 //! Real wash guests and the shared document world; no model calls or permissions.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process,
@@ -23,18 +24,6 @@ struct Case {
     repeat_references_after_revision: bool,
     large_reply: bool,
     voluntary_revision: bool,
-}
-
-fn response(reply: &Value) -> Result<Value> {
-    let text = reply["stdout"].as_str().ok_or("document terminal output")?;
-    let at = text
-        .find('{')
-        .ok_or_else(|| format!("missing document reply: {reply}"))?;
-    serde_json::Deserializer::from_str(&text[at..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty document reply")?
-        .map_err(Into::into)
 }
 
 async fn writer(guest: &process::Guest, agent: &str, chapter: &str, case: &Case) -> Result<()> {

@@ -1,24 +1,15 @@
 //! Seven actual Wasm participants, clinical data causality and physical resources.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     fs,
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-
-fn response(reply: &Value) -> Result<Value> {
-    let text = reply["stdout"].as_str().ok_or("terminal output")?;
-    let at = text.find('{').ok_or("missing clinical response")?;
-    serde_json::Deserializer::from_str(&text[at..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty response")?
-        .map_err(Into::into)
-}
 
 #[hibana_runtime::main]
 #[test]

@@ -1,4 +1,4 @@
-//! 8H schema preparation, Service A builds and independently submitted API edits.
+//! 8H schema preparation, independent API edits and submissions to the reviewer.
 use crate::shell::{
     global::{Exit, FileExit, Loan, file_metadata, private_io},
     imp::service::SimulatorOperation,
@@ -38,6 +38,10 @@ pub(super) const UI_DATA: u8 = 17;
 pub(super) const API_GATEWAY: u8 = 18;
 pub(super) const API_STORE: u8 = 19;
 pub(super) const GATEWAY_OWNER: u8 = 20;
+pub(super) const REVIEW_FILE: u8 = 21;
+pub(super) const REVIEW_VM: u8 = 22;
+pub(super) const REVIEW_IO: u8 = 23;
+pub(super) const REVIEW_DATA: u8 = 24;
 
 pub(super) struct Arguments<const ROLE: u8>(Vec<u8>);
 
@@ -88,6 +92,8 @@ pub(super) type SchemaReady<'a> = g::Msg<3, &'a [u8]>;
 pub(super) type Implement = g::Msg<4, Arguments<A_FILE>>;
 pub(super) type Implemented<'a> = g::Msg<5, &'a [u8]>;
 pub(super) type SchemaNotice<'a> = g::Msg<6, &'a [u8]>;
+pub(super) type Candidate<'a> = g::Msg<7, &'a [u8]>;
+pub(super) type ApiRevision<'a> = g::Msg<8, &'a [u8]>;
 
 pub(super) struct ApiEdit<const FILE: u8>(Vec<u8>);
 
@@ -181,6 +187,23 @@ pub(super) const A_FILES: [ChoreoFsObject<'static>; 3] = [
 ];
 pub(super) const EDIT_FILES: [ChoreoFsObject<'static>; 1] = [operation(b"service/define_api", 4)];
 
+pub(super) const REVIEW_FILES: [ChoreoFsObject<'static>; 2] = [
+    ChoreoFsObject::readable(
+        b"service/candidate/service_a",
+        ObjectId(4),
+        FdSpec::new(4, 2),
+        b"",
+        FdBinding::read(FdReadRow::Base),
+    ),
+    ChoreoFsObject::readable(
+        b"service/api_edits",
+        ObjectId(5),
+        FdSpec::new(5, 2),
+        b"",
+        FdBinding::read(FdReadRow::Base),
+    ),
+];
+
 fn editor_io<const FILE: u8, const DATA: u8, const VM: u8, const IO: u8, const END: u8>()
 -> impl Projectable {
     let metadata_exit = g::send::<FILE, DATA, FileExit>();
@@ -202,17 +225,13 @@ fn editor_io<const FILE: u8, const DATA: u8, const VM: u8, const IO: u8, const E
     )
 }
 
-fn write_api<const FILE: u8>() -> impl Projectable + Copy {
-    g::seq(
-        g::send::<API_GATEWAY, API_STORE, Apply<FILE>>(),
-        g::send::<API_STORE, API_GATEWAY, Stored>(),
-    )
-}
-
 pub(super) fn global() -> impl Projectable {
     let build_a = g::seq(
         g::send::<A_FILE, BUILDER_A, Implement>(),
-        g::send::<BUILDER_A, A_FILE, Implemented>(),
+        g::par(
+            g::send::<BUILDER_A, A_FILE, Implemented>(),
+            g::send::<BUILDER_A, REVIEW_FILE, Candidate>(),
+        ),
     );
     let prepare = g::seq(
         g::send::<DATABASE, MIGRATOR, Migrate>(),
@@ -227,13 +246,39 @@ pub(super) fn global() -> impl Projectable {
             ),
         ),
     );
-    let write = g::route(
-        write_api::<A_FILE>(),
-        g::route(write_api::<B_FILE>(), write_api::<UI_FILE>()),
+    let write = g::seq(
+        g::route(
+            g::send::<API_GATEWAY, API_STORE, Apply<A_FILE>>(),
+            g::route(
+                g::send::<API_GATEWAY, API_STORE, Apply<B_FILE>>(),
+                g::send::<API_GATEWAY, API_STORE, Apply<UI_FILE>>(),
+            ),
+        ),
+        g::par(
+            g::send::<API_STORE, API_GATEWAY, Stored>(),
+            g::send::<API_STORE, REVIEW_FILE, ApiRevision>(),
+        ),
     );
-    let retire = g::send::<API_GATEWAY, API_STORE, Closed<API_STORE>>();
+    let retire = g::seq(
+        g::send::<API_GATEWAY, API_STORE, Closed<API_STORE>>(),
+        g::send::<API_STORE, REVIEW_FILE, ApiRevision>(),
+    );
     let edits = g::route(g::seq(write.roll(), retire), retire);
     let db_exit = g::send::<DATABASE, DB_DATA, FileExit>();
+    let review_exit = g::send::<REVIEW_FILE, REVIEW_DATA, FileExit>();
+    let review_io = g::par(
+        g::route(
+            g::seq(
+                file_metadata::<REVIEW_FILE, REVIEW_DATA>().roll(),
+                review_exit,
+            ),
+            review_exit,
+        ),
+        g::seq(
+            private_io::<REVIEW_VM, REVIEW_IO>(),
+            g::send::<REVIEW_VM, REVIEW_IO, Exit>(),
+        ),
+    );
     let guests = g::par(
         g::par(
             g::par(
@@ -265,12 +310,15 @@ pub(super) fn global() -> impl Projectable {
     );
     g::seq(
         g::par(
-            grants,
+            g::par(
+                grants,
+                g::send::<REVIEW_DATA, REVIEW_VM, Loan<REVIEW_FILE>>(),
+            ),
             g::send::<API_STORE, GATEWAY_OWNER, Loan<API_GATEWAY>>(),
         ),
         g::seq(
             g::par(
-                edits,
+                g::par(edits, review_io),
                 g::seq(
                     g::par(guests, prepare),
                     g::seq(
@@ -283,7 +331,10 @@ pub(super) fn global() -> impl Projectable {
                         ),
                         g::par(
                             g::send::<A_DATA, GATEWAY_OWNER, Closed<GATEWAY_OWNER>>(),
-                            g::send::<A_DATA, BUILDER_A, Closed<BUILDER_A>>(),
+                            g::seq(
+                                g::send::<A_DATA, BUILDER_A, Closed<BUILDER_A>>(),
+                                g::send::<BUILDER_A, REVIEW_FILE, Candidate>(),
+                            ),
                         ),
                     ),
                 ),

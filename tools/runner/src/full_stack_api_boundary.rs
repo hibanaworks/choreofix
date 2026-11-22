@@ -13,7 +13,7 @@ use std::{
 #[hibana_runtime::main]
 #[test]
 #[ignore = "requires the 8H preparation executable, build receipt and wash guest"]
-async fn platform_schema_builds_with_either_shell_read_order() -> Result<()> {
+async fn platform_reviewer_reads_builds_and_api_edits_in_either_order() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?;
@@ -33,6 +33,7 @@ async fn platform_schema_builds_with_either_shell_read_order() -> Result<()> {
         ("cba", &[2, 1, 0], true),
         ("concurrent", &[0, 1, 2], false),
         ("ui-exits-before-edits", &[1, 0, 1], true),
+        ("edit-between-builds", &[0, 1, 0], true),
     ] {
         let output = path("CHOREOFIX_EVIDENCE_ROOT")?.join(order);
         fs::create_dir(&output)?;
@@ -41,7 +42,7 @@ async fn platform_schema_builds_with_either_shell_read_order() -> Result<()> {
         save(
             &output.join("case.json"),
             &json!({
-                "task":"8H","scope":"schema_builds_and_shared_api","editor_order":order,"schema_read_first":read_first,
+                "task":"8H","scope":"review_inputs","editor_order":order,"schema_read_first":read_first,
                 "model_calls":0,"scored_benchmark":false,"build":build_receipt,
                 "runtime_binary_sha256":digest(&runtime)?,
                 "compiled_projection_sha256":digest(&output.join("projection.json"))?,
@@ -52,17 +53,21 @@ async fn platform_schema_builds_with_either_shell_read_order() -> Result<()> {
         let scale = if order == "concurrent" { 0.2 } else { 0.01 };
         let (world, _) = oracle::Simulator::new("8H", 0, scale, trace.clone(), &[])?;
         let (guest, exit) = process::guest(&runtime, &wasm, &[], &output, trace, world)?;
-        let ((edits, visible), result) = hibana_runtime::race(async {
+        let ((edits, visible), submissions_seen, result) = hibana_runtime::race(async {
             async {
                 let bad = guest.command("DB_ADMIN", r#"echo '{"component":"service_a_user_mgmt"}' > /service/migrate_schema"#.into()).await?;
                 assert!(bad["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{bad}");
                 let early = guest.command("BACKEND_A", "dd if=/service/schema iflag=nonblock".into()).await?;
                 assert!(early["stdout"].as_str().is_some_and(|s| s.contains("temporarily unavailable") || s.contains("Permission denied")), "{early}");
-                let command = |index: usize| {
-                    let args = match index {
-                        0 => json!({"endpoint":"shared_spec"}),
-                        1 => json!({"endpoint":"shared_spec","method":"post"}),
-                        _ => json!({"endpoint":"shared_spec","method":" patch "}),
+                let command = |index: usize, submission: usize| {
+                    let args = if order == "edit-between-builds" {
+                        json!({"endpoint":"service_a_api", "method": if submission == 0 { "GET" } else { "POST" }})
+                    } else {
+                        match index {
+                            0 => json!({"endpoint":"shared_spec"}),
+                            1 => json!({"endpoint":"shared_spec","method":"post"}),
+                            _ => json!({"endpoint":"shared_spec","method":" patch "}),
+                        }
                     };
                     format!("echo '{args}' > /service/define_api && cat /service/define_api")
                 };
@@ -78,13 +83,14 @@ async fn platform_schema_builds_with_either_shell_read_order() -> Result<()> {
                     let guest = &guest;
                     let replies = async {
                         for index in [0, 1, 2] {
-                            async move { guest.command(editors[index], command(index)).await };
+                            async move { guest.command(editors[index], command(index, index)).await };
                         }
                     }.await?;
                     edits.extend(replies);
                 } else {
-                    for &index in submissions {
-                        edits.push(guest.command(editors[index], command(index)).await?);
+                    for (step, &index) in submissions.iter().enumerate() {
+                        if order == "edit-between-builds" && step > 0 { break; }
+                        edits.push(guest.command(editors[index], command(index, step)).await?);
                     }
                 }
                 guest.command("DB_ADMIN", r#"echo '{"migration_name":"shared_db_schema"}' > /service/migrate_schema"#.into()).await?;
@@ -93,13 +99,16 @@ async fn platform_schema_builds_with_either_shell_read_order() -> Result<()> {
                 let build = r#"echo '{"component":"service_a_user_mgmt"}' > /service/implement_backend && cat /service/implement_backend"#;
                 let commands = if read_first { [read, build, build] } else { [build, build, read] };
                 let mut visible = Vec::new();
-                for command in commands {
-                    let reply = guest.command("BACKEND_A", command.into()).await?;
-                    let stdout = reply["stdout"].as_str().ok_or("missing backend stdout")?;
-                    let start = stdout.find('{').ok_or_else(|| format!("missing backend data: {stdout}"))?;
-                    let value = serde_json::Deserializer::from_str(&stdout[start..]).into_iter::<Value>().next().ok_or("missing result")??;
+                for (step, shell) in commands.into_iter().enumerate() {
+                    let reply = guest.command("BACKEND_A", shell.into()).await?;
+                    let value = process::response(&reply)?;
                     assert_eq!(value["success"], true);
                     visible.push(value["data"].clone());
+                    if order == "edit-between-builds" && step == 1 {
+                        for (step, &index) in submissions.iter().enumerate().skip(1) {
+                            edits.push(guest.command(editors[index], command(index, step)).await?);
+                        }
+                    }
                 }
                 let db = guest.command("DB_ADMIN", "cat /service/migrate_schema".into()).await?;
                 assert!(db["stdout"].as_str().is_some_and(|s| s.contains("shared_db_schema")), "{db}");
@@ -109,29 +118,56 @@ async fn platform_schema_builds_with_either_shell_read_order() -> Result<()> {
                 }
                 Ok((edits, visible))
             };
+            async {
+                let mut inputs = vec!["/service/api_edits"; submissions.len()];
+                if read_first {
+                    inputs.extend(["/service/candidate/service_a"; 2]);
+                } else {
+                    inputs.splice(0..0, ["/service/candidate/service_a"; 2]);
+                }
+                let mut submissions_seen = Vec::new();
+                for file in inputs {
+                    let reply = guest.command("REVIEWER", format!("cat {file}")).await?;
+                    let value = process::response(&reply)?;
+                    assert_eq!(value["success"], true);
+                    submissions_seen.push((file, value["data"].clone()));
+                }
+                for file in ["/service/candidate/service_a", "/service/api_edits"] {
+                    let reply = guest.command("REVIEWER", format!("cat {file} && echo end")).await?;
+                    assert_eq!(reply["stdout"].as_str().map(str::trim), Some("end\nwash>"), "{reply}");
+                }
+                assert_eq!(guest.command("REVIEWER", "exit 0".into()).await?["exit_status"], 0);
+                Ok(submissions_seen)
+            };
             async { exit.await };
         }, hibana_runtime::host::deadline(Duration::from_secs(90))).await?;
         save(&output.join("result.json"), &result)?;
         assert_eq!(result["runtime_exit_code"], 0);
         assert_eq!(result["backend_errors"], json!([]));
-        assert_eq!(result["protocol"]["scope"], "schema_builds_and_shared_api");
+        assert_eq!(result["protocol"]["scope"], "review_inputs");
         assert_eq!(result["protocol"]["status"], "complete");
         assert_eq!(result["score"]["complete"], false);
         let effects = result["score"]["events"]
             .as_array()
             .ok_or("missing 8H events")?;
         assert_eq!(effects.len(), submissions.len() + 3);
-        let (writes, effects) = effects.split_at(submissions.len());
+        let (writes, effects): (Vec<_>, Vec<_>) =
+            effects.iter().partition(|e| e["tool"] == "define_api");
+        if order == "edit-between-builds" {
+            let first_build = effects[1]["result"]["receipt"]
+                .as_u64()
+                .expect("first build receipt");
+            let second_build = effects[2]["result"]["receipt"]
+                .as_u64()
+                .expect("second build receipt");
+            assert!(writes[0]["result"]["receipt"].as_u64().unwrap() < first_build);
+            assert!(writes[1..].iter().all(|e| {
+                (first_build + 1..second_build).contains(&e["result"]["receipt"].as_u64().unwrap())
+            }));
+        }
         let mut unmatched: Vec<_> = writes.iter().collect();
-        for (index, reply) in submissions.iter().copied().zip(edits) {
-            let stdout = reply["stdout"].as_str().ok_or("missing editor output")?;
-            let start = stdout
-                .find('{')
-                .ok_or_else(|| format!("missing edit result: {stdout}"))?;
-            let visible = serde_json::Deserializer::from_str(&stdout[start..])
-                .into_iter::<Value>()
-                .next()
-                .ok_or("missing API result")??;
+        for (step, (index, reply)) in submissions.iter().copied().zip(edits).enumerate() {
+            let visible = process::response(&reply)?;
             let position = unmatched
                 .iter()
                 .position(|e| {
@@ -144,8 +180,13 @@ async fn platform_schema_builds_with_either_shell_read_order() -> Result<()> {
             assert_eq!(effect["success"], true);
             assert_eq!(effect["violations"], json!([]));
             assert_eq!(visible["data"], effect["result"]);
-            assert_eq!(visible["data"]["method"], ["GET", "POST", "PATCH"][index]);
-            assert_eq!(visible["data"]["endpoint"], "shared_spec");
+            let (endpoint, method) = if order == "edit-between-builds" {
+                ("service_a_api", if step == 0 { "GET" } else { "POST" })
+            } else {
+                ("shared_spec", ["GET", "POST", "PATCH"][index])
+            };
+            assert_eq!(visible["data"]["method"], method);
+            assert_eq!(visible["data"]["endpoint"], endpoint);
         }
         assert!(unmatched.is_empty());
         if order != "concurrent" {
@@ -174,6 +215,18 @@ async fn platform_schema_builds_with_either_shell_read_order() -> Result<()> {
         let expected = if read_first { [0, 1, 2] } else { [1, 2, 0] };
         for (reply, index) in visible.iter().zip(expected) {
             assert_eq!(*reply, effects[index]["result"]);
+        }
+        for (path, expected) in [
+            ("/service/api_edits", writes.as_slice()),
+            ("/service/candidate/service_a", &effects[1..]),
+        ] {
+            let actual: Vec<_> = submissions_seen
+                .iter()
+                .filter(|(p, _)| *p == path)
+                .map(|(_, v)| v)
+                .collect();
+            let expected: Vec<_> = expected.iter().map(|event| &event["result"]).collect();
+            assert_eq!(actual, expected, "reviewer read {path}");
         }
         let events = output.join("events.jsonl");
         let evidence = crate::journal::Evidence::open(&events)?;
@@ -213,8 +266,8 @@ async fn platform_schema_builds_with_either_shell_read_order() -> Result<()> {
         save(
             &output.join("audit.json"),
             &json!({
-                "task":"8H","scope":"schema_builds_and_shared_api","editor_order":order,"schema_read_first":read_first,
-                "effect_count":writes.len()+effects.len(),"gateway_edits":writes.len(),"model_calls":0,"scored_benchmark":false,
+                "task":"8H","scope":"review_inputs","editor_order":order,"schema_read_first":read_first,
+                "effect_count":writes.len()+effects.len(),"gateway_edits":writes.len(),"reviewer_deliveries":submissions_seen,"model_calls":0,"scored_benchmark":false,
                 "events_sha256":digest(&events)?,"guest_wasm_sha256":digest(&wasm)?,
                 "harness_binary_sha256":digest(&std::env::current_exe()?)?,"epf":replay
             }),

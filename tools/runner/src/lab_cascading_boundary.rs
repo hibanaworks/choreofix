@@ -1,4 +1,5 @@
 //! Mechanism fixtures through five actual wash guests.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process, projection,
@@ -125,20 +126,6 @@ const CASES: [Case; LAB_CASCADING_CASES] = [
         effects: 12,
     },
 ];
-
-fn response(reply: &Value) -> Result<Value> {
-    let output = reply["stdout"]
-        .as_str()
-        .ok_or("scientific command output")?;
-    let start = output
-        .find('{')
-        .ok_or_else(|| format!("no scientific reply: {reply}"))?;
-    serde_json::Deserializer::from_str(&output[start..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty scientific response")?
-        .map_err(Into::into)
-}
 
 async fn receive_notice(guest: &process::Guest, agent: &str, path: &str) -> Result<Value> {
     let unavailable = format!("wash: read {path}: Permission denied (os error 2)\nwash> ");

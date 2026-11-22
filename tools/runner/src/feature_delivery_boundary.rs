@@ -1,4 +1,5 @@
 //! Direct shell stimuli for five actual Wasm guests, not simulator permissions.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process,
@@ -9,20 +10,6 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-
-fn response(reply: &Value) -> Result<Value> {
-    let stdout = reply["stdout"]
-        .as_str()
-        .ok_or("feature-delivery terminal output")?;
-    let at = stdout
-        .find('{')
-        .ok_or_else(|| format!("missing feature-delivery response: {reply}"))?;
-    serde_json::Deserializer::from_str(&stdout[at..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty feature-delivery response")?
-        .map_err(Into::into)
-}
 
 // Drive one operation at a time so an idle peer's attempted read cannot
 // mask what the chosen developer's merge file actually admitted.

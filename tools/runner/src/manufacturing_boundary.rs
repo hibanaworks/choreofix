@@ -1,4 +1,5 @@
 //! Real wash requests and the neutral machine world; no application permissions.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process,
@@ -23,19 +24,6 @@ fn file(job: usize) -> &'static str {
     } else {
         "/service/do_mill_job"
     }
-}
-fn response(reply: &Value) -> Result<Value> {
-    let text = reply["stdout"]
-        .as_str()
-        .ok_or("manufacturing terminal output")?;
-    let start = text
-        .find('{')
-        .ok_or_else(|| format!("missing manufacturing reply: {reply}"))?;
-    serde_json::Deserializer::from_str(&text[start..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty reply")?
-        .map_err(Into::into)
 }
 async fn write_job(guest: &process::Guest, job: usize, padding: &str) -> Result<()> {
     let arguments = json!({"job_id":JOBS[job]});

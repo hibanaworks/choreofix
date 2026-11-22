@@ -1,5 +1,6 @@
 //! Deterministic shell stimuli for the actual 6E WASI runtime.
 //! These tests neither authorize an operation nor replace a localside.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process,
@@ -18,18 +19,6 @@ enum ReviewSchedule {
     Alternate,
     AlternateThenRepeat,
     BothRejectedThenFirst,
-}
-
-fn response(reply: &Value) -> Result<Value> {
-    let text = reply["stdout"].as_str().ok_or("terminal stdout")?;
-    let start = text
-        .find('{')
-        .ok_or_else(|| format!("service reply missing: {reply}"))?;
-    serde_json::Deserializer::from_str(&text[start..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty service reply")?
-        .map_err(Into::into)
 }
 
 fn count(events: &[Value], agent: &str, tool: &str) -> usize {

@@ -1,28 +1,16 @@
 //! Scripted 4E inputs through three real wash guests and the original simulator.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     fs,
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-fn response(reply: &Value) -> Result<Value> {
-    let text = reply["stdout"]
-        .as_str()
-        .ok_or("coordination terminal output")?;
-    let at = text
-        .find('{')
-        .ok_or_else(|| format!("missing service response: {reply}"))?;
-    serde_json::Deserializer::from_str(&text[at..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty service response")?
-        .map_err(Into::into)
-}
 async fn frontend(guest: &process::Guest, frontend_first: &[bool]) -> Result<()> {
     for &first in frontend_first {
         let contract = guest

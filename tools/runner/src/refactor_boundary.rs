@@ -1,9 +1,10 @@
 //! Free-shell stimuli through five actual Wasm guests; no model calls.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -11,17 +12,6 @@ use std::{
 };
 
 use crate::qualification::REFACTOR_CASES as CASES;
-fn response(reply: &Value) -> Result<Value> {
-    let text = reply["stdout"].as_str().ok_or("refactor command output")?;
-    let at = text
-        .find('{')
-        .ok_or_else(|| format!("missing actual response: {reply}"))?;
-    serde_json::Deserializer::from_str(&text[at..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty actual response")?
-        .map_err(Into::into)
-}
 
 #[hibana_runtime::main]
 #[test]

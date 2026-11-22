@@ -47,7 +47,8 @@ programs!(database: DATABASE, migrator: MIGRATOR, a_file: A_FILE, builder: BUILD
           db_vm: DB_VM, db_io: DB_IO, db_data: DB_DATA, a_vm: A_VM, a_io: A_IO, a_data: A_DATA,
           b_file: B_FILE, b_vm: B_VM, b_io: B_IO, b_data: B_DATA,
           ui_file: UI_FILE, ui_vm: UI_VM, ui_io: UI_IO, ui_data: UI_DATA,
-          gateway: API_GATEWAY, store: API_STORE, owner: GATEWAY_OWNER);
+          gateway: API_GATEWAY, store: API_STORE, owner: GATEWAY_OWNER,
+          review_file: REVIEW_FILE, review_vm: REVIEW_VM, review_io: REVIEW_IO, review_data: REVIEW_DATA);
 
 async fn editing_guest<const VM: u8, const FILE: u8, const END: u8>(
     mut vm: Endpoint<'_, VM>,
@@ -76,14 +77,31 @@ async fn editing_guest<const VM: u8, const FILE: u8, const END: u8>(
 #[hibana_runtime::scope]
 pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<()> {
     let session = SessionId::new(SESSION);
-    let (mut connection, mut io, [db_terminal, a_terminal, b_terminal, ui_terminal]) = Bus::open(
-        ["DB_ADMIN", "BACKEND_A", "BACKEND_B", "FRONTEND_DEV"],
+    let (
+        mut connection,
+        mut io,
+        [
+            db_terminal,
+            a_terminal,
+            b_terminal,
+            ui_terminal,
+            review_terminal,
+        ],
+    ) = Bus::open(
+        [
+            "DB_ADMIN",
+            "BACKEND_A",
+            "BACKEND_B",
+            "FRONTEND_DEV",
+            "REVIEWER",
+        ],
         [
             (session, DATABASE),
             (session, A_FILE),
             (session, B_FILE),
             (session, UI_FILE),
             (session, API_GATEWAY),
+            (session, REVIEW_FILE),
         ],
     );
     let (bus, simulator) = connection.split();
@@ -117,6 +135,10 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             let mut db_io = rv.enter(session, &programs.db_io)?;
             let mut a_vm = rv.enter(session, &programs.a_vm)?;
             let mut a_io = rv.enter(session, &programs.a_io)?;
+            let mut review_data = rv.enter(session, &programs.review_data)?;
+            let review_file = rv.enter(session, &programs.review_file)?;
+            let mut review_vm = rv.enter(session, &programs.review_vm)?;
+            let mut review_io = rv.enter(session, &programs.review_io)?;
 
             async {
                 let request = migrator.recv::<Migrate>().await?;
@@ -162,10 +184,21 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                 ));
                             }
                             let bytes = encode(&result)?;
-                            builder.send::<Implemented>(&bytes.as_slice()).await?;
+                            async {
+                                let [mut author, mut reviewer] = builder.par()?;
+                                async {
+                                    author.send::<Implemented>(&bytes.as_slice()).await?;
+                                };
+                                async {
+                                    reviewer.send::<Candidate>(&bytes.as_slice()).await?;
+                                };
+                                Ok::<(), ShellError>(())
+                            }
+                            .await?;
                         }
                         <Closed<BUILDER_A>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<BUILDER_A>>().await?;
+                            builder.send::<Candidate>(&[].as_slice()).await?;
                             break;
                         }
                         label => {
@@ -199,6 +232,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         <Closed<API_STORE>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<API_STORE>>().await?;
+                            store.send::<ApiRevision>(&[].as_slice()).await?;
                             break;
                         }
                         label => {
@@ -208,7 +242,17 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                     };
                     let bytes = encode(&reply)?;
-                    store.send::<Stored>(&bytes.as_slice()).await?;
+                    async {
+                        let [mut gateway, mut reviewer] = store.par()?;
+                        async {
+                            gateway.send::<Stored>(&bytes.as_slice()).await?;
+                        };
+                        async {
+                            reviewer.send::<ApiRevision>(&bytes.as_slice()).await?;
+                        };
+                        Ok::<(), ShellError>(())
+                    }
+                    .await?;
                 }
                 let _gateway = store.recv::<Loan<API_GATEWAY>>().await?;
                 Ok::<(), ShellError>(())
@@ -260,6 +304,32 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 }
                 gateway.send::<Closed<API_STORE>>(&()).await?;
                 owner.send::<Loan<API_GATEWAY>>(gateway).await?;
+                Ok::<(), ShellError>(())
+            };
+            async { file_metadata::run(&mut review_data, review_file, REVIEW_FILES).await };
+            async {
+                private_io::run(
+                    &mut review_io,
+                    PrivateFs::new(review_terminal, bus, &REVIEW_FILES),
+                )
+                .await
+            };
+            async {
+                let file = review_vm.recv::<Loan<REVIEW_FILE>>().await?;
+                let [mut candidate, mut edits] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let inbox = ChoreoFsFile::new(REVIEW_FILES[0], file)
+                    .read_as::<Candidate>(&mut candidate)
+                    .file(REVIEW_FILES[1])?
+                    .read_as::<ApiRevision>(&mut edits);
+                let files = ChoreoFsFiles::new(review_vm).file(inbox)?;
+                let mut memory = vec![0; GUEST_MEMORY_BYTES];
+                let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
+                let guest = storage.init(wash, GuestMemory::new(&mut memory), files)?;
+                let (exit, files) = guest.run().await?;
+                let status = exit.status() as i32;
+                let (mut vm, (inbox, ())) = files.into_parts();
+                inbox.into_endpoint().send::<FileExit>(&status).await?;
+                vm.send::<Exit>(&status).await?;
                 Ok::<(), ShellError>(())
             };
             async { file_metadata::run(&mut b_data, b_file, EDIT_FILES).await };
@@ -356,6 +426,5 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
         result
     };
     let result = hibana_runtime::race(trial, io.run(bus)).await;
-    io.finish(bus, result, Some("schema_builds_and_shared_api"))
-        .await
+    io.finish(bus, result, Some("review_inputs")).await
 }

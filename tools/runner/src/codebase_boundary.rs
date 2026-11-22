@@ -1,5 +1,6 @@
 //! Free-shell stimuli through actual Wasm, operation files and module Endpoints.
 //! Test input scheduling never chooses production guest actions or permissions.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process,
@@ -20,17 +21,6 @@ struct Case {
     failures: &'static [(&'static str, u32)],
     adversarial: bool,
     order: Option<Vec<&'static str>>,
-}
-fn response(reply: &Value) -> Result<Value> {
-    let text = reply["stdout"].as_str().ok_or("stdout")?;
-    let start = text
-        .find('{')
-        .ok_or_else(|| format!("missing actual result: {reply}"))?;
-    serde_json::Deserializer::from_str(&text[start..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty result")?
-        .map_err(Into::into)
 }
 async fn operation(guest: &process::Guest, actor: &Value, call: &Value) -> Result<Value> {
     let agent = actor["agent"].as_str().ok_or("agent")?;

@@ -1,4 +1,5 @@
 //! Scripted checks of result-file I/O through the actual wash guests.
+use crate::process::response;
 use crate::{
     evidence::{Result, Trace, digest, save},
     oracle, process, snapshot,
@@ -9,16 +10,6 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-
-fn response(reply: &Value) -> Result<Value> {
-    let stdout = reply["stdout"].as_str().ok_or("terminal stdout")?;
-    let start = stdout.find('{').ok_or("result JSON missing")?;
-    serde_json::Deserializer::from_str(&stdout[start..])
-        .into_iter::<Value>()
-        .next()
-        .ok_or("empty result")?
-        .map_err(Into::into)
-}
 
 async fn participant(guest: &process::Guest, actor: Value, depth: u8) -> Result<Value> {
     let agent = actor["agent"].as_str().ok_or("original participant")?;
