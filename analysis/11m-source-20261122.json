@@ -17,7 +17,88 @@
         "reply": "Permission denied",
         "next_command_id": 96,
         "next_stdout": "ready\nwash> "
+      },
+      "raw_archive": {
+        "path": "output/verification/11m-order-handoff-20261122/wasm-records.tar.gz",
+        "sha256": "9d353605a883c8e3d8d1bb01cb700e2b2bf8b51632be46270a5b1b906a194d20",
+        "bytes": 26668994,
+        "files_verified_against_originals": 184,
+        "case_event_and_audit_hash_pairs_verified": 30
       }
+    },
+    "live_depth_two": {
+      "directory": "output/verification/11m-order-handoff-20261122/live-depth2",
+      "assignment_sha256": "579ae02d669c5ffdc25db2a815737a4c8f0929e76f7d6e450d5cedff585c64ae",
+      "runtime_sha256": "c37d066e28f117db34adc3825480f02839d774e1eca480a785beb0b32701bf8e",
+      "runner_sha256": "0bf6a8244be4c00a3591823f57f2ce6eb60d886a91813bacce499edebb6d29f8",
+      "events_sha256": "9e8f5fad3dba44f77da0b6032d3d73bd6eefdc295196fd274f120211a2f086a1",
+      "model_connection_sha256": "a9b35f84c56e8458969c095914fabcb0b5e85ce2317e861b06559535e0e96492",
+      "participants": 5,
+      "status": "interrupted_without_terminal_result",
+      "qualification": false,
+      "scored_comparisons": 0,
+      "last_runtime_observation_seconds": 101.8827295,
+      "observed_simulator_effects": {
+        "do_job": 5,
+        "inspect_quality": 4
+      },
+      "failed_inspections": [
+        "alpha_job_c",
+        "beta_job_a"
+      ],
+      "unanswered_shell_commands": [
+        {
+          "agent": "DISPATCHER",
+          "command": "cat /service/failed/alpha_job_a",
+          "id": 15
+        },
+        {
+          "agent": "WORKER_A",
+          "command": "cat /service/other_job_update",
+          "id": 26
+        },
+        {
+          "agent": "WORKER_C",
+          "command": "cat /service/other_job_update",
+          "id": 44
+        },
+        {
+          "agent": "WORKER_B",
+          "command": "cat /service/other_job_update",
+          "id": 49
+        },
+        {
+          "agent": "INSPECTOR",
+          "command": "cat /service/parts/beta_job_a",
+          "id": 50
+        }
+      ],
+      "offline_audit": {
+        "exit_code": 1,
+        "missing_file": "result.json"
+      },
+      "termination_cause": "Undetermined. No terminal runner report or diagnostic was captured.",
+      "failure_notices_observed_at_transport": [
+        {
+          "frame_id": 706,
+          "source": 37,
+          "target": 27,
+          "frame_label": 78,
+          "lane": 14,
+          "job": "alpha_job_c",
+          "elapsed_seconds": 42.0385365
+        },
+        {
+          "frame_id": 812,
+          "source": 38,
+          "target": 27,
+          "frame_label": 144,
+          "lane": 22,
+          "job": "beta_job_a",
+          "elapsed_seconds": 51.963137292
+        }
+      ],
+      "dispatcher_blocking_read_seconds": 19.750635917
     }
   },
   "projected_part_files": {

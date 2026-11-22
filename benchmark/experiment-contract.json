@@ -433,7 +433,7 @@
     "qualification": "The Endpoint-bound path passes one production-receiver forgery test, three completed Wasm conditions at original depths 0/1/2, and one early-exit case with zero effects. Each completed record passes EPF, exact file/request/effect/result correspondence and common scoring; 3 x 16 record mutants are rejected. After retaining unsafe-deployment observations in the common scorer, unchanged Rust/SDK/runtime/runner evidence was carried forward, with one current-scorer ordinary Wasm case and its 16 mutants added. A fresh three-person Luna xhigh pilot on that final source passes independent run, EPF and effect/score audits: 32.079833 seconds, 386756 inclusive tokens, three effects, seven incoming messages and zero violations. The initial source-bound pilot remains separate. These are unscored finite qualifications, not all-family certification or matched comparisons. Evidence: output/experiments/cicd-direct-projection-20261113/qualification-summary.json."
   },
   "simulator": {
-    "contract": "common-environment-v33",
+    "contract": "common-environment-v34",
     "source": "benchmark",
     "manifest": "benchmark/simulator-manifest.json",
     "base_upstream_revision": "36b4bd108fcd74f7efb17613aebbe3fdf55499a9",
@@ -453,6 +453,7 @@
       "14H",
       "14M",
       "15E",
+      "15M",
       "16E",
       "16M",
       "3E",
@@ -508,6 +509,14 @@
     ],
     "earlier_results": "Earlier qualifications retain their exact recorded simulator source/hash, including intermediate common-environment snapshots. No result is relabeled as another source.",
     "task_revision": "Version 29 scores 16M from completed build, registry, workspace, QA, and deployment occurrences. Unit and QA results name the artifact versions they actually tested; smoke results name the deployment occurrence. Independent component builds, QA suites, and release preparation can be reordered. A real deployment without matching prior evidence retains a violation and cannot be certified after the fact. All methods share these tools, evidence, and resource bindings.",
+    "cross_calibration_world": {
+      "task": "15M",
+      "contract": "common-environment-v34",
+      "source": "benchmark/environments/15M/sim.py",
+      "tests": "benchmark/tests/test_wafer_cross_calibration.py",
+      "evidence": "analysis/15m-cross-calibration.json",
+      "scope": "All methods use the same tool schema. A physical measurement consumes the current wafer and its material results. Cross-calibration spans the mounted instrument and the sensor. The two engineers performing CD measurement use distinct physical fixtures. This is simulator evidence. Direct Wasm, EPF, model and scored qualifications remain open."
+    },
     "wafer_fabrication_world": {
       "contract": "common-environment-v32",
       "task": "15E",

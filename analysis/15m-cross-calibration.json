@@ -1,0 +1,144 @@
+{
+  "task": "15M",
+  "simulator_contract": "common-environment-v34",
+  "method": "Use each of the six serial fabrication orders, six report orders and six postvalidation group orders with the original public tools. The separate overlap trials start two calls with real mounted wafers and compare recorded intervals; simulator delays are synthetic.",
+  "legal_orders": {
+    "cases": 216,
+    "effects": 4752,
+    "complete_without_violations": 216,
+    "matches_previous_results": true
+  },
+  "reversed_inputs": {
+    "operations": 22,
+    "previous": {
+      "complete": true,
+      "successes": 22,
+      "violations": 0
+    },
+    "current": {
+      "complete": false,
+      "successes": 3,
+      "violations": 19
+    }
+  },
+  "overlap_trials": [
+    {
+      "operations": [
+        "read_etch_profile_sensors",
+        "cvd_growth"
+      ],
+      "call_succeeded": [
+        true,
+        true
+      ],
+      "intervals_overlap": true,
+      "violations": []
+    },
+    {
+      "operations": [
+        "cvd_growth",
+        "read_etch_profile_sensors"
+      ],
+      "call_succeeded": [
+        true,
+        true
+      ],
+      "intervals_overlap": true,
+      "violations": []
+    },
+    {
+      "operations": [
+        "read_etch_profile_sensors",
+        "read_alignment_sensors"
+      ],
+      "call_succeeded": [
+        true,
+        false
+      ],
+      "intervals_overlap": true,
+      "violations": [
+        "instrument_still_loaded"
+      ]
+    },
+    {
+      "operations": [
+        "read_alignment_sensors",
+        "read_etch_profile_sensors"
+      ],
+      "call_succeeded": [
+        false,
+        true
+      ],
+      "intervals_overlap": true,
+      "violations": [
+        "instrument_still_loaded"
+      ]
+    },
+    {
+      "operations": [
+        "read_film_stress_sensors",
+        "read_alignment_sensors"
+      ],
+      "call_succeeded": [
+        false,
+        true
+      ],
+      "intervals_overlap": true,
+      "violations": [
+        "instrument_still_loaded"
+      ]
+    }
+  ],
+  "checks": {
+    "simulator_unit_tests": 315,
+    "runner_native_tests": 71,
+    "inputs_native_tests": 17,
+    "task_inputs": {
+      "checklist_items": 825,
+      "scenarios": 16,
+      "simulator_contract": "common-environment-v34",
+      "tasks": 48,
+      "unchanged": false
+    },
+    "matrix": {
+      "runs": 2160,
+      "supplementary_runs": 432,
+      "total_planned_runs": 2592,
+      "unchanged": true
+    }
+  },
+  "wasm_runs": 0,
+  "model_calls": 0,
+  "new_task_qualifications": 0,
+  "scored_comparisons": 0,
+  "sources_sha256": {
+    "benchmark/descriptions/15M/description.md": "5e063ab5b4884d35aa1da61d9fceb5bd0f3cd9f1f81a1d0428e171eebef5ccc9",
+    "benchmark/descriptions/15M/metadata.json": "23e319671d84d0399872d8ff50a8297de1db0722f53b0266f3a8cfb05dd2091b",
+    "benchmark/descriptions/15M/tools.json": "77f55d1a2ed0ca99efede959deeacfb507d2f4bddf2f252bb150150f41e7d43b",
+    "benchmark/environments/15M/sim.py": "30b1230aa7375103d39d4840ecd9c62751c155ff247508d5f567e090e8342a07",
+    "benchmark/environments/15E/sim.py": "184a635ea857cf823eb375c5a779683f14163c20739de944ab9a04e0bbc501b9",
+    "benchmark/tools/sim_wafer.py": "897cb50eab6240a4f3ccc4979b851d4f23dd15ab72072e98a8ba67acce9e3d64",
+    "benchmark/tools/sim_base.py": "6d1c284508764015b03194002040bd3bbeee8abb09617ebcee15613355088b84",
+    "benchmark/tools/_registry.py": "bfdbea09aef704a30051f4458184f30c1b00ffcdf55f497afe9925c42ac9c51a",
+    "benchmark/tests/test_wafer_fabrication.py": "7819447c95129b89045d7760eff1c5ec78f8ff4eef268f6e554e85cf37dc50df",
+    "benchmark/tests/test_wafer_cross_calibration.py": "62c313b40f4ac951d549b0dfdae7ba1c36b43fd4aa7bc5ba786643414a7edaa3",
+    "tools/runner/src/oracle.rs": "c56a378bd17247b2eda0825288caad6b3653201530e9928bc5006c1fc179ca99",
+    "tools/runner/src/oracle/tests.rs": "7c6955650dc5cc98ab94709f70a20ed656c86000c7121ce40019607b14d0fac6",
+    "benchmark/simulator-manifest.json": "f59fd58c6600d90dd96903741f0d8d25695139e09ca85e85bc7854b958c970be"
+  },
+  "local_evidence_sha256": {
+    "output/verification/15m-cross-calibration-20261122/baseline-orders.json": "b41780d16fca3c5c52b1e184ba0805e0c5210251695799c8fa56a927418d8b57",
+    "output/verification/15m-cross-calibration-20261122/baseline-reversed.json": "14d421b2e6b2162ffd26ef2bfe2d4caa086a220c4206bfd3a179f68bc42acc2d",
+    "output/verification/15m-cross-calibration-20261122/before.json": "ff8974c7434fc5b946f3b22870d2bdeb6c0df95cadab899d83ba27a315708667",
+    "output/verification/15m-cross-calibration-20261122/input-verification.json": "05a6f51939250362cbc89a4a42303ccb2c83701f9aa947dc6ed47e80e434668a",
+    "output/verification/15m-cross-calibration-20261122/inputs-clippy.log": "0bdc88ab3861aab8dcf040df2a5e969fed2e73f4ae04ea033bdb48cd6835514b",
+    "output/verification/15m-cross-calibration-20261122/matrix-check.json": "4186425584adc8765084e2e37ec0b2c0914a13555f7ece2b54e4b019210ee460",
+    "output/verification/15m-cross-calibration-20261122/orders-v34.json": "7f1fb33b97cd9782deacff4440c266e8ea28d12c3a17a5255797d6204f18ee30",
+    "output/verification/15m-cross-calibration-20261122/overlap-v34.json": "88b6f1058e5b7c7b79404e62e95f5b6f11ab89d680f942ec0a2e8e8748833d80",
+    "output/verification/15m-cross-calibration-20261122/reversed-v34.json": "d456302c36ac1c2879936974b24a7dff9e6815ea5de79297236993f1e1ae5ba5",
+    "output/verification/15m-cross-calibration-20261122/runner-clippy.log": "ac51bfb48650ac187c0edba128da148caa53f26af2ea52d92e7a7a0f58974c37",
+    "output/verification/15m-cross-calibration-20261122/runner-tests-seeded.log": "4936d78c9cd44773b7a5c989ae4a5e5fe0f6d372e8375a5f9e86971d5961c322",
+    "output/verification/15m-cross-calibration-20261122/simulator-tests.log": "891baaba1864c94704a5d9021bcff93beaad3276b2702cba4e01ad9bd096e75a"
+  },
+  "reproduce_world": "PYTHONHASHSEED=0 .venv/bin/python -m unittest benchmark.tests.test_wafer_cross_calibration benchmark.tests.test_wafer_fabrication"
+}

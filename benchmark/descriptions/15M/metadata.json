@@ -13,7 +13,15 @@
     "run_stepper_exposure": ["STEPPER"],
     "run_deposition": ["DEP_CHAMBER"],
     "run_etch_process": ["ETCH_CHAMBER"],
-    "run_metrology_measurement": ["METROLOGY_STATION"],
+    "run_metrology_measurement": {
+      "argument": "agent_id",
+      "values": {
+        "LITHOGRAPHER": ["METROLOGY_STATION", "STEPPER"],
+        "METROLOGY_ENGINEER": ["METROLOGY_STATION"],
+        "DEPOSITOR": ["METROLOGY_STATION"],
+        "INTEGRATION_ENGINEER": ["METROLOGY_STATION"]
+      }
+    },
     "check_monitoring": ["MONITOR"]
   }
 }

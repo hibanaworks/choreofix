@@ -252,7 +252,10 @@ impl Simulator {
             Ok((sim.unbind(), registry.unbind(), inputs))
         })?;
         let mut inputs = json!(inputs);
-        if matches!(task, "4H" | "7H" | "8M" | "11M" | "14H" | "15E" | "16M") {
+        if matches!(
+            task,
+            "4H" | "7H" | "8M" | "11M" | "14H" | "15E" | "15M" | "16M"
+        ) {
             inputs["tool_schemas"] = serde_json::from_slice(&fs::read(
                 source.join(format!("benchmark/descriptions/{task}/tools.json")),
             )?)?;
@@ -628,12 +631,18 @@ pub(crate) fn resources_for_call<'a>(
             let argument = entry["argument"]
                 .as_str()
                 .ok_or("physical resource argument")?;
-            let value = arguments[argument]
-                .as_str()
-                .ok_or("physical resource input")?
-                .trim()
-                .to_lowercase()
-                .replace(' ', "_");
+            let normalized;
+            let value = if argument == "agent_id" {
+                agent
+            } else {
+                normalized = arguments[argument]
+                    .as_str()
+                    .ok_or("physical resource input")?
+                    .trim()
+                    .to_lowercase()
+                    .replace(' ', "_");
+                &normalized
+            };
             entry["values"][value]
                 .as_array()
                 .ok_or("physical resource input binding")?
@@ -654,7 +663,7 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
     let family = task.trim_end_matches(['E', 'M', 'H']).parse::<u8>()?;
     let mut actors = Vec::new();
     for agent in metadata["agents"].as_array().ok_or("original agent list")? {
-        if matches!(task, "4H" | "7H" | "8M" | "15E") {
+        if matches!(task, "4H" | "7H" | "8M" | "15E" | "15M") {
             let name = agent.as_str().ok_or("participant name")?;
             let operations = inputs["tool_schemas"]
                 .as_array()

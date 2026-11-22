@@ -151,6 +151,35 @@ fn kitchen_fixtures_describe_the_original_materials_and_physical_resources() {
 }
 
 #[test]
+fn cross_calibration_resources_follow_the_actual_measuring_engineer() -> Result<()> {
+    let metadata: Value = serde_json::from_str(include_str!(
+        "../../../../benchmark/descriptions/15M/metadata.json"
+    ))?;
+    let arguments = json!({"measurement":"cd_measurement", "agent_id":"METROLOGY_ENGINEER"});
+    let call = ("run_metrology_measurement", &arguments);
+    assert_eq!(
+        resources_for_call(&metadata, "LITHOGRAPHER", call)?,
+        ["METROLOGY_STATION", "STEPPER"]
+    );
+    assert_eq!(
+        resources_for_call(&metadata, "METROLOGY_ENGINEER", call)?,
+        ["METROLOGY_STATION"]
+    );
+    assert!(resources_for_call(&metadata, "PROCESS_CONTROLLER", call).is_err());
+    let schemas: Value = serde_json::from_str(include_str!(
+        "../../../../benchmark/descriptions/15M/tools.json"
+    ))?;
+    let actors = fixture("15M", &metadata, &json!({"tool_schemas":schemas}))?;
+    let actors = actors["fixtures"].as_array().ok_or("15M participants")?;
+    assert_eq!(actors.len(), 6);
+    for actor in actors {
+        let name = actor["agent"].as_str().ok_or("15M participant name")?;
+        assert_eq!(actor["resources"], metadata["agent_resources"][name]);
+    }
+    Ok(())
+}
+
+#[test]
 fn physical_resource_metadata_follows_actual_module_arguments_and_rejects_missing_bindings() {
     let metadata = json!({"agent_resources":{"BUILDER_A":["CORE_LIB"]},
         "tool_resource_map":{"compile_module":{"argument":"module_name","values":{
