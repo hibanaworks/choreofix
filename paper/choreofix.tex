@@ -574,6 +574,17 @@ produced no review effect to their committed receives and replies. The common
 simulator recorded 190 shared effects and EPF checked 95,460 observations.
 See \path{analysis/8h-dependent-reviews.json}.
 
+The tester could start B's integration suite during its review. That test
+returned the revision under review with no approval receipt. A later test on
+the same revision returned the completed approval's receipt. In another run,
+a failed test could be retried after an API edit, and replacing A's registered
+release invalidated B's old build. B's developer could leave the shell after
+rebuilding: the tester still ran the suite on the new revision. All six B test
+effects used the same test environment as A. The nineteen scripted Wasm runs
+recorded 196 shared effects and 100,188 EPF observations. B and frontend release
+and live-agent completion remain open for this task.
+See \path{analysis/8h-dependent-tests.json}.
+
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid
 retry in the same session. Both arms must expose the same admissible orders,

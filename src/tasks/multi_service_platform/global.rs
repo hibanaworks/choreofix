@@ -55,7 +55,6 @@ pub(super) const TEST_DATA: u8 = 33;
 pub(super) const TEST_LAB: u8 = 34;
 pub(super) const TEST_INBOX: u8 = 35;
 pub(super) const INBOX_DATA: u8 = 36;
-pub(super) const REVIEW_FEED: u8 = 37;
 pub(super) const STAGING_ENV: u8 = 38;
 pub(super) const OPS_VM: u8 = 39;
 pub(super) const OPS_IO: u8 = 40;
@@ -156,6 +155,7 @@ impl<const ROLE: u8, const SERVICE: u8> WirePayload for Arguments<ROLE, SERVICE>
             let (key, expected, api) = match (testing, SERVICE) {
                 (true, A_FILE) => ("suite", "service_a_integration", "service_a_api"),
                 (false, A_FILE) => ("pr_id", "service_a", "service_a_api"),
+                (true, B_FILE) => ("suite", "service_b_integration", "service_b_api"),
                 (false, B_FILE) => ("pr_id", "service_b", "service_b_api"),
                 _ => return Err(CodecError::Malformed),
             };
@@ -238,7 +238,7 @@ impl<const SERVICE: u8> SimulatorOperation for Arguments<REVIEW_SERVICE, SERVICE
     const ARGUMENT_FIELD: Option<&'static str> = Some("arguments");
 }
 
-impl SimulatorOperation for Arguments<TEST_LAB> {
+impl<const SERVICE: u8> SimulatorOperation for Arguments<TEST_LAB, SERVICE> {
     const RPC: (&'static str, &'static str) = ("TESTER", "run_integration_tests");
     const ARGUMENT_FIELD: Option<&'static str> = Some("arguments");
 }
@@ -277,6 +277,13 @@ pub(super) type ReviewBSubject = g::Msg<90, Arguments<REVIEW_SERVICE, B_FILE>>;
 pub(super) type ReviewBUnavailable<'a> = g::Msg<91, &'a [u8]>;
 pub(super) type ReviewBSampled = g::Msg<92, ()>;
 pub(super) type ReviewedB<'a> = g::Msg<93, &'a [u8]>;
+pub(super) type ReviewBRecord<'a> = g::Msg<94, &'a [u8]>;
+pub(super) type TestB = g::Msg<95, Arguments<TEST_ENV, B_FILE>>;
+pub(super) type TestBInputs<'a> = g::Msg<96, &'a [u8]>;
+pub(super) type VersionedSuiteB = g::Msg<97, Arguments<TEST_LAB, B_FILE>>;
+pub(super) type TestBUnavailable<'a> = g::Msg<98, &'a [u8]>;
+pub(super) type TestBSampled = g::Msg<99, ()>;
+pub(super) type TestedB<'a> = g::Msg<100, &'a [u8]>;
 
 pub(super) type Deploy = g::Msg<64, Arguments<STAGING_ENV>>;
 pub(super) type DeployBuild<'a> = g::Msg<65, &'a [u8]>;
@@ -412,7 +419,7 @@ pub(super) const STAGE_FILES: [ChoreoFsObject<'static>; 3] = [
     operation(b"service/register_service/service_a", 6),
 ];
 
-pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 2] = [
+pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 3] = [
     operation(b"service/run_integration_tests/service_a", 4),
     ChoreoFsObject::readable(
         b"service/reviews/service_a",
@@ -421,6 +428,7 @@ pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 2] = [
         b"",
         FdBinding::read(FdReadRow::Base),
     ),
+    operation(b"service/run_integration_tests/service_b", 6),
 ];
 pub(super) const REVIEW_FILES: [ChoreoFsObject<'static>; 4] = [
     ChoreoFsObject::readable(
@@ -541,10 +549,7 @@ pub(super) fn global() -> impl Projectable {
                             g::send::<REVIEW_SERVICE, API_STORE, ReviewRecord>(),
                             g::seq(
                                 g::send::<API_STORE, REVIEW_SERVICE, Recorded>(),
-                                g::par(
-                                    g::send::<REVIEW_FEED, TEST_INBOX, ReviewRecord>(),
-                                    g::send::<REVIEW_SERVICE, REVIEW_REQUEST, Reviewed>(),
-                                ),
+                                g::send::<REVIEW_SERVICE, REVIEW_REQUEST, Reviewed>(),
                             ),
                         ),
                     ),
@@ -556,13 +561,15 @@ pub(super) fn global() -> impl Projectable {
         g::send::<REVIEW_REQUEST, BUILDER_A, Closed<REVIEW_SERVICE>>(),
         g::seq(
             g::send::<BUILDER_A, API_STORE, Closed<REVIEW_SERVICE>>(),
-            g::seq(
-                g::send::<API_STORE, REVIEW_SERVICE, Closed<REVIEW_SERVICE>>(),
-                g::send::<REVIEW_FEED, TEST_INBOX, ReviewRecord>(),
-            ),
+            g::send::<API_STORE, REVIEW_SERVICE, Closed<REVIEW_SERVICE>>(),
         ),
     );
-    let reviews = g::route(g::seq(review.roll(), review_end), review_end);
+    // The tester reads one FIFO stream, including its final empty record.
+    let reviews = g::seq(
+        g::route(review, review_end),
+        g::send::<REVIEW_SERVICE, TEST_INBOX, ReviewRecord>(),
+    )
+    .roll();
     let test = g::seq(
         g::send::<TEST_ENV, BUILDER_A, Test>(),
         g::seq(
@@ -589,6 +596,32 @@ pub(super) fn global() -> impl Projectable {
             g::send::<API_STORE, TEST_LAB, Closed<TEST_LAB>>(),
         ),
     );
+    let test_b = g::seq(
+        g::send::<TEST_ENV, API_STORE, TestB>(),
+        g::seq(
+            g::send::<API_STORE, BUILDER_B, TestBInputs>(),
+            g::seq(
+                g::route(
+                    g::send::<BUILDER_B, TEST_LAB, VersionedSuiteB>(),
+                    g::send::<BUILDER_B, TEST_LAB, TestBUnavailable>(),
+                ),
+                g::par(
+                    g::seq(
+                        g::send::<TEST_LAB, BUILDER_B, TestBSampled>(),
+                        g::send::<BUILDER_B, API_STORE, TestBSampled>(),
+                    ),
+                    g::send::<TEST_LAB, TEST_ENV, TestedB>(),
+                ),
+            ),
+        ),
+    );
+    let end_test_b = g::seq(
+        g::send::<TEST_ENV, API_STORE, Closed<TEST_ENV>>(),
+        g::seq(
+            g::send::<API_STORE, BUILDER_B, Closed<TEST_ENV>>(),
+            g::send::<BUILDER_B, TEST_LAB, Closed<TEST_ENV>>(),
+        ),
+    );
     let test_file_exit = g::send::<TEST_ENV, TEST_DATA, FileExit>();
     let inbox_exit = g::send::<TEST_INBOX, INBOX_DATA, FileExit>();
     let inbox = g::route(
@@ -596,7 +629,10 @@ pub(super) fn global() -> impl Projectable {
         inbox_exit,
     );
     let tester = g::par(
-        g::route(g::seq(test.roll(), stop_testing), stop_testing),
+        g::par(
+            g::route(g::seq(test.roll(), stop_testing), stop_testing),
+            g::route(g::seq(test_b.roll(), end_test_b), end_test_b),
+        ),
         g::par(
             g::route(
                 g::seq(
@@ -750,7 +786,10 @@ pub(super) fn global() -> impl Projectable {
                     g::send::<REVIEW_B, BUILDER_B, ReviewBSampled>(),
                     g::par(
                         g::send::<BUILDER_B, API_STORE, ReviewBSampled>(),
-                        g::send::<REVIEW_B, REVIEW_REQUEST, ReviewedB>(),
+                        g::seq(
+                            g::send::<REVIEW_B, BUILDER_B, ReviewBRecord>(),
+                            g::send::<BUILDER_B, REVIEW_REQUEST, ReviewedB>(),
+                        ),
                     ),
                 ),
             ),
@@ -801,10 +840,7 @@ pub(super) fn global() -> impl Projectable {
         g::send::<REVIEW_DATA, API_STORE, Loan<API_FEED>>(),
     );
     g::seq(
-        g::par(
-            publishers,
-            g::send::<INBOX_DATA, REVIEW_SERVICE, Loan<REVIEW_FEED>>(),
-        ),
+        publishers,
         g::seq(
             g::par(
                 g::par(
