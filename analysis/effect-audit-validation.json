@@ -1,4 +1,105 @@
 {
+  "benchmark_resource_use": {
+    "implementation": "aa1f49d5210c0189b80c9f5041532a9227c93f93",
+    "runner_src_tree": "53d6822a6a02827e0804cc0c187172d9921e3520",
+    "verifier_sha256": "6dd6506888bb1341d930c906a465191711bc051a5a2874bef08e07b4c64f603e",
+    "previous_verifier_sha256": "78383c9e1819ced22d7280d378d992c3c09a4a210db29e2465c86d4e63fb790a",
+    "archive": "output/verification/benchmark-resource-audit-20261122",
+    "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09), macOS arm64",
+    "build": "cargo +stable build --offline --locked --manifest-path tools/runner/Cargo.toml --config 'profile.dev.package.choreofix-experiments.opt-level=2' (debug info and incremental compilation disabled)",
+    "scope": "Use the frozen common benchmark to select resources by agent, tool and submitted argument in 3M, 3H, 11E, 11M and 12E. Check physical capacity against both journal occurrence order and elapsed intervals. Scored overlap uses the simulator clock. The physical Endpoint-to-effect mapping for each task remains project code.",
+    "checks": {
+      "rustfmt": "passed",
+      "clippy_all_targets": "passed, -D warnings",
+      "runner_tests_passed": 70,
+      "ignored_integration_tests": 144,
+      "local_test_context": "Pre-existing local changes to oracle/tests.rs were present in the test target. The verifier executable excludes that module."
+    },
+    "test_context_sha256": "1128501ae8a03983e7088c111f075c9e7634f95ce4aa3112b33d9ea6ad2f2c4a",
+    "task_checker_files": 34,
+    "task_checker_lines_before": 14464,
+    "all_tools_rust_lines_at_start": 48709,
+    "all_tools_rust_lines_current": 45068,
+    "line_count_source": "git ls-tree and cat-file for tracked Rust under tools at be58c94 and aa1f49d, including qualification tests, diagnostics, comments and blank lines. Totals do not measure the trusted computing base.",
+    "task_checker_lines_after": 14396,
+    "shared_journal_lines_delta_including_tests": 91,
+    "replay": {
+      "cases": 40,
+      "effects": 718,
+      "epf_capture_records": 615711,
+      "score_incomplete": [
+        "13H",
+        "4H",
+        "8E"
+      ],
+      "report_digests_sha256": "831536a427f0f071909c071965af948d6c86882651ccf234e9ca453689f9de1a",
+      "inputs": "Exact events and projection digests match cases. Against shell_status_and_published_results, 39 reports match byte for byte. The 6H report matches after normalizing only the verifier digest."
+    },
+    "record_mutations": {
+      "same-lathe": {
+        "events_sha256": "5590ce9f62aa3e9f7a733f676e3f3aadfb0b6146408b0567fc7e01c5df1a6302",
+        "old_exit": 0,
+        "new_exit": 1,
+        "protocol_exit": 0,
+        "new_error": "Error: \"physical resource \\\"LATHE\\\" exceeds capacity 1\"",
+        "change": {
+          "original": "bf38a9ac74e0bed0e2f4673cb89797505838feb6e293524c741bffdd1a13c475",
+          "sha256": "5590ce9f62aa3e9f7a733f676e3f3aadfb0b6146408b0567fc7e01c5df1a6302",
+          "changed": [
+            [
+              1510,
+              0.468294166,
+              0.367674041
+            ],
+            [
+              1591,
+              0.496178833,
+              0.404181458
+            ]
+          ]
+        }
+      },
+      "negative-duration": {
+        "events_sha256": "9a4f6429e875f9ba86da8c891ee7c483f4a3f66c49a7618e56093374e8deda4e",
+        "old_exit": 0,
+        "new_exit": 1,
+        "protocol_exit": 0,
+        "new_error": "Error: \"scored effect ends before its start\"",
+        "change": {
+          "original": "bf38a9ac74e0bed0e2f4673cb89797505838feb6e293524c741bffdd1a13c475",
+          "sha256": "9a4f6429e875f9ba86da8c891ee7c483f4a3f66c49a7618e56093374e8deda4e",
+          "changed": [
+            [
+              2995,
+              5070376.917123958,
+              5070375.8805635
+            ]
+          ]
+        }
+      }
+    },
+    "new_model_calls": 0,
+    "new_task_qualifications": 0,
+    "new_scored_runs": 0,
+    "live_11M_replay": {
+      "live_depth_zero": {
+        "events_sha256": "92497a32e9238bd1b3df93417767297f41805f1a7e0d27042198abe4ab52a2ba",
+        "runtime_binary_sha256": "2e1fd419eaa7613ccbb2514f0f7020c7a97a93012fd8b95a580c0de11cbaf309",
+        "report_sha256": "bc32d4be1eff222df909cae964acef9f56ef88adf832237497f53c091f48476f",
+        "completed": true,
+        "effects": 12,
+        "captured_records": 9012
+      },
+      "live_depth_one": {
+        "events_sha256": "615c9eb0ccfcd83fd2fae92787d5e4381967bb383602a3666beb95517be57ea8",
+        "runtime_binary_sha256": "2e1fd419eaa7613ccbb2514f0f7020c7a97a93012fd8b95a580c0de11cbaf309",
+        "report_sha256": "e215b36e713b9c64e964340acf13f0baecbb2edf39cfea6b3b47e176d11f60d1",
+        "completed": true,
+        "effects": 15,
+        "captured_records": 11345
+      }
+    }
+  },
   "shell_status_and_published_results": {
     "implementation": "b51264f8b26303ff906d1497fd550868c7e5ebba",
     "runner_src_tree": "17ea9771f8dab7bd77e67ac6af0ba3f93f6301c1",
