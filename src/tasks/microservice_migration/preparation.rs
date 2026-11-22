@@ -51,6 +51,13 @@ pub(super) const SCHEMA_C: u8 = 92;
 pub(super) const DEPLOY_A: u8 = 96;
 pub(super) const DEPLOY_B: u8 = 97;
 pub(super) const DEPLOY_C: u8 = 98;
+pub(super) const ROLLBACK_A: u8 = 102;
+pub(super) const ROLLBACK_B: u8 = 103;
+pub(super) const ROLLBACK_C: u8 = 104;
+type Staged<'a, const OP: u8> = g::Msg<OP, ReviewReply<'a, true>>;
+type DeploymentFailed<'a, const OP: u8> = g::Msg<OP, ReviewReply<'a, false>>;
+pub(super) type Rollback<const OP: u8> = g::Msg<OP, Arguments<OP>>;
+pub(super) type RolledBack<'a, const OP: u8> = g::Msg<OP, &'a [u8]>;
 pub(super) type Migrate<const S: u8> = g::Msg<S, Arguments<S>>;
 pub(super) type Migrated<'a, const S: u8> = g::Msg<S, &'a [u8]>;
 pub(super) type Deploy<const SERVICE: u8> = g::Msg<SERVICE, Arguments<SERVICE>>;
@@ -129,6 +136,9 @@ impl<const OPERATION: u8> WirePayload for Arguments<OPERATION> {
             TESTER_A => ("suite", SERVICES[0]),
             TESTER_B => ("suite", SERVICES[1]),
             TESTER_C => ("suite", SERVICES[2]),
+            ROLLBACK_A => ("service", SERVICES[0]),
+            ROLLBACK_B => ("service", SERVICES[1]),
+            ROLLBACK_C => ("service", SERVICES[2]),
             SCHEMA_A => ("migration_name", "microservice_a_schema"),
             SCHEMA_B => ("migration_name", "microservice_b_schema"),
             SCHEMA_C => ("migration_name", "microservice_c_schema"),
@@ -181,6 +191,7 @@ impl<const OP: u8> SimulatorOperation for StagingRequest<'_, OP> {
     const RPC: (&'static str, &'static str) = match OP {
         SCHEMA_A | SCHEMA_B | SCHEMA_C => ("DEVOPS", "migrate_schema"),
         DEPLOY_A | DEPLOY_B | DEPLOY_C => ("DEVOPS", "deploy_service"),
+        ROLLBACK_A | ROLLBACK_B | ROLLBACK_C => ("DEVOPS", "rollback_service"),
         _ => panic!("unknown staging operation"),
     };
 }
@@ -340,6 +351,7 @@ fn test_result<
     const DEVELOPER: u8,
     const FILE: u8,
     const DEPLOY: u8,
+    const UNDO: u8,
 >() -> impl Projectable {
     let report = g::send::<DEVELOPER, FILE, TestReport>();
     let reply = g::seq(
@@ -360,7 +372,7 @@ fn test_result<
                             g::send::<TESTER, DEVOPS, Loan<SERVICE>>(),
                             g::seq(
                                 g::send::<SERVICE, DEVOPS_FILE, StagingCandidate<TESTER>>(),
-                                deploy_candidate::<SERVICE, DEPLOY>(),
+                                deploy_candidate::<SERVICE, DEPLOY, UNDO>(),
                             ),
                         ),
                     ),
@@ -397,7 +409,7 @@ fn test_result<
     )
 }
 
-fn deploy_candidate<const SERVICE: u8, const OP: u8>() -> impl Projectable {
+fn deploy_candidate<const SERVICE: u8, const OP: u8, const UNDO: u8>() -> impl Projectable {
     let request = g::seq(
         g::send::<DEVOPS_FILE, SERVICE, Deploy<OP>>(),
         g::seq(
@@ -416,9 +428,24 @@ fn deploy_candidate<const SERVICE: u8, const OP: u8>() -> impl Projectable {
         g::send::<SERVICE, DEVOPS, Deferred<SERVICE>>(),
         g::seq(answer, request),
     );
+    let staged = g::seq(g::send::<SERVICE, DEVOPS, Staged<OP>>(), answer);
+    let rollback = g::seq(
+        g::send::<DEVOPS_FILE, SERVICE, Rollback<UNDO>>(),
+        g::seq(
+            g::send::<SERVICE, STAGING_OWNER, Rollback<UNDO>>(),
+            g::seq(
+                g::send::<STAGING_OWNER, SERVICE, RolledBack<UNDO>>(),
+                g::send::<SERVICE, DEVOPS_FILE, RolledBack<UNDO>>(),
+            ),
+        ),
+    );
+    let failed = g::seq(
+        g::send::<SERVICE, DEVOPS, DeploymentFailed<UNDO>>(),
+        g::seq(answer, rollback),
+    );
     let done = g::seq(
-        g::send::<SERVICE, DEVOPS, Deployment<OP>>(),
-        g::seq(answer, g::send::<DEVOPS, REGISTRY, Loan<SERVICE>>()),
+        g::route(staged, failed),
+        g::send::<DEVOPS, REGISTRY, Loan<SERVICE>>(),
     );
     g::seq(request, g::route(done, g::seq(retry.roll(), done)))
 }
@@ -450,10 +477,19 @@ pub(super) fn preparation() -> impl Projectable {
             ),
         ),
         g::route(
-            g::send::<STAGING_ENV, STAGING_SERVER, OnStaging<DEPLOY_A>>(),
             g::route(
-                g::send::<STAGING_ENV, STAGING_SERVER, OnStaging<DEPLOY_B>>(),
-                g::send::<STAGING_ENV, STAGING_SERVER, OnStaging<DEPLOY_C>>(),
+                g::send::<STAGING_ENV, STAGING_SERVER, OnStaging<DEPLOY_A>>(),
+                g::route(
+                    g::send::<STAGING_ENV, STAGING_SERVER, OnStaging<DEPLOY_B>>(),
+                    g::send::<STAGING_ENV, STAGING_SERVER, OnStaging<DEPLOY_C>>(),
+                ),
+            ),
+            g::route(
+                g::send::<STAGING_ENV, STAGING_SERVER, OnStaging<ROLLBACK_A>>(),
+                g::route(
+                    g::send::<STAGING_ENV, STAGING_SERVER, OnStaging<ROLLBACK_B>>(),
+                    g::send::<STAGING_ENV, STAGING_SERVER, OnStaging<ROLLBACK_C>>(),
+                ),
             ),
         ),
     );
@@ -471,7 +507,15 @@ pub(super) fn preparation() -> impl Projectable {
             g::send::<REVIEWER_A, DEVELOPER_A, Loan<SERVICE_A>>(),
             g::send::<REVIEWER_A, TESTER_A, Loan<SERVICE_A>>(),
         ),
-        test_result::<SERVICE_A, TESTER_A, REVIEWER_A, DEVELOPER_A, DEVELOPER_A_FILE, DEPLOY_A>(),
+        test_result::<
+            SERVICE_A,
+            TESTER_A,
+            REVIEWER_A,
+            DEVELOPER_A,
+            DEVELOPER_A_FILE,
+            DEPLOY_A,
+            ROLLBACK_A,
+        >(),
     );
     let service_b = g::seq(
         build::<DEVELOPER_B, DEVELOPER_B_FILE, SERVICE_B, TESTER_B>(
@@ -479,7 +523,15 @@ pub(super) fn preparation() -> impl Projectable {
             g::send::<REVIEWER_B, DEVELOPER_B, Loan<SERVICE_B>>(),
             g::send::<REVIEWER_B, TESTER_B, Loan<SERVICE_B>>(),
         ),
-        test_result::<SERVICE_B, TESTER_B, REVIEWER_B, DEVELOPER_B, DEVELOPER_B_FILE, DEPLOY_B>(),
+        test_result::<
+            SERVICE_B,
+            TESTER_B,
+            REVIEWER_B,
+            DEVELOPER_B,
+            DEVELOPER_B_FILE,
+            DEPLOY_B,
+            ROLLBACK_B,
+        >(),
     );
     let service_c = g::seq(
         build::<DEVELOPER_C, DEVELOPER_C_FILE, SERVICE_C, TESTER_C>(
@@ -487,7 +539,15 @@ pub(super) fn preparation() -> impl Projectable {
             g::send::<REVIEWER_C, DEVELOPER_C, Loan<SERVICE_C>>(),
             g::send::<REVIEWER_C, TESTER_C, Loan<SERVICE_C>>(),
         ),
-        test_result::<SERVICE_C, TESTER_C, REVIEWER_C, DEVELOPER_C, DEVELOPER_C_FILE, DEPLOY_C>(),
+        test_result::<
+            SERVICE_C,
+            TESTER_C,
+            REVIEWER_C,
+            DEVELOPER_C,
+            DEVELOPER_C_FILE,
+            DEPLOY_C,
+            ROLLBACK_C,
+        >(),
     );
     let a = test_session::<TESTER_A>().roll();
     let b = test_session::<TESTER_B>().roll();
@@ -615,7 +675,7 @@ fn deployment_inputs(
             .iter()
             .position(|s| name == *s)
             .expect("validated service");
-        let Some(result) = &deployed[i] else {
+        let Some(result) = deployed[i].as_ref().filter(|r| r["success"] == true) else {
             return Err(
                 serde_json::json!({"success":false,"status":"dependency_pending","service":name}),
             );
@@ -646,6 +706,27 @@ fn checked_deployment(
     {
         return Err(ShellError::message(
             "deployment differs from its staging request or prerequisites",
+        ));
+    }
+    Ok(())
+}
+
+fn checked_rollback(result: &Value, service: &str, failed: &Value) -> ShellResult<()> {
+    let data = &result["data"];
+    if failed["success"] != false
+        || failed["data"]["service"] != service
+        || failed["data"]["status"] != "deployment_failed"
+        || failed["data"]["receipt"].as_u64().is_none_or(|v| v == 0)
+        || result["success"] != true
+        || result["tool_name"] != "rollback_service"
+        || data["service"] != service
+        || data["agent"] != "DEVOPS"
+        || data["status"] != "rolled back"
+        || data["receipt"].as_u64().is_none_or(|v| v == 0)
+        || data["deployment"] != failed["data"]["receipt"]
+    {
+        return Err(ShellError::message(
+            "rollback differs from the failed deployment",
         ));
     }
     Ok(())
@@ -736,12 +817,31 @@ pub(super) async fn staging_owner(owner: &mut Endpoint<'_, STAGING_OWNER>) -> Sh
                 let result = decode(&bytes)?;
                 checked_deployment(&result, &test, &prerequisites)?;
                 if result["success"] == true {
-                    deployed[0] = Some(result);
+                    service
+                        .send::<Staged<DEPLOY_A>>(&ReviewReply::from_bytes(&bytes)?)
+                        .await?;
+                } else {
+                    service
+                        .send::<DeploymentFailed<ROLLBACK_A>>(&ReviewReply::from_bytes(&bytes)?)
+                        .await?;
                 }
-                service
-                    .send::<Deployment<DEPLOY_A>>(&bytes.as_slice())
-                    .await?;
+                deployed[0] = Some(result);
                 owner.send::<Loan<SERVICE_A>>(service).await?;
+            }
+            ROLLBACK_A => {
+                let admitted = request.recv::<Rollback<ROLLBACK_A>>().await?;
+                let failed = deployed[0]
+                    .as_ref()
+                    .filter(|r| r["success"] == false)
+                    .ok_or_else(|| ShellError::message("no failed deployment for rollback"))?;
+                staging
+                    .send::<OnStaging<ROLLBACK_A>>(&StagingRequest(admitted))
+                    .await?;
+                let bytes = staging.recv::<StagingResult>().await?.to_vec();
+                checked_rollback(&decode(&bytes)?, SERVICES[0], failed)?;
+                owner
+                    .send::<RolledBack<ROLLBACK_A>>(&bytes.as_slice())
+                    .await?;
             }
             SERVICE_B => {
                 let test = decode(request.recv::<StagingCandidate<SERVICE_B>>().await?)?;
@@ -772,12 +872,31 @@ pub(super) async fn staging_owner(owner: &mut Endpoint<'_, STAGING_OWNER>) -> Sh
                 let result = decode(&bytes)?;
                 checked_deployment(&result, &test, &prerequisites)?;
                 if result["success"] == true {
-                    deployed[1] = Some(result);
+                    service
+                        .send::<Staged<DEPLOY_B>>(&ReviewReply::from_bytes(&bytes)?)
+                        .await?;
+                } else {
+                    service
+                        .send::<DeploymentFailed<ROLLBACK_B>>(&ReviewReply::from_bytes(&bytes)?)
+                        .await?;
                 }
-                service
-                    .send::<Deployment<DEPLOY_B>>(&bytes.as_slice())
-                    .await?;
+                deployed[1] = Some(result);
                 owner.send::<Loan<SERVICE_B>>(service).await?;
+            }
+            ROLLBACK_B => {
+                let admitted = request.recv::<Rollback<ROLLBACK_B>>().await?;
+                let failed = deployed[1]
+                    .as_ref()
+                    .filter(|r| r["success"] == false)
+                    .ok_or_else(|| ShellError::message("no failed deployment for rollback"))?;
+                staging
+                    .send::<OnStaging<ROLLBACK_B>>(&StagingRequest(admitted))
+                    .await?;
+                let bytes = staging.recv::<StagingResult>().await?.to_vec();
+                checked_rollback(&decode(&bytes)?, SERVICES[1], failed)?;
+                owner
+                    .send::<RolledBack<ROLLBACK_B>>(&bytes.as_slice())
+                    .await?;
             }
             SERVICE_C => {
                 let test = decode(request.recv::<StagingCandidate<SERVICE_C>>().await?)?;
@@ -808,12 +927,31 @@ pub(super) async fn staging_owner(owner: &mut Endpoint<'_, STAGING_OWNER>) -> Sh
                 let result = decode(&bytes)?;
                 checked_deployment(&result, &test, &prerequisites)?;
                 if result["success"] == true {
-                    deployed[2] = Some(result);
+                    service
+                        .send::<Staged<DEPLOY_C>>(&ReviewReply::from_bytes(&bytes)?)
+                        .await?;
+                } else {
+                    service
+                        .send::<DeploymentFailed<ROLLBACK_C>>(&ReviewReply::from_bytes(&bytes)?)
+                        .await?;
                 }
-                service
-                    .send::<Deployment<DEPLOY_C>>(&bytes.as_slice())
-                    .await?;
+                deployed[2] = Some(result);
                 owner.send::<Loan<SERVICE_C>>(service).await?;
+            }
+            ROLLBACK_C => {
+                let admitted = request.recv::<Rollback<ROLLBACK_C>>().await?;
+                let failed = deployed[2]
+                    .as_ref()
+                    .filter(|r| r["success"] == false)
+                    .ok_or_else(|| ShellError::message("no failed deployment for rollback"))?;
+                staging
+                    .send::<OnStaging<ROLLBACK_C>>(&StagingRequest(admitted))
+                    .await?;
+                let bytes = staging.recv::<StagingResult>().await?.to_vec();
+                checked_rollback(&decode(&bytes)?, SERVICES[2], failed)?;
+                owner
+                    .send::<RolledBack<ROLLBACK_C>>(&bytes.as_slice())
+                    .await?;
             }
             <Exit as g::Message>::LOGICAL_LABEL => {
                 let status = request.recv::<Exit>().await?;
@@ -848,6 +986,21 @@ pub(super) async fn staging_server(
                     .apply(ready.recv::<OnStaging<SCHEMA_C>>().await?)
                     .await?
             }
+            ROLLBACK_A => {
+                effects
+                    .apply(ready.recv::<OnStaging<ROLLBACK_A>>().await?)
+                    .await?
+            }
+            ROLLBACK_B => {
+                effects
+                    .apply(ready.recv::<OnStaging<ROLLBACK_B>>().await?)
+                    .await?
+            }
+            ROLLBACK_C => {
+                effects
+                    .apply(ready.recv::<OnStaging<ROLLBACK_C>>().await?)
+                    .await?
+            }
             DEPLOY_A => {
                 effects
                     .apply(ready.recv::<OnStaging<DEPLOY_A>>().await?)
@@ -875,7 +1028,12 @@ pub(super) async fn staging_server(
     }
 }
 
-pub(super) async fn devops_service<const TESTER: u8, const SERVICE: u8, const OP: u8>(
+pub(super) async fn devops_service<
+    const TESTER: u8,
+    const SERVICE: u8,
+    const OP: u8,
+    const UNDO: u8,
+>(
     mut endpoint: hibana::EndpointBorrow<'_, '_, DEVOPS>,
 ) -> ShellResult<()> {
     let tested = endpoint.recv::<StagingCandidate<TESTER>>().await?.to_vec();
@@ -900,8 +1058,12 @@ pub(super) async fn devops_service<const TESTER: u8, const SERVICE: u8, const OP
                 service = endpoint.recv::<Loan<SERVICE>>().await?;
                 service.send::<Deployment<OP>>(&blocked.as_slice()).await?;
             }
-            label if label == OP => {
-                let bytes = choice.recv::<Deployment<OP>>().await?.to_vec();
+            label if label == OP || label == UNDO => {
+                let bytes = if label == OP {
+                    choice.recv::<Staged<OP>>().await?.to_vec()
+                } else {
+                    choice.recv::<DeploymentFailed<UNDO>>().await?.to_vec()
+                };
                 service = endpoint.recv::<Loan<SERVICE>>().await?;
                 let result = decode(&bytes)?;
                 let data = &result["data"];
@@ -915,6 +1077,20 @@ pub(super) async fn devops_service<const TESTER: u8, const SERVICE: u8, const OP
                     ));
                 }
                 service.send::<Deployment<OP>>(&bytes.as_slice()).await?;
+                if label == UNDO {
+                    let received = service.recv::<Rollback<UNDO>>().await?;
+                    let request = Arguments::<UNDO>(received.as_bytes().to_vec());
+                    service.send::<Rollback<UNDO>>(&request).await?;
+                    let rolled = service.recv::<RolledBack<UNDO>>().await?.to_vec();
+                    checked_rollback(
+                        &decode(&rolled)?,
+                        data["service"]
+                            .as_str()
+                            .ok_or_else(|| ShellError::message("missing deployed service"))?,
+                        &result,
+                    )?;
+                    service.send::<RolledBack<UNDO>>(&rolled.as_slice()).await?;
+                }
                 endpoint.send::<Loan<SERVICE>>(service).await?;
                 return Ok(());
             }

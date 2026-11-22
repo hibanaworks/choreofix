@@ -32,7 +32,9 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "implement_feature" => args["feature_name"].as_str().ok_or("build target")?,
             "code_review" => args["pr_id"].as_str().ok_or("review target")?,
             "run_tests" => args["suite"].as_str().ok_or("suite target")?,
-            "deploy_service" => args["service"].as_str().ok_or("deployment target")?,
+            "deploy_service" | "rollback_service" => {
+                args["service"].as_str().ok_or("staging target")?
+            }
             "migrate_schema" => args["migration_name"]
                 .as_str()
                 .and_then(|s| s.strip_suffix("_schema"))
@@ -83,7 +85,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 "DEVOPS_VM",
                 "DEVOPS",
             ),
-            "deploy_service" => (
+            "deploy_service" | "rollback_service" => (
                 "DEVOPS_FILE",
                 service.as_str(),
                 "DEVOPS",
@@ -100,6 +102,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "run_tests" => ("suite", "tests passed", Some("tests_failed")),
             "deploy_service" => ("service", "deployed", Some("deployment_failed")),
             "migrate_schema" => ("migration_name", "migrated", None),
+            "rollback_service" => ("service", "rolled back", None),
             _ => unreachable!(),
         };
         let expected_status = if result["success"]
@@ -161,6 +164,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         } else {
             let (request, at) =
                 committed(file, receiver, vm, actor, args, None, Some(call.emitted))?;
+            let mut reply_after = completed;
             let effect_request = if tool == "run_tests" {
                 request_edges.insert((role("TEST_ENV")?, role(&tester)?));
                 committed(
@@ -173,7 +177,23 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     Some(call.emitted),
                 )?
                 .0
-            } else if tool == "migrate_schema" {
+            } else if matches!(tool, "migrate_schema" | "rollback_service") {
+                let owner = role("STAGING_OWNER")?;
+                let start = if tool == "rollback_service" {
+                    request_edges.insert((receiver, owner));
+                    committed(
+                        receiver,
+                        owner,
+                        actor,
+                        owner,
+                        args,
+                        Some(at),
+                        Some(call.emitted),
+                    )?
+                    .1
+                } else {
+                    at
+                };
                 let env = role("STAGING_ENV")?;
                 let server = role("STAGING_SERVER")?;
                 request_edges.insert((env, server));
@@ -181,18 +201,32 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 let (physical, _) = committed(
                     env,
                     server,
-                    actor,
+                    owner,
                     server,
                     args,
-                    Some(at),
+                    Some(start),
                     Some(call.emitted),
                 )?;
-                committed(server, env, server, actor, result, Some(completed), None)?;
+                reply_after =
+                    committed(server, env, server, owner, result, Some(completed), None)?.1;
+                if tool == "rollback_service" {
+                    reply_edges.insert((owner, receiver, tool));
+                    reply_after = committed(
+                        owner,
+                        receiver,
+                        owner,
+                        actor,
+                        result,
+                        Some(reply_after),
+                        None,
+                    )?
+                    .1;
+                }
                 physical
             } else {
                 request
             };
-            let (reply, _) = committed(receiver, file, actor, vm, result, Some(completed), None)?;
+            let (reply, _) = committed(receiver, file, actor, vm, result, Some(reply_after), None)?;
             (request, effect_request, reply)
         };
         let prior = |kind, name, field: &str| -> Result<&Value> {
@@ -230,6 +264,19 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 {
                     return Err("declared dependencies differ from the actual plan".into());
                 }
+            }
+        } else if tool == "rollback_service" {
+            let &(ended, failed) = latest
+                .get(&("deploy_service", subject))
+                .ok_or("rollback lacks a failed deployment")?;
+            if ended >= call.emitted
+                || failed["success"] != false
+                || data["deployment"] != failed["data"]["receipt"]
+                || latest
+                    .get(&(tool, subject))
+                    .is_some_and(|(_, r)| r["data"]["deployment"] == data["deployment"])
+            {
+                return Err("rollback did not consume its own failed staging deployment".into());
             }
         } else {
             prior("design_proposal", "", "plan")?;
@@ -361,7 +408,6 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "code_review",
             "run_tests",
             "migrate_schema",
-            "deploy_service",
         ]
         .into_iter()
         .any(|tool| {
@@ -370,6 +416,16 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 .is_none_or(|(_, result)| result["success"] != true)
         }) {
             return Err("incomplete 4H preparation effects".into());
+        }
+        let (_, deployment) = latest
+            .get(&("deploy_service", service.as_str()))
+            .ok_or("missing staging deployment")?;
+        if deployment["success"] != true
+            && latest
+                .get(&("rollback_service", service.as_str()))
+                .is_none_or(|(_, r)| r["data"]["deployment"] != deployment["data"]["receipt"])
+        {
+            return Err("failed staging deployment lacks its completed rollback".into());
         }
     }
     Ok(json!({
@@ -406,6 +462,9 @@ fn deployment_attempts(
                 .get(i + 1)
                 .map_or(usize::MAX, |(_, next)| next.sent);
             let args = request.value()?;
+            if args == json!({"service":name}) {
+                continue;
+            }
             let admission = history
                 .frames
                 .get(&id)
@@ -532,7 +591,14 @@ fn deployment_attempts(
                 && observed.received < answer.sent)
                 || outcome["data"]["test"] != evidence["data"]["receipt"]
                 || outcome["data"]["candidate"] != evidence["data"]["candidate"]
-                || answer.logical_label != request.logical_label
+                || if outcome["success"] == true {
+                    answer.logical_label != request.logical_label
+                } else {
+                    requests.get(i + 1).is_none_or(|(_, next)| {
+                        next.logical_label != answer.logical_label
+                            || !next.value().is_ok_and(|v| v == json!({"service":name}))
+                    })
+                }
                 || effects.insert(rpc, (id, physical_id, reply_id)).is_some()
             {
                 return Err(

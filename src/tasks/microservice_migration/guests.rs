@@ -68,7 +68,7 @@ pub(super) const REVIEW_FILES: [ChoreoFsObject<'static>; 6] = [
     operation(b"service/code_review/microservice_b", 8),
     operation(b"service/code_review/microservice_c", 9),
 ];
-pub(super) const DEVOPS_FILES: [ChoreoFsObject<'static>; 10] = [
+pub(super) const DEVOPS_FILES: [ChoreoFsObject<'static>; 13] = [
     material(b"service/plan", 4),
     operation(b"service/migrate_schema/microservice_a", 5),
     operation(b"service/migrate_schema/microservice_b", 6),
@@ -79,6 +79,9 @@ pub(super) const DEVOPS_FILES: [ChoreoFsObject<'static>; 10] = [
     operation(b"service/deploy_service/microservice_a", 11),
     operation(b"service/deploy_service/microservice_b", 12),
     operation(b"service/deploy_service/microservice_c", 13),
+    operation(b"service/rollback_service/microservice_a", 14),
+    operation(b"service/rollback_service/microservice_b", 15),
+    operation(b"service/rollback_service/microservice_c", 16),
 ];
 pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 6] = [
     material(b"service/candidate/microservice_a", 4),
@@ -329,7 +332,13 @@ pub(super) async fn devops_guest(
         mut deployed_b,
         mut deploy_c,
         mut deployed_c,
-    ] = [(); 16].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+        mut rollback_a,
+        mut rolled_a,
+        mut rollback_b,
+        mut rolled_b,
+        mut rollback_c,
+        mut rolled_c,
+    ] = [(); 22].map(|_| vec![0; GUEST_MEMORY_BYTES]);
     let file = ChoreoFsFile::new(DEVOPS_FILES[0], endpoint)
         .read_as::<Proposed<DEVOPS_FILE>>(&mut plan)
         .file(DEVOPS_FILES[1])?
@@ -355,7 +364,16 @@ pub(super) async fn devops_guest(
         .read_as::<Deployment<DEPLOY_B>>(&mut deployed_b)
         .file(DEVOPS_FILES[9])?
         .write_as::<Deploy<DEPLOY_C>>(&mut deploy_c)
-        .read_as::<Deployment<DEPLOY_C>>(&mut deployed_c);
+        .read_as::<Deployment<DEPLOY_C>>(&mut deployed_c)
+        .file(DEVOPS_FILES[10])?
+        .write_as::<Rollback<ROLLBACK_A>>(&mut rollback_a)
+        .read_as::<RolledBack<ROLLBACK_A>>(&mut rolled_a)
+        .file(DEVOPS_FILES[11])?
+        .write_as::<Rollback<ROLLBACK_B>>(&mut rollback_b)
+        .read_as::<RolledBack<ROLLBACK_B>>(&mut rolled_b)
+        .file(DEVOPS_FILES[12])?
+        .write_as::<Rollback<ROLLBACK_C>>(&mut rollback_c)
+        .read_as::<RolledBack<ROLLBACK_C>>(&mut rolled_c);
     let files = ChoreoFsFiles::new(root).file(file)?;
     let mut memory = vec![0; GUEST_MEMORY_BYTES];
     let mut storage = Box::new(HibanaWasiGuestStorage::uninit());

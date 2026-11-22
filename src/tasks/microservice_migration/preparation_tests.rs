@@ -309,9 +309,9 @@ async fn approved_services_share_one_test_environment_in_each_chosen_order() -> 
         async {
             async { architect(&mut architect_side, staging, &journal).await };
             let [ad, bd, cd] = devops_side.par()?;
-            async { devops_service::<TESTER_A, SERVICE_A, DEPLOY_A>(ad).await };
-            async { devops_service::<TESTER_B, SERVICE_B, DEPLOY_B>(bd).await };
-            async { devops_service::<TESTER_C, SERVICE_C, DEPLOY_C>(cd).await };
+            async { devops_service::<TESTER_A, SERVICE_A, DEPLOY_A, ROLLBACK_A>(ad).await };
+            async { devops_service::<TESTER_B, SERVICE_B, DEPLOY_B, ROLLBACK_B>(bd).await };
+            async { devops_service::<TESTER_C, SERVICE_C, DEPLOY_C, ROLLBACK_C>(cd).await };
             async { staging_owner(&mut staging_owner_side).await };
             async { staging_server(&mut staging_server_side, &journal).await };
             async {

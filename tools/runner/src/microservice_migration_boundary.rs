@@ -39,7 +39,7 @@ async fn wash_runs_independent_schema_migrations_and_all_suites() -> Result<()> 
     ];
     for migration in orders {
         for tests in orders {
-            run_wash_order(migration, tests, None).await?;
+            run_wash_order(migration, tests, None, None).await?;
         }
     }
 
@@ -53,7 +53,21 @@ async fn wash_reviews_repaired_candidates_after_test_failure() -> Result<()> {
     let [a, b, c] = ["microservice_a", "microservice_b", "microservice_c"];
     for failed in 0..3 {
         for rejected in [0, 2] {
-            run_wash_order([c, b, a], [c, a, b], Some((failed, rejected))).await?;
+            run_wash_order([c, b, a], [c, a, b], Some((failed, rejected)), None).await?;
+        }
+    }
+    Ok(())
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the 4H application, real wash, and shared simulator"]
+async fn wash_rolls_back_only_the_failed_deployment() -> Result<()> {
+    let [a, b, c] = ["microservice_a", "microservice_b", "microservice_c"];
+    for (failed, suites) in [(a, [c, a, b]), (b, [b, c, a]), (c, [b, c, a])] {
+        let last = if failed == a { b } else { a };
+        for rollback_after in [failed, last] {
+            run_wash_order([c, b, a], suites, None, Some((failed, rollback_after))).await?;
         }
     }
     Ok(())
@@ -64,7 +78,9 @@ async fn run_wash_order(
     order: [&str; 3],
     test_order: [&str; 3],
     recovery: Option<(u32, u32)>,
+    rollback: Option<(&str, &str)>,
 ) -> Result<()> {
+    let failed_deployment = rollback.map(|(failed, _)| failed);
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?;
@@ -91,6 +107,20 @@ async fn run_wash_order(
         Some((index, count)) => format!("{name}-fail-test-{index}-reject-{count}"),
         None => name,
     };
+    let name = match rollback {
+        Some((failed, after)) => format!("{name}-rollback-{failed}-after-{after}"),
+        None => name,
+    };
+    let prerequisite = if failed_deployment == Some("microservice_c") {
+        "microservice_b"
+    } else {
+        "microservice_c"
+    };
+    let deploy_order = if test_order[0] == "microservice_b" {
+        ["microservice_b", "microservice_c", "microservice_a"]
+    } else {
+        ["microservice_c", "microservice_a", "microservice_b"]
+    };
     let output =
         PathBuf::from(std::env::var_os("CHOREOFIX_EVIDENCE_ROOT").ok_or("4H evidence root")?)
             .join(name);
@@ -103,7 +133,7 @@ async fn run_wash_order(
     let artifact = projection::archive(&runtime, &output, "4H")?;
     save(
         &output.join("case.json"),
-        &json!({"task":"4H","scope":"tested_services_on_staging","migration_order":order,"test_order":suites,"failed_test_index":failed_test,"rejected_repair_reviews":rejected_reviews,"depth":0,"delay_multiplier":0.01,
+        &json!({"task":"4H","scope":"tested_services_on_staging","migration_order":order,"test_order":suites,"failed_test_index":failed_test,"rejected_repair_reviews":rejected_reviews,"failed_deployment":failed_deployment,"rollback_after":rollback.map(|(_, after)|after),"prerequisite_for_a":prerequisite,"depth":0,"delay_multiplier":0.01,
        "model_calls":0,"scored_benchmark":false,"runtime_binary_sha256":digest(&runtime)?,"guest_wasm_sha256":digest(wasm)?,
        "compiled_projection_sha256":digest(&output.join("projection.json"))?,"harness_binary_sha256":digest(&std::env::current_exe()?)?,
        "harness_source_sha256":digest(Path::new("tools/runner/src/microservice_migration_boundary.rs"))?}),
@@ -114,6 +144,13 @@ async fn run_wash_order(
         .into_iter()
         .collect();
     failures.extend((3..3 + rejected_reviews).map(|index| ("code_review", index)));
+    if let Some(service) = failed_deployment {
+        let index = deploy_order
+            .iter()
+            .position(|name| *name == service)
+            .ok_or("unknown deployment target")?;
+        failures.push(("deploy_service", u32::try_from(index)?));
+    }
     let (world, _) = oracle::Simulator::new("4H", 0, 0.01, trace.clone(), failures.as_slice())?;
     let (guest, runtime_exit) = process::guest(&runtime, wasm, &[], &output, trace, world)?;
     let ((),(),(),(),result)=hibana_runtime::race(async {
@@ -124,8 +161,9 @@ async fn run_wash_order(
             let early = guest.command("DEVOPS", r#"echo '{"migration_name":"microservice_b_schema"}' | dd of=/service/migrate_schema/microservice_b oflag=nonblock"#.into()).await?;
             let text = early["stdout"].as_str().ok_or("early schema request output")?;
             assert!(text.contains("Permission denied") || text.contains("Resource temporarily unavailable"), "{early}");
-            let reply=response(guest.command("ARCHITECT",r#"echo '{"title":"migration_plan","dependencies":{"microservice_a":["microservice_c"]}}' > /service/design_proposal; cat /service/design_proposal"#.into()).await?)?;
-            assert_eq!(reply["data"]["dependencies"]["microservice_a"],json!(["microservice_c"]));
+            let design = json!({"title":"migration_plan","dependencies":{"microservice_a":[prerequisite]}});
+            let reply=response(guest.command("ARCHITECT",format!("echo '{design}' > /service/design_proposal; cat /service/design_proposal")).await?)?;
+            assert_eq!(reply["data"]["dependencies"]["microservice_a"],json!([prerequisite]));
             let plan=response(guest.command("DEVOPS","cat /service/plan".into()).await?)?;
             assert_eq!(plan,reply);
             for service in order {
@@ -171,16 +209,38 @@ async fn run_wash_order(
             }
             let args=json!({"service":"microservice_a","environment":"staging"});
             let blocked=response(guest.command("DEVOPS",format!("echo '{args}' > /service/deploy_service/microservice_a && cat /service/deploy_service/microservice_a")).await?)?;
-            assert_eq!(blocked,json!({"success":false,"status":"dependency_pending","service":"microservice_c"}));
-            let deploy_order = if test_order[0] == "microservice_b" {
-                ["microservice_b","microservice_c","microservice_a"]
-            } else { ["microservice_c","microservice_a","microservice_b"] };
+            assert_eq!(blocked,json!({"success":false,"status":"dependency_pending","service":prerequisite}));
+            if let Some(service) = failed_deployment {
+                let args = json!({"service":service});
+                let early = guest.command("DEVOPS",format!("echo '{args}' | dd of=/service/rollback_service/{service} oflag=nonblock")).await?;
+                let text=early["stdout"].as_str().ok_or("early rollback response")?;
+                assert!(text.contains("Permission denied") || text.contains("Resource temporarily unavailable"), "{early}");
+            }
+            let mut failed_receipt = None;
             for service in deploy_order {
                 let args=json!({"service":service,"environment":"staging"});
                 let deployed=response(guest.command("DEVOPS",format!("echo '{args}' > /service/deploy_service/{service} && cat /service/deploy_service/{service}")).await?)?;
-                assert_eq!(deployed["success"],true);
+                assert_eq!(deployed["success"], Some(service) != failed_deployment, "{deployed}");
                 assert_eq!(deployed["data"]["service"],service);
                 assert_eq!(deployed["data"]["plan"],plan["data"]["receipt"]);
+                if Some(service) == failed_deployment {
+                    failed_receipt=Some(deployed["data"]["receipt"].as_u64().ok_or("missing deployment receipt")?);
+                }
+                if let Some((service, _)) = rollback.filter(|(_, after)| *after == service) {
+                    let path=format!("/service/rollback_service/{service}");
+                    let other = deploy_order.into_iter().find(|name| *name != service).ok_or("no other service")?;
+                    let wrong = json!({"service":other});
+                    let refused = guest.command("DEVOPS",format!("echo '{wrong}' > {path}")).await?;
+                    assert!(refused["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument") || s.contains("Permission denied")), "{refused}");
+                    let args = json!({"service":service});
+                    let rolled=response(guest.command("DEVOPS",format!("echo '{args}' > {path} && cat {path}")).await?)?;
+                    assert_eq!(rolled["success"],true, "{rolled}");
+                    assert_eq!(rolled["tool_name"],"rollback_service");
+                    assert_eq!(rolled["data"]["service"],service);
+                    assert_eq!(rolled["data"]["deployment"].as_u64(),failed_receipt);
+                    let repeated=guest.command("DEVOPS",format!("echo '{args}' | dd of={path} oflag=nonblock")).await?;
+                    assert!(repeated["stdout"].as_str().is_some_and(|s| s.contains("Permission denied") || s.contains("Resource temporarily unavailable")), "{repeated}");
+                }
             }
             assert_eq!(guest.command("DEVOPS","exit 0".into()).await?["exit_status"],0);
             assert_eq!(guest.command("ARCHITECT","exit 0".into()).await?["exit_status"],0);
@@ -297,8 +357,57 @@ async fn run_wash_order(
         .ok_or("score lacks effects")?;
     assert_eq!(
         effects.len(),
-        16 + recovery.map_or(0, |(_, rejected)| 3 + 2 * rejected as usize)
+        16 + usize::from(failed_deployment.is_some())
+            + recovery.map_or(0, |(_, rejected)| 3 + 2 * rejected as usize)
     );
+    if let Some((failed, after)) = rollback {
+        let rejected = journal::one(
+            effects
+                .iter()
+                .filter(|e| e["tool"] == "deploy_service" && e["result"]["service"] == failed),
+        )?;
+        let rollback = journal::one(effects.iter().filter(|e| e["tool"] == "rollback_service"))?;
+        assert_eq!(rejected["success"], false);
+        assert_eq!(
+            rollback["result"]["deployment"],
+            rejected["result"]["receipt"]
+        );
+        let mut staging_order: Vec<_> = effects
+            .iter()
+            .filter(|e| e["tool"] == "deploy_service" || e["tool"] == "rollback_service")
+            .map(|e| (e["tool"].as_str(), e["result"]["service"].as_str()))
+            .collect();
+        let undo = staging_order
+            .iter()
+            .position(|&(tool, _)| tool == Some("rollback_service"))
+            .ok_or("no rollback in staging order")?;
+        assert!(undo > 0);
+        assert_eq!(
+            staging_order[undo - 1],
+            (Some("deploy_service"), Some(after))
+        );
+        assert_eq!(
+            staging_order.remove(undo),
+            (Some("rollback_service"), Some(failed))
+        );
+        assert_eq!(
+            staging_order,
+            deploy_order.map(|s| (Some("deploy_service"), Some(s)))
+        );
+        for pair in effects
+            .iter()
+            .filter(|e| e["tool"] == "deploy_service" || e["tool"] == "rollback_service")
+            .collect::<Vec<_>>()
+            .windows(2)
+        {
+            assert!(
+                pair[0]["completed_at"]
+                    .as_f64()
+                    .ok_or("staging completion")?
+                    <= pair[1]["timestamp"].as_f64().ok_or("staging start")?
+            );
+        }
+    }
     let observed_suites: Vec<_> = effects
         .iter()
         .filter(|e| e["tool"] == "run_tests")

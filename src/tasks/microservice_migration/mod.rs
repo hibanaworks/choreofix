@@ -187,9 +187,9 @@ pub(super) async fn run_stdio(wash: &[u8]) -> ShellResult<()> {
             let mut server = rv.enter(session, &programs.staging_server)?;
             let mut registry = rv.enter(session, &programs.registry)?;
             let [a, b, c] = devops_side.par()?;
-            async { devops_service::<TESTER_A, SERVICE_A, DEPLOY_A>(a).await };
-            async { devops_service::<TESTER_B, SERVICE_B, DEPLOY_B>(b).await };
-            async { devops_service::<TESTER_C, SERVICE_C, DEPLOY_C>(c).await };
+            async { devops_service::<TESTER_A, SERVICE_A, DEPLOY_A, ROLLBACK_A>(a).await };
+            async { devops_service::<TESTER_B, SERVICE_B, DEPLOY_B, ROLLBACK_B>(b).await };
+            async { devops_service::<TESTER_C, SERVICE_C, DEPLOY_C, ROLLBACK_C>(c).await };
             async { staging_owner(&mut owner).await };
             async { staging_server(&mut server, &simulator).await };
             async {
