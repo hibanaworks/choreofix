@@ -1,4 +1,127 @@
 {
+  "receipt_matcher_replay": {
+    "runner_commit": "c1728e8180b2b4180ad02128df8dafb0d34405e9",
+    "runner_src_tree": "e115406c58aeeafe704bbfc7d90b480922734895",
+    "verifier_sha256": "5efd5f1eec5929f22daf9d46e1eb485e9718308a5d8d3f0154a32eb647fe6aab",
+    "archive": "output/verification/receipt-audit-final-20261122",
+    "dependencies": {
+      "hibana": "27c7a8f4ad597843761013f6ace8d0a7fcdbe9b1",
+      "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "94ed8a88026f3f1c58e8b35e3766d8b9a83cb334"
+    },
+    "build": "Rust 1.100.0, cargo +stable --config 'profile.dev.package.hibana-epf.opt-level=2' build --locked --manifest-path tools/runner/Cargo.toml. CARGO_INCREMENTAL=0, CARGO_BUILD_JOBS=1, CARGO_PROFILE_DEV_DEBUG=0. EPF debug assertions and overflow checks enabled.",
+    "inputs": "cases[] identifies the original events, projection, runtime and input directory for each task. Audit each with --audit TASK EVENTS, or use the positive control of --check-receipts TASK EVENTS OUTPUT. Reconstruct the source execution for every positive control.",
+    "baseline": {
+      "tasks": 40,
+      "simulator_effects": 718,
+      "reports_identical_to_checked_receipt_journal": 39,
+      "normalized_field": {
+        "task": "6H",
+        "field": "verifier_binary_sha256",
+        "new_unmodified_report_sha256": "24ae35c31c848d0b9f7b6f3632305722b89e370ecfbd18bccc075ec43b0b527b"
+      },
+      "report_inventory_sha256": "49c25a4cd722858590ee5c410a7be495f3b5cd8ebca0c179e64c4c97331d7e59",
+      "peak_process_tree_bytes": 2569767648
+    },
+    "receipt_mutations": [
+      {
+        "task": "16M",
+        "application_frames": 134,
+        "payloads_checked": 61,
+        "rejected": 331,
+        "report_sha256": "915b3fdfd1f03c171a5de641cb46725d40a8868f8512d34c1ebc1474ad549e43"
+      },
+      {
+        "task": "5E",
+        "application_frames": 75,
+        "payloads_checked": 75,
+        "rejected": 227,
+        "report_sha256": "2af131eb6ffdfbef7782f47cf9ad30396a3f64dc4a6a45b91e0adcef3dfef3b3"
+      },
+      {
+        "task": "5H",
+        "application_frames": 100,
+        "payloads_checked": 100,
+        "rejected": 302,
+        "report_sha256": "87e7f91572aab6a8880c6b4792a71ebd4e7f468c4ea9817a4d0faa6e1f9c7bb1"
+      },
+      {
+        "task": "5M",
+        "application_frames": 102,
+        "payloads_checked": 102,
+        "rejected": 308,
+        "report_sha256": "dd6c4b9ac4d44383017ea511e771e53cb040c528d549885e6975238cce20c46f"
+      },
+      {
+        "task": "8M",
+        "application_frames": 41,
+        "payloads_checked": 41,
+        "rejected": 125,
+        "report_sha256": "32be6f6a6c90007496ee12f1150a6054d235a8da1c2494872b82762cdc64d113"
+      }
+    ],
+    "task_mutations": [
+      {
+        "task": "16E",
+        "rejected": 16,
+        "epf_preserved_and_effect_rejected": 0,
+        "report_sha256": "396e6dfa9150e0a6e5113b1e437b4cd44a3902e11a229da672cb7ab873ae8ef8"
+      },
+      {
+        "task": "8E",
+        "rejected": 18,
+        "epf_preserved_and_effect_rejected": 0,
+        "report_sha256": "398115e146d241fbf5b876a9d5e2f54696bf4bd3c307092537986a2c8219e554"
+      },
+      {
+        "task": "9E",
+        "rejected": 20,
+        "epf_preserved_and_effect_rejected": 5,
+        "report_sha256": "055d403df2a9dfd7f88c8834326e1c41c1e2197f09004a79c716eb16243e6afe"
+      },
+      {
+        "task": "9H",
+        "rejected": 20,
+        "epf_preserved_and_effect_rejected": 5,
+        "report_sha256": "623dd09340b7c8b524b44c1243a7537ddbf020a43f89fe1af429b8a5ddd0957d"
+      },
+      {
+        "task": "9M",
+        "rejected": 20,
+        "epf_preserved_and_effect_rejected": 5,
+        "report_sha256": "20d02629e88afec988bb2ff72f6edd1ac1c1aa4133e5c7809822e7f1ebf0b610"
+      }
+    ],
+    "task_mutation_replay": "The 94 changed JSONL hashes match the inputs to the prior file-based suites in each case directory. Each changed record went through fresh protocol and effect checking in memory. Where EPF rejects, the effect check is unreachable. The 15 effect-only controls required a successful EPF replay before the effect check rejected.",
+    "coverage": "The common reader matches observations. Task-authored rules identify the physical participants, arguments and results. In 13H, 14M and 14H the unmatched-receipt check covers the edges examined for effects, including the alternative labels supplied to the matcher. It does not certify the contents of every peer notification.",
+    "source_lines": {
+      "tracked_tools_rust": 45225,
+      "task_checker_files": 34,
+      "previous": 15242,
+      "current": 15076,
+      "lines_in_check_mutants": 1211,
+      "boundary_test_files": 34,
+      "boundary_test_lines": 15021,
+      "net_runner_rust_change_including_tests": -119
+    },
+    "local_checks": {
+      "fmt": "passed",
+      "clippy_locked_all_targets": "passed with -D warnings",
+      "runner_tests": {
+        "passed": 65,
+        "failed": 0,
+        "ignored": 144,
+        "PYTHONHASHSEED": "0"
+      },
+      "test_only_worktree_file": "tools/runner/src/oracle/tests.rs",
+      "test_only_worktree_sha256": "4b35e5ec4a3f369956f7578ac0b13a57707da44f99a307050f635748588365ff",
+      "test_scope": "An unrelated edit inside an ignored 11M test was present in the unit-test build and excluded from the production verifier."
+    },
+    "new_guest_or_model_runs": 0,
+    "new_task_qualifications": 0,
+    "new_scored_comparisons": 0
+  },
   "checked_receipt_journal": {
     "runner_commit": "69d168e8cad18aef1a4f09b201a9624c3d263bfa",
     "runner_src_tree": "7566832598c1642167ccc711f3a8c4f4a4b68713",
