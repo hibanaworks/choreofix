@@ -21,6 +21,28 @@
       "worker_orders": 52,
       "cases_with_reverse_inspection": 22,
       "cases_with_blocking_read_before_manufacture": 1,
+      "same_worker_reverse_inspection": {
+        "cases": 28,
+        "worker_pairs": 52,
+        "predicate": "For two distinct first-attempt parts made sequentially by one worker, inspection of the second part finished before inspection of the first began. Times are from the common simulator.",
+        "example": {
+          "case": "0-contended",
+          "events_sha256": "b4e3e223030cfc1f9888f0de6e845b098d4dcee66f4fb95ecbd1735e673d9cf0",
+          "workers": [
+            {
+              "worker": "WORKER_C",
+              "first_part": "part/alpha_job_c/1",
+              "second_part": "part/gamma_job_c/1",
+              "first_part_finished_ns": 2214921083,
+              "second_part_finished_ns": 3135648833,
+              "second_part_inspection_finished_ns": 3965344417,
+              "first_part_inspection_started_ns": 5192128375
+            }
+          ]
+        },
+        "evidence": "output/verification/11m-parts-inbox-20261122/same-worker-inspection-order.json",
+        "sha256": "4da5a79a9db03d4d7a422dcc03f9199c6c20fa02ac9c59707d66ef3a7cec0b6c"
+      },
       "examples": [
         {
           "name": "0-dispatch-during-work",
