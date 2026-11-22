@@ -1,5 +1,5 @@
 //! Each workstation serves either assigned worker first. Three of the six jobs also require a cabinet tool.
-use super::imp::{DO_JOB, INSPECT_QUALITY, PAIRED_JOB};
+use super::imp::{APPROVED, DO_JOB, INSPECT_QUALITY, PAIRED_JOB, REJECTED};
 use crate::shell::global::{FileExit, Loan};
 use hibana::{Endpoint, g, runtime::program::Projectable};
 
@@ -45,6 +45,12 @@ pub const INSPECTOR: u8 = 26;
 pub const DISPATCHER: u8 = 27;
 pub const BENCH: u8 = 43;
 pub const PARTS: u8 = 50;
+pub const ORDER_ALPHA_JOB_A: u8 = 52;
+pub const ORDER_BETA_JOB_B: u8 = 53;
+pub const ORDER_GAMMA_JOB_C: u8 = 54;
+pub const ORDER_BETA_JOB_A: u8 = 55;
+pub const ORDER_GAMMA_JOB_B: u8 = 56;
+pub const ORDER_ALPHA_JOB_C: u8 = 57;
 pub const GAUGE: u8 = 44;
 pub const READOUT: u8 = 45;
 pub const ALPHA_DRIVE: u8 = 46;
@@ -70,8 +76,8 @@ pub type Sample<'a, const FILE: u8, const JOB: u8> = g::Msg<FILE, super::imp::Pa
 pub type CheckPart<const JOB: u8> = g::Msg<JOB, super::imp::JobArguments<JOB, INSPECT_QUALITY>>;
 pub type PartReady<'a> = g::Msg<22, &'a [u8]>;
 pub type JobLoan<'r, const CAP: u8> = g::Msg<23, Endpoint<'r, CAP>>;
-pub type Approved<'a, const JOB: u8> = g::Msg<25, super::imp::InspectionReply<'a, JOB, true>>;
-pub type Failed<'a, const JOB: u8> = g::Msg<26, super::imp::InspectionReply<'a, JOB, false>>;
+pub type Approved<'a, const JOB: u8> = g::Msg<25, super::imp::InspectionReply<'a, JOB, APPROVED>>;
+pub type Failed<'a, const JOB: u8> = g::Msg<26, super::imp::InspectionReply<'a, JOB, REJECTED>>;
 pub type FailureStream<'a, const JOB: u8> = g::Msg<26, super::imp::FailureItem<'a, JOB>>;
 pub type DispatchRequest<const JOB: u8> = g::Msg<27, super::imp::DispatchArguments<JOB>>;
 pub type Dispatched<'a> = g::Msg<28, &'a [u8]>;
@@ -79,10 +85,10 @@ pub type WorkOrder<'a, const JOB: u8> = g::Msg<JOB, &'a [u8]>;
 pub type JobUpdate<'a> = g::Msg<36, &'a [u8]>;
 pub type OrderEvidence<'a> = g::Msg<29, &'a [u8]>;
 pub type ApprovalForWorker<'a, const JOB: u8> =
-    g::Msg<31, super::imp::InspectionReply<'a, JOB, true>>;
+    g::Msg<31, super::imp::InspectionReply<'a, JOB, APPROVED>>;
 pub type OrderForWorker<'a> = g::Msg<32, &'a [u8]>;
 pub type InspectionResult<'a> = g::Msg<34, &'a [u8]>;
-pub type Measurement<'a, const JOB: u8> = g::Msg<JOB, &'a [u8]>;
+pub type Measurement<'a, const JOB: u8> = g::Msg<JOB, super::imp::InspectionReply<'a, JOB>>;
 
 /// The inspector may have several samples ready. The gauge can start its
 /// next measurement only after its electronics has returned the actual reading.
@@ -208,6 +214,8 @@ fn workstation<
     const WORKER: u8,
     const OTHER_FILE: u8,
     const OTHER_JOB: u8,
+    const PRIMARY_ORDER: u8,
+    const OTHER_ORDER: u8,
 >() -> impl Projectable {
     let primary = g::seq(
         g::send::<WORKER, OWNER, MachineRequest<WORKER>>(),
@@ -252,34 +260,46 @@ fn workstation<
     g::par(
         leases,
         g::par(
-            work_order::<WORKER, PRIMARY_FILE, WORKER>(),
-            work_order::<SERVICE, OTHER_FILE, OTHER_JOB>(),
+            work_order::<WORKER, PRIMARY_FILE, WORKER, PRIMARY_ORDER>(),
+            work_order::<SERVICE, OTHER_FILE, OTHER_JOB, OTHER_ORDER>(),
         ),
     )
 }
-fn work_order<const SERVICE: u8, const OTHER_FILE: u8, const OTHER_JOB: u8>() -> impl Projectable {
+fn work_order<const SERVICE: u8, const FILE: u8, const JOB: u8, const ORDER: u8>()
+-> impl Projectable {
     let measured = g::seq(
-        g::send::<OTHER_FILE, SERVICE, StationJob<OTHER_JOB>>(),
+        g::send::<FILE, SERVICE, StationJob<JOB>>(),
         g::seq(
             g::par(
-                g::send::<SERVICE, OTHER_FILE, JobResult>(),
-                g::send::<SERVICE, BENCH, Sample<OTHER_FILE, OTHER_JOB>>(),
+                g::send::<SERVICE, FILE, JobResult>(),
+                g::send::<SERVICE, BENCH, Sample<FILE, JOB>>(),
             ),
-            g::send::<INSPECTOR, BENCH, CheckPart<OTHER_JOB>>(),
+            g::seq(
+                g::send::<INSPECTOR, BENCH, CheckPart<JOB>>(),
+                g::send::<BENCH, SERVICE, Measurement<JOB>>(),
+            ),
         ),
     );
-    let missed = g::seq(
-        g::send::<BENCH, SERVICE, Failed<OTHER_JOB>>(),
-        rework_order::<SERVICE, OTHER_FILE, OTHER_JOB>(),
+    let rework = g::seq(
+        g::send::<SERVICE, DISPATCHER, FailureStream<JOB>>(),
+        g::seq(
+            g::send::<DISPATCHER, ORDER, DispatchRequest<JOB>>(),
+            g::par(
+                g::send::<ORDER, FILE, JobUpdate>(),
+                g::send::<ORDER, DISPATCHER, WorkOrder<JOB>>(),
+            ),
+        ),
     );
-    let repair = g::seq(missed, measured);
     let approved = g::seq(
-        g::send::<BENCH, SERVICE, Approved<OTHER_JOB>>(),
-        close_job::<SERVICE, OTHER_FILE, OTHER_JOB>(),
+        g::send::<SERVICE, BENCH, Loan<ORDER>>(),
+        g::par(
+            g::send::<ORDER, FILE, JobUpdate>(),
+            g::send::<ORDER, DISPATCHER, FailureStream<JOB>>(),
+        ),
     );
     g::seq(
         measured,
-        g::route(g::seq(repair.roll(), approved), approved),
+        g::route(g::seq(g::seq(rework, measured).roll(), approved), approved),
     )
 }
 
@@ -330,6 +350,8 @@ pub fn source() -> impl Projectable {
             WORKER_A,
             ALPHA_C,
             ALPHA_JOB_C,
+            ORDER_ALPHA_JOB_A,
+            ORDER_ALPHA_JOB_C,
         >(),
         g::par(
             workstation::<
@@ -341,6 +363,8 @@ pub fn source() -> impl Projectable {
                 WORKER_B,
                 BETA_A,
                 BETA_JOB_A,
+                ORDER_BETA_JOB_B,
+                ORDER_BETA_JOB_A,
             >(),
             workstation::<
                 GAMMA_MACHINE,
@@ -351,6 +375,8 @@ pub fn source() -> impl Projectable {
                 WORKER_C,
                 GAMMA_B,
                 GAMMA_JOB_B,
+                ORDER_GAMMA_JOB_C,
+                ORDER_GAMMA_JOB_B,
             >(),
         ),
     );
@@ -396,23 +422,4 @@ fn tool_slot<const TOOL: u8, const A: u8, const B: u8, const C: u8>() -> impl Pr
     );
     let retire = g::send::<CABINET, DEPOT, SlotLoan<TOOL, TOOL>>();
     g::seq(ready, g::route(g::seq(used.roll(), retire), retire))
-}
-fn close_job<const WORKER: u8, const STATION: u8, const JOB: u8>() -> impl Projectable + Copy {
-    g::seq(
-        g::send::<WORKER, STATION, JobUpdate>(),
-        g::send::<WORKER, DISPATCHER, FailureStream<JOB>>(),
-    )
-}
-
-fn rework_order<const WORKER: u8, const STATION: u8, const JOB: u8>() -> impl Projectable {
-    g::seq(
-        g::send::<WORKER, DISPATCHER, FailureStream<JOB>>(),
-        g::seq(
-            g::send::<DISPATCHER, WORKER, DispatchRequest<JOB>>(),
-            g::par(
-                g::send::<WORKER, DISPATCHER, WorkOrder<JOB>>(),
-                g::send::<WORKER, STATION, JobUpdate>(),
-            ),
-        ),
-    )
 }

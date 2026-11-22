@@ -1,4 +1,25 @@
 {
+  "order_handoff": {
+    "scripted": {
+      "runtime_sha256": "c37d066e28f117db34adc3825480f02839d774e1eca480a785beb0b32701bf8e",
+      "projection_sha256": "717dffeb605ab9c518ef52fb877f19fffd054383b623f20e90c1ebbc4f51173f",
+      "source_manifest_sha256": "0b74f68045a61914effbf8545a3a3f913ba85141c264eff3a2bac7fbdf8ddaf4",
+      "model_calls": 0,
+      "cases_passed": 30,
+      "domain_calls": 522,
+      "captured_records": 249288,
+      "case_index": "output/verification/11m-order-handoff-20261122/wasm.json",
+      "case_index_sha256": "a479ce00b94f9e52f5be3fbdb05f513da37e71a714f515fc73b823c9e33b46ac",
+      "qualification": false,
+      "postapproval_reread": {
+        "case": "0-three-rejections",
+        "command_id": 95,
+        "reply": "Permission denied",
+        "next_command_id": 96,
+        "next_stdout": "ready\nwash> "
+      }
+    }
+  },
   "projected_part_files": {
     "scripted": {
       "runtime_sha256": "2614d5839a7e9e2d221e9796c79f0f7275b96e0bc25e8b7afd87e6d57e711791",
@@ -15,6 +36,89 @@
       "case_index_sha256": "9da327f90d033d4063874dcec1dfa93380306b0449be69e90d4a0d4d4107a883",
       "build_receipt": "output/verification/11m-part-files-attached.UT2UZpzt/compiled/manufacturing-build-receipt.json",
       "covered_order": "After the gamma operator goes first, the inspector can read both gamma parts from their projected files before a pending beta part. This exercise uses the public Wasm shell."
+    },
+    "live_depth_two": {
+      "directory": "output/verification/11m-projected-part-files-20261122/live-depth2",
+      "assignment_sha256": "2c5f03d3924778557fc8c06127a5c315fc135f193885f956a4036e7c6f8c906f",
+      "events_sha256": "67e24a821c03d76231bca541f7631c0660aa746712b957d662962751a730a7ce",
+      "result_sha256": "efa08dec08b43786eb5fc9fcef4180de6d7c776170bb59d46b3e08c2b06bb6e6",
+      "runtime_sha256": "2614d5839a7e9e2d221e9796c79f0f7275b96e0bc25e8b7afd87e6d57e711791",
+      "verifier_sha256": "34cf33eca39f654eb1160704916fcabb8077328d63db73891be8ab6699101db8",
+      "elapsed_seconds": 1421.968436917,
+      "participants": 5,
+      "participant_results": {
+        "WORKER_C": "completed",
+        "INSPECTOR": "completed",
+        "WORKER_B": "completed",
+        "DISPATCHER": "completed",
+        "WORKER_A": "harness_error"
+      },
+      "inclusive_tokens": 2692492,
+      "observed_simulator_effects": {
+        "do_job": 8,
+        "inspect_quality": 8,
+        "dispatch_rework": 2
+      },
+      "approved_jobs": [
+        "alpha_job_a",
+        "alpha_job_c",
+        "beta_job_a",
+        "beta_job_b",
+        "gamma_job_b",
+        "gamma_job_c"
+      ],
+      "simulator_complete": true,
+      "simulator_violations": 0,
+      "runtime_exit_code": null,
+      "group_error": "model participant \"WORKER_A\": status=\"harness_error\", error=\"turn completed with a pending tool request\"",
+      "worker_a_commands": [
+        {
+          "id": 59,
+          "command": "cat /service/job_update",
+          "submitted_seconds": 170.514126958,
+          "terminal_reply_seconds": 170.558632917
+        },
+        {
+          "id": 74,
+          "command": "cat /service/do_job_at_other_station",
+          "submitted_seconds": 208.172636667,
+          "terminal_reply_seconds": 208.54423825
+        },
+        {
+          "id": 77,
+          "command": "cat /service/job_update",
+          "submitted_seconds": 212.830831917,
+          "terminal_reply_seconds": null
+        },
+        {
+          "id": 84,
+          "command": "echo ready",
+          "submitted_seconds": 523.207264958,
+          "terminal_reply_seconds": null
+        },
+        {
+          "id": 85,
+          "command": "exit 0",
+          "submitted_seconds": 980.002574667,
+          "terminal_reply_seconds": null
+        }
+      ],
+      "terminal_producer_checkpoints": 0,
+      "audit_exit": 1,
+      "audit_error": "Error: \"failed or altered case result\"",
+      "qualified": false,
+      "scored_comparison": false
+    },
+    "blocking_reread": {
+      "runtime_sha256": "2614d5839a7e9e2d221e9796c79f0f7275b96e0bc25e8b7afd87e6d57e711791",
+      "journal": "output/verification/11m-projected-part-files-20261122/blocking-reopen/events.jsonl",
+      "journal_sha256": "1e24dcbb922a51ce98fb0d27c4eded0b85624fe7c8b0623c31edf46d759d680b",
+      "test_log": "output/verification/11m-projected-part-files-20261122/closure-regression.log",
+      "test_log_sha256": "2a7984868bb0e2139f95407bef9c38f46f9a89e11c90f834b2248873e3fd88c0",
+      "input": "After a rework order and a passing inspection the worker consumes the approval, then issues a second blocking cat on service/job_update.",
+      "observation": "The second cat did not reply within the 3-second diagnostic deadline.",
+      "model_calls": 0,
+      "qualified": false
     }
   },
   "runtime_build_receipt": "output/verification/11m-source-20261122/frozen/manufacturing-build-receipt.json",

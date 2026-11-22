@@ -38,18 +38,21 @@ struct Programs {
     a_files: RoleProgram<A_FILES>,
     alpha_c_files: RoleProgram<ALPHA_C_FILES>,
     alpha_service: RoleProgram<ALPHA_SERVICE>,
+    order_alpha_job_c: RoleProgram<ORDER_ALPHA_JOB_C>,
     alpha_owner: RoleProgram<ALPHA_OWNER>,
     alpha_machine: RoleProgram<ALPHA_MACHINE>,
     alpha_c: RoleProgram<ALPHA_C>,
     b_files: RoleProgram<B_FILES>,
     beta_a_files: RoleProgram<BETA_A_FILES>,
     beta_service: RoleProgram<BETA_SERVICE>,
+    order_beta_job_a: RoleProgram<ORDER_BETA_JOB_A>,
     beta_owner: RoleProgram<BETA_OWNER>,
     beta_machine: RoleProgram<BETA_MACHINE>,
     beta_a: RoleProgram<BETA_A>,
     c_files: RoleProgram<C_FILES>,
     gamma_b_files: RoleProgram<GAMMA_B_FILES>,
     gamma_service: RoleProgram<GAMMA_SERVICE>,
+    order_gamma_job_b: RoleProgram<ORDER_GAMMA_JOB_B>,
     gamma_owner: RoleProgram<GAMMA_OWNER>,
     gamma_machine: RoleProgram<GAMMA_MACHINE>,
     gamma_b: RoleProgram<GAMMA_B>,
@@ -74,18 +77,21 @@ fn programs() -> Programs {
         a_files: project::<A_FILES>(&source),
         alpha_c_files: project::<ALPHA_C_FILES>(&source),
         alpha_service: project::<ALPHA_SERVICE>(&source),
+        order_alpha_job_c: project::<ORDER_ALPHA_JOB_C>(&source),
         alpha_owner: project::<ALPHA_OWNER>(&source),
         alpha_machine: project::<ALPHA_MACHINE>(&source),
         alpha_c: project::<ALPHA_C>(&source),
         b_files: project::<B_FILES>(&source),
         beta_a_files: project::<BETA_A_FILES>(&source),
         beta_service: project::<BETA_SERVICE>(&source),
+        order_beta_job_a: project::<ORDER_BETA_JOB_A>(&source),
         beta_owner: project::<BETA_OWNER>(&source),
         beta_machine: project::<BETA_MACHINE>(&source),
         beta_a: project::<BETA_A>(&source),
         c_files: project::<C_FILES>(&source),
         gamma_b_files: project::<GAMMA_B_FILES>(&source),
         gamma_service: project::<GAMMA_SERVICE>(&source),
+        order_gamma_job_b: project::<ORDER_GAMMA_JOB_B>(&source),
         gamma_owner: project::<GAMMA_OWNER>(&source),
         gamma_machine: project::<GAMMA_MACHINE>(&source),
         gamma_b: project::<GAMMA_B>(&source),
@@ -447,12 +453,12 @@ async fn quality_case<const JOB: u8, const WORKER: u8, const CAP: u8>(
                 assert_eq!(data::decode(job.recv::<InspectionResult>().await?)?, actual);
                 verdict.set(actual.clone());
                 if actual["success"] == true {
-                    job.send::<Approved<JOB>>(&data::InspectionReply::<JOB,true>::from_bytes(&bytes)?).await?;
+                    job.send::<Approved<JOB>>(&data::InspectionReply::<JOB,{data::APPROVED}>::from_bytes(&bytes)?).await?;
                     inspector.send::<JobLoan<CAP>>(job).await?;
                     inspector.send::<shell::global::FileExit>(&0).await?;
                     break;
                 }
-                job.send::<Failed<JOB>>(&data::InspectionReply::<JOB,false>::from_bytes(&bytes)?).await?;
+                job.send::<Failed<JOB>>(&data::InspectionReply::<JOB,{data::REJECTED}>::from_bytes(&bytes)?).await?;
                 inspector.send::<JobLoan<CAP>>(job).await?;
             }
         };
@@ -465,8 +471,8 @@ async fn quality_case<const JOB: u8, const WORKER: u8, const CAP: u8>(
                         let mut job = dispatcher.recv::<JobLoan<CAP>>().await?;
                         async {
                             let [mut to_worker,mut to_depot] = job.par()?;
-                            async { to_worker.send::<ApprovalForWorker<JOB>>(&data::InspectionReply::<JOB,true>::from_bytes(&bytes)?).await?; };
-                            async { to_depot.send::<Approved<JOB>>(&data::InspectionReply::<JOB,true>::from_bytes(&bytes)?).await?; };
+                            async { to_worker.send::<ApprovalForWorker<JOB>>(&data::InspectionReply::<JOB,{data::APPROVED}>::from_bytes(&bytes)?).await?; };
+                            async { to_depot.send::<Approved<JOB>>(&data::InspectionReply::<JOB,{data::APPROVED}>::from_bytes(&bytes)?).await?; };
                             Ok::<(),ShellError>(())
                         }.await?;
                         dispatcher.send::<JobLoan<CAP>>(job).await?;
@@ -960,7 +966,7 @@ async fn all_arrival_orders_preserve_two_tool_capacity_and_streaming() -> ShellR
                         }
                     };
                     async {
-                        localside::worker::station_job::<ALPHA_SERVICE,ALPHA_MACHINE,ALPHA_JOB_C,ALPHA_C>(&mut alpha_service,&simulator).await?;
+                        localside::worker::station_job::<ALPHA_SERVICE,ALPHA_MACHINE,ALPHA_JOB_C,ALPHA_C,ORDER_ALPHA_JOB_C>(&mut alpha_service,caller.enter(session,&programs.order_alpha_job_c)?,&simulator).await?;
                     };
                     async {
                         localside::worker::run::<WORKER_A, ALPHA_MACHINE>(&mut a, &simulator)
@@ -975,7 +981,7 @@ async fn all_arrival_orders_preserve_two_tool_capacity_and_streaming() -> ShellR
                         }
                     };
                     async {
-                        localside::worker::station_job::<BETA_SERVICE,BETA_MACHINE,BETA_JOB_A,BETA_A>(&mut beta_service,&simulator).await?;
+                        localside::worker::station_job::<BETA_SERVICE,BETA_MACHINE,BETA_JOB_A,BETA_A,ORDER_BETA_JOB_A>(&mut beta_service,caller.enter(session,&programs.order_beta_job_a)?,&simulator).await?;
                     };
                     async {
                         localside::worker::run::<WORKER_B, BETA_MACHINE>(&mut b, &simulator)
@@ -990,7 +996,7 @@ async fn all_arrival_orders_preserve_two_tool_capacity_and_streaming() -> ShellR
                         }
                     };
                     async {
-                        localside::worker::station_job::<GAMMA_SERVICE,GAMMA_MACHINE,GAMMA_JOB_B,GAMMA_B>(&mut gamma_service,&simulator).await?;
+                        localside::worker::station_job::<GAMMA_SERVICE,GAMMA_MACHINE,GAMMA_JOB_B,GAMMA_B,ORDER_GAMMA_JOB_B>(&mut gamma_service,caller.enter(session,&programs.order_gamma_job_b)?,&simulator).await?;
                     };
                     async {
                         localside::worker::run::<WORKER_C, GAMMA_MACHINE>(&mut c, &simulator)

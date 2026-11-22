@@ -7,6 +7,7 @@ use crate::shell::{
 };
 use hibana::{Endpoint, g::Message};
 
+#[hibana_runtime::scope]
 pub async fn bench<'run>(bench: &mut Endpoint<'run, BENCH>) -> ShellResult<i32> {
     let mut gauge = bench.recv::<Loan<GAUGE>>().await?;
     // Physical specimens on the inspection bench; replacements carry a new artifact and attempt.
@@ -124,73 +125,128 @@ pub async fn bench<'run>(bench: &mut Endpoint<'run, BENCH>) -> ShellResult<i32> 
             _ => unreachable!(),
         }
         let reading = gauge.recv::<InspectionResult>().await?.to_vec();
-        imp::inspected(specimen, &requested, &imp::decode(&reading)?)?;
+        let result = imp::decode(&reading)?;
+        imp::inspected(specimen, &requested, &result)?;
         gauge.send::<InspectionResult>(&reading.as_slice()).await?;
         match job {
             WORKER_A => {
-                if imp::decode(&reading)?["success"] == true {
-                    bench
-                        .send::<Approved<WORKER_A>>(&imp::InspectionReply::from_bytes(&reading)?)
-                        .await?;
-                } else {
-                    bench
-                        .send::<Failed<WORKER_A>>(&imp::InspectionReply::from_bytes(&reading)?)
-                        .await?;
+                bench
+                    .send::<Measurement<WORKER_A>>(&imp::InspectionReply::from_bytes(&reading)?)
+                    .await?;
+                if result["success"] == true {
+                    let mut order = bench.recv::<Loan<ORDER_ALPHA_JOB_A>>().await?;
+                    async {
+                        let [mut station, mut dispatcher] = order.par()?;
+                        let closed =
+                            imp::FailureItem::closed(imp::InspectionReply::from_bytes(&reading)?);
+                        async {
+                            station.send::<JobUpdate>(&reading.as_slice()).await?;
+                        };
+                        dispatcher.send::<FailureStream<WORKER_A>>(&closed).await?;
+                        Ok::<(), ShellError>(())
+                    }
+                    .await?;
                 }
             }
             WORKER_B => {
-                if imp::decode(&reading)?["success"] == true {
-                    bench
-                        .send::<Approved<WORKER_B>>(&imp::InspectionReply::from_bytes(&reading)?)
-                        .await?;
-                } else {
-                    bench
-                        .send::<Failed<WORKER_B>>(&imp::InspectionReply::from_bytes(&reading)?)
-                        .await?;
+                bench
+                    .send::<Measurement<WORKER_B>>(&imp::InspectionReply::from_bytes(&reading)?)
+                    .await?;
+                if result["success"] == true {
+                    let mut order = bench.recv::<Loan<ORDER_BETA_JOB_B>>().await?;
+                    async {
+                        let [mut station, mut dispatcher] = order.par()?;
+                        let closed =
+                            imp::FailureItem::closed(imp::InspectionReply::from_bytes(&reading)?);
+                        async {
+                            station.send::<JobUpdate>(&reading.as_slice()).await?;
+                        };
+                        dispatcher.send::<FailureStream<WORKER_B>>(&closed).await?;
+                        Ok::<(), ShellError>(())
+                    }
+                    .await?;
                 }
             }
             WORKER_C => {
-                if imp::decode(&reading)?["success"] == true {
-                    bench
-                        .send::<Approved<WORKER_C>>(&imp::InspectionReply::from_bytes(&reading)?)
-                        .await?;
-                } else {
-                    bench
-                        .send::<Failed<WORKER_C>>(&imp::InspectionReply::from_bytes(&reading)?)
-                        .await?;
+                bench
+                    .send::<Measurement<WORKER_C>>(&imp::InspectionReply::from_bytes(&reading)?)
+                    .await?;
+                if result["success"] == true {
+                    let mut order = bench.recv::<Loan<ORDER_GAMMA_JOB_C>>().await?;
+                    async {
+                        let [mut station, mut dispatcher] = order.par()?;
+                        let closed =
+                            imp::FailureItem::closed(imp::InspectionReply::from_bytes(&reading)?);
+                        async {
+                            station.send::<JobUpdate>(&reading.as_slice()).await?;
+                        };
+                        dispatcher.send::<FailureStream<WORKER_C>>(&closed).await?;
+                        Ok::<(), ShellError>(())
+                    }
+                    .await?;
                 }
             }
             BETA_JOB_A => {
-                if imp::decode(&reading)?["success"] == true {
-                    bench
-                        .send::<Approved<BETA_JOB_A>>(&imp::InspectionReply::from_bytes(&reading)?)
-                        .await?;
-                } else {
-                    bench
-                        .send::<Failed<BETA_JOB_A>>(&imp::InspectionReply::from_bytes(&reading)?)
-                        .await?;
+                bench
+                    .send::<Measurement<BETA_JOB_A>>(&imp::InspectionReply::from_bytes(&reading)?)
+                    .await?;
+                if result["success"] == true {
+                    let mut order = bench.recv::<Loan<ORDER_BETA_JOB_A>>().await?;
+                    async {
+                        let [mut station, mut dispatcher] = order.par()?;
+                        let closed =
+                            imp::FailureItem::closed(imp::InspectionReply::from_bytes(&reading)?);
+                        async {
+                            station.send::<JobUpdate>(&reading.as_slice()).await?;
+                        };
+                        dispatcher
+                            .send::<FailureStream<BETA_JOB_A>>(&closed)
+                            .await?;
+                        Ok::<(), ShellError>(())
+                    }
+                    .await?;
                 }
             }
             GAMMA_JOB_B => {
-                if imp::decode(&reading)?["success"] == true {
-                    bench
-                        .send::<Approved<GAMMA_JOB_B>>(&imp::InspectionReply::from_bytes(&reading)?)
-                        .await?;
-                } else {
-                    bench
-                        .send::<Failed<GAMMA_JOB_B>>(&imp::InspectionReply::from_bytes(&reading)?)
-                        .await?;
+                bench
+                    .send::<Measurement<GAMMA_JOB_B>>(&imp::InspectionReply::from_bytes(&reading)?)
+                    .await?;
+                if result["success"] == true {
+                    let mut order = bench.recv::<Loan<ORDER_GAMMA_JOB_B>>().await?;
+                    async {
+                        let [mut station, mut dispatcher] = order.par()?;
+                        let closed =
+                            imp::FailureItem::closed(imp::InspectionReply::from_bytes(&reading)?);
+                        async {
+                            station.send::<JobUpdate>(&reading.as_slice()).await?;
+                        };
+                        dispatcher
+                            .send::<FailureStream<GAMMA_JOB_B>>(&closed)
+                            .await?;
+                        Ok::<(), ShellError>(())
+                    }
+                    .await?;
                 }
             }
             ALPHA_JOB_C => {
-                if imp::decode(&reading)?["success"] == true {
-                    bench
-                        .send::<Approved<ALPHA_JOB_C>>(&imp::InspectionReply::from_bytes(&reading)?)
-                        .await?;
-                } else {
-                    bench
-                        .send::<Failed<ALPHA_JOB_C>>(&imp::InspectionReply::from_bytes(&reading)?)
-                        .await?;
+                bench
+                    .send::<Measurement<ALPHA_JOB_C>>(&imp::InspectionReply::from_bytes(&reading)?)
+                    .await?;
+                if result["success"] == true {
+                    let mut order = bench.recv::<Loan<ORDER_ALPHA_JOB_C>>().await?;
+                    async {
+                        let [mut station, mut dispatcher] = order.par()?;
+                        let closed =
+                            imp::FailureItem::closed(imp::InspectionReply::from_bytes(&reading)?);
+                        async {
+                            station.send::<JobUpdate>(&reading.as_slice()).await?;
+                        };
+                        dispatcher
+                            .send::<FailureStream<ALPHA_JOB_C>>(&closed)
+                            .await?;
+                        Ok::<(), ShellError>(())
+                    }
+                    .await?;
                 }
             }
             _ => unreachable!(),

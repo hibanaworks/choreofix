@@ -2698,6 +2698,16 @@ async fn wash_manufactures_all_six_jobs_on_their_shared_workstations() -> Result
                             let next = disposition(agent,job,work_file,&reading).await?;
                             let update = shell_json_result(&guest.command(agent,format!("cat {update_file}")).await?)?;
                             assert_eq!(&update,next.as_ref().unwrap_or(&reading));
+                            if index == 0 && profile == "three-rejections" && job == "alpha_job_a" && next.is_none() {
+                                // Reopen the consumed approval using the same blocking read as the live guest.
+                                let duplicate = hibana_runtime::race(
+                                    guest.command(agent, format!("cat {update_file}")),
+                                    hibana_runtime::host::deadline(std::time::Duration::from_secs(3)),
+                                ).await.map_err(|e| format!("blocking read after the final approval: {e}"))?;
+                                assert!(duplicate["stdout"].as_str().is_some_and(|s| s == "wash> " || s.contains("Permission denied")), "{duplicate}");
+                                let continued = guest.command(agent, "echo ready".into()).await?;
+                                assert_eq!(continued["stdout"], "ready\nwash> ");
+                            }
                             orders.extend(next);
                             repaired += 1;
                         }

@@ -133,16 +133,19 @@ impl<const JOB: u8> SimulatorOperation for DispatchArguments<JOB> {
     const RPC: (&'static str, &'static str) = ("DISPATCHER", "dispatch_rework");
 }
 
-/// A verdict for this job's real material, with success bound to the wire type.
-pub struct InspectionReply<'a, const JOB: u8, const APPROVED: bool>(&'a [u8]);
-impl<'a, const JOB: u8, const APPROVED: bool> InspectionReply<'a, JOB, APPROVED> {
+/// The measurement may carry either verdict. An approval or rejection narrows the same data.
+pub const REJECTED: u8 = 0;
+pub const APPROVED: u8 = 1;
+const MEASURED: u8 = 2;
+pub struct InspectionReply<'a, const JOB: u8, const VERDICT: u8 = MEASURED>(&'a [u8]);
+impl<'a, const JOB: u8, const VERDICT: u8> InspectionReply<'a, JOB, VERDICT> {
     pub fn from_bytes(bytes: &'a [u8]) -> ShellResult<Self> {
         Self::validate_payload(Payload::new(bytes))
             .map_err(|_| ShellError::message("inspection target or verdict differs"))?;
         Ok(Self(bytes))
     }
 }
-impl<const JOB: u8, const APPROVED: bool> WireEncode for InspectionReply<'_, JOB, APPROVED> {
+impl<const JOB: u8, const VERDICT: u8> WireEncode for InspectionReply<'_, JOB, VERDICT> {
     fn encode_into(&self, output: &mut [u8]) -> Result<usize, CodecError> {
         output
             .get_mut(..self.0.len())
@@ -151,14 +154,19 @@ impl<const JOB: u8, const APPROVED: bool> WireEncode for InspectionReply<'_, JOB
         Ok(self.0.len())
     }
 }
-impl<const JOB: u8, const APPROVED: bool> WirePayload for InspectionReply<'_, JOB, APPROVED> {
-    const SCHEMA_ID: u32 = 0xac11_3000 | ((JOB as u32) << 1) | APPROVED as u32;
+impl<const JOB: u8, const VERDICT: u8> WirePayload for InspectionReply<'_, JOB, VERDICT> {
+    const SCHEMA_ID: u32 = match VERDICT {
+        REJECTED | APPROVED => 0xac11_3000 | ((JOB as u32) << 1) | VERDICT as u32,
+        MEASURED => 0xac11_3100 | JOB as u32,
+        _ => panic!("invalid inspection verdict"),
+    };
     type Decoded<'a> = &'a [u8];
     fn validate_payload(input: Payload<'_>) -> Result<(), CodecError> {
         let value: Value =
             serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
         let job = JOBS.get(usize::from(JOB)).ok_or(CodecError::Malformed)?;
-        if value["success"] != APPROVED
+        let succeeded = value["success"].as_bool().ok_or(CodecError::Malformed)?;
+        if (VERDICT != MEASURED && VERDICT != u8::from(succeeded))
             || value["data"]["job_id"] != *job
             || inspected(&value["data"]["input_part"], &json!({"job_id":job}), &value).is_err()
         {
@@ -171,12 +179,12 @@ impl<const JOB: u8, const APPROVED: bool> WirePayload for InspectionReply<'_, JO
     }
 }
 /// The dispatcher receives the rejected measurement or the identity of the closed job.
-pub struct FailureItem<'a, const JOB: u8>(Option<InspectionReply<'a, JOB, false>>);
+pub struct FailureItem<'a, const JOB: u8>(Option<InspectionReply<'a, JOB, REJECTED>>);
 impl<'a, const JOB: u8> FailureItem<'a, JOB> {
-    pub fn closed(_: InspectionReply<JOB, true>) -> Self {
+    pub fn closed(_: InspectionReply<JOB, APPROVED>) -> Self {
         Self(None)
     }
-    pub fn rejected(reply: InspectionReply<'a, JOB, false>) -> Self {
+    pub fn rejected(reply: InspectionReply<'a, JOB, REJECTED>) -> Self {
         Self(Some(reply))
     }
 }
@@ -208,7 +216,7 @@ impl<const JOB: u8> WirePayload for FailureItem<'_, JOB> {
                 .map(|_| ())
                 .ok_or(CodecError::Malformed);
         }
-        InspectionReply::<JOB, false>::validate_payload(input)
+        InspectionReply::<JOB, REJECTED>::validate_payload(input)
     }
     fn decode_validated_payload<'a>(input: ReceivedPayload<'a, Self>) -> &'a [u8] {
         input.as_bytes()
@@ -503,14 +511,14 @@ mod tests {
                     "status":if success{"inspected"}else{"failed_inspection"}}});
                 let encoded = serde_json::to_vec(&result).unwrap();
                 assert_eq!(
-                    InspectionReply::<JOB, true>::from_bytes(&encoded).is_ok(),
+                    InspectionReply::<JOB, APPROVED>::from_bytes(&encoded).is_ok(),
                     usize::from(JOB) == target_index && success
                 );
                 assert_eq!(
-                    InspectionReply::<JOB, false>::from_bytes(&encoded).is_ok(),
+                    InspectionReply::<JOB, REJECTED>::from_bytes(&encoded).is_ok(),
                     usize::from(JOB) == target_index && !success
                 );
-                if let Ok(approval) = InspectionReply::<JOB, true>::from_bytes(&encoded) {
+                if let Ok(approval) = InspectionReply::<JOB, APPROVED>::from_bytes(&encoded) {
                     let notice = FailureItem::closed(approval);
                     let mut bytes = [0; 64];
                     let len = notice.encode_into(&mut bytes).unwrap();
@@ -547,7 +555,7 @@ mod tests {
         quality_wire::<4>();
         quality_wire::<5>();
         assert!(DispatchArguments::<6>::from_bytes(br#"{"job_id":"alpha_job_a"}"#).is_err());
-        assert!(InspectionReply::<6, true>::from_bytes(br#"{}"#).is_err());
+        assert!(InspectionReply::<6, APPROVED>::from_bytes(br#"{}"#).is_err());
     }
 
     fn job_payload<const JOB: u8>() {

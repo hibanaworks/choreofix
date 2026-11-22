@@ -262,6 +262,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let inspector = project::<INSPECTOR>(&global);
     let bench = project::<BENCH>(&global);
     let parts = project::<PARTS>(&global);
+    let order_alpha_job_a = project::<ORDER_ALPHA_JOB_A>(&global);
+    let order_beta_job_b = project::<ORDER_BETA_JOB_B>(&global);
+    let order_gamma_job_c = project::<ORDER_GAMMA_JOB_C>(&global);
+    let order_beta_job_a = project::<ORDER_BETA_JOB_A>(&global);
+    let order_gamma_job_b = project::<ORDER_GAMMA_JOB_B>(&global);
+    let order_alpha_job_c = project::<ORDER_ALPHA_JOB_C>(&global);
     let parts_files = project::<PARTS_FILES>(&global);
     let gauge = project::<GAUGE>(&global);
     let readout = project::<READOUT>(&global);
@@ -311,6 +317,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let roles = [
         ("BENCH", BENCH),
         ("PARTS", PARTS),
+        ("ORDER_ALPHA_JOB_A", ORDER_ALPHA_JOB_A),
+        ("ORDER_BETA_JOB_B", ORDER_BETA_JOB_B),
+        ("ORDER_GAMMA_JOB_C", ORDER_GAMMA_JOB_C),
+        ("ORDER_BETA_JOB_A", ORDER_BETA_JOB_A),
+        ("ORDER_GAMMA_JOB_B", ORDER_GAMMA_JOB_B),
+        ("ORDER_ALPHA_JOB_C", ORDER_ALPHA_JOB_C),
         ("PARTS_FILES", PARTS_FILES),
         ("GAUGE", GAUGE),
         ("READOUT", READOUT),
@@ -365,6 +377,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let programs = vec![
         rows(&bench),
         rows(&parts),
+        rows(&order_alpha_job_a),
+        rows(&order_beta_job_b),
+        rows(&order_gamma_job_c),
+        rows(&order_beta_job_a),
+        rows(&order_gamma_job_b),
+        rows(&order_alpha_job_c),
         rows(&parts_files),
         rows(&gauge),
         rows(&readout),
@@ -445,6 +463,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
             "DISPATCHER",
         ],
         [
+            (session, ORDER_ALPHA_JOB_A),
+            (session, ORDER_BETA_JOB_B),
+            (session, ORDER_GAMMA_JOB_C),
+            (session, ORDER_BETA_JOB_A),
+            (session, ORDER_GAMMA_JOB_B),
+            (session, ORDER_ALPHA_JOB_C),
             (session, ALPHA_C),
             (session, ALPHA_DRIVE),
             (session, ALPHA_SERVICE),
@@ -817,14 +841,28 @@ pub async fn run(path: &str) -> ShellResult<()> {
         async {
             let mut service = worker_a.recv::<Loan<ALPHA_SERVICE>>().await?;
             async {
-                localside::worker::station_job::<ALPHA_SERVICE, ALPHA_MACHINE, ALPHA_JOB_C, ALPHA_C>(
+                localside::worker::station_job::<
+                    ALPHA_SERVICE,
+                    ALPHA_MACHINE,
+                    ALPHA_JOB_C,
+                    ALPHA_C,
+                    ORDER_ALPHA_JOB_C,
+                >(
                     &mut service,
+                    rv.enter(session, &order_alpha_job_c)?,
                     &simulator,
                 )
                 .await?;
             };
-            localside::worker::station_job::<WORKER_A, ALPHA_MACHINE, WORKER_A, ALPHA>(
+            localside::worker::station_job::<
+                WORKER_A,
+                ALPHA_MACHINE,
+                WORKER_A,
+                ALPHA,
+                ORDER_ALPHA_JOB_A,
+            >(
                 &mut worker_a,
+                rv.enter(session, &order_alpha_job_a)?,
                 &simulator,
             )
             .await?;
@@ -843,14 +881,28 @@ pub async fn run(path: &str) -> ShellResult<()> {
         async {
             let mut service = worker_b.recv::<Loan<BETA_SERVICE>>().await?;
             async {
-                localside::worker::station_job::<BETA_SERVICE, BETA_MACHINE, BETA_JOB_A, BETA_A>(
+                localside::worker::station_job::<
+                    BETA_SERVICE,
+                    BETA_MACHINE,
+                    BETA_JOB_A,
+                    BETA_A,
+                    ORDER_BETA_JOB_A,
+                >(
                     &mut service,
+                    rv.enter(session, &order_beta_job_a)?,
                     &simulator,
                 )
                 .await?;
             };
-            localside::worker::station_job::<WORKER_B, BETA_MACHINE, WORKER_B, BETA>(
+            localside::worker::station_job::<
+                WORKER_B,
+                BETA_MACHINE,
+                WORKER_B,
+                BETA,
+                ORDER_BETA_JOB_B,
+            >(
                 &mut worker_b,
+                rv.enter(session, &order_beta_job_b)?,
                 &simulator,
             )
             .await?;
@@ -869,14 +921,28 @@ pub async fn run(path: &str) -> ShellResult<()> {
         async {
             let mut service = worker_c.recv::<Loan<GAMMA_SERVICE>>().await?;
             async {
-                localside::worker::station_job::<GAMMA_SERVICE, GAMMA_MACHINE, GAMMA_JOB_B, GAMMA_B>(
+                localside::worker::station_job::<
+                    GAMMA_SERVICE,
+                    GAMMA_MACHINE,
+                    GAMMA_JOB_B,
+                    GAMMA_B,
+                    ORDER_GAMMA_JOB_B,
+                >(
                     &mut service,
+                    rv.enter(session, &order_gamma_job_b)?,
                     &simulator,
                 )
                 .await?;
             };
-            localside::worker::station_job::<WORKER_C, GAMMA_MACHINE, WORKER_C, GAMMA>(
+            localside::worker::station_job::<
+                WORKER_C,
+                GAMMA_MACHINE,
+                WORKER_C,
+                GAMMA,
+                ORDER_GAMMA_JOB_C,
+            >(
                 &mut worker_c,
+                rv.enter(session, &order_gamma_job_c)?,
                 &simulator,
             )
             .await?;

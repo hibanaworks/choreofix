@@ -5,7 +5,7 @@ use super::{
 };
 use crate::shell::{
     ShellError, ShellResult,
-    global::FileExit,
+    global::{FileExit, Loan},
     imp::service::{PairedEffects, ReceivedEffects, ResourceReceipt},
 };
 use hibana::{Endpoint, g::Message};
@@ -125,8 +125,16 @@ pub async fn drive<
 }
 /// The submitting worker reacquires the machine for every accepted work order.
 #[hibana_runtime::scope]
-pub async fn station_job<const SERVICE: u8, const MACHINE: u8, const JOB: u8, const FILE: u8>(
-    endpoint: &mut Endpoint<SERVICE>,
+pub async fn station_job<
+    'run,
+    const SERVICE: u8,
+    const MACHINE: u8,
+    const JOB: u8,
+    const FILE: u8,
+    const ORDER: u8,
+>(
+    endpoint: &mut Endpoint<'run, SERVICE>,
+    mut orders: Endpoint<'run, ORDER>,
     effects: &impl ReceivedEffects,
 ) -> ShellResult<()> {
     let [mut leases, mut job] = endpoint.par()?;
@@ -170,30 +178,23 @@ pub async fn station_job<const SERVICE: u8, const MACHINE: u8, const JOB: u8, co
             Ok(())
         }
         .await?;
-        let measurement = job.offer().await?;
-        let bytes = match measurement.label() {
-            Approved::<JOB>::LOGICAL_LABEL => measurement.recv::<Approved<JOB>>().await?.to_vec(),
-            Failed::<JOB>::LOGICAL_LABEL => measurement.recv::<Failed<JOB>>().await?.to_vec(),
-            _ => return Err(ShellError::message("unexpected inspection response")),
-        };
+        let bytes = job.recv::<Measurement<JOB>>().await?.to_vec();
         let verdict = imp::decode(&bytes)?;
         imp::inspected(part, &admitted["arguments"], &verdict)?;
         if verdict["success"] == true {
-            job.send::<JobUpdate>(&bytes.as_slice()).await?;
-            let closed = imp::FailureItem::closed(imp::InspectionReply::from_bytes(&bytes)?);
-            job.send::<FailureStream<JOB>>(&closed).await?;
+            job.send::<Loan<ORDER>>(orders).await?;
             return Ok(());
         }
         let failure = imp::FailureItem::rejected(imp::InspectionReply::from_bytes(&bytes)?);
         job.send::<FailureStream<JOB>>(&failure).await?;
-        let request = job.recv::<DispatchRequest<JOB>>().await?;
+        let request = orders.recv::<DispatchRequest<JOB>>().await?;
         let arguments = imp::decode(request.as_bytes())?;
         imp::rework_input(&verdict, &arguments)?;
         let order = effects.apply(request).await?;
         imp::dispatched(&verdict, &arguments, &order)?;
         let bytes = imp::encode(&order)?;
         async {
-            let [mut dispatcher, mut station] = job.par()?;
+            let [mut station, mut dispatcher] = orders.par()?;
             async {
                 dispatcher.send::<WorkOrder<JOB>>(&bytes.as_slice()).await?;
             };

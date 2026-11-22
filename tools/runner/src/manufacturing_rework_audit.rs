@@ -37,6 +37,13 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let i = usize::from(index);
         let worker = history.role(worker)?;
         let file = history.role(file)?;
+        let order_sources: BTreeSet<_> = history
+            .contracts
+            .values()
+            .filter(|c| u64::from(c.target) == file && c.label == 36)
+            .map(|c| u64::from(c.source))
+            .collect();
+        let order = journal::one(order_sources.into_iter())?;
         let (reply_at, result) = call.result;
         let tool = call.tool;
         let expected_agent = match tool {
@@ -253,7 +260,16 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     frame(readout, gauge, 34, Some(result), Some(reply_at), None)?.received;
                 frame(gauge, inspector, 34, Some(result), Some(actual), None)?;
                 let approved = result["success"].as_bool().ok_or("missing gauge verdict")?;
-                let verdict_label = if approved { 25 } else { 26 };
+                let schemas = [
+                    0xac11_3100 | u32::from(index),
+                    0xac11_3000 | (u32::from(index) << 1) | u32::from(approved),
+                ];
+                let verdict_labels: BTreeSet<_> = history.contracts.values()
+                    .filter(|c| u64::from(c.source) == bench && u64::from(c.target) == worker
+                        && matches!(c.payload, crate::projection::ProjectedPayload::Wire(s) if schemas.contains(&s)))
+                    .map(|c| c.label)
+                    .collect();
+                let verdict_label = journal::one(verdict_labels.into_iter())?;
                 let measured = frame(
                     bench,
                     worker,
@@ -264,11 +280,11 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 )?
                 .received;
                 if approved {
-                    frame(worker, file, 36, Some(result), Some(measured), None)?;
+                    frame(order, file, 36, Some(result), Some(measured), None)?;
                 }
                 let closed = json!({"closed":job});
                 let delivered = frame(
-                    worker,
+                    if approved { order } else { worker },
                     dispatcher,
                     26,
                     Some(if approved { &closed } else { result }),
@@ -293,22 +309,15 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 }
                 frame(
                     dispatcher,
-                    worker,
+                    order,
                     27,
                     Some(args),
                     Some(delivered),
                     Some(call.emitted),
                 )?;
-                frame(
-                    worker,
-                    dispatcher,
-                    index,
-                    Some(result),
-                    Some(reply_at),
-                    None,
-                )?;
+                frame(order, dispatcher, index, Some(result), Some(reply_at), None)?;
                 let delivered =
-                    frame(worker, file, 36, Some(result), Some(reply_at), None)?.received;
+                    frame(order, file, 36, Some(result), Some(reply_at), None)?.received;
                 orders[i] = Some((result, delivered));
             }
             _ => unreachable!(),
