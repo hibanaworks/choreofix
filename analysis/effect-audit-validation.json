@@ -43,16 +43,20 @@
       "6H",
       "9H",
       "3H",
-      "3M"
-    ],
-    "simulator_effects": 562,
-    "comparison": "Every replay matched the recorded reference. 6H includes the verifier digest, normalized to the reference for comparison. For 7E the pre-change document checker already reported an additional receipt; the verifier recorded in final_repair_choice_validation produced the same complete output.",
-    "outside_this_replay": [
-      "10M",
+      "3M",
       "1H",
-      "7H"
+      "7H",
+      "10M"
     ],
-    "outside_scope": "1H replay was interrupted before it produced a verdict. 7H and 10M were not started for this change. Their earlier checks retain their original versions.",
+    "simulator_effects": 718,
+    "comparison": "All 40 reports matched their reference. For 6H only the verifier digest was normalized. For 7E and 10M the complete output matched the pre-change verifier recorded in final_repair_choice_validation.",
+    "report_inventory_sha256": "7e475b3ebf6d3ffe672608b3ccd317623bc71acbfffdcc37eb975ff3d5a8a282",
+    "inventory_encoding": "UTF-8, task names sorted lexicographically. Each line is task, simulator_result count, and SHA-256 of the current report, separated by tabs, with a final LF.",
+    "comparison_report_sha256": {
+      "7E": "ec41f56fe5d00851239779b97a71efc934f9e173bf1483d562896677106e7f8f",
+      "10M": "503454e633fbc6f4175a0f66cef9424d966cf8b291d07383b0cf016fa0b5c397"
+    },
+    "retries": "The initial 1H replay was interrupted. File-output attempts for 1H and 10M exhausted disk space during reporting. Both subsequently exited successfully with stdout hashed directly. Their failed attempts contributed no verdict.",
     "clinical_cases": [
       {
         "task": "5E",
@@ -111,7 +115,13 @@
       "per_task_checkers": 34,
       "before": 15456,
       "after": 15288,
-      "runner_net_change": -145
+      "runner_net_change": -145,
+      "all_tracked_tools_rust": 45344,
+      "separate_test_only_boundary_files": 34,
+      "separate_test_only_boundary_lines": 15066,
+      "within_task_checkers_check_mutants_functions": 9,
+      "within_task_checkers_check_mutants_lines": 1256,
+      "measurement": "Physical source lines from Git blobs at runner_commit, including comments and blanks. Boundary modules are cfg(test). Mutation function counts include the definition and closing brace of check_mutants in the task checker files. These figures describe maintenance scope. They do not measure the complete trusted code base."
     },
     "new_scored_comparisons": 0,
     "new_live_model_runs": 0,

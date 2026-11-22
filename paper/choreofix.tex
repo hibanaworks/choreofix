@@ -228,7 +228,6 @@ labels from the compiled operations, including branches with no recorded
 receive. Each label must have a unique name. Repeated panel tests change the
 required number of requests and replies. The clinical rules check those
 counts and match each finding to the patient and the actual simulator result.
-The project maintains both the localsides and these matching rules.
 Each task checker accepts a validated journal. The common reader selects the
 checker from the compiled task and pairs each transport frame with a distinct
 EPF receive. The task checker reads the sender, receiver, logical label and
@@ -288,7 +287,12 @@ The project maintains both the localsides and these checkers. For example,
 the dining checker imports the application's role and message identifiers.
 The workshop checker separately encodes which worker and station correspond
 to each job. A mistaken assignment can therefore be shared by the application
-and its checker. Rejection of a changed journal demonstrates sensitivity to
+and its checker. At runner revision \texttt{14cf598}, the 34 task checker
+files contain 15,288 lines, down from 19,993. This includes 1,256 lines
+in functions that generate or run record mutations. The 34 separate
+boundary-test files contain another 15,066 lines, compiled only for tests.
+These counts include comments and blank lines. The common reader and EPF
+also contribute to a verdict. Rejection of a changed journal demonstrates sensitivity to
 that change. We have no independent implementation or third-party validation
 of the effect matchers. Runtime enforcement also relies on the codecs,
 transport, executor and physical simulator integration.
