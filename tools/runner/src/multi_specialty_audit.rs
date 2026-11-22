@@ -20,11 +20,6 @@ fn case(calls: &[&Call], before: usize) -> Result<Value> {
     )
 }
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
-    let artifact = journal.projection;
-    let compiled = &artifact["compiled"];
-
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let Journal {
         calls,
         simulator_complete,
@@ -274,11 +269,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .clone(),
             "PanelPartial" | "PanelComplete" => {
                 let owner = f.source;
-                let actor = if owner == role("GENERAL_SERVICE")? {
+                let actor = if owner == journal.role("GENERAL_SERVICE")? {
                     "ER_DOCTOR"
-                } else if owner == role("CARDIAC_SERVICE")? {
+                } else if owner == journal.role("CARDIAC_SERVICE")? {
                     "CARDIOLOGIST"
-                } else if owner == role("NEURO_SERVICE")? {
+                } else if owner == journal.role("NEURO_SERVICE")? {
                     "NEUROLOGIST"
                 } else {
                     return Err("unknown panel owner".into());
@@ -366,7 +361,12 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             cross_scanner_overlaps += 1;
         }
     }
-    Ok(
-        json!({"dynamic_protocol":dynamic,"status":"passed","task":"5M","domain_calls":calls.len(),"violations":0,"simulator_complete":true,"common_causal_score":"passed","independent_effect_overlaps":overlaps,"cross_scanner_effect_overlaps":cross_scanner_overlaps,"scope":"one-use typed operation-file and resource receive commits, actual effects and readable findings; EPF owns dynamic order","effect_receives_bound_to_checked_occurrences":true,"absent_domain_effects_certified":false}),
-    )
+    Ok(json!({
+        "common_causal_score": "passed",
+        "independent_effect_overlaps": overlaps,
+        "cross_scanner_effect_overlaps": cross_scanner_overlaps,
+        "scope": "one-use typed operation-file and resource receive commits, actual effects and readable findings; EPF owns dynamic order",
+        "effect_receives_bound_to_checked_occurrences": true,
+        "absent_domain_effects_certified": false,
+    }))
 }

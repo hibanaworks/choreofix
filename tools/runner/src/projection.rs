@@ -275,6 +275,7 @@ pub(crate) struct FrameContracts {
     pub(crate) by_frame: BTreeMap<u64, WireContract>,
 }
 
+#[cfg(test)]
 pub(crate) fn frame_contracts(artifact: &Value, rows: &[Value]) -> Result<FrameContracts> {
     let projection = Projection::new(&artifact["compiled"])?;
     bind(artifact, rows, &projection.headers)

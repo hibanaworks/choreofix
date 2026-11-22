@@ -1372,9 +1372,11 @@ async fn wash_uses_the_same_reference_wafer_for_both_spot_checks() -> Result<()>
             .lines()
             .map(serde_json::from_str)
             .collect::<std::result::Result<Vec<Value>, _>>()?;
-        let labels = projection::frames(&artifact, &rows)?
-            .into_iter()
-            .map(|(id, wire)| (id, wire.label))
+        let (epf, frames) = projection::audit(&artifact, &rows)?;
+        let labels = frames
+            .by_frame
+            .iter()
+            .map(|(&id, wire)| (id, wire.label))
             .collect();
         let (guest_calls, fixture_calls): (Vec<_>, Vec<_>) = rows
             .iter()
@@ -1385,8 +1387,7 @@ async fn wash_uses_the_same_reference_wafer_for_both_spot_checks() -> Result<()>
             fixture_calls.is_empty(),
             "every physical effect must originate at a wash guest"
         );
-        let epf = projection::check_dynamic(&artifact, &rows)?;
-        let audited = crate::journal::check_effects(&rows, &artifact, &epf)?;
+        let audited = crate::journal::read(&rows, &artifact, (&epf, frames))?.check()?;
         let compiled = &artifact["compiled"];
         let roles = &compiled["roles"];
         let probe_effects =
@@ -2722,8 +2723,8 @@ async fn wash_manufactures_all_six_jobs_on_their_shared_workstations() -> Result
                 .lines()
                 .map(serde_json::from_str)
                 .collect::<std::result::Result<_, _>>()?;
-            let epf = projection::check_dynamic(&artifact, &rows)?;
-            let verified = crate::journal::check_effects(&rows, &artifact, &epf)?;
+            let (epf, frames) = projection::audit(&artifact, &rows)?;
+            let verified = crate::journal::read(&rows, &artifact, (&epf, frames))?.check()?;
             assert_eq!(verified["simulator_complete"], outcome["score"]["complete"]);
             assert_eq!(verified["domain_calls"], events.len());
             let effects = verified["effects"]

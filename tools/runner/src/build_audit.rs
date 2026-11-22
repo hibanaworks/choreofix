@@ -9,7 +9,6 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
 
     let name =
@@ -180,12 +179,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("missing or duplicated final resource return".into());
         }
     }
-    Ok(
-        json!({"status":"passed","task":"10E","domain_calls":calls.len(),"simulator_complete":true,
-        "actual_compile_effects":calls.len()-links,
-        "violations":0,"matched_effect_frame_ids":used,
-        "actual_resource_endpoint_requests":resource_requests,"final_resource_endpoint_returns":2,
-        "dynamic_protocol":dynamic,
-        "effect_scope":"unique committed file/resource receives, actual object replies and current linked inputs"}),
-    )
+    Ok(json!({
+        "actual_compile_effects": calls.len()-links,
+        "matched_effect_frame_ids": used,
+        "actual_resource_endpoint_requests": resource_requests,
+        "final_resource_endpoint_returns": 2,
+        "effect_scope": "unique committed file/resource receives, actual object replies and current linked inputs",
+    }))
 }

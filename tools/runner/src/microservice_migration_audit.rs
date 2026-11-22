@@ -379,10 +379,10 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("incomplete 4H preparation effects".into());
         }
     }
-    Ok(
-        json!({"scope":"tested_services_on_staging","epf_records":history.execution["captured_records"],"runtime_sha256":artifact["runtime_binary_sha256"],"effects":correspondence,
-        "simulator_complete":history.simulator_complete,"violations":[]}),
-    )
+    Ok(json!({
+        "scope": "tested_services_on_staging",
+        "effects": correspondence,
+    }))
 }
 
 /// Follow one service's real file requests, including a refusal followed by identical arguments.

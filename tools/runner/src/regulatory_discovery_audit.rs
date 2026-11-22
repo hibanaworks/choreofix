@@ -8,13 +8,11 @@ use std::{
 };
 
 pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = history.execution;
     let artifact = history.projection;
     let journal_end = history.row_count();
     let compiled = &artifact["compiled"];
     let actors = history.participants;
 
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name).map(u64::from);
     if !history.simulator_complete {
         return Err("incomplete regulatory score or resource violation".into());
@@ -26,8 +24,8 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     labels: &[u64],
                     within: Range<usize>|
      -> Result<&journal::Frame> {
-        let from = role(source)?;
-        let to = role(target)?;
+        let from = history.role(source)?;
+        let to = history.role(target)?;
         checked_edges.extend(labels.iter().map(|&label| (from, to, label)));
         let (_, frame) = history.take_receive((from, to, labels), None, within, &mut consumed)?;
         Ok(frame)
@@ -255,8 +253,8 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "effect_start":call.started.0,"effect_result":end,"file_reply_commit":shown.received, "success":success,
         }));
     }
-    let plan_file = role("LEAD_FILE")?;
-    let plan_recipient = role("LEAD_SCIENTIST")?;
+    let plan_file = history.role("LEAD_FILE")?;
+    let plan_recipient = history.role("LEAD_SCIENTIST")?;
     let plan_label = label("Reanalysis")?;
     let reconsidered = history
         .frames
@@ -314,10 +312,13 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     history.check_receipt_edges(&checked_edges, &consumed)?;
     let overlaps = crate::journal::exclusive_use(&intervals)?.pairs;
     Ok(json!({
-        "status":"passed","task":"14M","domain_calls":history.calls.len(),"guest_exits":actors.len(),
-        "simulator_complete":true,"violations":0,"rejections":review_denials,"analysis_failures":analysis_failures,
-        "reanalysis_choices":choices,"independent_effect_overlaps":overlaps,"effects":audited_effects,
-        "effect_receives_bound_to_checked_occurrences":true,"dynamic_protocol":dynamic,
-        "scored_benchmark":false,
+        "guest_exits": actors.len(),
+        "rejections": review_denials,
+        "analysis_failures": analysis_failures,
+        "reanalysis_choices": choices,
+        "independent_effect_overlaps": overlaps,
+        "effects": audited_effects,
+        "effect_receives_bound_to_checked_occurrences": true,
+        "scored_benchmark": false,
     }))
 }

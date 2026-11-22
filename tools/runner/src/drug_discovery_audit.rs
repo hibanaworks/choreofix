@@ -73,16 +73,14 @@ pub(super) fn operation(
 }
 
 pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = history.execution;
     let compiled = &history.projection["compiled"];
     let actors = history.participants;
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name).map(u64::from);
     if history.calls.len() != 13 || !history.simulator_complete {
         return Err("discovery history has missing effects or resource violations".into());
     }
     let receive = |from: &str, to: &str, message: &str| -> Result<&journal::Frame> {
-        let (from, to, label) = (role(from)?, role(to)?, label(message)?);
+        let (from, to, label) = (history.role(from)?, history.role(to)?, label(message)?);
         one(history
             .frames
             .values()
@@ -189,12 +187,10 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     let independent_overlap = crate::journal::exclusive_use(&intervals)?.pairs;
     Ok(json!({
-        "status":"passed", "task":"14E", "domain_calls":history.calls.len(),
-        "violations":0, "simulator_complete":true, "guest_exits":actors.len(),
-        "effect_receives_bound_to_checked_occurrences":true,
-        "independent_effect_overlaps":independent_overlap,
-        "decision":decision.ok_or("missing actual go/no-go receipt")?,
-        "dynamic_protocol":dynamic,
-        "scored_benchmark":false,
+        "guest_exits": actors.len(),
+        "effect_receives_bound_to_checked_occurrences": true,
+        "independent_effect_overlaps": independent_overlap,
+        "decision": decision.ok_or("missing actual go/no-go receipt")?,
+        "scored_benchmark": false,
     }))
 }

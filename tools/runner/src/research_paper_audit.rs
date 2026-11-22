@@ -29,12 +29,10 @@ const CHAPTERS: [(&str, &str, &str, &str, &str); 3] = [
 ];
 
 pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = history.execution;
     let artifact = history.projection;
     let journal_end = history.row_count();
     let compiled = &artifact["compiled"];
     let actors = history.participants;
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |table: &Value, name: &str| crate::projection::named_id(table, name).map(u64::from);
     let labels = &compiled["labels"];
     if !history.simulator_complete {
@@ -51,7 +49,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     resource: Option<u64>|
      -> Result<(u64, &journal::Frame)> {
         history.take_receive(
-            (role(from)?, role(to)?, &[message]),
+            (history.role(from)?, history.role(to)?, &[message]),
             resource,
             within,
             &mut used,
@@ -96,7 +94,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         "DOCUMENT",
                         label(labels, "Section")?,
                         admitted + 1..before,
-                        Some(role(section_role)?),
+                        Some(history.role(section_role)?),
                     )?
                     .0,
                 );
@@ -211,7 +209,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         "REVIEW_SERVICE",
                         label(labels, "Section")?,
                         0..admitted,
-                        Some(role(section_role)?),
+                        Some(history.role(section_role)?),
                     )?
                     .0;
                     if tool == "fact_check" {
@@ -285,7 +283,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         "FACT_FILE",
         "EDITOR_FILE",
     ]
-    .map(role)
+    .map(|name| history.role(name))
     .into_iter()
     .collect::<std::result::Result<BTreeSet<_>, _>>()?;
     let services = [
@@ -296,7 +294,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         "FACT_CHECKER",
         "EDITOR",
     ]
-    .map(role)
+    .map(|name| history.role(name))
     .into_iter()
     .collect::<std::result::Result<BTreeSet<_>, _>>()?;
     if publication.is_none()
@@ -311,10 +309,9 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         return Err("missing publication or unpaired paper file traffic".into());
     }
     let physical_overlap = crate::journal::exclusive_use(&intervals)?.pairs;
-    Ok(
-        json!({"status":"passed","task":"3M","participants":actors.len(),"domain_calls":effects.len(),
-        "domain_effects":effects,"dynamic_protocol":dynamic,"simulator_complete":true,"violations":0,
-        "cross_resource_overlaps":physical_overlap,
-        }),
-    )
+    Ok(json!({
+        "participants": actors.len(),
+        "domain_effects": effects,
+        "cross_resource_overlaps": physical_overlap,
+    }))
 }

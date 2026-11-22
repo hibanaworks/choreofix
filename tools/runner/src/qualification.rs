@@ -740,41 +740,33 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
                 );
             }
         }
-        if family == "regulatory_discovery" {
-            if completed != REGULATORY_DISCOVERY_CASES as u64 {
-                return Err("14M did not execute every finite condition".into());
+        if let Some((task, count, directory)) = match family {
+            "regulatory_discovery" => {
+                Some(("14M", REGULATORY_DISCOVERY_CASES, "regulatory-discovery"))
+            }
+            "multi_round_discovery" => {
+                Some(("14H", MULTI_ROUND_DISCOVERY_CASES, "multi-round-discovery"))
+            }
+            _ => None,
+        } {
+            if completed != count as u64 {
+                return Err(format!("{task} did not execute every finite condition").into());
             }
             let runtime = digest(&binary)?;
-            for index in 0..REGULATORY_DISCOVERY_CASES {
-                let report: Value = serde_json::from_slice(&fs::read(output.join(format!(
-                    "evidence/regulatory-discovery-wasi-{index}/audit.json"
-                )))?)?;
-                if report["task"] != "14M"
+            for index in 0..count {
+                let report: Value = serde_json::from_slice(&fs::read(
+                    output.join(format!("evidence/{directory}-wasi-{index}/audit.json")),
+                )?)?;
+                if report["task"] != task
                     || report["status"] != "passed"
                     || report["dynamic_protocol"]["status"] != "passed"
                     || report["violations"] != 0
                     || report["runtime_binary_sha256"] != runtime
                 {
-                    return Err("14M qualification requires all audited runs on one runtime".into());
-                }
-            }
-        }
-        if family == "multi_round_discovery" {
-            if completed != MULTI_ROUND_DISCOVERY_CASES as u64 {
-                return Err("14H did not execute every finite condition".into());
-            }
-            let runtime = digest(&binary)?;
-            for index in 0..MULTI_ROUND_DISCOVERY_CASES {
-                let report: Value = serde_json::from_slice(&fs::read(output.join(format!(
-                    "evidence/multi-round-discovery-wasi-{index}/audit.json"
-                )))?)?;
-                if report["task"] != "14H"
-                    || report["status"] != "passed"
-                    || report["dynamic_protocol"]["status"] != "passed"
-                    || report["violations"] != 0
-                    || report["runtime_binary_sha256"] != runtime
-                {
-                    return Err("14H qualification requires all audited runs on one runtime".into());
+                    return Err(format!(
+                        "{task} qualification requires all audited runs on one runtime"
+                    )
+                    .into());
                 }
             }
         }

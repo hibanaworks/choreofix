@@ -7,15 +7,12 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let artifact = history.projection;
-    let compiled = &artifact["compiled"];
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
-    let dispatcher = role("DISPATCHER")?;
-    let inspector = role("INSPECTOR")?;
-    let bench = role("BENCH")?;
-    let gauge = role("GAUGE")?;
-    let readout = role("READOUT")?;
-    let cabinet = role("CABINET")?;
+    let dispatcher = history.role("DISPATCHER")?;
+    let inspector = history.role("INSPECTOR")?;
+    let bench = history.role("BENCH")?;
+    let gauge = history.role("GAUGE")?;
+    let readout = history.role("READOUT")?;
+    let cabinet = history.role("CABINET")?;
     let mut calls = history.calls.iter().collect::<Vec<_>>();
     calls.sort_by_key(|(_, c)| c.emitted);
     let mut spent = BTreeSet::new();
@@ -38,9 +35,9 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             _ => return Err("unknown manufacturing job".into()),
         };
         let i = usize::from(index);
-        let worker = role(worker)?;
-        let file = role(file)?;
-        let machine = role(&format!("{station}_MACHINE"))?;
+        let worker = history.role(worker)?;
+        let file = history.role(file)?;
+        let machine = history.role(&format!("{station}_MACHINE"))?;
         let (reply_at, result) = call.result;
         let tool = call.tool;
         let expected_agent = match tool {
@@ -122,14 +119,14 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 .received;
                 let claim = frame(
                     worker,
-                    role(&format!("{station}_OWNER"))?,
+                    history.role(&format!("{station}_OWNER"))?,
                     index,
                     Some(args),
                     Some(admission),
                     Some(call.emitted),
                 )?
                 .received;
-                let drive = role(&format!("{station}_DRIVE"))?;
+                let drive = history.role(&format!("{station}_DRIVE"))?;
                 let input = frame(
                     machine,
                     drive,
@@ -149,7 +146,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         Some(call.emitted),
                     )?
                     .received;
-                    let tools = [role("TOOL_0")?, role("TOOL_1")?];
+                    let tools = [history.role("TOOL_0")?, history.role("TOOL_1")?];
                     let physical = journal::one(tools.into_iter().filter(|&t| {
                         history.frames.values().any(|f| {
                             f.direction(t, drive)
@@ -294,9 +291,9 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         );
     }
     let station_exits = [
-        role("ALPHA_DRIVE")?,
-        role("BETA_DRIVE")?,
-        role("GAMMA_DRIVE")?,
+        history.role("ALPHA_DRIVE")?,
+        history.role("BETA_DRIVE")?,
+        history.role("GAMMA_DRIVE")?,
     ];
     history.check_application_data(|id, f| {
         use hibana::runtime::wire::WirePayload;
@@ -323,7 +320,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     {
         return Err("business score differs from the six gauged parts".into());
     }
-    Ok(
-        json!({"status":"passed","task":"11M","simulator_complete":history.simulator_complete,"violations":0,"domain_calls":evidence.len(),"effects":evidence,"captured_records":history.execution["captured_records"],"runtime_binary_sha256":artifact["runtime_binary_sha256"]}),
-    )
+    Ok(json!({
+        "effects": evidence,
+    }))
 }

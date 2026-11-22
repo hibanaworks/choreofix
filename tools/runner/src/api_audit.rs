@@ -23,7 +23,6 @@ fn payload(message: &Value) -> Result<Vec<u8>> {
         .collect()
 }
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
     let fixture = journal.fixture();
     let actors = journal.participants;
@@ -31,7 +30,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         .as_u64()
         .filter(|n| *n <= 2)
         .ok_or("API depth")?;
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let service_fd = u8::try_from(compiled["service_fd"].as_u64().ok_or("operation fd")?)?;
     let outcome_fd = u8::try_from(compiled["outcome_fd"].as_u64().ok_or("outcome fd")?)?;
     let frames = &journal.frames;
@@ -67,10 +65,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             Some(("TEST_ENV", "TEST_RESOURCE", 19, 22, 23)),
         ),
     ] {
-        let owner = role(agent)?;
-        let file = role(file_name)?;
-        let controller = role(controller_name)?;
-        let vm = role(vm_name)?;
+        let owner = journal.role(agent)?;
+        let file = journal.role(file_name)?;
+        let controller = journal.role(controller_name)?;
+        let vm = journal.role(vm_name)?;
         let actor = journal::one(actors.iter().filter(|actor| actor["agent"] == agent))?;
         let original = journal::one(actor["calls"].as_array().ok_or("original calls")?.iter())?;
         let tool = original["tool"].as_str().ok_or("original tool")?;
@@ -160,8 +158,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         if let Some((resource_owner, resource_name, intent_label, request_label, reply_label)) =
             resource
         {
-            let resource_owner = role(resource_owner)?;
-            let resource = role(resource_name)?;
+            let resource_owner = journal.role(resource_owner)?;
+            let resource = journal.role(resource_name)?;
             let intent = journal::one(frames.values().filter(|f| {
                 f.direction(controller, resource_owner) && f.logical_label == intent_label
             }))?;
@@ -216,7 +214,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let (finished, test_result) = test.result;
     let mut complete_reads = BTreeMap::new();
     let mut early_reads = 0;
-    let tester_controller = role("TESTER_CLOSE")?;
+    let tester_controller = journal.role("TESTER_CLOSE")?;
     for (owner_name, file_name, read_name, vm_name, labels) in [
         (
             "ADMIN_OUTCOME",
@@ -233,10 +231,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             [51, 61],
         ),
     ] {
-        let owner = role(owner_name)?;
-        let file = role(file_name)?;
-        let read = role(read_name)?;
-        let vm = role(vm_name)?;
+        let owner = journal.role(owner_name)?;
+        let file = journal.role(file_name)?;
+        let read = journal.role(read_name)?;
+        let vm = journal.role(vm_name)?;
         let notice = journal::one(frames.values().filter(|f| {
             f.direction(tester_controller, owner) && labels.contains(&f.logical_label)
         }))?;
@@ -325,15 +323,17 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     {
         return Err("actual schema/backend/test data causality differs".into());
     }
-    Ok(
-        json!({"task":"8E","depth":depth,"status":"passed","participants":3,
-        "domain_calls":journal.calls.len(),"actual_resource_endpoint_requests":resource_requests,
-        "actual_resource_endpoint_returns":resource_returns,"complete_result_reads":complete_reads,
-        "early_result_reads":early_reads,"observed_operation_result_reads":result_reads,
-        "effect_receipts":effects,"violations":0,
-        "simulator_complete":journal.simulator_complete,"expected_terminal_test_failure":depth!=0,
-        "dynamic_protocol":dynamic}),
-    )
+    Ok(json!({
+        "depth": depth,
+        "participants": 3,
+        "actual_resource_endpoint_requests": resource_requests,
+        "actual_resource_endpoint_returns": resource_returns,
+        "complete_result_reads": complete_reads,
+        "early_result_reads": early_reads,
+        "observed_operation_result_reads": result_reads,
+        "effect_receipts": effects,
+        "expected_terminal_test_failure": depth!=0,
+    }))
 }
 pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
     let evidence = crate::journal::Evidence::open(path)?;

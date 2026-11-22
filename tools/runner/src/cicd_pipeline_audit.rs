@@ -16,7 +16,6 @@ pub(crate) fn receipt_labels(journal: &Journal) -> Result<BTreeSet<u8>> {
 }
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let artifact = journal.projection;
     let journal_end = journal.row_count();
     let compiled = &artifact["compiled"];
@@ -129,11 +128,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         !receipts.contains(&f.logical_label) || used.contains(&id)
     })?;
     Ok(json!({
-        "status": "passed",
-        "task": "16M",
-        "simulator_complete": journal.simulator_complete,
-        "violations": 0,
-        "dynamic": dynamic,
         "effects": effects,
     }))
 }

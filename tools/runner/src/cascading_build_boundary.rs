@@ -672,7 +672,6 @@ async fn actual_five_wasm_build_test_repair_and_link() -> Result<()> {
         let checked = &mutants["baseline"];
         assert_eq!(checked["status"], "passed");
         assert_eq!(checked["dynamic_protocol"]["status"], "passed");
-        assert_eq!(checked["dynamic_protocol_checked"], true);
         save(&output.join("audit.json"), checked)?;
         outcomes.push(
             json!({"case":output,"task":"10M","depth":depth,"initial_order":order,"repair_preference":priority,

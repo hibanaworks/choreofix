@@ -116,12 +116,10 @@ fn operation(agent: &str, tool: &str, arguments: &Value) -> Option<Operation> {
 }
 
 pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = history.execution;
     let journal_end = history.row_count();
     let compiled = &history.projection["compiled"];
     let actors = history.participants;
 
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name).map(u64::from);
     if !history.simulator_complete {
         return Err("incomplete 14H score or resource violation".into());
@@ -133,8 +131,8 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     operation_label: u64,
                     within: Range<usize>|
      -> Result<&journal::Frame> {
-        let from_id = role(from)?;
-        let to_id = role(to)?;
+        let from_id = history.role(from)?;
+        let to_id = history.role(to)?;
         effect_edges.insert((from_id, to_id, operation_label));
         let (_, frame) = history.take_receive(
             (from_id, to_id, &[operation_label]),
@@ -277,11 +275,13 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let outcome = terminal.ok_or("missing actual terminal director decision")?;
     let documentation = documentation.ok_or("missing actual final documentation")?;
     Ok(json!({
-        "status":"passed","task":"14H","effects":effects,"domain_calls":history.calls.len(),
-        "guest_exits":actors.len(),"independent_effect_overlaps":overlap_count,
-        "samples_consumed":sample_units.len(),"terminal_outcome":outcome["outcome"],
-        "documentation":documentation,"simulator_complete":true,"violations":0,
-        "effect_receives_bound_to_checked_occurrences":true,"dynamic_protocol":dynamic,
-        "scored_benchmark":false,
+        "effects": effects,
+        "guest_exits": actors.len(),
+        "independent_effect_overlaps": overlap_count,
+        "samples_consumed": sample_units.len(),
+        "terminal_outcome": outcome["outcome"],
+        "documentation": documentation,
+        "effect_receives_bound_to_checked_occurrences": true,
+        "scored_benchmark": false,
     }))
 }

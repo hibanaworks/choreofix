@@ -10,7 +10,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let journal_end = journal.row_count();
     let compiled = &journal.projection["compiled"];
     let fixture = journal.fixture();
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name).map(u64::from);
     let frames = &journal.frames;
     if !journal.simulator_complete {
@@ -23,7 +22,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     interval: Range<usize>,
                     expected: Option<&Value>|
      -> Result<(u64, Value)> {
-        let actor = actor.map(role).transpose()?;
+        let actor = actor.map(|name| journal.role(name)).transpose()?;
         let (id, frame) =
             journal.unique_receive((from, to, message), interval, &mut used, |f| {
                 actor.is_none_or(|a| f.receipt["receive_commit"]["actor"] == a)
@@ -418,7 +417,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         ("API_GATEWAY", "API_OWNER", "API_SERVICE"),
         ("TEST_ENV", "TEST_OWNER", "TEST_SERVICE"),
     ] {
-        let (role_id, owner, holder) = (role(resource)?, role(owner)?, role(holder)?);
+        let (role_id, owner, holder) = (
+            journal.role(resource)?,
+            journal.role(owner)?,
+            journal.role(holder)?,
+        );
         let belongs = |frame: &journal::Frame| {
             u64::from(frame.logical_label) == loan
                 && frame.payload.endpoint_role().map(u64::from) == Some(role_id)
@@ -438,11 +441,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     // update against the backend approval that existed when it was sent.
     let ui_inputs = crate::projection::named_id(&compiled["labels"], "UiInputs")?;
     let approval = crate::projection::named_id(&compiled["labels"], "BackendApproval")?;
-    let frontend = role("FRONTEND_SERVICE")?;
+    let frontend = journal.role("FRONTEND_SERVICE")?;
     let mut forwarded = BTreeSet::new();
-    for (id, frame) in journal.edge(frontend, role("FRONTEND_FILE")?, ui_inputs) {
+    for (id, frame) in journal.edge(frontend, journal.role("FRONTEND_FILE")?, ui_inputs) {
         journal::ReceiptTime::ReceivedBefore(frame.sent).check(
-            journal.edge(role("REVIEW_SERVICE")?, frontend, approval),
+            journal.edge(journal.role("REVIEW_SERVICE")?, frontend, approval),
             &mut forwarded,
             &frame.value()?,
         )?;
@@ -450,8 +453,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     journal.check_application_data(|id, _| used.contains(&id))?;
     Ok(json!({
-        "status":"passed","task":"8M","depth":fixture["depth"],"domain_calls":effects.len(),
-        "effects":effects,"early_migration_requests":early_requests,"resource_transfers":transfers,
-        "captured_records":journal.execution["captured_records"],"simulator_complete":true,"violations":0,
+        "depth": fixture["depth"],
+        "effects": effects,
+        "early_migration_requests": early_requests,
+        "resource_transfers": transfers,
     }))
 }

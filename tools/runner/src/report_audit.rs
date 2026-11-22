@@ -129,7 +129,6 @@ fn scoped(snapshot: &Value, scope: &str) -> Value {
     json!({"sections":{scope:snapshot["sections"][scope]},"references":{scope:snapshot["references"][scope]}})
 }
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let artifact = journal.projection;
     let compiled = &artifact["compiled"];
     let fixture = journal.fixture();
@@ -487,9 +486,15 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         return Err("unmatched report effect or publication".into());
     }
     receipts.finish(journal)?;
-    Ok(
-        json!({"status":"passed","task":"3E","kind":"direct_file_actual_wasi_report_trace","scored_benchmark":false,"domain_calls":calls.len(),"actual_resource_endpoint_requests":resource_requests,"actual_review_requests":review_count,"forwarded_approvals":2,"guest_exits":actors.len(),"simulator_complete":true,"violations":0,"overlapping_effect_pairs":journal.overlapping_effect_pairs(),"dynamic_protocol":dynamic}),
-    )
+    Ok(json!({
+        "kind": "direct_file_actual_wasi_report_trace",
+        "scored_benchmark": false,
+        "actual_resource_endpoint_requests": resource_requests,
+        "actual_review_requests": review_count,
+        "forwarded_approvals": 2,
+        "guest_exits": actors.len(),
+        "overlapping_effect_pairs": journal.overlapping_effect_pairs(),
+    }))
 }
 
 pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
@@ -554,7 +559,6 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
             // Capture rows and their positions are unchanged. The journal must
             // remain internally valid; rejection must come from the actual
             // request/effect/result boundary, not malformed effect intervals.
-            crate::journal::read(&changed, projection, journal.execution)?;
             let error = journal.check_changed_rows(&changed)
                 .err()
                 .ok_or_else(|| format!("accepted {kind}"))?;

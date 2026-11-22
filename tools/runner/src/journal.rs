@@ -36,6 +36,9 @@ impl Frame<'_> {
         self.receipt["send_actor"] == sender && self.receipt["receive_commit"]["actor"] == receiver
     }
     pub(crate) fn validate<P: WirePayload>(&self) -> Result<()> {
+        if self.payload != crate::projection::ProjectedPayload::Wire(P::SCHEMA_ID) {
+            return Err("WASI payload schema differs from the compiled operation".into());
+        }
         P::validate_payload(Payload::new(&self.bytes))
             .map_err(|error| format!("WASI payload: {error:?}").into())
     }
@@ -315,12 +318,8 @@ impl Evidence {
         (execution, frames): (Value, crate::projection::FrameContracts),
         finish: impl FnOnce(&Journal, Value) -> Result<T>,
     ) -> Result<T> {
-        let task = self.projection["compiled"]["task"]
-            .as_str()
-            .ok_or("compiled task")?;
-        let (metadata, check) = crate::audit::task_audit(task)?;
-        let journal = read_task(rows, &self.projection, &execution, metadata, frames)?;
-        let report = journal.check(check)?;
+        let journal = read(rows, &self.projection, (&execution, frames))?;
+        let report = journal.check()?;
         finish(&journal, report)
     }
 
@@ -427,19 +426,32 @@ pub(crate) struct Journal<'a> {
 }
 
 impl<'a> Journal<'a> {
-    pub(crate) fn check(&self, task_effects: crate::audit::EffectCheck) -> Result<Value> {
+    pub(crate) fn check(&self) -> Result<Value> {
+        let task = self.fixture()["task"].as_str().ok_or("task identity")?;
+        let (_, task_effects) = crate::audit::task_audit(task)?;
         let mut scores = ScoreMatches::new(self);
-        let report = task_effects(self, &mut scores)?;
+        let mut report = task_effects(self, &mut scores)?;
         scores.finish()?;
+        report["task"] = json!(task);
+        report["status"] = json!("passed");
+        report["violations"] = json!(0);
+        report["domain_calls"] = json!(self.calls.len());
+        report["simulator_complete"] = json!(self.simulator_complete);
+        // The full occurrence witness is available through --audit-protocol.
+        report["dynamic_protocol"] = json!({
+            "status": self.execution["status"],
+            "kind": self.execution["kind"],
+            "producer_count": self.execution["producer_count"],
+            "captured_records": self.execution["captured_records"],
+            "application_effects_certified": self.execution["application_effects_certified"],
+        });
         Ok(report)
     }
 
     /// Rebind changed transport and effect observations to the baseline EPF witness.
     pub(crate) fn check_changed_rows(&self, rows: &[Value]) -> Result<Value> {
-        let task = self.fixture()["task"].as_str().ok_or("compiled task")?;
-        let (metadata, check) = crate::audit::task_audit(task)?;
         let frames = crate::projection::bind(self.projection, rows, &self.contracts)?;
-        read_task(rows, self.projection, self.execution, metadata, frames)?.check(check)
+        read(rows, self.projection, (self.execution, frames))?.check()
     }
 
     fn shell_edges(&self) -> BTreeSet<(u64, u64)> {
@@ -595,6 +607,10 @@ impl<'a> Journal<'a> {
         Ok(())
     }
 
+    pub(crate) fn role(&self, name: &str) -> Result<u64> {
+        crate::projection::named_id(&self.projection["compiled"]["roles"], name).map(u64::from)
+    }
+
     pub(crate) fn edge(
         &self,
         from: u64,
@@ -616,10 +632,9 @@ impl<'a> Journal<'a> {
         matches: impl Fn(&Frame) -> bool,
     ) -> Result<(u64, &Frame<'a>)> {
         let compiled = &self.projection["compiled"];
-        let role = |name| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
         let edge = self.edge(
-            role(from)?,
-            role(to)?,
+            self.role(from)?,
+            self.role(to)?,
             crate::projection::named_id(&compiled["labels"], label)?,
         );
         let (&id, frame) = one(edge
@@ -702,43 +717,16 @@ impl<'a> Journal<'a> {
     }
 }
 
-#[cfg(test)]
-pub(crate) fn check_effects(rows: &[Value], artifact: &Value, dynamic: &Value) -> Result<Value> {
-    let task = artifact["compiled"]["task"]
-        .as_str()
-        .ok_or("compiled task")?;
-    let (metadata, check) = crate::audit::task_audit(task)?;
-    let frames = crate::projection::frame_contracts(artifact, rows)?;
-    read_task(rows, artifact, dynamic, metadata, frames)?.check(check)
-}
-
-/// A completed trial must associate each physical frame with one EPF-checked
-/// receive, including when the transport owner flushes its journal after the commit.
+/// Bind the physical frames and the witness returned by one projection audit to this journal.
 pub(crate) fn read<'a>(
     rows: &'a [Value],
     artifact: &'a Value,
-    dynamic: &'a Value,
+    (dynamic, labels): (&'a Value, crate::projection::FrameContracts),
 ) -> Result<Journal<'a>> {
     let task = artifact["compiled"]["task"]
         .as_str()
         .ok_or("compiled task")?;
     let (metadata, _) = crate::audit::task_audit(task)?;
-    read_task(
-        rows,
-        artifact,
-        dynamic,
-        metadata,
-        crate::projection::frame_contracts(artifact, rows)?,
-    )
-}
-
-fn read_task<'a>(
-    rows: &'a [Value],
-    artifact: &'a Value,
-    dynamic: &'a Value,
-    metadata: &str,
-    labels: crate::projection::FrameContracts,
-) -> Result<Journal<'a>> {
     let row = rows.first().ok_or("empty evidence journal")?;
     let fixture = &row["message"];
     if row["direction"] != "simulator"
@@ -1259,7 +1247,7 @@ mod tests {
             from_receipts(&rows, (&Value::Null, Default::default()), &actors, &dynamic).unwrap();
         let call = &journal.calls[&1];
         assert!(call.matches_score(&scored, &args));
-        assert!(journal.check(|_, _| Ok(Value::Null)).is_err());
+        assert!(ScoreMatches::new(&journal).finish().is_err());
         let mut unpaired = ScoreMatches::new(&journal);
         assert!(unpaired.take(call.emitted, &request["arguments"]).is_err());
         assert!(unpaired.finish().is_err());

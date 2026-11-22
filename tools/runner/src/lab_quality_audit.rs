@@ -261,10 +261,8 @@ fn quality(context: (&Calls, usize), value: &Value) -> Result<Value> {
     Ok(inputs)
 }
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let artifact = journal.projection;
     let compiled = &artifact["compiled"];
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name).map(u64::from);
     let labels = |names: &[&str]| -> Result<Vec<u64>> { names.iter().map(|n| label(n)).collect() };
 
@@ -356,8 +354,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let admitted = frame(
                 (frames, &mut used),
                 (
-                    role("QC_FILE")?,
-                    role("QC_CONTROLLER")?,
+                    journal.role("QC_FILE")?,
+                    journal.role("QC_CONTROLLER")?,
                     &[label(file_request)?],
                 ),
                 (Some(args), 0, call.emitted),
@@ -365,8 +363,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let selected = frame(
                 (frames, &mut used),
                 (
-                    role("QC_CONTROLLER")?,
-                    role("SPEC_SERVICE")?,
+                    journal.role("QC_CONTROLLER")?,
+                    journal.role("SPEC_SERVICE")?,
                     &labels(&selection_names)?,
                 ),
                 (Some(args), admitted.received, call.emitted),
@@ -375,7 +373,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             for peer in ["QC_SERVICE", native] {
                 frame(
                     (frames, &mut used),
-                    (role("QC_CONTROLLER")?, role(peer)?, &[selection]),
+                    (
+                        journal.role("QC_CONTROLLER")?,
+                        journal.role(peer)?,
+                        &[selection],
+                    ),
                     (Some(args), admitted.received, call.emitted),
                 )?;
             }
@@ -385,8 +387,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 let other = frame(
                     (frames, &mut used),
                     (
-                        role("QC_CONTROLLER")?,
-                        role(if native == "CHEMIST" {
+                        journal.role("QC_CONTROLLER")?,
+                        journal.role(if native == "CHEMIST" {
                             "BIOLOGIST"
                         } else {
                             "CHEMIST"
@@ -402,8 +404,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let admitted = frame(
                 (frames, &mut used),
                 (
-                    role(candidate)?,
-                    role("QC_SERVICE")?,
+                    journal.role(candidate)?,
+                    journal.role("QC_SERVICE")?,
                     &[label("QcAdmission")?],
                 ),
                 (None, admitted.received, call.emitted),
@@ -416,8 +418,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let report = frame(
                 (frames, &mut used),
                 (
-                    role(native)?,
-                    role("QC_CONTROLLER")?,
+                    journal.role(native)?,
+                    journal.role("QC_CONTROLLER")?,
                     &[label(if native == "CHEMIST" {
                         "ChemistReport"
                     } else {
@@ -435,7 +437,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             ] {
                 frame(
                     (frames, &mut used),
-                    (role(resource)?, role("QC_SERVICE")?, &[label(message)?]),
+                    (
+                        journal.role(resource)?,
+                        journal.role("QC_SERVICE")?,
+                        &[label(message)?],
+                    ),
                     (Some(&packet), admitted.received, call.emitted),
                 )?;
             }
@@ -445,7 +451,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             ] {
                 frame(
                     (frames, &mut used),
-                    (role("QC_SERVICE")?, role(resource)?, &[label(message)?]),
+                    (
+                        journal.role("QC_SERVICE")?,
+                        journal.role(resource)?,
+                        &[label(message)?],
+                    ),
                     (Some(value), ended, usize::MAX),
                 )?;
             }
@@ -457,8 +467,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             frame(
                 (frames, &mut used),
                 (
-                    role("QC_SERVICE")?,
-                    role("QC_CONTROLLER")?,
+                    journal.role("QC_SERVICE")?,
+                    journal.role("QC_CONTROLLER")?,
                     &[label(verdict)?],
                 ),
                 (Some(value), ended, usize::MAX),
@@ -466,15 +476,19 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             for peer in ["CHEMIST", "BIOLOGIST", "SPEC_SERVICE", "CENT_SERVICE"] {
                 frame(
                     (frames, &mut used),
-                    (role("QC_CONTROLLER")?, role(peer)?, &[label(verdict)?]),
+                    (
+                        journal.role("QC_CONTROLLER")?,
+                        journal.role(peer)?,
+                        &[label(verdict)?],
+                    ),
                     (Some(value), ended, usize::MAX),
                 )?;
             }
             frame(
                 (frames, &mut used),
                 (
-                    role("QC_CONTROLLER")?,
-                    role("QC_FILE")?,
+                    journal.role("QC_CONTROLLER")?,
+                    journal.role("QC_FILE")?,
                     &[label(file_reply)?],
                 ),
                 (Some(value), ended, usize::MAX),
@@ -482,8 +496,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             frame(
                 (frames, &mut used),
                 (
-                    role(native)?,
-                    role(if native == "CHEMIST" {
+                    journal.role(native)?,
+                    journal.role(if native == "CHEMIST" {
                         "CHEM_FILE"
                     } else {
                         "BIO_FILE"
@@ -590,12 +604,20 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 };
             let admitted = frame(
                 (frames, &mut used),
-                (role(file)?, role(view)?, &[label(file_request)?]),
+                (
+                    journal.role(file)?,
+                    journal.role(view)?,
+                    &[label(file_request)?],
+                ),
                 (Some(args), 0, call.emitted),
             )?;
             let intent = frame(
                 (frames, &mut used),
-                (role(normal)?, role(owner)?, &labels(&intents)?),
+                (
+                    journal.role(normal)?,
+                    journal.role(owner)?,
+                    &labels(&intents)?,
+                ),
                 (None, admitted.received, call.emitted),
             )?;
             let packet = intent.value()?;
@@ -663,8 +685,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     frame(
                         (frames, &mut used),
                         (
-                            role("BIOLOGIST")?,
-                            role("CENT_SERVICE")?,
+                            journal.role("BIOLOGIST")?,
+                            journal.role("CENT_SERVICE")?,
                             &[label("BioAccess")?],
                         ),
                         // The sender may queue the loan before the service has
@@ -694,8 +716,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 frame(
                     (frames, &mut used),
                     (
-                        role(resource)?,
-                        role(owner)?,
+                        journal.role(resource)?,
+                        journal.role(owner)?,
                         &[label(match tool {
                             "run_synthesis" => "SynthesisRequest",
                             _ => {
@@ -711,7 +733,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 )?;
                 frame(
                     (frames, &mut used),
-                    (role(owner)?, role(resource)?, &[label("InstrumentResult")?]),
+                    (
+                        journal.role(owner)?,
+                        journal.role(resource)?,
+                        &[label("InstrumentResult")?],
+                    ),
                     (Some(value), ended, usize::MAX),
                 )?;
             }
@@ -722,15 +748,19 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             };
             frame(
                 (frames, &mut used),
-                (role(reply_view)?, role(file)?, &[label(file_reply)?]),
+                (
+                    journal.role(reply_view)?,
+                    journal.role(file)?,
+                    &[label(file_reply)?],
+                ),
                 (Some(value), ended, usize::MAX),
             )?;
             if actor == "CHEMIST" && tool == "run_analysis" && name == "synthesized_compound" {
                 frame(
                     (frames, &mut used),
                     (
-                        role("SPEC_SERVICE")?,
-                        role("QC_SERVICE")?,
+                        journal.role("SPEC_SERVICE")?,
+                        journal.role("QC_SERVICE")?,
                         &[label("AnalysisProof")?],
                     ),
                     (Some(value), ended, usize::MAX),
@@ -745,7 +775,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 ] {
                     frame(
                         (frames, &mut used),
-                        (role(from)?, role(to)?, &[label(message)?]),
+                        (journal.role(from)?, journal.role(to)?, &[label(message)?]),
                         (Some(&sample), ended, usize::MAX),
                     )?;
                 }
@@ -754,8 +784,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 frame(
                     (frames, &mut used),
                     (
-                        role("SPEC_SERVICE")?,
-                        role("CENT_SERVICE")?,
+                        journal.role("SPEC_SERVICE")?,
+                        journal.role("CENT_SERVICE")?,
                         &[label("CalibrationProof")?],
                     ),
                     (Some(value), ended, usize::MAX),
@@ -776,8 +806,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 frame(
                     (frames, &mut used),
                     (
-                        role("BIOLOGY")?,
-                        role("BIOLOGIST")?,
+                        journal.role("BIOLOGY")?,
+                        journal.role("BIOLOGIST")?,
                         &[label(&format!("{family}{verdict}"))?],
                     ),
                     (Some(value), ended, usize::MAX),
@@ -786,8 +816,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     frame(
                         (frames, &mut used),
                         (
-                            role("CENT_SERVICE")?,
-                            role(owner)?,
+                            journal.role("CENT_SERVICE")?,
+                            journal.role(owner)?,
                             &[label(&format!("{family}{suffix}{verdict}"))?],
                         ),
                         (Some(&proof), ended, usize::MAX),
@@ -798,8 +828,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 frame(
                     (frames, &mut used),
                     (
-                        role("CENT_SERVICE")?,
-                        role("SPEC_SERVICE")?,
+                        journal.role("CENT_SERVICE")?,
+                        journal.role("SPEC_SERVICE")?,
                         &[label("VerificationProof")?],
                     ),
                     (Some(value), ended, usize::MAX),
@@ -836,8 +866,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     // Input refusals have real file/request/reply occurrences, but no domain effect.
     let mut refusals = 0;
-    let bio_file = role("BIO_FILE")?;
-    let bio_view = role("BIOLOGY")?;
+    let bio_file = journal.role("BIO_FILE")?;
+    let bio_view = journal.role("BIOLOGY")?;
     let bio_request = label("FileBioassay")?;
     let pending = frames
         .values()
@@ -853,8 +883,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let intent = frame(
             (frames, &mut used),
             (
-                role("BIOLOGIST")?,
-                role("CENT_SERVICE")?,
+                journal.role("BIOLOGIST")?,
+                journal.role("CENT_SERVICE")?,
                 &labels(&["BioRequest", "Retest", "LastRetest"])?,
             ),
             (None, admitted.received, usize::MAX),
@@ -877,8 +907,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let reply = frame(
             (frames, &mut used),
             (
-                role("BIOLOGY")?,
-                role("BIOLOGIST")?,
+                journal.role("BIOLOGY")?,
+                journal.role("BIOLOGIST")?,
                 &[label(&format!("{family}Failed"))?],
             ),
             (None, intent.received, usize::MAX),
@@ -902,8 +932,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         frame(
             (frames, &mut used),
             (
-                role("BIOLOGIST")?,
-                role("CENT_SERVICE")?,
+                journal.role("BIOLOGIST")?,
+                journal.role("CENT_SERVICE")?,
                 &[label("BioAccess")?],
             ),
             (None, intent.sent, reply.sent),
@@ -911,8 +941,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         frame(
             (frames, &mut used),
             (
-                role("BIOLOGIST")?,
-                role("BIO_FILE")?,
+                journal.role("BIOLOGIST")?,
+                journal.role("BIO_FILE")?,
                 &[label("FileBioassayResult")?],
             ),
             (Some(&value), reply.sent, usize::MAX),
@@ -924,8 +954,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             frame(
                 (frames, &mut used),
                 (
-                    role("CENT_SERVICE")?,
-                    role(owner)?,
+                    journal.role("CENT_SERVICE")?,
+                    journal.role(owner)?,
                     &[label(&format!("{family}{suffix}Failed"))?],
                 ),
                 (Some(&proof), reply.sent, usize::MAX),
@@ -938,8 +968,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             && c.tool == "run_analysis"
             && target(c).ok() == Some("final_validation")
     }))?;
-    let chemist = role("CHEMIST")?;
-    let spec_service = role("SPEC_SERVICE")?;
+    let chemist = journal.role("CHEMIST")?;
+    let spec_service = journal.role("SPEC_SERVICE")?;
     let final_label = label("FinalValidation")?;
     let final_intent = one(frames.values().filter(|f| {
         f.direction(chemist, spec_service) && u64::from(f.logical_label) == final_label
@@ -1031,7 +1061,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     ] {
         frame(
             (frames, &mut used),
-            (role(from)?, role(to)?, &[label(message)?]),
+            (journal.role(from)?, journal.role(to)?, &[label(message)?]),
             (Some(value), after, before),
         )?;
     }
@@ -1043,19 +1073,22 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         ("QC_CONTROLLER", "ChemAccess"),
         ("QC_CONTROLLER", "BioAccess"),
     ] {
-        let from = role(from)?;
-        let init = role("INIT")?;
+        let from = journal.role(from)?;
+        let init = journal.role("INIT")?;
         let message = label(message)?;
         one(frames
             .values()
             .filter(|f| f.direction(from, init) && u64::from(f.logical_label) == message))?;
     }
-    Ok(
-        json!({"status":"passed","task":"13M","domain_calls":calls.len(),"input_refusals":refusals,
-  "violations":0,"simulator_complete":true,"scientific_receipts_match_actual_completed_inputs":true,
-  "effect_receives_bound_to_checked_occurrences":true,"actual_instrument_endpoint_returns":3,
-  "actual_candidate_retirements":2,"guest_exits":4,"dynamic_protocol":dynamic,"scored_benchmark":false}),
-    )
+    Ok(json!({
+        "input_refusals": refusals,
+        "scientific_receipts_match_actual_completed_inputs": true,
+        "effect_receives_bound_to_checked_occurrences": true,
+        "actual_instrument_endpoint_returns": 3,
+        "actual_candidate_retirements": 2,
+        "guest_exits": 4,
+        "scored_benchmark": false,
+    }))
 }
 pub fn check_mutants(path: &Path, output: &Path) -> Result<(Value, Value)> {
     let evidence = crate::journal::Evidence::open(path)?;

@@ -6,13 +6,12 @@ use std::collections::BTreeSet;
 
 pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let compiled = &history.projection["compiled"];
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let ordered = history.issued_calls();
     let (document, editor, editor_file, editor_vm) = (
-        role("DOCUMENT")?,
-        role("EDITOR")?,
-        role("EDITOR_FILE")?,
-        role("EDITOR_VM")?,
+        history.role("DOCUMENT")?,
+        history.role("EDITOR")?,
+        history.role("EDITOR_FILE")?,
+        history.role("EDITOR_VM")?,
     );
     let mut editor_materials = Vec::new();
     for (id, frame) in &history.frames {
@@ -172,9 +171,9 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             ("fact_check" | "review_sections", "CHAPTER_3" | "CHAPTER_4") => "DOCUMENT",
             _ => target,
         };
-        let (from, primary) = (role(file)?, role(request_view)?);
+        let (from, primary) = (history.role(file)?, history.role(request_view)?);
         let reassessment = (target == "FACT_PART_I")
-            .then(|| role("FACT_EDITORIAL"))
+            .then(|| history.role("FACT_EDITORIAL"))
             .transpose()?;
         let (&request_id, request) = one(history.frames.iter().filter(|(id, frame)| {
             !used.contains(*id)
@@ -223,10 +222,11 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "make_editorial_decision" | "combine_sections" => &["EDITOR"][..],
             _ => std::slice::from_ref(&target),
         };
-        if !performer
-            .iter()
-            .any(|name| role(name).is_ok_and(|expected| request_commit["actor"] == expected))
-        {
+        if !performer.iter().any(|name| {
+            history
+                .role(name)
+                .is_ok_and(|expected| request_commit["actor"] == expected)
+        }) {
             return Err("7H effect runs outside its receiving actor".into());
         }
         used.insert(request_id);
@@ -264,9 +264,11 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         };
         let (&reply_id, reply) = one(history.frames.iter().filter(|(id, frame)| {
             !used.contains(*id)
-                && reply_owners
-                    .iter()
-                    .any(|name| role(name).is_ok_and(|source| frame.direction(source, from)))
+                && reply_owners.iter().any(|name| {
+                    history
+                        .role(name)
+                        .is_ok_and(|source| frame.direction(source, from))
+                })
                 && u64::from(frame.logical_label) == reply_label
                 && returned < frame.received
                 && next_same_reply.is_none_or(|next| frame.received < next)
@@ -274,7 +276,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }))
         .map_err(|err| format!("7H reply {agent} {tool} {section}: {err}"))?;
         let reply_commit = &history.frames[&reply_id].receipt["receive_commit"];
-        if reply_commit["actor"] != role(actor)? {
+        if reply_commit["actor"] != history.role(actor)? {
             return Err("7H effect result went to the wrong actor".into());
         }
         used.insert(reply_id);
@@ -298,10 +300,10 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             {
                 return Err("7H insertion does not contain the created figure".into());
             }
-            let store = role("FIGURE_STORE")?;
+            let store = history.role("FIGURE_STORE")?;
             for (source, target, actor) in [
-                (to, store, role("FIGURE_CREATOR")?),
-                (store, to, role("DRAFTING")?),
+                (to, store, history.role("FIGURE_CREATOR")?),
+                (store, to, history.role("DRAFTING")?),
             ] {
                 let (&id, _) = one(history.frames.iter().filter(|(id, frame)| {
                     !used.contains(*id)
@@ -325,7 +327,8 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     && returned < frame.received
                     && frame.value().is_ok_and(|value| value == *result)
             }))?;
-            if history.frames[&id].receipt["receive_commit"]["actor"] != role("FIGURE_CREATOR")?
+            if history.frames[&id].receipt["receive_commit"]["actor"]
+                != history.role("FIGURE_CREATOR")?
                 || working_reply.received >= reply.received
             {
                 return Err("7H insertion result did not pass through the figure resource".into());
@@ -359,7 +362,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 .max_by_key(|(_, frame)| frame.received)
                 .ok_or("7H assessment has no material receive")?;
             let material_commit = &history.frames[&material].receipt["receive_commit"];
-            if material_commit["actor"] != role(actor)? {
+            if material_commit["actor"] != history.role(actor)? {
                 return Err("7H assessment material went to the wrong actor".into());
             }
             if tool == "fact_check" {
@@ -542,7 +545,9 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let (&id, _) = one(history.frames.iter().filter(|(id, frame)| {
                 (shared_notice || !used.contains(*id))
                     && sources.iter().any(|source| {
-                        role(source).is_ok_and(|source| frame.direction(source, from))
+                        history
+                            .role(source)
+                            .is_ok_and(|source| frame.direction(source, from))
                     })
                     && compiled["labels"][notice_label] == u64::from(frame.logical_label)
                     && at < frame.received
@@ -553,7 +558,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 format!("7H revision did not receive its rejected assessment: {error}")
             })?;
             let commit = &history.frames[&id].receipt["receive_commit"];
-            if commit["actor"] != role(actor)? {
+            if commit["actor"] != history.role(actor)? {
                 return Err("7H revision notice went to the wrong writer".into());
             }
             if !shared_notice {
@@ -574,10 +579,11 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if publications != usize::from(history.simulator_complete) {
         return Err("7H successful publications differ from common completion".into());
     }
-    Ok(
-        json!({"task":"7H","captured_records":history.execution["captured_records"],"status":"passed","violations":0,"effects":ordered.len(),
-        "simulator_complete":history.simulator_complete,"correspondence":correspondence,
-        "editor_material_commits":editor_materials.iter().map(|(_, _, commit)| *commit).collect::<Vec<_>>(),
-        "fact_checks":fact_checks,"review_verdicts":review_verdicts}),
-    )
+    Ok(json!({
+        "effects": ordered.len(),
+        "correspondence": correspondence,
+        "editor_material_commits": editor_materials.iter().map(|(_, _, commit)| *commit).collect::<Vec<_>>(),
+        "fact_checks": fact_checks,
+        "review_verdicts": review_verdicts,
+    }))
 }

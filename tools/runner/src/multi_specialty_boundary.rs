@@ -156,27 +156,27 @@ async fn actual_wasi_all_imaging_orders_and_partial_panels() -> Result<()> {
             evidence
                 .check_receipt_mutations("5M", &output.join("record-mutants"))?
                 .0
+        } else if index == 8 {
+            evidence.audit_with("5M", |journal, report| {
+                for tool in ["perform_imaging", "interpret_imaging"] {
+                    let calls = journal
+                        .calls
+                        .values()
+                        .filter(|call| call.tool == tool)
+                        .collect::<Vec<_>>();
+                    assert_eq!(calls.len(), 2);
+                    assert!(
+                        calls[0].started.1 < calls[1].ended.1
+                            && calls[1].started.1 < calls[0].ended.1,
+                        "independent CT/MRI effects must overlap"
+                    );
+                }
+                Ok(report)
+            })?
         } else {
             evidence.audit("5M")?
         };
         save(&output.join("audit.json"), &audit)?;
-        if index == 8 {
-            let rows = crate::journal::records(&output.join("events.jsonl"))?;
-            let (artifact, _) = crate::projection::load(&output.join("events.jsonl"))?;
-            let journal = crate::journal::read(&rows, &artifact, &audit["dynamic_protocol"])?;
-            for tool in ["perform_imaging", "interpret_imaging"] {
-                let calls = journal
-                    .calls
-                    .values()
-                    .filter(|call| call.tool == tool)
-                    .collect::<Vec<_>>();
-                assert_eq!(calls.len(), 2);
-                assert!(
-                    calls[0].started.1 < calls[1].ended.1 && calls[1].started.1 < calls[0].ended.1,
-                    "independent CT/MRI effects must overlap"
-                );
-            }
-        }
         if index == 0 {
             assert!(
                 audit["independent_effect_overlaps"]

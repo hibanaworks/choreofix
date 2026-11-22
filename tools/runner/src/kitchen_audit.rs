@@ -9,7 +9,6 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
 
     let name =
@@ -214,12 +213,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
         }
     }
-    Ok(
-        json!({"status":"passed","task":"12E","domain_calls":calls.len(),"dishes":3,
-        "violations":0,"simulator_complete":true,"actual_typed_file_requests":9,
-        "actual_resource_endpoint_requests":5,"actual_resource_endpoint_returns":returns,
-        "base_ingredient_overlap_pairs":overlaps,"matched_json_frame_ids":used,
-        "dynamic_protocol":dynamic,
-        "effect_scope":"unique committed operation-file/resource/material receives, actual effect/result and completed world inputs; EPF owns source execution and delegation"}),
-    )
+    Ok(json!({
+        "dishes": 3,
+        "actual_typed_file_requests": 9,
+        "actual_resource_endpoint_requests": 5,
+        "actual_resource_endpoint_returns": returns,
+        "base_ingredient_overlap_pairs": overlaps,
+        "matched_json_frame_ids": used,
+        "effect_scope": "unique committed operation-file/resource/material receives, actual effect/result and completed world inputs; EPF owns source execution and delegation",
+    }))
 }

@@ -40,13 +40,11 @@ impl EffectReceipt {
             ),
         };
         let compiled = &journal.projection["compiled"];
-        let role =
-            |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
         let sources = sources
             .iter()
-            .map(|name| role(name))
+            .map(|name| journal.role(name))
             .collect::<Result<Vec<_>>>()?;
-        let to = role(to)?;
+        let to = journal.role(to)?;
         let label = crate::projection::named_id(&compiled["labels"], label)?;
         let frames = journal.frames.iter().filter(|(_, f)| {
             f.logical_label == label && f.target == to && sources.contains(&f.source)
@@ -136,7 +134,6 @@ pub(super) fn checked_message_names<'a>(
 }
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let Journal {
         calls,
         simulator_complete,
@@ -342,12 +339,12 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             panel_imaging_overlaps += 1;
         }
     }
-    Ok(
-        json!({"dynamic_protocol":dynamic,"status":"passed","task":"5E","domain_calls":calls.len(),"violations":0,
-        "simulator_complete":true,"common_causal_score":"passed","independent_effect_overlaps":overlaps,
-        "panel_imaging_overlaps":panel_imaging_overlaps,
-        "scope":"one-use typed file and resource receive commits, actual effects, results and readable findings; EPF owns dynamic order",
-        "effect_receives_bound_to_checked_occurrences":true,
-        "absent_domain_effects_certified":false}),
-    )
+    Ok(json!({
+        "common_causal_score": "passed",
+        "independent_effect_overlaps": overlaps,
+        "panel_imaging_overlaps": panel_imaging_overlaps,
+        "scope": "one-use typed file and resource receive commits, actual effects, results and readable findings; EPF owns dynamic order",
+        "effect_receives_bound_to_checked_occurrences": true,
+        "absent_domain_effects_certified": false,
+    }))
 }

@@ -23,7 +23,6 @@ fn prior<'a>(calls: &'a BTreeMap<u64, Call>, call: &Call, tool: &str) -> Result<
     Ok(earlier.result.1)
 }
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let artifact = journal.projection;
     let fixture = journal.fixture();
     let task = fixture["task"].as_str().ok_or("codebase task")?;
@@ -261,9 +260,16 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         returned += count;
     }
     let maximum = crate::journal::exclusive_use(&commits)?.peak;
-    Ok(
-        json!({"status":"passed","task":task,"kind":"direct_file_module_requests_and_actual_source","scored_benchmark":false,"participants":participants,"domain_calls":journal.calls.len(),"actual_resource_endpoint_requests":returned,"actual_resource_endpoint_returns":returned,"max_disjoint_commits":maximum,"actual_test_resolver_decisions":used_decisions.len(),"simulator_complete":journal.simulator_complete,"violations":0,"guest_exits":participants,"dynamic_protocol":dynamic}),
-    )
+    Ok(json!({
+        "kind": "direct_file_module_requests_and_actual_source",
+        "scored_benchmark": false,
+        "participants": participants,
+        "actual_resource_endpoint_requests": returned,
+        "actual_resource_endpoint_returns": returned,
+        "max_disjoint_commits": maximum,
+        "actual_test_resolver_decisions": used_decisions.len(),
+        "guest_exits": participants,
+    }))
 }
 
 pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {

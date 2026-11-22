@@ -297,10 +297,27 @@ impl FileContents {
         Ok(())
     }
 
-    fn close(&self, request: &Frame, reply: &Frame) -> Result<()> {
-        request.validate::<protocol::FdCloseReq>()?;
-        reply.validate::<protocol::FdClosedRet>()?;
-        if request.bytes != [self.fd] || reply.bytes != [self.fd, 0, 0] {
+    pub(crate) fn close(&self, request: &Frame, reply: &Frame) -> Result<()> {
+        use protocol::*;
+        let errno = match (request.logical_label, reply.logical_label) {
+            (LABEL_WASI_FD_CLOSE, LABEL_WASI_FD_CLOSE_RET) => {
+                request.validate::<FdCloseReq>()?;
+                reply.validate::<FdClosedRet>()?;
+                0
+            }
+            (LABEL_WASI_FD_CLOSE_OBJECT, LABEL_WASI_FD_CLOSE_OBJECT_RET) => {
+                request.validate::<FdCloseObjectReq>()?;
+                reply.validate::<FdClosedRet>()?;
+                0
+            }
+            (LABEL_WASI_FD_CLOSE_OBJECT, LABEL_WASI_FD_CLOSE_REJECTED) => {
+                request.validate::<FdCloseObjectReq>()?;
+                reply.validate::<FdCloseRejectedRet>()?;
+                28
+            }
+            _ => return Err("close request and reply are different operations".into()),
+        };
+        if request.bytes != [self.fd] || reply.bytes != [self.fd, 0, errno] {
             return Err("close fd or result differs".into());
         }
         Ok(())
@@ -366,35 +383,85 @@ mod tests {
         assert!(!application(&f));
     }
 
+    fn message<M: Message>(bytes: &[u8]) -> Frame<'static>
+    where
+        M::Payload: WirePayload,
+    {
+        Frame {
+            logical_label: M::LOGICAL_LABEL,
+            payload: crate::projection::ProjectedPayload::Wire(M::Payload::SCHEMA_ID),
+            ..frame(bytes)
+        }
+    }
+
+    #[test]
+    fn close_checks_the_compiled_message_and_the_descriptor_result() -> Result<()> {
+        use protocol::*;
+        let file = FileContents::new(7);
+        let request = message::<FdCloseObjectReqMsg>(&[7]);
+        let mut rejected = message::<FdCloseRejectedRetMsg>(&[7, 0, 28]);
+        file.close(&request, &rejected)?;
+        file.close(&request, &message::<FdCloseObjectRetMsg>(&[7, 0, 0]))?;
+        assert!(
+            file.close(&request, &message::<FdCloseRetMsg>(&[7, 0, 0]))
+                .is_err()
+        );
+        rejected.bytes[2] = 0;
+        assert!(file.close(&request, &rejected).is_err());
+        rejected.bytes[2] = 28;
+        rejected.payload = crate::projection::ProjectedPayload::Endpoint(7);
+        assert!(file.close(&request, &rejected).is_err());
+        Ok(())
+    }
+
     #[test]
     fn reconstruct_only_accepted_bytes_across_reopens() -> Result<()> {
+        use protocol::*;
         let mut file = FileContents::new(7);
-        let mut open = frame(&[3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, b'x']);
-        let opened = frame(&[7, 0, 0, 0]);
-        let write = frame(&[7, 3, b'a', b'b', b'c']);
-        let one = frame(&[7, 1, 0, 0]);
+        let mut open = message::<PathOpenReqMsg>(&[3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, b'x']);
+        let opened = message::<PathOpenRetMsg>(&[7, 0, 0, 0]);
+        let write = message::<FdWriteObjectReqMsg>(&[7, 3, b'a', b'b', b'c']);
+        let one = message::<FdWriteObjectRetMsg>(&[7, 1, 0, 0]);
         file.open(&open, &opened, |p| p == b"x")?;
         file.write(&write, &one)?;
         assert_eq!(file.bytes, b"a");
-        assert!(file.write(&write, &frame(&[7, 4, 0, 0])).is_err());
-        assert!(file.write(&write, &frame(&[7, 1, 0, 28])).is_err());
-        assert!(file.write(&write, &frame(&[6, 0, 0, 0])).is_err());
+        assert!(
+            file.write(&write, &message::<FdWriteObjectRetMsg>(&[7, 4, 0, 0]))
+                .is_err()
+        );
+        assert!(
+            file.write(&write, &message::<FdWriteObjectRetMsg>(&[7, 1, 0, 28]))
+                .is_err()
+        );
+        assert!(
+            file.write(&write, &message::<FdWriteObjectRetMsg>(&[6, 0, 0, 0]))
+                .is_err()
+        );
         open.bytes[12] = 1; // append
         file.open(&open, &opened, |p| p == b"x")?;
-        file.write(&write, &frame(&[7, 2, 0, 0]))?;
+        file.write(&write, &message::<FdWriteObjectRetMsg>(&[7, 2, 0, 0]))?;
         assert_eq!(file.bytes, b"aab");
         open.bytes[12] = 0;
         file.open(&open, &opened, |p| p == b"x")?;
-        let read = frame(&[7, 2]);
-        assert!(file.read(&read, &frame(&[7, 0, 0, 2, b'a', b'b'])).is_err());
-        file.read(&read, &frame(&[7, 0, 0, 2, b'a', b'a']))?;
+        let read = message::<FdReadReqMsg>(&[7, 2]);
+        assert!(
+            file.read(&read, &message::<FdReadRetMsg>(&[7, 0, 0, 2, b'a', b'b']))
+                .is_err()
+        );
+        file.read(&read, &message::<FdReadRetMsg>(&[7, 0, 0, 2, b'a', b'a']))?;
         open.bytes[10] = 8; // truncate
-        file.open(&open, &frame(&[0, 0, 2, 0]), |_| false)?;
-        file.read(&read, &frame(&[7, 0, 0, 1, b'b']))?;
+        file.open(&open, &message::<PathOpenRetMsg>(&[0, 0, 2, 0]), |_| false)?;
+        file.read(&read, &message::<FdReadRetMsg>(&[7, 0, 0, 1, b'b']))?;
         assert!(file.open(&open, &opened, |p| p == b"y").is_err());
         file.open(&open, &opened, |p| p == b"x")?;
-        file.read(&read, &frame(&[7, 0, 0, 0]))?;
-        assert!(file.close(&frame(&[7]), &frame(&[6, 0, 0])).is_err());
+        file.read(&read, &message::<FdReadRetMsg>(&[7, 0, 0, 0]))?;
+        assert!(
+            file.close(
+                &message::<FdCloseReqMsg>(&[7]),
+                &message::<FdCloseRetMsg>(&[6, 0, 0])
+            )
+            .is_err()
+        );
         Ok(())
     }
 

@@ -44,7 +44,6 @@ fn snapshot(calls: &[&Call], before: usize) -> Result<Value> {
 }
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let artifact = journal.projection;
     let compiled = &artifact["compiled"];
 
@@ -404,10 +403,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         &allocation,
     )?;
     journal.check_application_data(|id, _| used.contains(&id))?;
-    Ok(
-        json!({"dynamic_protocol":dynamic,"status":"passed","task":"7E","domain_calls":calls.len(),
-        "actual_resource_endpoint_requests":resources,"actual_review_requests":reviews,
-        "simulator_complete":true,"violations":0,"matched_effect_frame_ids":used,
-        "effect_scope":"one-use actual admitted requests and replies; current chapter/reference material; completed matching review receipts at publication"}),
-    )
+    Ok(json!({
+        "actual_resource_endpoint_requests": resources,
+        "actual_review_requests": reviews,
+        "matched_effect_frame_ids": used,
+        "effect_scope": "one-use actual admitted requests and replies; current chapter/reference material; completed matching review receipts at publication",
+    }))
 }

@@ -9,7 +9,6 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
 
     let name =
@@ -203,11 +202,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
         }
     }
-    Ok(
-        json!({"status":"passed","task":"11E","domain_calls":calls.len(),"simulator_complete":true,"violations":0,
-        "actual_jobs":4,"actual_reports":1,"matched_effect_frame_ids":used,
-        "actual_typed_file_requests":file_requests+1,"actual_resource_endpoint_requests":resource_requests,
-        "actual_resource_endpoint_returns":returns,"distinct_machine_overlap_pairs":overlaps,"dynamic_protocol":dynamic,
-        "effect_scope":"unique committed file/resource requests, actual job replies and four-job report; EPF owns source execution and delegation"}),
-    )
+    Ok(json!({
+        "actual_jobs": 4,
+        "actual_reports": 1,
+        "matched_effect_frame_ids": used,
+        "actual_typed_file_requests": file_requests+1,
+        "actual_resource_endpoint_requests": resource_requests,
+        "actual_resource_endpoint_returns": returns,
+        "distinct_machine_overlap_pairs": overlaps,
+        "effect_scope": "unique committed file/resource requests, actual job replies and four-job report; EPF owns source execution and delegation",
+    }))
 }

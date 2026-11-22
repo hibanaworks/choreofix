@@ -36,13 +36,11 @@ const CHAPTERS: [(&str, &str, &str, &str, &str); 4] = [
 ];
 
 pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = history.execution;
     let artifact = history.projection;
     let journal_end = history.row_count();
     let compiled = &artifact["compiled"];
     let actors = history.participants;
 
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     if !history.simulator_complete {
         return Err("incomplete survey score or world violation".into());
     }
@@ -55,7 +53,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     owned: Option<u64>|
      -> Result<(u64, &journal::Frame)> {
         history.take_receive(
-            (role(from)?, role(to)?, &[u64::from(label)]),
+            (history.role(from)?, history.role(to)?, &[u64::from(label)]),
             owned,
             within,
             &mut used,
@@ -108,7 +106,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     return Err("editorial decision differs from the approved material".into());
                 }
                 for (chapter, _, _, _, section) in CHAPTERS {
-                    let logical = role(section)?;
+                    let logical = history.role(section)?;
                     let label = u8::try_from(logical)?;
                     let review =
                         take(section, "EDITOR_IN_CHIEF", label, 0..input.received, None)?.1;
@@ -180,8 +178,8 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     })
                     .max()
                     .map_or(0, |at| at + 1);
-                let from = role("ANALYST_FILE")?;
-                let to = role("FIGURES")?;
+                let from = history.role("ANALYST_FILE")?;
+                let to = history.role("FIGURES")?;
                 Some(
                     journal::one(history.frames.values().filter(|frame| {
                         frame.direction(from, to) && (start..before).contains(&frame.received)
@@ -203,7 +201,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 })
                 .ok_or("survey effect names no chapter")?;
             let (chapter, topic, author, author_file, section) = chapter;
-            let logical = role(section)?;
+            let logical = history.role(section)?;
             let label = u8::try_from(logical)?;
             let (file, owner, request_label, reply_label) = match (agent, tool) {
                 (who, "research_topic") if who == author => (author_file, section, 30, 31),
@@ -272,8 +270,8 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         return Err("peer review differs from the admitted draft".into());
                     }
                     let interval = draft.received + 1..input.received;
-                    let analyst = role("DATA_ANALYST")?;
-                    let reviewer = role("REVIEWER")?;
+                    let analyst = history.role("DATA_ANALYST")?;
+                    let reviewer = history.role("REVIEWER")?;
                     let initial = history.frames.values().any(|f| {
                         f.direction(analyst, reviewer)
                             && f.logical_label == label
@@ -341,10 +339,9 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         return Err("survey requires exactly one publication".into());
     }
     crate::journal::exclusive_use(&intervals)?;
-    Ok(
-        json!({"status":"passed","task":"3H","participants":actors.len(),"domain_calls":effects.len(),
-        "violations":0,"effects":effects,"dynamic_protocol":dynamic,
-        "simulator_complete":history.simulator_complete,
-        "scored_benchmark":false}),
-    )
+    Ok(json!({
+        "participants": actors.len(),
+        "effects": effects,
+        "scored_benchmark": false,
+    }))
 }

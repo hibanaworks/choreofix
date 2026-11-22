@@ -722,8 +722,9 @@ async fn five_wash_guests_complete_the_document_and_reconsider() -> Result<()> {
             let arguments = json!({"section_name":"CHAPTER_3","figure_id":"another-figure"});
             frame["message"]["payload"] = json!(serde_json::to_vec(&arguments)?);
             let (artifact, _) = crate::projection::load(&path)?;
-            let execution = crate::projection::check_dynamic(&artifact, &altered)?;
-            let error = crate::journal::check_effects(&altered, &artifact, &execution)
+            let (execution, frames) = crate::projection::audit(&artifact, &altered)?;
+            let error = crate::journal::read(&altered, &artifact, (&execution, frames))
+                .and_then(|journal| journal.check())
                 .expect_err("a substituted resource request cannot account for the actual effect");
             assert!(
                 error

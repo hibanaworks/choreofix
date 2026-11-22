@@ -10,17 +10,15 @@ use std::{
 type Edge = (&'static str, &'static str, &'static str);
 
 pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = history.execution;
     let artifact = history.projection;
     let journal_end = history.row_count();
     let compiled = &artifact["compiled"];
     if !history.simulator_complete {
         return Err("incomplete 7M score or resource violation".into());
     }
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let mut used = BTreeSet::new();
     let mut take = |(from, to, label): Edge, range: Range<usize>, value: &Value| -> Result<Value> {
-        let (source, target) = (role(from)?, role(to)?);
+        let (source, target) = (history.role(from)?, history.role(to)?);
         let label_id = compiled["labels"][label].as_u64().ok_or("7M message")?;
         let (id, frame) =
             history.take_receive((source, target, &[label_id]), None, range, &mut used)?;
@@ -73,8 +71,8 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 ((file, "DOCUMENT", "revise"), ("DOCUMENT", file, "revised"))
             }
             ("FIGURE_CREATOR", "create_figure", _) => {
-                let source = role("FIGURE_STORE")?;
-                let target = role("FIGURE_FILE")?;
+                let source = history.role("FIGURE_STORE")?;
+                let target = history.role("FIGURE_FILE")?;
                 let mut matched = Vec::new();
                 for (chapter, label) in [("CHAPTER_1", "create_1"), ("CHAPTER_3", "create_3")] {
                     let label_id = compiled["labels"][label]
@@ -161,8 +159,8 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 )?,
             ],
             "fact_check" => {
-                let source = role("DOCUMENT_OWNER")?;
-                let target = role("FACT_FILE")?;
+                let source = history.role("DOCUMENT_OWNER")?;
+                let target = history.role("FACT_FILE")?;
                 let label = compiled["labels"]["fact_outcome"]
                     .as_u64()
                     .ok_or("7M fact outcome label")?;
@@ -301,8 +299,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     {
         return Err("7M publication differs from its actual current evidence".into());
     }
-    Ok(
-        json!({"status":"passed","task":"7M","simulator_complete":true,"violations":0,
-        "dynamic_protocol":dynamic,"effects":checked}),
-    )
+    Ok(json!({
+        "effects": checked,
+    }))
 }

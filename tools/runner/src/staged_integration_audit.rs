@@ -55,11 +55,9 @@ fn input<'a>(
 }
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let journal_end = journal.row_count();
     let compiled = &journal.projection["compiled"];
     let fixture = journal.fixture();
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name).map(u64::from);
     let actors = journal.participants;
 
@@ -80,16 +78,16 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let f = feature(call)?;
         let suffix = ["A", "B", "C"][f];
         let name = FEATURES[f];
-        let developer = role(&format!("{suffix}_FILE"))?;
-        let review_file = role(&format!("{suffix}_REVIEW_FILE"))?;
-        let reviewer = role(&format!("REVIEW_{suffix}"))?;
-        let repo = role("REPO")?;
-        let owner = role("REPO_OWNER")?;
-        let requests = role("MERGE_REQUESTS")?;
-        let environment = role("TEST_ENV")?;
-        let build = role("BUILD_SERVER")?;
-        let ci_owner = role("CI_OWNER")?;
-        let stage = role("STAGING_ENV")?;
+        let developer = journal.role(&format!("{suffix}_FILE"))?;
+        let review_file = journal.role(&format!("{suffix}_REVIEW_FILE"))?;
+        let reviewer = journal.role(&format!("REVIEW_{suffix}"))?;
+        let repo = journal.role("REPO")?;
+        let owner = journal.role("REPO_OWNER")?;
+        let requests = journal.role("MERGE_REQUESTS")?;
+        let environment = journal.role("TEST_ENV")?;
+        let build = journal.role("BUILD_SERVER")?;
+        let ci_owner = journal.role("CI_OWNER")?;
+        let stage = journal.role("STAGING_ENV")?;
         let arguments = call.arguments;
         let agent = call.agent;
         let (at, result) = call.result;
@@ -114,7 +112,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 format!("Implementation{suffix}"),
             ),
             "write_tests" => (
-                role("TEST_FILE")?,
+                journal.role("TEST_FILE")?,
                 environment,
                 format!("TestRequest{suffix}"),
                 format!("FileTested{suffix}"),
@@ -132,25 +130,25 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 format!("Merged{suffix}"),
             ),
             "run_tests" => (
-                role("CI_FILE")?,
+                journal.role("CI_FILE")?,
                 build,
                 format!("CiRequest{suffix}"),
                 format!("FileCiResult{suffix}"),
             ),
             "deploy_service" => (
-                role("RELEASE_FILE")?,
+                journal.role("RELEASE_FILE")?,
                 stage,
                 format!("DeployRequest{suffix}"),
                 format!("Deployed{suffix}"),
             ),
             "validate_staging" => (
-                role("RELEASE_FILE")?,
+                journal.role("RELEASE_FILE")?,
                 stage,
                 format!("ValidateRequest{suffix}"),
                 format!("FileStageResult{suffix}"),
             ),
             "rollback_service" => (
-                role("RELEASE_FILE")?,
+                journal.role("RELEASE_FILE")?,
                 stage,
                 format!("RollbackRequest{suffix}"),
                 format!("RolledBack{suffix}"),
@@ -184,7 +182,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 }
                 for (peer, message) in [
                     (environment, format!("TestCandidate{suffix}")),
-                    (role("TEST_FILE")?, format!("FileTestCandidate{suffix}")),
+                    (
+                        journal.role("TEST_FILE")?,
+                        format!("FileTestCandidate{suffix}"),
+                    ),
                 ] {
                     take_json_frame(
                         (frames, &mut used),
@@ -197,7 +198,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         (frames, &mut used),
                         (
                             repo,
-                            role(&format!("{other}_FILE"))?,
+                            journal.role(&format!("{other}_FILE"))?,
                             &[label(&format!("Interface{suffix}To{other}"))?],
                         ),
                         (result, at, next),
@@ -260,7 +261,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     .received;
                     for peer in ["A_FILE", "B_FILE", "C_FILE", "TEST_ENV", "TEST_FILE"]
                         .into_iter()
-                        .map(role)
+                        .map(|name| journal.role(name))
                     {
                         take_json_frame(
                             (frames, &mut used),
@@ -423,7 +424,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     (frames, &mut used),
                     (
                         build,
-                        role("CI_FILE")?,
+                        journal.role("CI_FILE")?,
                         &[label(&format!("FilePublication{suffix}"))?],
                     ),
                     (published, merge.result.0, call.emitted),
@@ -456,13 +457,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     (result, committed, next),
                 )?;
                 for peer in [
-                    role("A_FILE")?,
-                    role("B_FILE")?,
-                    role("C_FILE")?,
+                    journal.role("A_FILE")?,
+                    journal.role("B_FILE")?,
+                    journal.role("C_FILE")?,
                     environment,
                     reviewer,
                     review_file,
-                    role("TEST_FILE")?,
+                    journal.role("TEST_FILE")?,
                 ] {
                     take_json_frame(
                         (frames, &mut used),
@@ -519,7 +520,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                             == published["data"]["publication_event"]
                 }))?;
                 let readiness = json!({"publication":published,"integrated_publication":published,"ci":own_ci.result.1});
-                let stage_owner = role(["STAGE_OWNER", "STAGE_OWNER_B", "STAGE_OWNER_C"][f])?;
+                let stage_owner =
+                    journal.role(["STAGE_OWNER", "STAGE_OWNER_B", "STAGE_OWNER_C"][f])?;
                 let announced = take_json_frame(
                     (frames, &mut used),
                     (
@@ -534,7 +536,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     (frames, &mut used),
                     (
                         stage,
-                        role("RELEASE_FILE")?,
+                        journal.role("RELEASE_FILE")?,
                         &[label(&format!("FileStagingReady{suffix}"))?],
                     ),
                     (&readiness, announced, accepted.sent),
@@ -599,8 +601,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         take_json_frame(
                             (frames, &mut used),
                             (
-                                role(owners[f])?,
-                                role(successor)?,
+                                journal.role(owners[f])?,
+                                journal.role(successor)?,
                                 &[label("StageHistory")?],
                             ),
                             (&json!(stage_history), at, journal_end),
@@ -623,14 +625,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     returned.received
                 };
                 for peer in [
-                    role("A_FILE")?,
-                    role("B_FILE")?,
-                    role("C_FILE")?,
+                    journal.role("A_FILE")?,
+                    journal.role("B_FILE")?,
+                    journal.role("C_FILE")?,
                     environment,
                     reviewer,
                     review_file,
-                    role("TEST_FILE")?,
-                    role("CI_FILE")?,
+                    journal.role("TEST_FILE")?,
+                    journal.role("CI_FILE")?,
                     ci_owner,
                 ] {
                     take_json_frame(
@@ -678,11 +680,15 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
     }
     crate::review_audit::check_business_frames(journal, used)?;
-    Ok(
-        json!({"verifier_binary_sha256":digest(&std::env::current_exe()?)?,"status":"passed","task":"6H","depth":fixture["depth"],"domain_calls":calls.len(),
-        "carrier_frames":frames.len(),"guest_exits":actors.len(),"direct_file_requests_and_replies":true,
-        "effect_receives_bound_to_checked_occurrences":true,"actual_candidate_review_test_ci_and_staging_receipts":true,
-        "simulator_complete":true,"violations":0,"overlapping_effect_pairs":journal.overlapping_effect_pairs(),
-        "dynamic_protocol":dynamic,"scored_benchmark":false}),
-    )
+    Ok(json!({
+        "verifier_binary_sha256": digest(&std::env::current_exe()?)?,
+        "depth": fixture["depth"],
+        "carrier_frames": frames.len(),
+        "guest_exits": actors.len(),
+        "direct_file_requests_and_replies": true,
+        "effect_receives_bound_to_checked_occurrences": true,
+        "actual_candidate_review_test_ci_and_staging_receipts": true,
+        "overlapping_effect_pairs": journal.overlapping_effect_pairs(),
+        "scored_benchmark": false,
+    }))
 }

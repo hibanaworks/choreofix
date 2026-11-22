@@ -4,6 +4,15 @@ The runner records model requests, tool events, versions and usage. Hibana task
 permissions belong to the projected Endpoints, not this process interface.
 The direct-WASI command currently produces unscored qualification records.
 
+Run `--audit TASK EVENTS` to check a saved trial. The report identifies the
+journal, compiled projection and runtime by hash. Its `dynamic_protocol` field
+gives the EPF verdict, producer count and capture size. Use
+`--audit-protocol EVENTS` on that same journal to inspect the full source
+occurrences and their frame bindings. The effect report gives the observed call
+count and the common simulator's completion result. A trial that ends in a
+legitimate task failure can pass the evidence checks with
+`simulator_complete: false`.
+
 The 13M direct QC port's `lab_quality_boundary::` entry requires all eight
 actual four-Wasm conditions: both initial subjects, depths 0/1/2, reconsideration
 and a normal-delay overlap case. EPF checked their communication, and the task checker matched the recorded

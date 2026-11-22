@@ -333,10 +333,10 @@ async fn run_wash_order(
         .collect::<Result<Vec<_>>>()?;
     let (observed, _) = projection::load(&output.join("events.jsonl"))?;
     assert_eq!(observed, artifact);
-    let audit = projection::check_dynamic(&artifact, &rows)?;
+    let (audit, frames) = projection::audit(&artifact, &rows)?;
     save(&output.join("epf.json"), &audit)?;
-    let history = journal::read(&rows, &artifact, &audit)?;
-    let effects = history.check(crate::microservice_migration_audit::check)?;
+    let history = journal::read(&rows, &artifact, (&audit, frames))?;
+    let effects = history.check()?;
     save(&output.join("effect-receipts.json"), &effects)?;
     if recovery == Some((1, 2)) {
         let failed = journal::one(
@@ -359,8 +359,9 @@ async fn run_wash_order(
         let mut premature = rows.clone();
         let rpc = premature.remove(retry.emitted);
         premature.insert(ready, rpc);
-        let execution = projection::check_dynamic(&artifact, &premature)?;
-        let err = crate::journal::check_effects(&premature, &artifact, &execution)
+        let (execution, frames) = projection::audit(&artifact, &premature)?;
+        let err = journal::read(&premature, &artifact, (&execution, frames))
+            .and_then(|journal| journal.check())
             .expect_err("a previous test request cannot admit a premature retry");
         assert!(err.to_string().contains("missing matching frame"), "{err}");
         drop(premature);
@@ -381,8 +382,9 @@ async fn run_wash_order(
             .as_array_mut()
             .ok_or("score events")?
             .retain(|e| e["result"]["receipt"] != outcome["data"]["receipt"]);
-        let execution = projection::check_dynamic(&artifact, &missing)?;
-        let err = crate::journal::check_effects(&missing, &artifact, &execution)
+        let (execution, frames) = projection::audit(&artifact, &missing)?;
+        let err = journal::read(&missing, &artifact, (&execution, frames))
+            .and_then(|journal| journal.check())
             .expect_err("a dropped RPC and score must leave an unmatched request");
         assert!(
             err.to_string().contains("multiple matching frames")

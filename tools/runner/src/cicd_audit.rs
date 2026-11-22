@@ -18,7 +18,6 @@ fn field(v: &Value) -> Result<u64> {
         .ok_or_else(|| "invalid compiled operation field".into())
 }
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
     let fixture = journal.fixture();
     let actors = journal.participants;
@@ -88,12 +87,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
             match (request.logical_label, reply.logical_label) {
                 (protocol::LABEL_WASI_FD_CLOSE_OBJECT, protocol::LABEL_WASI_FD_CLOSE_REJECTED) => {
-                    request.validate::<protocol::FdCloseObjectReq>()?;
-                    reply.validate::<protocol::FdCloseRejectedRet>()?;
-                    if request.bytes != [fd]
-                        || reply.bytes != [fd, 0, 28]
-                        || serde_json::from_slice::<Value>(&contents.bytes)
-                            .is_ok_and(|v| v == original["arguments"])
+                    contents.close(request, reply)?;
+                    if serde_json::from_slice::<Value>(&contents.bytes)
+                        .is_ok_and(|v| v == original["arguments"])
                     {
                         return Err("rejected file close contains valid assigned arguments".into());
                     }
@@ -103,11 +99,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     protocol::LABEL_WASI_FD_CLOSE_OBJECT,
                     protocol::LABEL_WASI_FD_CLOSE_OBJECT_RET,
                 ) => {
-                    request.validate::<protocol::FdCloseObjectReq>()?;
-                    reply.validate::<protocol::FdClosedRet>()?;
-                    if request.bytes != [fd] || reply.bytes != [fd, 0, 0] {
-                        return Err("accepted close fd or reply differs".into());
-                    }
+                    contents.close(request, reply)?;
                     let arguments: Value = serde_json::from_slice(&contents.bytes)?;
                     let call = one(journal
                         .calls
@@ -220,14 +212,22 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     {
         return Err("unmatched operation/effect/result evidence".into());
     }
-    Ok(
-        json!({"status":"passed","task":"16E","depth":fixture["depth"],"kind":"actual_endpoint_bound_choreofs",
- "scored_benchmark":false,"model_calls":null,"actual_resource_endpoint_requests":3,"actual_resource_endpoint_returns":returns,
- "domain_calls":journal.calls.len(),"accepted_closes":accepted,"rejected_closes":rejected,"completed_files":3,
- "guest_exits":3,"carrier_frames":frames.len(),"notifications":4,"incoming_result_messages":7,
- "simulator_complete":true,"violations":0,"dynamic_protocol":dynamic,
- "effect_scope":"EPF-checked receives, mounted-file bytes, unique actual resource requests/effects/replies, incoming notifications/results and common score"}),
-    )
+    Ok(json!({
+        "depth": fixture["depth"],
+        "kind": "actual_endpoint_bound_choreofs",
+        "scored_benchmark": false,
+        "model_calls": null,
+        "actual_resource_endpoint_requests": 3,
+        "actual_resource_endpoint_returns": returns,
+        "accepted_closes": accepted,
+        "rejected_closes": rejected,
+        "completed_files": 3,
+        "guest_exits": 3,
+        "carrier_frames": frames.len(),
+        "notifications": 4,
+        "incoming_result_messages": 7,
+        "effect_scope": "EPF-checked receives, mounted-file bytes, unique actual resource requests/effects/replies, incoming notifications/results and common score",
+    }))
 }
 
 pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {

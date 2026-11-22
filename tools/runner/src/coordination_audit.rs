@@ -14,7 +14,6 @@ fn number(value: &Value) -> Result<u64> {
 }
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
     let actors = journal.participants;
 
@@ -123,8 +122,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
             match (request.logical_label, reply.logical_label) {
                 (protocol::LABEL_WASI_FD_CLOSE_OBJECT, protocol::LABEL_WASI_FD_CLOSE_REJECTED) => {
-                    request.validate::<protocol::FdCloseObjectReq>()?;
-                    reply.validate::<protocol::FdCloseRejectedRet>()?;
+                    contents.close(request, reply)?;
                     let value = serde_json::from_slice::<Value>(&contents.bytes).ok();
                     let valid = if let Some(original) = assigned {
                         value.as_ref() == Some(&original["arguments"])
@@ -141,7 +139,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                             _ => false,
                         })
                     };
-                    if request.bytes != [fd] || reply.bytes != [fd, 0, 28] || valid {
+                    if valid {
                         return Err("invalid rejected file close".into());
                     }
                     rejected_closes += 1;
@@ -150,11 +148,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     protocol::LABEL_WASI_FD_CLOSE_OBJECT,
                     protocol::LABEL_WASI_FD_CLOSE_OBJECT_RET,
                 ) => {
-                    request.validate::<protocol::FdCloseObjectReq>()?;
-                    reply.validate::<protocol::FdClosedRet>()?;
-                    if request.bytes != [fd] || reply.bytes != [fd, 0, 0] {
-                        return Err("invalid accepted close fd/result".into());
-                    }
+                    contents.close(request, reply)?;
                     let arguments: Value = serde_json::from_slice(&contents.bytes)?;
                     let result = if let Some(tool) = tool {
                         let call = journal::one(journal.calls.values().filter(|c| {
@@ -481,10 +475,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if completed_files.len() != 7 {
         return Err("missing mounted file termination".into());
     }
-    Ok(
-        json!({"status":"passed","task":"4E","domain_calls":journal.calls.len(),"accepted_closes":accepted_closes,
-        "rejected_closes":rejected_closes,"completed_files":completed_files.len(),"received_result_messages":received_result_messages,
-        "simulator_complete":true,"violations":0,"dynamic_protocol":dynamic,
-        "effect_scope":"EPF-checked receives, actual mounted-file bytes, unique admitted values/resource requests/effects/replies, current test candidate and common score"}),
-    )
+    Ok(json!({
+        "accepted_closes": accepted_closes,
+        "rejected_closes": rejected_closes,
+        "completed_files": completed_files.len(),
+        "received_result_messages": received_result_messages,
+        "effect_scope": "EPF-checked receives, actual mounted-file bytes, unique admitted values/resource requests/effects/replies, current test candidate and common score",
+    }))
 }

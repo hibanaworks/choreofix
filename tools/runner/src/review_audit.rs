@@ -116,7 +116,6 @@ pub(super) fn check_business_frames(journal: &Journal, mut matched: BTreeSet<usi
 }
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let projection = journal.projection;
     let journal_end = journal.row_count();
     let fixture = journal.fixture();
@@ -318,11 +317,19 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         .iter()
         .map(|call| call.target())
         .collect::<Result<Vec<_>>>()?;
-    Ok(
-        json!({"wire_validation":"compiled wire membership, review contracts and EPF source-execution interpretation","status":"passed","task":"6E","kind":"completed_actual_wasi_review_trace","scored_benchmark":false,
-        "depth":fixture["depth"],"carrier_frames":frames.len(),"domain_calls":calls.len(),"actual_resource_endpoint_requests":repository_calls,
-        "repository_endpoint_lifetime":"one initial loan, retained by its owner until run end","actual_review_requests":reviews,"guest_exits":actors.len(),"simulator_complete":true,
-        "violations":0,"overlapping_effect_pairs":journal.overlapping_effect_pairs(),"review_targets":targets,
-        "direct_file_requests_and_replies":true,"effect_receives_bound_to_checked_occurrences":true,"dynamic_protocol":dynamic}),
-    )
+    Ok(json!({
+        "wire_validation": "compiled wire membership, review contracts and EPF source-execution interpretation",
+        "kind": "completed_actual_wasi_review_trace",
+        "scored_benchmark": false,
+        "depth": fixture["depth"],
+        "carrier_frames": frames.len(),
+        "actual_resource_endpoint_requests": repository_calls,
+        "repository_endpoint_lifetime": "one initial loan, retained by its owner until run end",
+        "actual_review_requests": reviews,
+        "guest_exits": actors.len(),
+        "overlapping_effect_pairs": journal.overlapping_effect_pairs(),
+        "review_targets": targets,
+        "direct_file_requests_and_replies": true,
+        "effect_receives_bound_to_checked_occurrences": true,
+    }))
 }

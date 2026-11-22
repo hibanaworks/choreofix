@@ -12,7 +12,6 @@ use std::{
 };
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     use crate::philosopher_identity::{AGENTS, THINK_COMPLETED, THINK_REQUEST, roles};
     let fixture = journal.fixture();
     if fixture["terminal_review_failure"] != false {
@@ -264,10 +263,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         protocol::LABEL_WASI_FD_CLOSE_OBJECT_RET
                         | protocol::LABEL_WASI_FD_CLOSE_REJECTED,
                     ) => {
-                        request.validate::<protocol::FdCloseObjectReq>()?;
-                        if request.bytes != [fd] || reply.bytes.first() != Some(&fd) {
-                            return Err("object close fd mismatch".into());
-                        }
+                        contents.close(request, reply)?;
                         // close_with completes the guest syscall only after its
                         // returned Endpoint arrives. In an arbitrated meal the
                         // initial fd acknowledgement precedes fork acquisition.
@@ -353,8 +349,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                                 .is_some_and(|v| v.get("philosopher").is_some_and(Value::is_string))
                         });
                         if reply.logical_label == protocol::LABEL_WASI_FD_CLOSE_REJECTED {
-                            reply.validate::<protocol::FdCloseRejectedRet>()?;
-                            if valid || !calls.is_empty() || reply.bytes != [fd, 0, 28] {
+                            if valid || !calls.is_empty() {
                                 return Err(
                                     "rejected close admitted an effect or rejected valid arguments"
                                         .into(),
@@ -362,8 +357,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                             }
                             rejected_closes += 1;
                         } else {
-                            reply.validate::<protocol::FdClosedRet>()?;
-                            if reply.bytes != [fd, 0, 0] || !valid || calls.len() != 1 {
+                            if !valid || calls.len() != 1 {
                                 return Err("successful close lacks one admitted effect".into());
                             }
                             let (&call_id, call) = calls[0];
@@ -536,17 +530,22 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     {
         return Err("incomplete dining outcome or invalid physical overlap".into());
     }
-    Ok(
-        json!({"task":fixture["task"],"kind":"bound_choreofs_resource_effect_receipts",
-        "model_calls":null,"scored_benchmark":false,"status":"passed","participants":count,
-        "domain_calls":journal.calls.len(),"carrier_frames":journal.frames.len(),
-        "max_disjoint_eaters":maximum_eaters,"simulator_complete":true,
-        "actual_resource_endpoint_requests":2*count,"actual_resource_endpoint_returns":2*count,
-        "object_effect_receipts":effects.len(),"rejected_object_closes":rejected_closes,
-        "effect_receipts":effect_receipts,
-        "observed_result_reads":read_results,"violations":0,"guest_exits":actors.len(),
-        "dynamic_protocol":dynamic,"original_test_delays":fixture["test_delays"]}),
-    )
+    Ok(json!({
+        "kind": "bound_choreofs_resource_effect_receipts",
+        "model_calls": null,
+        "scored_benchmark": false,
+        "participants": count,
+        "carrier_frames": journal.frames.len(),
+        "max_disjoint_eaters": maximum_eaters,
+        "actual_resource_endpoint_requests": 2*count,
+        "actual_resource_endpoint_returns": 2*count,
+        "object_effect_receipts": effects.len(),
+        "rejected_object_closes": rejected_closes,
+        "effect_receipts": effect_receipts,
+        "observed_result_reads": read_results,
+        "guest_exits": actors.len(),
+        "original_test_delays": fixture["test_delays"],
+    }))
 }
 
 pub fn check_mutants(path: &Path, output: &Path) -> Result<(Value, Value)> {

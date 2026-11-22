@@ -437,7 +437,7 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
         } else {
             record.audit("16M")?
         };
-        assert_eq!(audit["dynamic"]["status"], "passed");
+        assert_eq!(audit["dynamic_protocol"]["status"], "passed");
         assert_eq!(audit["runtime_binary_sha256"], runtime_sha);
         assert_eq!(audit["simulator_complete"], complete);
         assert_eq!(
@@ -452,7 +452,7 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
             "case": case,
             "effects": expected_effects,
             "simulator_complete": complete,
-            "captured_records": audit["dynamic"]["captured_records"],
+            "captured_records": audit["dynamic_protocol"]["captured_records"],
             "events_sha256": digest(&directory.join("events.jsonl"))?,
             "result_sha256": digest(&directory.join("result.json"))?,
             "audit_sha256": digest(&directory.join("audit.json"))?,

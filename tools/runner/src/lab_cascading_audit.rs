@@ -1,6 +1,6 @@
 //! Bind 13H effects to committed file and instrument requests and actual replies.
+use crate::evidence::Result;
 use crate::journal::{Journal, ScoreMatches};
-use crate::{evidence::Result, journal};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, ops::Range};
 
@@ -8,23 +8,16 @@ type Edge = (&'static str, &'static str, &'static str);
 type Instrument = (&'static str, &'static str, &'static str, &'static str);
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let artifact = journal.projection;
     let journal_end = journal.row_count();
     let compiled = &artifact["compiled"];
     let actors = journal.participants;
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name).map(u64::from);
-    let journal::Journal {
-        calls,
-        simulator_complete,
-        ..
-    } = journal;
 
     let mut used = BTreeSet::new();
     let mut relevant = BTreeSet::new();
     let mut take = |(from, to, msg): Edge, interval: Range<usize>| -> Result<(usize, Value)> {
-        let key = (role(from)?, role(to)?, label(msg)?);
+        let key = (journal.role(from)?, journal.role(to)?, label(msg)?);
         relevant.insert(key);
         let (_, frame) =
             journal.take_receive((key.0, key.1, &[key.2]), None, interval, &mut used)?;
@@ -331,7 +324,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let (at, terminal) = terminal.ok_or("missing actual scientific verdict")?;
     let complete = terminal["success"] == true;
     if inspection.is_none()
-        || *simulator_complete != complete
+        || journal.simulator_complete != complete
         || complete != final_validation.is_some()
         || final_validation.is_some_and(|(validation, result)| {
             validation <= at
@@ -365,9 +358,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         terminal
     };
     journal.check_receipt_edges(&relevant, &used)?;
-    Ok(
-        json!({"status":"passed","task":"13H","domain_calls":calls.len(),"violations":0,
-        "simulator_complete":complete,"terminal_result":expected,"guest_exits":actors.len(),
-        "effect_receives_bound_to_checked_occurrences":true,"dynamic_protocol":dynamic,"scored_benchmark":false}),
-    )
+    Ok(json!({
+        "terminal_result": expected,
+        "guest_exits": actors.len(),
+        "effect_receives_bound_to_checked_occurrences": true,
+        "scored_benchmark": false,
+    }))
 }

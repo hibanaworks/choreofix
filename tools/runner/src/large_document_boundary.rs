@@ -815,8 +815,8 @@ async fn publication_case(
     let rows = journal::records(&events)?;
     let (artifact, _) = projection::load(&events)?;
     let compiled = &artifact["compiled"];
-    let dynamic = projection::check_dynamic(&artifact, &rows)?;
-    let journal = journal::read(&rows, &artifact, &dynamic)?;
+    let (dynamic, frames) = projection::audit(&artifact, &rows)?;
+    let journal = journal::read(&rows, &artifact, (&dynamic, frames))?;
     let scores = journal.scored_events;
     let complete = true;
     let effects = 22
@@ -834,7 +834,7 @@ async fn publication_case(
     assert_eq!(scores.len(), effects);
     assert_eq!(journal.calls.len(), effects);
     assert_eq!(journal.simulator_complete, complete);
-    let checked = journal.check(crate::large_document_audit::check)?;
+    let checked = journal.check()?;
     let correspondence = &checked["correspondence"];
     let fact_checks = checked["fact_checks"].as_array().ok_or("checked facts")?;
     let review_verdicts = checked["review_verdicts"]

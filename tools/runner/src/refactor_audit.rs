@@ -86,10 +86,8 @@ fn checked(value: &Value, module: &str, hash: &str) -> Result<()> {
     Ok(())
 }
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let projection = journal.projection;
     let c = &projection["compiled"];
-    let role = |name: &str| crate::projection::named_id(&c["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&c["labels"], name).map(u64::from);
     let actors = journal.participants;
 
@@ -108,7 +106,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut used = BTreeSet::new();
     for (suffix, module) in [("A", "module_a"), ("B", "module_b")] {
         let candidate_label = label(&format!("Candidate{suffix}"))?;
-        let (repo, owner) = (role("REPO")?, role("REPO_OWNER")?);
+        let (repo, owner) = (journal.role("REPO")?, journal.role("REPO_OWNER")?);
         let snapshot = one(frames.values().filter(|f| {
             f.direction(repo, owner) && u64::from(f.logical_label) == candidate_label
         }))?;
@@ -181,14 +179,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         };
         let (from, to, request, reply) = match tool {
             "design_proposal" => (
-                role("ARCH_FILE")?,
-                role("ARCHITECT")?,
+                journal.role("ARCH_FILE")?,
+                journal.role("ARCHITECT")?,
                 format!("Design{suffix}"),
                 format!("Designed{suffix}"),
             ),
             "refactor_code" => (
-                role(&format!("{suffix}_FILE"))?,
-                role("REPO")?,
+                journal.role(&format!("{suffix}_FILE"))?,
+                journal.role("REPO")?,
                 if module == "SHARED_LIBRARY" {
                     format!("RefactorShared{suffix}")
                 } else {
@@ -201,20 +199,20 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 },
             ),
             "code_review" => (
-                role("REVIEW_FILE")?,
-                role("REVIEWER")?,
+                journal.role("REVIEW_FILE")?,
+                journal.role("REVIEWER")?,
                 format!("ReviewRequest{suffix}"),
                 format!("FileReviewed{suffix}"),
             ),
             "run_tests" => (
-                role("TEST_FILE")?,
-                role("TEST_ENV")?,
+                journal.role("TEST_FILE")?,
+                journal.role("TEST_ENV")?,
                 format!("TestRequest{suffix}"),
                 format!("FileTested{suffix}"),
             ),
             "merge_code" => (
-                role(&format!("{suffix}_FILE"))?,
-                role("REPO_OWNER")?,
+                journal.role(&format!("{suffix}_FILE"))?,
+                journal.role("REPO_OWNER")?,
                 format!("Merge{suffix}"),
                 format!("Merged{suffix}"),
             ),
@@ -256,7 +254,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "code_review" | "run_tests" => {
                 let hash = candidate(calls, module, call.started.0)?;
                 checked(value, module, &hash)?;
-                let repo = role("REPO_OWNER")?;
+                let repo = journal.role("REPO_OWNER")?;
                 let ready_label = label(&format!(
                     "Ready{}{suffix}",
                     if tool == "code_review" {
@@ -278,7 +276,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     (frames, &mut used),
                     (
                         to,
-                        role("REPO_OWNER")?,
+                        journal.role("REPO_OWNER")?,
                         &[label(&format!(
                             "{}{suffix}",
                             if tool == "code_review" {
@@ -293,8 +291,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 take_json_frame(
                     (frames, &mut used),
                     (
-                        role("REPO_OWNER")?,
-                        role(&format!("{suffix}_FILE"))?,
+                        journal.role("REPO_OWNER")?,
+                        journal.role(&format!("{suffix}_FILE"))?,
                         &[label(&format!(
                             "{}Feedback{suffix}",
                             if tool == "code_review" {
@@ -360,8 +358,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 let publication = take_json_frame(
                     (frames, &mut used),
                     (
-                        role("REPO_OWNER")?,
-                        role("REPO")?,
+                        journal.role("REPO_OWNER")?,
+                        journal.role("REPO")?,
                         &[label(&format!("Publication{suffix}"))?],
                     ),
                     (&admitted, input.received, call.emitted),
@@ -372,8 +370,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 take_json_frame(
                     (frames, &mut used),
                     (
-                        role("REPO")?,
-                        role("REPO_OWNER")?,
+                        journal.role("REPO")?,
+                        journal.role("REPO_OWNER")?,
                         &[label(&format!("Published{suffix}"))?],
                     ),
                     (value, at, usize::MAX),
@@ -382,13 +380,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             _ => unreachable!(),
         }
     }
-    let owner = role("REPO_OWNER")?;
+    let owner = journal.role("REPO_OWNER")?;
     for (peer, exit, status) in [
         ("REVIEWER", "ReviewExit", Some(0i32.to_be_bytes())),
         ("TEST_ENV", "TestExit", Some(0i32.to_be_bytes())),
         ("REPO", "RepoExit", None),
     ] {
-        let peer = role(peer)?;
+        let peer = journal.role(peer)?;
         let exit = label(exit)?;
         let frame = one(journal
             .application_data()
@@ -400,13 +398,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         used.insert(frame.sent);
     }
     journal.check_application_data(|_, frame| used.contains(&frame.sent))?;
-    Ok(
-        json!({"status":"passed","task":"4M","domain_calls":calls.len(),"violations":0,"simulator_complete":true,
-        "actual_code_hashes_checked":true,"publication_uses_completed_current_review_and_tests":true,
-        "effect_receives_bound_to_checked_occurrences":true,"guest_exits":5,
-        "compiled_projection_sha256":projection["projection_sha256"],"runtime_binary_sha256":projection["runtime_binary_sha256"],
-        "dynamic_protocol":dynamic,"scored_benchmark":false}),
-    )
+    Ok(json!({
+        "actual_code_hashes_checked": true,
+        "publication_uses_completed_current_review_and_tests": true,
+        "effect_receives_bound_to_checked_occurrences": true,
+        "guest_exits": 5,
+        "scored_benchmark": false,
+    }))
 }
 
 /// Data/effect counterexamples reuse this capture's one EPF check.

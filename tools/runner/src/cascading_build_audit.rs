@@ -14,7 +14,6 @@ use std::{
 };
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let artifact = journal.projection;
     let compiled = &artifact["compiled"];
     let agents = ["BUILDER_A", "BUILDER_B", "BUILDER_C"];
@@ -679,12 +678,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
     }
     journal.check_application_data(|id, _| used.contains(&id))?;
-    Ok(
-        json!({"dynamic_protocol_checked":true,"status":"passed","task":"10M","domain_calls":calls.len(),"violations":0,
-        "simulator_complete":simulator_complete,
-        "matched_effect_frame_ids":used,"matched_typed_file_requests":file_requests,"dynamic_protocol":dynamic,
-        "effect_scope":"unique actual admitted, resource, test, candidate and link occurrences; editing Endpoint return before link"}),
-    )
+    Ok(json!({
+        "matched_effect_frame_ids": used,
+        "matched_typed_file_requests": file_requests,
+        "effect_scope": "unique actual admitted, resource, test, candidate and link occurrences; editing Endpoint return before link",
+    }))
 }
 
 /// Flip the outcome of each recorded shell choice using the offer the guest received.

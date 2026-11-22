@@ -436,9 +436,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             disposition = Some(decision);
         }
     }
-    Ok(
-        json!({"status":"passed","task":"15E","simulator_complete":true,"violations":0,
-        "domain_calls":evidence.len(),"effects":evidence,"captured_records":journal.execution["captured_records"],
-        }),
-    )
+    Ok(json!({
+        "effects": evidence,
+    }))
 }

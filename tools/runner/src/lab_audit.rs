@@ -45,9 +45,7 @@ fn frame<'a>(
     Ok(frame)
 }
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let dynamic = journal.execution;
     let compiled = &journal.projection["compiled"];
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name).map(u64::from);
     let actors = journal.participants;
 
@@ -243,7 +241,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
         let admitted = frame(
             (frames, &mut used),
-            (role(file)?, role(native)?, label(request)?),
+            (journal.role(file)?, journal.role(native)?, label(request)?),
             (args, 0, call.emitted),
         )?;
         if admitted.received >= call.emitted {
@@ -252,7 +250,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         if let (Some(resource), Some(operation)) = (resource, operation) {
             let received = frame(
                 (frames, &mut used),
-                (role(native)?, role(resource)?, label(operation)?),
+                (
+                    journal.role(native)?,
+                    journal.role(resource)?,
+                    label(operation)?,
+                ),
                 (&packet, admitted.received, call.emitted),
             )?;
             if received.received >= call.emitted {
@@ -262,13 +264,21 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
             frame(
                 (frames, &mut used),
-                (role(resource)?, role(native)?, label(reply)?),
+                (
+                    journal.role(resource)?,
+                    journal.role(native)?,
+                    label(reply)?,
+                ),
                 (value, ended, usize::MAX),
             )?;
         }
         frame(
             (frames, &mut used),
-            (role(native)?, role(file)?, label(file_reply)?),
+            (
+                journal.role(native)?,
+                journal.role(file)?,
+                label(file_reply)?,
+            ),
             (value, ended, usize::MAX),
         )?;
         let mut score_args = args.clone();
@@ -362,7 +372,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     ] {
         let material = frame(
             (frames, &mut used),
-            (role(from)?, role(to)?, label(message)?),
+            (journal.role(from)?, journal.role(to)?, label(message)?),
             (value, after, before),
         )?;
         if material.received >= before {
@@ -371,16 +381,18 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     journal.check_application_data(|_, f| used.contains(&f.sent))?;
     for (owner, message) in [("SPEC_OWNER", "SpecLoan"), ("CENT_OWNER", "CentLoan")] {
-        let (owner, init, message) = (role(owner)?, role("INIT")?, label(message)?);
+        let (owner, init, message) = (journal.role(owner)?, journal.role("INIT")?, label(message)?);
         one(frames
             .values()
             .filter(|f| f.direction(owner, init) && u64::from(f.logical_label) == message))?;
     }
-    Ok(
-        json!({"status":"passed","task":"13E","domain_calls":calls.len(),"violations":0,"simulator_complete":true,
-        "scientific_receipts_match_actual_completed_inputs":true,"effect_receives_bound_to_checked_occurrences":true,
-        "actual_instrument_endpoint_returns":2,"guest_exits":3,"dynamic_protocol":dynamic,"scored_benchmark":false}),
-    )
+    Ok(json!({
+        "scientific_receipts_match_actual_completed_inputs": true,
+        "effect_receives_bound_to_checked_occurrences": true,
+        "actual_instrument_endpoint_returns": 2,
+        "guest_exits": 3,
+        "scored_benchmark": false,
+    }))
 }
 #[cfg(test)]
 pub fn check_mutants(path: &Path, output: &Path) -> Result<(Value, Value)> {
