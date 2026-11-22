@@ -297,10 +297,9 @@ the two assigned physical resources to each simulator call and its replies.
 It checks that both resources received the submitted arguments before the
 call and that each reply was sent after the simulator returned its result.
 The task-specific code still checks the identity and contents of the artifact.
-At runner revision \texttt{4fcaeb9}, the 34 task checker files contain
-14,741 lines, down from 19,993. This includes 1,211 lines
-in functions that generate or run record mutations. The 34 separate
-boundary-test files contain another 15,021 lines, compiled only for tests.
+At runner revision \texttt{beba55a}, the 34 task checker files contain
+14,684 lines, down from 19,993. This includes code for record mutations.
+The 34 separate boundary-test files contain another 15,023 lines, compiled only for tests.
 These counts include comments and blank lines. The common reader and EPF
 also contribute to a verdict. Rejection of a changed journal demonstrates sensitivity to
 that change. For instance, in the saved 8M run the wire frame numbered 584

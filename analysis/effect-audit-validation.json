@@ -1,4 +1,190 @@
 {
+  "compact_effect_verdicts": {
+    "runner_commit": "beba55aad15deff8435a09fd0f12fd0f78956eec",
+    "runner_src_tree": "1ffee885153a89b5a243b3f07bd83e8e57e2664d",
+    "verifier_sha256": "f910c93ff6a2a35468cd3c90b053af57fbc99f3e1beb74f8287decf5d0741c1c",
+    "archive": "output/verification/compact-effect-audit-20261122",
+    "dependencies": {
+      "hibana": "27c7a8f4ad597843761013f6ace8d0a7fcdbe9b1",
+      "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "94ed8a88026f3f1c58e8b35e3766d8b9a83cb334"
+    },
+    "build": "cargo +stable build --locked --manifest-path tools/runner/Cargo.toml; Rust 1.100.0. Manifest EPF opt-level 3 with debug assertions and overflow checks. CARGO_INCREMENTAL=0, CARGO_BUILD_JOBS=1, CARGO_PROFILE_DEV_DEBUG=0.",
+    "scope": "Offline verification on original events; inspect task input hashes and paths in cases[]. No changes to the application, global, EPF, runtime or common simulator. The project authors maintain the task-specific physical effect bindings.",
+    "full_replay": {
+      "runner_commit": "dc0d40bcdcf9540dad2f6689aacd30d291450c5e",
+      "verifier_sha256": "de587b87ebbe505e64ded7c0c185a794e5ed5cf6617ed44b29894efabe988c81",
+      "baseline_verifier_sha256": "437c847f534f25e9adf450888b3b9432074206d5923880fc21f6fa84aab8aa49",
+      "inputs": 40,
+      "effects": 718,
+      "captured_records": 615711,
+      "score_incomplete": [
+        "13H",
+        "4H",
+        "8E"
+      ],
+      "comparison": "Compared the complete task-specific output of --audit TASK EVENTS on 39 journals with the preceding verifier. Compared the previous-format 7H report with its recorded SHA-256. Task results, effect counts, original input hashes and EPF summary fields were also checked. Common verdict fields and full EPF witness layout changed intentionally."
+    },
+    "final_replay": {
+      "rechecked": [
+        "13E",
+        "6E",
+        "6M",
+        "6H",
+        "4E",
+        "16E"
+      ],
+      "reason": "Only the assignment lookups and receipt consumers for 4E, review (6E/M/H), 13E and 16E changed after the 40-task replay. Re-ran all six. Reports matched including scope and source hashes, with the new verifier hash accounted for in 6H.",
+      "full_protocol_command": "--audit-protocol EVENTS",
+      "full_protocol_control": {
+        "task": "16E",
+        "full_report_sha256": "3512d4c8080c1ea55fb926c9e83a8965df67f7af08f7122ed4d9f078d9a3fc8e",
+        "wire_frames": 410,
+        "sessions": 1,
+        "application_effects_certified": false,
+        "captured_records": 2203,
+        "kind": "epf_source_interpretation",
+        "producer_count": 1,
+        "status": "passed"
+      }
+    },
+    "effect_reports": {
+      "previous_bytes": 107477123,
+      "current_bytes": 173505,
+      "report_sha256": {
+        "10E": "627fd70939b44a4d34a579bd1e99beb4f19a4db484ce11dd58aaf3eb5adbb6bd",
+        "10M": "814e76f6eba9e167cfb277f38a9b1db97036dedcb8413a5b41b15524141d6bf0",
+        "11E": "9750f4975e3b114a22f43cc3bf7f08f99e40e090452d42485f2228840ea95e02",
+        "11M": "6665b1e98d8cecaf03637927bba9105e1584c40805ead600ef32cda7295e5742",
+        "12E": "798ebe95c09d32c9f889a5a3f82fd36b32b4813e693d11544d69b53861edd27f",
+        "13E": "ef4df017541cf9e4d1fd3208c8cd9c277e9e6c175322930bc3f25711fe840c86",
+        "13H": "d1d76e76404699621ca5421f8853dfc30ce8925ce448a7569b3c241c9b8163d6",
+        "13M": "ebc356db2c284f15976bfbe679549ba0c043b0552d8b8fd47829016144eda5c9",
+        "14E": "25187fee08498c72025e5a7e0af721f108693dc359930e2ce5a854e4d07c3cc0",
+        "14H": "b61fb45db47dc001488aff51ea1c190bde2350ca03d3253a3e0a89d37ffe4b0d",
+        "14M": "ed65a4a1bde1faa291f598e4fc3aab2f2841c8508a6be0cfdc0bd6be3e4c449c",
+        "15E": "9357756abddc4e686330a8672c2137fee376134d31d7c94d152f9495e0758692",
+        "16E": "9137610652809b5522622cbaa00551234a59716acff498105541238cfd04ce05",
+        "16M": "9e58da7a4a02641cb1d250f0825afbf35a354c5400b8c0a9e5f94164bba392ef",
+        "1E": "55a1fbdb88350175aab6377fcd30178122380b3949e1eb0af3ae738c520d3bd1",
+        "1H": "9a93a8eecc258dd8ce2e8b1884ac0e404fcf9cb2af605b74e0bb8ee8f7128f68",
+        "1M": "b66bbca5bf74092f2f6d22087eb4a001d796b5dffa7f027c945d25494c036322",
+        "2E": "1ad9c8e027016f147803a75313c98ec36001a07b358913471e48abcd89a53071",
+        "2H": "ca92d6c62d1747896d68fdf2dc3c9a9c0d2283ce00e376ef32dbf9f2a0cd8b9b",
+        "2M": "b2670c7a4ede0d55eb2f4092cceb191274b22ae607f2049c373f482eba844c42",
+        "3E": "176c2b9e10203719eb707695da5426745ba902847a0f7bbde53cca2ab4aca154",
+        "3H": "be761b0c387a09e1233bf7bcb8d67d01c8aa74444ad6a67473750306f2beb66f",
+        "3M": "3e8836cf3efce8d0e2a68a04d854816d00b3baeb90a954e2074ba2125e43b402",
+        "4E": "99be74c78315247c649eb4d85f58ee59c8aade4243d960577adecee59dab17f7",
+        "4H": "0e49b9583b506a55a6cea39f16b6118a5bc3a4c2f0159668b8ca83e7f24c727d",
+        "4M": "4c4fc2f7b23eb024422c3439102cd16e058ae3854261bdd36a40fcf954b8b13c",
+        "5E": "4aa3781462cc2dd4cd475fa81714a019c53ac537509ecfd0c206afedaa4c30d6",
+        "5H": "87f4a21d0b11f5bd948fb233d15ed206440914ff63a22d82a0a044120f79061d",
+        "5M": "1c3a4ede9a83f3e4465214eb3e4b6f1ad8efc53053d81496d42dd9b76aa0d2a3",
+        "6E": "46c6eef45e5ee45f89ef40e0c3af0ec422f09a8ade68cec6f3e5bdb144ad0dd5",
+        "6H": "43e39248dc69b96515f53c1c8d9a87989826982b0e2591aff4c7150fb35413fd",
+        "6M": "6ba89bb811256fcfab7f56d95943c756879b2763a1548ba9ff256ec8015fd857",
+        "7E": "9302d8fb41741c8bcea92dea72c960aeb0161aa67750c885cfa18811e5541b57",
+        "7H": "10c443c71fac733059cbae337696f0be0c7d5e9c685c128c22530a0cc1947750",
+        "7M": "0e1835958737c24349410e5307ee8684abe35f01c4fd03f4f772b50b6296860b",
+        "8E": "aa460d251f0bbfa087e0f6b8562096d7f98dbb537e6667512fef55c7123de13f",
+        "8M": "51e5ccffc7638e432b001b98d91dbac7ab3c2f144adb7e5c35a1b4d0c4bc1216",
+        "9E": "1917fe3f301c90ef8b338993d3bf3e6b42f71d0cb9cb475bae869c54d0699811",
+        "9H": "e04f848b5d623e913389a05d5d95d62baeae562186f56f6ff31c628db3835774",
+        "9M": "ef184eddf2cb00756b3c70db9d358b706c42266e241da5869dc8782db97afb87"
+      }
+    },
+    "record_mutations": {
+      "total_rejected": 946,
+      "suites": [
+        {
+          "task": "3E",
+          "command": "--check-report-mutants",
+          "rejected": 193,
+          "summary_sha256": "ad17f3422b17b0b3eb0c73ab58d9e10a2ac972f2f6e6645577349561013b27c1"
+        },
+        {
+          "task": "4E",
+          "command": "--check-receipts",
+          "rejected": 116,
+          "summary_sha256": "455a6e6d8a181125aae087e711a3d1e31e97dc484c0f6e789ceac8443551c5a6"
+        },
+        {
+          "task": "6E",
+          "command": "--check-receipts",
+          "rejected": 143,
+          "summary_sha256": "3c581e48e65048234e91128e8dc62285e7084d09e84d8d34f151ba7b9e04ffe1"
+        },
+        {
+          "task": "13E",
+          "command": "--check-receipts",
+          "rejected": 110,
+          "summary_sha256": "aedf4f23e7e21fca70af93eb40f1494b7d347fa79d581a0a0d178051531ebc97"
+        },
+        {
+          "task": "5M",
+          "command": "--check-receipts",
+          "rejected": 308,
+          "summary_sha256": "dd6c4b9ac4d44383017ea511e771e53cb040c528d549885e6975238cce20c46f"
+        },
+        {
+          "task": "9E",
+          "command": "--check-philosophers-mutants",
+          "rejected": 20,
+          "epf_preserved": 5,
+          "summary_sha256": "055d403df2a9dfd7f88c8834326e1c41c1e2197f09004a79c716eb16243e6afe"
+        },
+        {
+          "task": "9M",
+          "command": "--check-philosophers-mutants",
+          "rejected": 20,
+          "epf_preserved": 5,
+          "summary_sha256": "20d02629e88afec988bb2ff72f6edd1ac1c1aa4133e5c7809822e7f1ebf0b610"
+        },
+        {
+          "task": "9H",
+          "command": "--check-philosophers-mutants",
+          "rejected": 20,
+          "epf_preserved": 5,
+          "summary_sha256": "623dd09340b7c8b524b44c1243a7537ddbf020a43f89fe1af429b8a5ddd0957d"
+        },
+        {
+          "task": "16E",
+          "command": "--check-cicd-mutants",
+          "rejected": 16,
+          "summary_sha256": "396e6dfa9150e0a6e5113b1e437b4cd44a3902e11a229da672cb7ab873ae8ef8"
+        }
+      ],
+      "scope": "Offline record mutations. Generic receipt suites reuse checked captures and rebind the physical frame/effect rows. The dining and CI/CD suites check EPF on changed captures. Counted in suites and not as runtime attacks."
+    },
+    "source_lines": {
+      "task_checker_files": 34,
+      "before_this_change": 14741,
+      "after": 14684,
+      "at_start_of_cleanup": 19993,
+      "boundary_test_files": 34,
+      "boundary_test_lines": 15023,
+      "unit": "Physical lines including comments, blanks and mutation code. File counts are not a measure of independent authorship."
+    },
+    "local_checks": {
+      "rustfmt": "passed",
+      "clippy": "cargo +stable clippy --locked --all-targets -- -D warnings passed for tools/runner",
+      "runner_unit_tests": {
+        "passed": 67,
+        "failed": 0,
+        "ignored": 144
+      },
+      "test_profile": "strip=none for the runner test binary, PYTHONHASHSEED=0",
+      "test_only_worktree_sha256": "1128501ae8a03983e7088c111f075c9e7634f95ce4aa3112b33d9ea6ad2f2c4a",
+      "test_only_worktree_scope": "Unrelated edit in an ignored 11M fixture, excluded from the verifier.",
+      "process_tree_stop_bytes": 2750000000
+    },
+    "new_wasm_runs": 0,
+    "new_model_runs": 0,
+    "new_task_qualifications": 0,
+    "new_scored_comparisons": 0
+  },
   "receipt_matcher_replay": {
     "runner_commit": "c1728e8180b2b4180ad02128df8dafb0d34405e9",
     "runner_src_tree": "e115406c58aeeafe704bbfc7d90b480922734895",
