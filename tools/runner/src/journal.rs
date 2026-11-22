@@ -442,6 +442,13 @@ impl<'a> Journal<'a> {
         &self,
         verify: impl Fn(&[Value]) -> Result<Value>,
     ) -> Result<Vec<Value>> {
+        // 10M retries any ineligible shell name. Changing one such name to
+        // another can preserve the entire outcome; change eligibility instead.
+        let mut repair_choices = if self.fixture()["task"] == "10M" {
+            crate::cascading_build_audit::repair_choice_mutations(self)?
+        } else {
+            BTreeMap::new()
+        };
         let mut frames = self.application_data().peekable();
         let first = *frames.peek().ok_or("no application frames to mutate")?.0;
         let mut verdicts = Vec::new();
@@ -449,28 +456,32 @@ impl<'a> Journal<'a> {
             let is_target = |row: &Value| {
                 row["message"]["type"] == "protocol_frame" && row["message"]["frame_id"] == id
             };
-            let altered = match frame.value() {
-                Ok(Value::Object(mut fields)) => {
-                    if fields
-                        .insert("unadmitted_value".into(), json!(true))
-                        .is_some()
-                    {
-                        return Err("baseline already contains the mutation marker".into());
+            let altered = if let Some(bytes) = repair_choices.remove(&id) {
+                bytes
+            } else {
+                match frame.value() {
+                    Ok(Value::Object(mut fields)) => {
+                        if fields
+                            .insert("unadmitted_value".into(), json!(true))
+                            .is_some()
+                        {
+                            return Err("baseline already contains the mutation marker".into());
+                        }
+                        serde_json::to_vec(&fields)?
                     }
-                    serde_json::to_vec(&fields)?
-                }
-                Ok(Value::Array(mut values)) => {
-                    values.push(json!({"unadmitted_value":true}));
-                    serde_json::to_vec(&values)?
-                }
-                _ => {
-                    let mut bytes = frame.bytes.clone();
-                    if let Some(byte) = bytes.first_mut() {
-                        *byte ^= 1;
-                    } else {
-                        bytes.push(1);
+                    Ok(Value::Array(mut values)) => {
+                        values.push(json!({"unadmitted_value":true}));
+                        serde_json::to_vec(&values)?
                     }
-                    bytes
+                    _ => {
+                        let mut bytes = frame.bytes.clone();
+                        if let Some(byte) = bytes.first_mut() {
+                            *byte ^= 1;
+                        } else {
+                            bytes.push(1);
+                        }
+                        bytes
+                    }
                 }
             };
             for kind in [

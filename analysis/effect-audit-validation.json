@@ -2358,5 +2358,500 @@
     "new_model_calls": 0,
     "new_scored_trials": 0,
     "new_task_qualifications": 0
+  },
+  "projected_receipt_mutations": {
+    "runner_src_tree": "a40e0e2af592c8172a3ff1b84c18acaa81451ada",
+    "verifier_sha256": "acf2de5c5a4e0948312bf3b06330aae8f253686b6e5de75c20564e9790371e30",
+    "build_inputs": {
+      "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "hibana": "27c7a8f4ad597843761013f6ace8d0a7fcdbe9b1",
+      "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "94ed8a88026f3f1c58e8b35e3766d8b9a83cb334"
+    },
+    "raw_directory": "output/verification/projected-receipts-20261122",
+    "positive_and_mutated_replays": [
+      {
+        "task": "1E",
+        "rejected": 122,
+        "application_frames": 39,
+        "fixture": "output/verification/resource-receipts-20261120.V643A0/evidence/codebase-direct-1795165955161638000/1E-depth-0",
+        "source_events_sha256": "07d48dbe807d697bbdb9c73dd6facbfc5413491a9276a33ab9621bb8270bb57a",
+        "compiled_projection_sha256": "73dc2d13fb1ff68616dba6b3333438516d4fefe4824d87bd0b576ee766027a75",
+        "runtime_binary_sha256": "f7a32d3a744b053b75a76bd9ec6a84513dbc4c1d86d90b90285660bb1adc7a55",
+        "effect_count": 12,
+        "verdicts_sha256": "ff2ecaf56bf7229d80827f2ee2c897b63360a47b6b440656405193178efb5539",
+        "effect_report_without_epf_sha256": "d727b330d786c7e8358ec96c2b98c76fab21f26e0b7b534d34d8dff85e081396"
+      },
+      {
+        "task": "1H",
+        "rejected": 1350,
+        "application_frames": 448,
+        "fixture": "output/verification/resource-receipts-20261120.V643A0/evidence/codebase-direct-1795165955161638000/1H-external-test-failures",
+        "source_events_sha256": "e50224ab9989eb47dd5ed6e9db8cfa4ddbcf13fae217ab692a3b7a816bf2d4b6",
+        "compiled_projection_sha256": "be373490b86f777c61ce5765303c4b68994878db86ffbe6b94bd30fd65bf47e9",
+        "runtime_binary_sha256": "f7a32d3a744b053b75a76bd9ec6a84513dbc4c1d86d90b90285660bb1adc7a55",
+        "effect_count": 112,
+        "verdicts_sha256": "05205273bccdd7d597752417945b518ad7781a7a915b571fe3451a7fda3edfd0",
+        "effect_report_without_epf_sha256": "d9cf21f2886786985716fdddf6e7e08b3e62a10fb5516549296ebf896b67512c"
+      },
+      {
+        "task": "1M",
+        "rejected": 245,
+        "application_frames": 80,
+        "fixture": "output/verification/resource-receipts-20261120.V643A0/evidence/codebase-direct-1795165955161638000/1M-depth-1",
+        "source_events_sha256": "8ea4f648c370cd2eb0a08a175e140202cd772538cfceecb161a681a29d27c1ed",
+        "compiled_projection_sha256": "eed0e321127fd0a04e56113e12a9efa2a12d9437b1ac75070138b17cab262feb",
+        "runtime_binary_sha256": "f7a32d3a744b053b75a76bd9ec6a84513dbc4c1d86d90b90285660bb1adc7a55",
+        "effect_count": 20,
+        "verdicts_sha256": "7e244020158d948f6b509d3f8d7be5dcddbabf8555b3c096826417f6ec893712",
+        "effect_report_without_epf_sha256": "47d88454d6728c229e839f1ce68ccede4cb624d2fec93d925e4b73491014b2c6"
+      },
+      {
+        "task": "2E",
+        "rejected": 119,
+        "application_frames": 39,
+        "fixture": "output/verification/resource-receipts-20261120.V643A0/evidence/writing-sections-1795166669230877000/2E-original-delay",
+        "source_events_sha256": "7ba42520cc870f0cd6f045c55c0634f89206130872bbb49705f6d3621d54576c",
+        "compiled_projection_sha256": "1d165791810547b7f66fa33670dd9d9d7cda9c0e7bdbeba5766efb63e7fb2704",
+        "runtime_binary_sha256": "1c53939cdf515173a111f3add6dca53ef5ca44c868258214b5019c5ed78b3349",
+        "effect_count": 12,
+        "verdicts_sha256": "2506987c9521493e223788030ccc0604344f8a7ac28c9aa4173c36abbbb84c80",
+        "effect_report_without_epf_sha256": "75040cc43298c607e1841d244cf642496c59cb7317d533bf49f7c59bf675fc2d"
+      },
+      {
+        "task": "2H",
+        "rejected": 338,
+        "application_frames": 112,
+        "fixture": "output/verification/resource-receipts-20261120.V643A0/evidence/writing-sections-1795166669230877000/2H-original-delay",
+        "source_events_sha256": "dd08e97f7db7b806b2bbc21b27090a6131df90aafeb441c01ee59bf59fff2ea5",
+        "compiled_projection_sha256": "928345bea2bbcfec3e8535ef157fc3e8c958baba8a1f56e2982a603d8f6155ac",
+        "runtime_binary_sha256": "1c53939cdf515173a111f3add6dca53ef5ca44c868258214b5019c5ed78b3349",
+        "effect_count": 28,
+        "verdicts_sha256": "c54e6454239955ebc750956a24ab2edbb51b2882c4f483937e248c048fc4b22e",
+        "effect_report_without_epf_sha256": "af1f4ba8deb81392ee75b6cefa8673ee5fe803852e9be4dcaaaaaf9c849c9667"
+      },
+      {
+        "task": "2M",
+        "rejected": 242,
+        "application_frames": 80,
+        "fixture": "output/verification/resource-receipts-20261120.V643A0/evidence/writing-sections-1795166669230877000/2M-original-delay",
+        "source_events_sha256": "9cc0c6cbe240d49ebc61d08ea0a0c35533b0348f0b9edf0887f76d9c3e51ed56",
+        "compiled_projection_sha256": "309148d6adf56e696ab5c52efaaa48598e5d331f107b468b7e61e6353ddc0488",
+        "runtime_binary_sha256": "1c53939cdf515173a111f3add6dca53ef5ca44c868258214b5019c5ed78b3349",
+        "effect_count": 20,
+        "verdicts_sha256": "0d39c98e6c3b17f658d926e8aa69e267b16b9bfa1bfd86315c22fdc2b69c4cd9",
+        "effect_report_without_epf_sha256": "7408ed9ab72e609cd34452a453231a69707218679b6cf3e4389b8afaf4ba4c3c"
+      },
+      {
+        "task": "3E",
+        "rejected": 193,
+        "application_frames": 63,
+        "fixture": "output/verification/3e-received-effects-20261121.kJpy5T/wasm/report-rust-boundary-1795199515641760000/depth0-section_b-EarlyReview-delay0.01-extra[]",
+        "source_events_sha256": "6c4714746cc2690f5dba8ce510161095080878761d5024083be59aea3e8a3c66",
+        "compiled_projection_sha256": "22fae7831919ec0866936c17c2eb70240742739526ebf9adfe128798d518aae9",
+        "runtime_binary_sha256": "63ddb41406dd347e9904ddd5bdfafb20e572b23b5535c17c827f4677b434384f",
+        "effect_count": 9,
+        "verdicts_sha256": "e8997983561eda56af21cf940a2cb6c6d7511299ef18f90bfbfee67d8f37b5c3",
+        "effect_report_without_epf_sha256": "0f7ff2e5db551f7a1c8ba2bdf5075e787496471b4b8e954b44d2763825e6b0cc"
+      },
+      {
+        "task": "5E",
+        "rejected": 227,
+        "application_frames": 75,
+        "fixture": "output/verification/staged-medical-receipts-20261120.rCoBnB/evidence/medical-rust-boundary-1795167670700453000/case8",
+        "source_events_sha256": "535f43089c3c81094065fcbb76a4877d9e69399291f084317bd4d7adb5c0ed97",
+        "compiled_projection_sha256": "5bfb80cf2ebca1e474cbcd8206e455b5d8e93a6f6049ebcb1bb26cb1be6a9646",
+        "runtime_binary_sha256": "83522b1bf117f4f9ea4e4f57a207a0b637ccc5ba7faeb3fdeacae7cb5cf665d5",
+        "effect_count": 12,
+        "verdicts_sha256": "08bb4008fe9dbb1f5ee4149a30b755f0a376f730c6ea776c41498a63c0f9053c",
+        "effect_report_without_epf_sha256": "21defb9e1b71a4547cbc6d220ecbe088fd871b8a13bb4dbc4d7149ddeab7639b"
+      },
+      {
+        "task": "5H",
+        "rejected": 302,
+        "application_frames": 100,
+        "fixture": "output/verification/critical-care-receipts-20261120.lIcQa6/evidence/critical-care-rust-boundary-1795168308299510000/case8",
+        "source_events_sha256": "2bbe518382340fe1dd34d4ed76f81d02c6a6d0cf20d0e722f3851edf621ac177",
+        "compiled_projection_sha256": "ab295a4832f57363e9014e53148c51f1cfd484582ac6bbec03743f59d0d5d792",
+        "runtime_binary_sha256": "1af707a5c92cd86dc4e972d6d13a7c94b37558c27c92f92e823ed7c8bf3534dc",
+        "effect_count": 16,
+        "verdicts_sha256": "0c7c313e194c3e81ec4c333067e8f73e141793bb77899b2758587a32bc8aad91",
+        "effect_report_without_epf_sha256": "409b063987de236ce8a69d8e1db1f72e29b23f59bc9764878b41543f51baa60b"
+      },
+      {
+        "task": "5M",
+        "rejected": 308,
+        "application_frames": 102,
+        "fixture": "output/verification/multi-specialty-receipts-20261120.Aq5dcz/evidence/multi-specialty-rust-boundary-1795169052808202000/case8",
+        "source_events_sha256": "3c51eae1127b3d64327fbc9ff51ca7968a2060b701fa5485670804f560c34c52",
+        "compiled_projection_sha256": "b9d67bbefcd6fdaaf66b795e32f8d2a2c942ae2fced737725422d97a996990a1",
+        "runtime_binary_sha256": "e502de83ab1a2e8b4277428c6c188e067ec1c42412279300cd500ecc5dd9ed92",
+        "effect_count": 12,
+        "verdicts_sha256": "515ecba7befee9d48dab71874e41b4694f6c94e351614bd6299340a231d9d341",
+        "effect_report_without_epf_sha256": "c430f8749dc6c4bb6a358f6e10c3c1b8942d045b1a2809e50249d44b2a58d5f3"
+      },
+      {
+        "task": "6E",
+        "rejected": 143,
+        "application_frames": 47,
+        "fixture": "output/verification/6e-review-receipt-20261120/wasm/review-rust-boundary-1795154396894765000/depth2-notification_feature-AlternateThenRepeat-delay0.01-extra[2, 3]",
+        "source_events_sha256": "4c6bb242850813eae50e6ab8a356889583c353139dc559869f2d96a20deacbac",
+        "compiled_projection_sha256": "d7b1bc04fd2487c5d48732aa271b1529204a262373a8e5618004800d158b23f6",
+        "runtime_binary_sha256": "3298a5517a9545abf48f5e4a6297d44ee65547aa4654d40ef3204372c42a3682",
+        "effect_count": 14,
+        "verdicts_sha256": "e13f13b3431b3457e87bb4fb142c432136dca9da5c1ede5a8cb608d4c0c0b73f",
+        "effect_report_without_epf_sha256": "1a3912bc5455eeddf85f3a95d195a2905cd24af0025e02d8d100aadce671b187"
+      },
+      {
+        "task": "6H",
+        "rejected": 533,
+        "application_frames": 177,
+        "fixture": "output/verification/6h-late-preparation-20261120/independent-publication/receipts-paced/staged-integration-wasm-1795145618372962000",
+        "source_events_sha256": "6a679a7115fbc61f946b76bfe969ed019d152e185e77c4f41dd42208366650d0",
+        "compiled_projection_sha256": "9e1ba7f133138924f63b82fa72c6fc51d88dd6e3f4ba90491c88e6c170597888",
+        "runtime_binary_sha256": "06691eda517f1687b05cf6ecbfc2c174197316c7f575ee0fb98fcaa9b10400c0",
+        "effect_count": 21,
+        "verdicts_sha256": "cd018adc15b08746969b17bda5438eef5c5cd9e77fe90ac52c402cc61c4e4078",
+        "effect_report_without_epf_sha256": "4a0397d37ff9eb801fcd5b65924c662737fe8387ee6c4e3b22364b35076518b7"
+      },
+      {
+        "task": "6M",
+        "rejected": 530,
+        "application_frames": 176,
+        "fixture": "output/verification/6m-received-effects-20261120.I2Egc9/feature-delivery-reconsideration-1795161549866234000/case2",
+        "source_events_sha256": "0340554fa3ab607016b4e2101abf949bcd3a59cd8ad8027f27dc6a9f27c52f93",
+        "compiled_projection_sha256": "eb76e47a37fa52027025d4ce194c483299a90f8f2148e1e65421a298ab236cc8",
+        "runtime_binary_sha256": "f60ec5206fb0961f9dfde1b439023cb6c1aeb4de6d23af3e9cc1b383420e2786",
+        "effect_count": 26,
+        "verdicts_sha256": "e7adf25657a132124ed9bb4cb8e2134876f147b9a11e48ed03d5f7e717e5cb9f",
+        "effect_report_without_epf_sha256": "7ac5ff082bcd92a0742d19a58cf374f65e7f08075ee4a9cb19d3b50703636899"
+      },
+      {
+        "task": "7E",
+        "rejected": 173,
+        "application_frames": 57,
+        "fixture": "output/verification/7e-received-effects-20261121.DwOK36/wasm/document-wasi-1795197281098192000/case5",
+        "source_events_sha256": "71d13d4e2721608e449f2e3d5aa699a9d3a4faa5d7acb7e79bdde7b7927d4c77",
+        "compiled_projection_sha256": "8cda29d71b9f888028b0f3b8feae6a5046a2a6665cf59272def0cd973216705e",
+        "runtime_binary_sha256": "87dd8dd3c73231a42894950c40f18a71a64a84f5fe8833a6fa71a392059372a9",
+        "effect_count": 10,
+        "verdicts_sha256": "d6f23c4f23e052586dfab0e3b47e3d7d5480e3186f35e38f42a7200062b5ea62",
+        "effect_report_without_epf_sha256": "bfce5a380707434410fce915b40736bfbe045a45709b0097254ebe5dbf31a497"
+      },
+      {
+        "task": "10E",
+        "rejected": 71,
+        "application_frames": 23,
+        "fixture": "output/verification/build-migration-receipts-20261120.EVIL4A/evidence/build-wasi-1795170376683849000/case7",
+        "source_events_sha256": "bd595dd528c9e32bbb2a61d70ebb60ed9ba5b88c990fc3aec44b01101e57172e",
+        "compiled_projection_sha256": "10923898041a65bfbbc6959892022e122f91dce887097856e9f9e60f4022676a",
+        "runtime_binary_sha256": "5cf63525b71fd9aee06ec89115e369cd76bb7c84297f21724bb29c1166ccfcbf",
+        "effect_count": 4,
+        "verdicts_sha256": "10921d1bf41e4ff8cc10bd97e7e17681a8045f4b659e6e9a67386d97d5242b2a",
+        "effect_report_without_epf_sha256": "ac8a48d9622a90109c7d063b10fdac4490b3b090a8b00b2da3ec4b5c86bdc7ef"
+      },
+      {
+        "task": "10M",
+        "rejected": 392,
+        "application_frames": 129,
+        "fixture": "output/verification/build-repair-choice-20261120.JisjNd/tested-inputs/evidence/cascading-build-wasi-1795174954749034000/case26",
+        "source_events_sha256": "06d8a6e47a0391c22c3689e068f9ff83003aad3abea0992f75deef3d1dca870a",
+        "compiled_projection_sha256": "3f651aab161eed3fce62f289aba515c0dd82ff1f3170f00c2002572eca110947",
+        "runtime_binary_sha256": "a6a95a2f92881be1a91dcc9a623f96a66783fedee928a66df66e01f6c50fdc3d",
+        "effect_count": 11,
+        "verdicts_sha256": "3e2742524302f1930d246746ecd52a6c8e298e4aef21d8dc461176d6b5850019",
+        "effect_report_without_epf_sha256": "8d15b6f5fd2246da8076570645d736177b6708f20de8ddbffb834bb17731a671"
+      },
+      {
+        "task": "11E",
+        "rejected": 68,
+        "application_frames": 22,
+        "fixture": "output/verification/11m-dispatch-20261121.Kt5Cwg/11e/manufacturing-wasi-1795222908492676000/case27",
+        "source_events_sha256": "bf38a9ac74e0bed0e2f4673cb89797505838feb6e293524c741bffdd1a13c475",
+        "compiled_projection_sha256": "d8c737b7d33a5cec42a1f67b8e4cce9a2f0d64309d365a272d89fb57380438b6",
+        "runtime_binary_sha256": "1f7efe0f71e8d75537fa21afef46d795df8fb816c95419de2d05e2d87ef7e7ae",
+        "effect_count": 5,
+        "verdicts_sha256": "3fda8026d43a5cf3fb4dce9171cdf1db0a92818384066c16b876253c6c1f1cb5",
+        "effect_report_without_epf_sha256": "b4aa37123a999340247410d25450ddd4249d1624a2a901548923e6b5830acbcb"
+      },
+      {
+        "task": "12E",
+        "rejected": 95,
+        "application_frames": 31,
+        "fixture": "output/verification/resource-receipts-20261120.V643A0/evidence/kitchen-wasi-1795165941262914000/case0",
+        "source_events_sha256": "e74bc595c70676b98dde29cce6ea49c4f2a9241d22c443f17f2829e3d74043a9",
+        "compiled_projection_sha256": "5011267426cb3be8153ac09440a2531d1bcc8f9b5dc768aa318e9cc9506e8f7f",
+        "runtime_binary_sha256": "c357e37983d64a1d9453147b965e8dbacadeeb72097d0da76ae981fbba088206",
+        "effect_count": 9,
+        "verdicts_sha256": "ac307e707845a7c3e865efb0b585ccafeab684c98bc6dcbd79fdabffc687ba80",
+        "effect_report_without_epf_sha256": "2cc1ea8e715c6a555880e1478dd30e90eef56f2e570fb425d1c46db647440a81"
+      }
+    ],
+    "coverage": {
+      "distinct_tasks": 18,
+      "application_frames": 1800,
+      "record_mutations_rejected": 5451,
+      "matched_effects": 353
+    },
+    "assignment": "Enumerate all application data frames from compiled contracts and the physical journal bound to EPF receives. Change every payload across all observations, duplicate or remove each frame, then change wire label and lane independently on one frame. The 1E/1M/1H, 3E and 10M commands also run their existing task-specific mutations. These are offline record tests against the fixed EPF witness. Normal audits check their own capture.",
+    "archived_frame_mutation_comparison": {
+      "10E": {
+        "baseline": 69,
+        "retained": 69,
+        "missing": [
+
+        ],
+        "added": 2
+      },
+      "10M": {
+        "baseline": 363,
+        "retained": 363,
+        "missing": [
+
+        ],
+        "added": 26
+      },
+      "11E": {
+        "baseline": 68,
+        "retained": 68,
+        "missing": [
+
+        ],
+        "added": 0
+      },
+      "12E": {
+        "baseline": 95,
+        "retained": 95,
+        "missing": [
+
+        ],
+        "added": 0
+      },
+      "1E": {
+        "baseline": 117,
+        "retained": 117,
+        "missing": [
+
+        ],
+        "added": 2
+      },
+      "1H": {
+        "baseline": 1302,
+        "retained": 1302,
+        "missing": [
+
+        ],
+        "added": 44
+      },
+      "1M": {
+        "baseline": 240,
+        "retained": 240,
+        "missing": [
+
+        ],
+        "added": 2
+      },
+      "2E": {
+        "baseline": 117,
+        "retained": 117,
+        "missing": [
+
+        ],
+        "added": 2
+      },
+      "2H": {
+        "baseline": 336,
+        "retained": 336,
+        "missing": [
+
+        ],
+        "added": 2
+      },
+      "2M": {
+        "baseline": 240,
+        "retained": 240,
+        "missing": [
+
+        ],
+        "added": 2
+      },
+      "3E": {
+        "baseline": 189,
+        "retained": 189,
+        "missing": [
+
+        ],
+        "added": 2
+      },
+      "6E": {
+        "baseline": 140,
+        "retained": 140,
+        "missing": [
+
+        ],
+        "added": 3
+      },
+      "6M": {
+        "baseline": 518,
+        "retained": 518,
+        "missing": [
+
+        ],
+        "added": 12
+      },
+      "7E": {
+        "baseline": 120,
+        "retained": 120,
+        "missing": [
+
+        ],
+        "added": 53
+      }
+    },
+    "commands": {
+      "generic": "--check-receipts TASK EVENTS NEW_OUTPUT",
+      "1E/1M/1H": "--check-protocol-mutants EVENTS NEW_OUTPUT",
+      "3E": "--check-report-mutants EVENTS NEW_OUTPUT",
+      "10M": "--check-cascading-build-mutants EVENTS NEW_OUTPUT"
+    },
+    "document_cases": [
+      {
+        "directory": "output/verification/7e-received-effects-20261121.DwOK36/wasm/document-wasi-1795197281098192000/case0",
+        "effects": 10,
+        "matched_frames": 57,
+        "source_events_sha256": "651e9a81aba6a7920924401129a671e6b766f4b0803255df7df57ab0864271a6",
+        "compiled_projection_sha256": "8cda29d71b9f888028b0f3b8feae6a5046a2a6665cf59272def0cd973216705e",
+        "runtime_binary_sha256": "87dd8dd3c73231a42894950c40f18a71a64a84f5fe8833a6fa71a392059372a9"
+      },
+      {
+        "directory": "output/verification/7e-received-effects-20261121.DwOK36/wasm/document-wasi-1795197281098192000/case1",
+        "effects": 10,
+        "matched_frames": 57,
+        "source_events_sha256": "5348b042c0fdf189c4cd58d08bbd89dcae900a916b69d431777119c952941c4a",
+        "compiled_projection_sha256": "8cda29d71b9f888028b0f3b8feae6a5046a2a6665cf59272def0cd973216705e",
+        "runtime_binary_sha256": "87dd8dd3c73231a42894950c40f18a71a64a84f5fe8833a6fa71a392059372a9"
+      },
+      {
+        "directory": "output/verification/7e-received-effects-20261121.DwOK36/wasm/document-wasi-1795197281098192000/case2",
+        "effects": 16,
+        "matched_frames": 95,
+        "source_events_sha256": "3b7377abd187d65d3e0bc267cae4f11b3df06f9444337a2d6534690a8add501b",
+        "compiled_projection_sha256": "8cda29d71b9f888028b0f3b8feae6a5046a2a6665cf59272def0cd973216705e",
+        "runtime_binary_sha256": "87dd8dd3c73231a42894950c40f18a71a64a84f5fe8833a6fa71a392059372a9"
+      },
+      {
+        "directory": "output/verification/7e-received-effects-20261121.DwOK36/wasm/document-wasi-1795197281098192000/case3",
+        "effects": 19,
+        "matched_frames": 114,
+        "source_events_sha256": "5dbc7147b2c301ef56b5096376c7145ac149d0e8a6e33dd98f5233c70fed686e",
+        "compiled_projection_sha256": "8cda29d71b9f888028b0f3b8feae6a5046a2a6665cf59272def0cd973216705e",
+        "runtime_binary_sha256": "87dd8dd3c73231a42894950c40f18a71a64a84f5fe8833a6fa71a392059372a9"
+      },
+      {
+        "directory": "output/verification/7e-received-effects-20261121.DwOK36/wasm/document-wasi-1795197281098192000/case4",
+        "effects": 7,
+        "matched_frames": 38,
+        "source_events_sha256": "9efbbcf126e01d27aeb6a40ab33aa262815e1220e69f1b8b5d1beed7ff2917c9",
+        "compiled_projection_sha256": "8cda29d71b9f888028b0f3b8feae6a5046a2a6665cf59272def0cd973216705e",
+        "runtime_binary_sha256": "87dd8dd3c73231a42894950c40f18a71a64a84f5fe8833a6fa71a392059372a9"
+      },
+      {
+        "directory": "output/verification/7e-received-effects-20261121.DwOK36/wasm/document-wasi-1795197281098192000/case5",
+        "effects": 10,
+        "matched_frames": 57,
+        "source_events_sha256": "71d13d4e2721608e449f2e3d5aa699a9d3a4faa5d7acb7e79bdde7b7927d4c77",
+        "compiled_projection_sha256": "8cda29d71b9f888028b0f3b8feae6a5046a2a6665cf59272def0cd973216705e",
+        "runtime_binary_sha256": "87dd8dd3c73231a42894950c40f18a71a64a84f5fe8833a6fa71a392059372a9"
+      }
+    ],
+    "document_substitution": {
+      "fixture": "output/verification/7e-received-effects-20261121.DwOK36/wasm/document-wasi-1795197281098192000/case5",
+      "input_sha256": "71d13d4e2721608e449f2e3d5aa699a9d3a4faa5d7acb7e79bdde7b7927d4c77",
+      "frame_id": 721,
+      "label": "CombinedReply",
+      "original_document_id": "combined:10",
+      "substituted_document_id": "other-document",
+      "changed_events_sha256": "e1e48c40f857a537c13950cd4283968118590d2c09b6579bb8b42c0530a748c7",
+      "protocol_control": {
+        "application_effects_certified": false,
+        "dynamic_protocol": {
+          "application_effects_certified": false,
+          "captured_records": 4466,
+          "kind": "epf_source_interpretation",
+          "producer_count": 1,
+          "status": "passed"
+        },
+        "status": "passed_protocol_audit",
+        "wire_frames": 826,
+        "full_report": "output/verification/projected-receipts-20261122/changed-7E/7E-changed.protocol.json",
+        "full_report_sha256": "ec130ba3bd44c397f112686a9acb585785b83ee80102d5ddb7a18a0ad719df14"
+      },
+      "effect_error": "Error: \"effect receipt 721 differs from the recorded value\""
+    },
+    "tracked_rust_lines": {
+      "per_task_audit_files": 34,
+      "per_task_audit_before": 15822,
+      "per_task_audit_after": 15467,
+      "all_tools_before": 45792,
+      "all_tools_after": 45489,
+      "test_only_boundary_files": 34,
+      "test_only_boundary_lines": 15066
+    },
+    "validation": {
+      "runner_fmt": true,
+      "clippy_all_targets_deny_warnings": true,
+      "native_runner_tests_passed": 65,
+      "native_runner_tests_ignored": 144,
+      "unrelated_test_only_worktree_patch_sha256": "322a3b26e6a4046cc408b0594f496fd5010e6870c9c25195ab321385c06adcef"
+    },
+    "new_model_calls": 0,
+    "new_scored_trials": 0,
+    "new_task_qualifications": 0,
+    "checked_binary": "verifier-4121266",
+    "checked_commit": "41212660af2ade2d6599131bc661324504adc5c0",
+    "final_repair_choice_validation": {
+      "runner_src_tree": "f6b9a2f4daf40221e630338a1096a3ec6cea1173",
+      "checked_binary": "verifier",
+      "verifier_sha256": "3e1c4a87ab64a49cc5fdb924f0ea16586988c9d003a9e4e021bde203364b17eb",
+      "cases": [
+        {
+          "effects": 15,
+          "rejected": 566,
+          "application_frames": 187,
+          "fixture": "output/verification/build-repair-choice-20261120.JisjNd/tested-inputs/evidence/cascading-build-wasi-1795174954749034000/case0",
+          "invalid_input_recovery": true,
+          "source_events_sha256": "106d0ad5ed6be29a3c21b043ba8f685027dc88ed2dd6a9cac0a2cad065f4930d",
+          "compiled_projection_sha256": "3f651aab161eed3fce62f289aba515c0dd82ff1f3170f00c2002572eca110947",
+          "runtime_binary_sha256": "a6a95a2f92881be1a91dcc9a623f96a66783fedee928a66df66e01f6c50fdc3d",
+          "verdicts_sha256": "7af59c3ecfb4ceb96b6798aecf1b709cb3529198be789ba46b258d4516e36941",
+          "report_without_epf_sha256": "5cc9666f273bb7be6b8150289d1f4d96abe3cd42c5582eec532370006b2ae7f6"
+        },
+        {
+          "effects": 11,
+          "rejected": 392,
+          "application_frames": 129,
+          "fixture": "output/verification/build-repair-choice-20261120.JisjNd/tested-inputs/evidence/cascading-build-wasi-1795174954749034000/case26",
+          "invalid_input_recovery": false,
+          "source_events_sha256": "06d8a6e47a0391c22c3689e068f9ff83003aad3abea0992f75deef3d1dca870a",
+          "compiled_projection_sha256": "3f651aab161eed3fce62f289aba515c0dd82ff1f3170f00c2002572eca110947",
+          "runtime_binary_sha256": "a6a95a2f92881be1a91dcc9a623f96a66783fedee928a66df66e01f6c50fdc3d",
+          "verdicts_sha256": "ca2d77aae5722a5289473a6abba6d4644bc50f6a9009301b9bf96006155cf42a",
+          "report_without_epf_sha256": "8d15b6f5fd2246da8076570645d736177b6708f20de8ddbffb834bb17731a671"
+        }
+      ],
+      "semantic_change": "Each 10M shell choice is replaced according to its actual received repair offer. Eligible choices become ineligible and rejected choices become eligible. Different rejected inputs can legitimately produce the same retry.",
+      "document_cases_replayed": 6,
+      "document_effects": 72,
+      "document_application_frames": 418,
+      "document_substitution_repeated": true,
+      "carried_evidence": "The other 17 task mutation suites were run on 4121266. The follow-up only changes the 10M repair-choice mutations and how the 10M test obtains its inputs. Its new journal branch supplies an empty set of replacements for all other tasks. Ordinary audit behavior is unchanged.",
+      "runner_native_tests_passed": 65,
+      "runner_native_tests_ignored": 144,
+      "clippy_all_targets_deny_warnings": true,
+      "fmt": true,
+      "final_per_task_audit_lines": 15456,
+      "final_all_tools_rust_lines": 45489
+    }
   }
 }

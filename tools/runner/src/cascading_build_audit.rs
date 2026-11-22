@@ -687,6 +687,41 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     )
 }
 
+/// Flip the outcome of each recorded shell choice using the offer the guest received.
+pub(super) fn repair_choice_mutations(journal: &Journal) -> Result<BTreeMap<u64, Vec<u8>>> {
+    let compiled = &journal.projection["compiled"];
+    let role = |name| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
+    let label = |name| crate::projection::named_id(&compiled["labels"], name);
+    let (service, file) = (role("INTEGRATOR")?, role("INTEGRATOR_FILE")?);
+    let notice = label("FileRepair")?;
+    let mut changes = BTreeMap::new();
+    for (&id, choice) in journal.edge(file, service, label("ChooseRepair")?) {
+        let offer = journal
+            .edge(service, file, notice)
+            .filter(|(_, frame)| frame.received < choice.sent)
+            .max_by_key(|(_, frame)| frame.received)
+            .ok_or("shell choice without a delivered repair offer")?
+            .1
+            .value()?;
+        let eligible = offer["rebuild"]
+            .as_array()
+            .ok_or("offered repair modules")?;
+        let selected = std::str::from_utf8(&choice.bytes).ok().map(str::trim);
+        let replacement = if eligible.iter().any(|name| name.as_str() == selected) {
+            Vec::new()
+        } else {
+            eligible
+                .first()
+                .and_then(Value::as_str)
+                .ok_or("empty repair offer")?
+                .as_bytes()
+                .to_vec()
+        };
+        changes.insert(id, replacement);
+    }
+    Ok(changes)
+}
+
 pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
     // Establish the complete baseline once. Mutations retain this checked
     // source execution and independently challenge effect/argument matching.
@@ -697,112 +732,66 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
     let journal = crate::journal::read(&rows, &artifact, dynamic)?;
     let verify = crate::journal::effect_checker(&artifact, dynamic)?;
     let mut checked = journal.receipt_mutants(&verify)?;
-    let labels = crate::projection::frames(&artifact, &rows)?;
-    let sends = rows
-        .iter()
-        .filter(|row| {
-            row["message"]["type"] == "protocol_frame" && row["message"]["action"] == "send"
-        })
-        .map(|row| &row["message"])
-        .collect::<Vec<_>>();
-    let decode = |message: &Value| -> Result<Value> {
-        let bytes = message["payload"]
-            .as_array()
-            .ok_or("frame bytes")?
-            .iter()
-            .map(|v| {
-                v.as_u64()
-                    .and_then(|v| u8::try_from(v).ok())
-                    .ok_or("frame byte")
-            })
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(serde_json::from_slice(&bytes)?)
-    };
-    let aggregate = sends
-        .iter()
-        .find(|m| {
-            m["frame_id"].as_u64().is_some_and(|id| {
-                labels.get(&id).map(|wire| u64::from(wire.label))
-                    == artifact["compiled"]["labels"]["AllForCompiler"].as_u64()
-            })
-        })
+    let compiled = &artifact["compiled"];
+    let role = |name| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
+    let label = |name| crate::projection::named_id(&compiled["labels"], name);
+    let (compiler, integrator) = (role("COMPILER")?, role("INTEGRATOR")?);
+    let (&aggregate, frame) = journal
+        .edge(role("TEST_SERVICE")?, compiler, label("AllForCompiler")?)
+        .min_by_key(|(_, frame)| frame.sent)
         .ok_or("test receipt aggregate")?;
-    let mut swapped = decode(aggregate)?;
-    swapped.as_array_mut().ok_or("receipt array")?.swap(0, 1);
-    let repair_label = artifact["compiled"]["labels"]["RepairCandidate"]
-        .as_u64()
-        .ok_or("repair label")?;
-    let candidates = sends
-        .iter()
-        .filter(|m| {
-            m["frame_id"].as_u64().is_some_and(|id| {
-                labels.get(&id).map(|wire| u64::from(wire.label)) == Some(repair_label)
-            })
-        })
-        .copied()
-        .collect::<Vec<_>>();
-    if candidates.len() < 2 {
+    let mut swapped = frame.value()?;
+    let tests = swapped
+        .as_array_mut()
+        .filter(|items| items.len() >= 2)
+        .ok_or("two tests in aggregate")?;
+    tests.swap(0, 1);
+    let mut candidates: Vec<_> = journal
+        .edge(compiler, integrator, label("RepairCandidate")?)
+        .collect();
+    candidates.sort_by_key(|(_, frame)| frame.sent);
+    let [(_, previous), (current, _), ..] = candidates.as_slice() else {
         return Err("two actual reconsiderations are required by this qualification".into());
-    }
-    for (kind, frame, value) in [
-        ("swapped_actual_test_receipts", *aggregate, swapped),
+    };
+    let (&choice, chosen) = journal
+        .edge(role("INTEGRATOR_FILE")?, integrator, label("ChooseRepair")?)
+        .filter(|(_, frame)| {
+            matches!(
+                frame.bytes.as_slice(),
+                b"module_a\n" | b"module_b\n" | b"module_c\n"
+            )
+        })
+        .min_by_key(|(_, frame)| frame.sent)
+        .ok_or("scripted shell repair choice")?;
+    let other = if chosen.bytes == b"module_a\n" {
+        b"module_b\n"
+    } else {
+        b"module_a\n"
+    };
+    for (kind, id, bytes) in [
+        (
+            "swapped_actual_test_receipts",
+            aggregate,
+            serde_json::to_vec(&swapped)?,
+        ),
         (
             "previous_candidate_reused",
-            candidates[1],
-            decode(candidates[0])?,
+            **current,
+            previous.bytes.clone(),
         ),
+        ("substituted_shell_repair_choice", choice, other.to_vec()),
     ] {
         let mut changed = rows.clone();
         for row in &mut changed {
-            if row["message"]["type"] == "protocol_frame"
-                && row["message"]["frame_id"] == frame["frame_id"]
-            {
-                row["message"]["payload"] = json!(serde_json::to_vec(&value)?);
+            if row["message"]["type"] == "protocol_frame" && row["message"]["frame_id"] == id {
+                row["message"]["payload"] = json!(bytes);
             }
         }
         let error = verify(&changed)
             .err()
             .ok_or_else(|| format!("accepted {kind}"))?;
-        checked.push(json!({"kind":kind,"rejected":true,"error":error.to_string()}));
+        checked.push(json!({"kind":kind,"frame_id":id,"rejected":true,"error":error.to_string()}));
     }
-    // Preserve every transport observation of the write while substituting another module.
-    let choice_label = artifact["compiled"]["labels"]["ChooseRepair"]
-        .as_u64()
-        .ok_or("choice label")?;
-    let (choice, replacement) = sends
-        .iter()
-        .find_map(|frame| {
-            let id = frame["frame_id"].as_u64()?;
-            if labels.get(&id).map(|wire| u64::from(wire.label)) != Some(choice_label) {
-                return None;
-            }
-            ["module_a", "module_b", "module_c"]
-                .into_iter()
-                .find_map(|name| {
-                    let bytes = format!("{name}\n");
-                    (frame["payload"] == json!(bytes.as_bytes())).then_some((
-                        id,
-                        if name == "module_a" {
-                            b"module_b\n"
-                        } else {
-                            b"module_a\n"
-                        },
-                    ))
-                })
-        })
-        .ok_or("scripted shell repair choice")?;
-    let mut changed = rows.clone();
-    for row in &mut changed {
-        if row["message"]["type"] == "protocol_frame" && row["message"]["frame_id"] == choice {
-            row["message"]["payload"] = json!(replacement);
-        }
-    }
-    let error = verify(&changed)
-        .err()
-        .ok_or("accepted substituted repair choice")?;
-    checked.push(
-        json!({"kind":"substituted_shell_repair_choice","rejected":true,"error":error.to_string()}),
-    );
     fs::create_dir(output)?;
     let result = json!({"status":"passed","baseline":baseline,"checked":checked,
         "scope":"immutable record mutations, not runtime attacks"});
