@@ -1,4 +1,174 @@
 {
+  "projected_application_evidence": {
+    "shared_checker_commit": "614e6810b77b65c8d4fb4fec4731a3e3989b4822",
+    "compared_to": "74fe7e67fe8dbf42fc6c0590ebed4c0558f910a1",
+    "runner_src_tree": "1b2a1adea8e3a5727641b3600d682edad1ca503f",
+    "verifier_sha256": "ce217cb94bba6ead8cfad0ec4aebaaa91f589b759499d1dcd14e57924c1690e6",
+    "build_inputs": {
+      "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "hibana": "27c7a8f4ad597843761013f6ace8d0a7fcdbe9b1",
+      "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "94ed8a88026f3f1c58e8b35e3766d8b9a83cb334"
+    },
+    "raw_directory": "output/verification/projected-application-data-20261122",
+    "boundary": "Compiled roles, message direction and typed payload identify file I/O. A JSON decode failure cannot remove an application frame from the shared inventory. Resource, recipient, effect data and simulator results are matched by the project-maintained task checkers.",
+    "archived_replay": {
+      "command": "--audit TASK EVENTS after validating both source file digests in cases[].",
+      "shared_verifier_sha256": "21557335082fea1fc88bb17b37316827729ef22a7a33105155ac4db65a6b75c7",
+      "shared_runner_src_tree": "089caf03ed23b51c178f61ab77f306b9cfe9aaae",
+      "cases": 40,
+      "effects": 718,
+      "reports_byte_identical": 39,
+      "reference": "effect_occurrence_audit.full_replay.reports_sha256_by_task. For 6H alone the verified verifier_binary_sha256 was normalized to its reference value before comparison.",
+      "shared_report_inventory_sha256": "728f461f8417af7a5619041af451fe898563ec4d8689dbc57ba03e6c70c304b0",
+      "final_changed_sources": [
+        "tools/runner/src/microservice_migration_audit.rs",
+        "tools/runner/src/report_audit.rs"
+      ],
+      "final_replay": [
+        {
+          "task": "3E",
+          "report_sha256": "451b98cf4e03fff587c83c92d431ef2bcc5ba58e21245d16d68b876f3aeacff5"
+        },
+        {
+          "task": "4H",
+          "report_sha256": "ad5799787f7329222ba90d89ff9d4785772ee5428aae0044d600fdcea033f2e0"
+        },
+        {
+          "task": "6H",
+          "report_sha256": "6050fe5dee0f52ad9d82d8660129a440d019b8effd990f65c2ff72ea231fe045"
+        }
+      ],
+      "reuse": "The final verifier reran 4H (changed effect checker), 3E (changed mutation selector) and 6H (self-reported verifier hash). All other positive verdicts are from the shared checker commit. Their production checkers, common code, compiler, input journals and projections are unchanged."
+    },
+    "migration_archive": {
+      "cases": 42,
+      "distinct_named_cases": 42,
+      "effects": 702,
+      "digest": "fbd9d19e4915060fc435b66bd45129231b89e4f0d16b061aa24e10ffed503c74",
+      "comparison": "Exact per-effect receipts, scope, violations and simulator completion against each archived report. Includes the matrix reference run.",
+      "rejected_preexisting_controls": [
+        "false-prerequisite",
+        "swapped-deployment-result"
+      ]
+    },
+    "mutation_suites": {
+      "3E": {
+        "previous_cases_retained": 193,
+        "rejected": 193
+      },
+      "5E": {
+        "previous_cases_retained": 225,
+        "rejected": 225
+      },
+      "5M": {
+        "previous_cases_retained": 306,
+        "rejected": 306
+      },
+      "5H": {
+        "previous_cases_retained": 300,
+        "rejected": 300
+      },
+      "6E": {
+        "previous_cases_retained": 140,
+        "rejected": 140
+      },
+      "6M": {
+        "previous_cases_retained": 518,
+        "rejected": 518
+      },
+      "6H": {
+        "previous_cases_retained": 506,
+        "rejected": 512,
+        "additional_changes": [
+          [
+            "missing_frame",
+            759
+          ],
+          [
+            "coherent_payload_change",
+            759
+          ],
+          [
+            "duplicate_frame",
+            759
+          ],
+          [
+            "missing_frame",
+            1669
+          ],
+          [
+            "coherent_payload_change",
+            1669
+          ],
+          [
+            "duplicate_frame",
+            1669
+          ]
+        ]
+      }
+    },
+    "rejected_in_suites": 2194,
+    "controls": [
+      {
+        "task": "6E",
+        "frame_id": 864,
+        "modified_observations": 1,
+        "events_sha256": "4c6bb242850813eae50e6ab8a356889583c353139dc559869f2d96a20deacbac",
+        "modified_sha256": "670a426b474c2888bb2d0d2e9a0ac335c929a8b0b1648485280782ee1a0eeb86",
+        "status": "passed_protocol_audit",
+        "wire_frames": 1185,
+        "application_effects_certified": false,
+        "change": "Change the review service exit status from zero to one.",
+        "effect_error": "Error: \"unsuccessful review service exit at frame 864\""
+      },
+      {
+        "task": "6H",
+        "frame_id": 759,
+        "modified_observations": 1,
+        "events_sha256": "6a679a7115fbc61f946b76bfe969ed019d152e185e77c4f41dd42208366650d0",
+        "modified_sha256": "fa803aa7adc143fb7cdcfc54ea944e1ea8ec078863f88fbf92a33553bdb9841d",
+        "status": "passed_protocol_audit",
+        "wire_frames": 2835,
+        "application_effects_certified": false,
+        "change": "Change a successful validation to failure in the staged history sent to the next owner.",
+        "effect_error": "Error: \"missing matching frame\""
+      },
+      {
+        "task": "4H",
+        "frame_id": 173,
+        "events_sha256": "8a4c2f141d0a7bcf9cef1b297d5c443afa3478d81f3ca0693f2940b4e2bd6f4d",
+        "modified_sha256": "e40be74c1eca67849d12c814bb9e64067287f095f336c535bb588f1911e24cc2",
+        "modified_observations": 1,
+        "status": "passed_protocol_audit",
+        "wire_frames": 1142,
+        "application_effects_certified": false,
+        "change": "Replace the first JSON byte of the design result forwarded to the DevOps file. Leave the original effect and all other deliveries intact.",
+        "effect_error": "Error: \"invalid 4H result data at frame 173\""
+      }
+    ],
+    "validation": {
+      "fmt": true,
+      "clippy_all_targets_deny_warnings": true,
+      "unit_tests_passed": 65,
+      "unit_tests_ignored": 144,
+      "additional_uncommitted_test_patch_sha256": "322a3b26e6a4046cc408b0594f496fd5010e6870c9c25195ab321385c06adcef",
+      "test_scope": "The working tree also contained an independent edit to the ignored 11M test. This edit is excluded from both verifier binaries and the published runner tree."
+    },
+    "tracked_rust_lines": {
+      "auditor_files": 34,
+      "task_files_using_shared_application_frame_inventory": 20,
+      "task_checkers_before": 16216,
+      "task_checkers_after": 15822,
+      "all_tools_before": 46036,
+      "all_tools_after": 45792,
+      "boundary_test_lines": 15091
+    },
+    "new_scored_trials": 0,
+    "new_model_calls": 0,
+    "new_task_qualifications": 0
+  },
   "projected_wasi_and_review_effect_audit": {
     "runner_src_tree": "ba413a4156483a14d4a300e371561aa67e74d74c",
     "compared_to": "7946340d27957c08560301e77d0b00a90bc1f981",

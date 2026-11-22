@@ -17,7 +17,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     calls.sort_by_key(|(_, call)| call.emitted);
     let mut used = BTreeSet::new();
     let deployments = deployment_attempts(history, roles, &mut used)?;
-    let mut scores = BTreeSet::new();
+    let mut results = BTreeMap::new();
     let mut correspondence = Vec::new();
     let mut latest: BTreeMap<(&str, &str), (usize, &Value)> = BTreeMap::new();
     let mut request_edges = BTreeSet::new();
@@ -123,7 +123,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         if call.agent != agent
             || data["agent"] != agent
             || (!subject.is_empty() && data["service"] != subject)
-            || !scores.insert(receipt)
+            || results.insert(receipt, (completed, result)).is_some()
         {
             return Err("effect actor, service or unique simulator receipt differs".into());
         }
@@ -332,17 +332,31 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         latest.insert((tool, subject), (completed, result));
         correspondence.push(entry);
     }
-    for (id, frame) in &history.frames {
-        if used.contains(id) {
+    for (id, frame) in history
+        .application_data()
+        .filter(|(id, _)| !used.contains(id))
+    {
+        use crate::projection::ProjectedPayload::Wire;
+        use hibana::runtime::wire::WirePayload;
+        if frame.logical_label == 240 && frame.payload == Wire(i32::SCHEMA_ID) {
+            if frame.bytes != 0i32.to_be_bytes() {
+                return Err(format!("unsuccessful 4H service exit at frame {id}").into());
+            }
             continue;
         }
+        // A copy delivered to another participant must carry an actual prior reply.
+        let value = frame
+            .value()
+            .map_err(|_| format!("invalid 4H result data at frame {id}"))?;
+        let prior = value["data"]["receipt"]
+            .as_u64()
+            .and_then(|receipt| results.get(&receipt));
         let edge = (frame.source, frame.target);
-        if let Ok(value) = frame.value()
-            && value.is_object()
-            && (request_edges.contains(&edge)
-                || value["tool_name"]
-                    .as_str()
-                    .is_some_and(|tool| reply_edges.contains(&(edge.0, edge.1, tool))))
+        if !prior.is_some_and(|&(at, result)| at < frame.sent && *result == value)
+            || request_edges.contains(&edge)
+            || value["tool_name"]
+                .as_str()
+                .is_some_and(|tool| reply_edges.contains(&(edge.0, edge.1, tool)))
         {
             return Err(format!("unmatched 4H request or reply at frame {id}").into());
         }

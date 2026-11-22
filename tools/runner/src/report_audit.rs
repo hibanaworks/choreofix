@@ -592,12 +592,7 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
     let (rows, projection) = (evidence.rows, evidence.projection);
     let dynamic = &audit["dynamic_protocol"];
     let journal = crate::journal::read(&rows, &projection, dynamic)?;
-    let ids = journal
-        .frames
-        .iter()
-        .filter(|(_, frame)| frame.value().is_ok())
-        .map(|(id, _)| *id)
-        .collect::<Vec<_>>();
+    let ids: Vec<_> = journal.application_data().map(|(&id, _)| id).collect();
     fs::create_dir(output)?;
     save(&output.join("audit.json"), &audit)?;
     // These mutations change only frame rows. Producer captures are unchanged;
