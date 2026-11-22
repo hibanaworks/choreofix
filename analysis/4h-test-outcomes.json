@@ -740,5 +740,50 @@
         "tests": "48ca457e1770cd8de7795489f7e2a02ccd1a931964ec7e60d0ccc5100f9d7685"
       }
     }
-  ]
+  ],
+  "observed_resource_intervals": {
+    "resource_map_sha256": "323a0af8b9a321646baac6326fa646d23e3f2dd9b48ed7af69d108ec1798588b",
+    "clock": "Common simulator start and completion timestamps within each case. Endpoints that only touch at one timestamp count as disjoint.",
+    "runs": 48,
+    "staging_effects": 300,
+    "test_effects": 156,
+    "overlapping_pairs_on_same_resource": 0,
+    "runs_with_overlapping_different_resources": [
+      "abc-tests-acb",
+      "abc-tests-bac",
+      "abc-tests-bca",
+      "acb-tests-abc",
+      "bac-tests-bac",
+      "bca-tests-bac",
+      "cab-tests-bac",
+      "cab-tests-cba",
+      "cba-tests-bac",
+      "cba-tests-bca-rollback-microservice_b-after-microservice_a",
+      "cba-tests-bca-rollback-microservice_b-after-microservice_b",
+      "cba-tests-bca-rollback-microservice_c-after-microservice_a",
+      "cba-tests-bca-rollback-microservice_c-after-microservice_c",
+      "cba-tests-bca",
+      "cba-tests-cab-fail-test-0-reject-0",
+      "cba-tests-cab-fail-test-1-reject-0",
+      "cba-tests-cab-fail-test-2-reject-0",
+      "cba-tests-cab-fail-test-2-reject-2",
+      "cba-tests-cab-rollback-microservice_a-after-microservice_a",
+      "cba-tests-cab-rollback-microservice_a-after-microservice_b",
+      "cba-tests-cab"
+    ],
+    "overlapping_pairs_on_different_resources": 21,
+    "longest_witness": {
+      "same": false,
+      "tools": [
+        "run_tests",
+        "migrate_schema"
+      ],
+      "receipts": [
+        9,
+        10
+      ],
+      "seconds": 0.017989042215049267,
+      "case": "cba-tests-bca-rollback-microservice_b-after-microservice_a"
+    }
+  }
 }

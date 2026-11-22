@@ -99,38 +99,26 @@ The implementation assigns WASI roles, feature owners, reviewer services, and
 one repository owner within the same global. The reviewer is one model and
 one guest. That guest directly owns a caller endpoint for each service and a
 private-I/O endpoint. Its two service owners do not add model participants.
-Each feature can proceed while the other waits for its reviewer. A revision
-uses the actual review result at an explicit resolver point:
+Each feature can proceed while the other waits for its reviewer. For feature A
+the global allows immediate approval or further attempts after rejection:
 \begin{lstlisting}
-let feature_a = g::seq(
-    implement_a,
-    g::route(accepted_a, revise_a).resolve::<DECIDE_A>(),
-).roll();
+let rejected = g::seq(rejected, attempt_a());
+let approved = g::route(approved, g::seq(rejected.roll(), approved))
+    .resolve::<DECIDE_A>();
 \end{lstlisting}
-The complete global defines implementation requests, code-ready messages,
-review requests and replies, repository operations, and completion. It composes
-both features with \texttt{g::par}. The accepted arm admits merge and the
-revision arm returns feedback before another implementation. Each corresponding
-localside writes its \texttt{send}, \texttt{recv}, and \texttt{offer} operations
-directly. For example, the developer consumes actual feedback:
+On rejection the repository returns the review Endpoint. The reviewer can use
+it to receive the next implementation and review request. On approval the
+repository uses the Endpoint for the final reply and the developer can
+request a merge. The reviewer's localside handles a rejection with these
+three operations:
 \begin{lstlisting}
-let feedback = endpoint.offer().await?;
-match feedback.label() {
-    30 => {
-        let value = feedback.recv::<Approved<'_>>().await?;
-        // Return this review result, then serve the merge.
-    }
-    31 => {
-        let value = feedback.recv::<Revise<'_>>().await?;
-        // Return this review result, then serve another implementation.
-    }
-    _ => return Err(...),
-}
+owner.send::<RejectedLoanA>(task).await?;
+owner.send::<RejectedA>(&reply).await?;
+task = owner.recv::<RejectedLoanA>().await?;
 \end{lstlisting}
-This is an excerpt, not a complete function. The source contains the actual
-serialization and endpoint replies. Labels identify projected alternatives.
-No approved flag or stored next-operation enum selects the continuation.
-The resolver input holds the original review result, not task progress.
+The resolver reads the actual review result. The rejection message checks
+that the encoded reply carries that negative outcome. The two features run
+in parallel and transfer separate review Endpoints.
 
 \subsection{Resources and notifications}
 The sole repository owner receives projected requests before applying the
@@ -472,8 +460,23 @@ orders separately in the common simulator. Given reviewed, tested candidates
 and completed schema migrations, 720 of 2,250 graph/order pairs completed
 without a violation across all 25 acyclic three-service dependency graphs.
 Requiring every deployment to finish before the first registration would
-exclude 432 of those 720 legal pairs. This count specifies behavior to
-preserve when projecting the rest of the migration.
+exclude 432 of those 720 legal pairs.
+
+A later live trial exposed a distinct restriction. DevOps read service A's
+test-result file while A's test was pending. When A failed, its developer
+received the result, but the DevOps file exposed only passing tests. The trial
+timed out. We changed the global to send each actual test result to the file
+and transfer the service Endpoint for staging only on success. On the revised
+executable, seven scripted Wasm guests registered all three services in 48
+runs: the 36 pairs of migration and test orders, six test-repair cases and
+six deployment-repair cases. DevOps received all 156 test results, including
+six failures. Each failed service passed on a new candidate before registration.
+EPF checked 377,514 observations, the effect audit matched 972 simulator
+operations, and all 48 runs completed with zero violations. In 21 runs a
+test overlapped a schema migration on the separate staging environment.
+Across 300 staging operations and 156 tests, no two effects using the same
+resource overlapped. The scripts exercise these orderings directly. Their
+frequencies describe these runs.
 
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid
