@@ -334,9 +334,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         use crate::projection::ProjectedPayload::Wire;
         use hibana::runtime::wire::WirePayload;
         if frame.logical_label == 240 && frame.payload == Wire(i32::SCHEMA_ID) {
-            if frame.bytes != 0i32.to_be_bytes() {
-                return Err(format!("unsuccessful 4H service exit at frame {id}").into());
-            }
+            frame.check_exit()?;
             continue;
         }
         // A copy delivered to another participant must carry an actual prior reply.

@@ -81,10 +81,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         {
             return Err("actual API call differs from the original assignment".into());
         }
-        let exit = journal::one(journal.edge(file, owner, 241))?.1;
-        if exit.bytes != 0i32.to_be_bytes() {
-            return Err("file owner received failed exit".into());
-        }
+        journal.exit(file, owner, 241)?;
         journal::one(frames.values().filter(|f| {
             f.direction(vm, owner)
                 && f.logical_label == 10
@@ -95,14 +92,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let exchanges = crate::journal::file::descriptor_exchanges(
             frames,
             (file, owner),
-            |f| {
-                (f.direction(file, owner) && f.logical_label == protocol::LABEL_WASI_FD_READ)
-                    || f.direction(file, controller) && f.logical_label == file_label
-            },
-            |f| {
-                (f.direction(owner, file) && f.logical_label == protocol::LABEL_WASI_FD_READ_RET)
-                    || f.direction(owner, file) && f.logical_label == 165
-            },
+            (controller, &[file_label]),
+            (owner, &[165]),
         )?;
         let mut contents = FileContents::new(service_fd);
         for ((request_id, request), (reply_id, reply)) in exchanges {
@@ -256,18 +247,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 }
                 offset = 0;
             } else {
-                request.validate::<protocol::FdReadReq>()?;
-                reply.validate::<protocol::FdReadDoneRet>()?;
-                let end = offset
-                    .saturating_add(usize::from(request.bytes[1]))
-                    .min(canonical.len());
-                if request.bytes[0] != outcome_fd
-                    || reply.bytes[0] != outcome_fd
-                    || reply.bytes[1..3] != [0, 0]
-                    || reply.sent <= finished
-                    || canonical.get(offset..end) != Some(&reply.bytes[4..])
-                {
-                    return Err("outcome bytes differ from actual test result".into());
+                let end = crate::journal::file::read_at(
+                    outcome_fd,
+                    &canonical,
+                    offset,
+                    (request, reply),
+                )?;
+                if reply.sent <= finished {
+                    return Err("outcome bytes sent before actual test result".into());
                 }
                 if request.sent < finished {
                     early_reads += 1;

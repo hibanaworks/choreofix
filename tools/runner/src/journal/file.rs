@@ -52,6 +52,10 @@ fn shell_io(label: u8, schema: u32, request: bool) -> bool {
     signatures.contains(&(label, schema))
 }
 
+fn shell_exit(label: u8, schema: u32) -> bool {
+    matches!(label, 240 | 241) && schema == i32::SCHEMA_ID
+}
+
 pub(super) fn application_message(
     (source, target): (u64, u64),
     label: u8,
@@ -68,9 +72,7 @@ pub(super) fn application_message(
     };
     let request = shell_edges.contains(&(source, target));
     let reply = shell_edges.contains(&(target, source));
-    !(request
-        && (shell_io(label, schema, true)
-            || (matches!(label, 240 | 241) && schema == i32::SCHEMA_ID))
+    !(request && (shell_io(label, schema, true) || shell_exit(label, schema))
         || reply && shell_io(label, schema, false))
 }
 
@@ -109,9 +111,11 @@ fn pair<'a>(
     Ok(requests.into_iter().zip(replies))
 }
 
-/// The frozen source identifies ordinary WASI close exchanges by label and payload schema.
-/// Business messages may reuse the label. An unmatched reply must also open an edge here.
-pub(super) fn check_closes(frames: &BTreeMap<u64, Frame>) -> Result<()> {
+/// Check ordinary close exchanges and file/guest statuses in the completed run.
+pub(super) fn check_results(
+    frames: &BTreeMap<u64, Frame>,
+    shell_edges: &BTreeSet<(u64, u64)>,
+) -> Result<()> {
     use crate::projection::ProjectedPayload::Wire;
     use hibana::runtime::wire::WirePayload;
     use protocol::{FdCloseReq, FdClosedRet, LABEL_WASI_FD_CLOSE, LABEL_WASI_FD_CLOSE_RET};
@@ -119,6 +123,12 @@ pub(super) fn check_closes(frames: &BTreeMap<u64, Frame>) -> Result<()> {
     let mut edges = BTreeMap::<_, (Vec<_>, Vec<_>)>::new();
     for (&id, frame) in frames {
         match (frame.logical_label, frame.payload) {
+            (label, Wire(schema))
+                if shell_exit(label, schema)
+                    && shell_edges.contains(&(frame.source, frame.target)) =>
+            {
+                frame.check_exit()?;
+            }
             (LABEL_WASI_FD_CLOSE, Wire(FdCloseReq::SCHEMA_ID)) => {
                 frame.validate::<FdCloseReq>()?;
                 edges
@@ -148,38 +158,46 @@ pub(super) fn check_closes(frames: &BTreeMap<u64, Frame>) -> Result<()> {
     Ok(())
 }
 
-/// Include open, write and close on the metadata edge alongside the file's
-/// projected application request and response. Some files use a separate
-/// logical view for the application operation.
+/// Pair a file's ordinary WASI operations with its projected submission and reply.
 pub(crate) fn descriptor_exchanges<'a>(
     frames: &'a BTreeMap<u64, Frame<'a>>,
     (file, metadata): (u64, u64),
-    request: impl Fn(&Frame) -> bool,
-    reply: impl Fn(&Frame) -> bool,
+    (receiver, requests): (u64, &[u8]),
+    (sender, replies): (u64, &[u8]),
 ) -> Result<std::iter::Zip<Observations<'a>, Observations<'a>>> {
     use protocol::*;
     exchanges(
         frames,
         |f| {
-            request(f)
-                || (f.direction(file, metadata)
+            f.direction(file, receiver) && requests.contains(&f.logical_label)
+                || f.direction(file, metadata)
                     && matches!(
                         f.logical_label,
-                        LABEL_WASI_PATH_OPEN | LABEL_WASI_FD_WRITE_OBJECT | LABEL_WASI_FD_CLOSE
-                    ))
+                        LABEL_WASI_PATH_OPEN
+                            | LABEL_WASI_FD_READ
+                            | LABEL_WASI_FD_WRITE_OBJECT
+                            | LABEL_WASI_FD_CLOSE
+                    )
         },
         |f| {
-            reply(f)
-                || (f.direction(metadata, file)
+            f.direction(sender, file) && replies.contains(&f.logical_label)
+                || f.direction(metadata, file)
                     && matches!(
                         f.logical_label,
                         LABEL_WASI_PATH_OPEN_RET
+                            | LABEL_WASI_FD_READ_RET
                             | LABEL_WASI_FD_WRITE_OBJECT_RET
                             | LABEL_WASI_FD_CLOSE_RET
-                    ))
+                    )
         },
     )
 }
+
+pub(crate) const CLOSE_OBJECT: &[u8] = &[protocol::LABEL_WASI_FD_CLOSE_OBJECT];
+pub(crate) const CLOSE_OBJECT_REPLIES: &[u8] = &[
+    protocol::LABEL_WASI_FD_CLOSE_OBJECT_RET,
+    protocol::LABEL_WASI_FD_CLOSE_REJECTED,
+];
 
 pub(crate) fn same_path(bytes: &[u8], path: &str) -> bool {
     use hibana_wasip1_runtime::choreofs::{ChoreoFsObject, ChoreoFsObjectSet, FdSpec, ObjectId};
@@ -189,6 +207,28 @@ pub(crate) fn same_path(bytes: &[u8], path: &str) -> bool {
         FdSpec::new(0, 0),
     )]);
     objects.choreofs().resolve(bytes) == Some(ObjectId(0))
+}
+
+/// Validate the returned slice at this offset, including a short final read or EOF.
+pub(crate) fn read_at(
+    fd: u8,
+    bytes: &[u8],
+    offset: usize,
+    (request, reply): (&Frame, &Frame),
+) -> Result<usize> {
+    request.validate::<protocol::FdReadReq>()?;
+    reply.validate::<protocol::FdReadDoneRet>()?;
+    let end = offset
+        .saturating_add(usize::from(request.bytes[1]))
+        .min(bytes.len());
+    if request.bytes[0] != fd
+        || reply.bytes[0] != fd
+        || reply.bytes[1..3] != [0, 0]
+        || bytes.get(offset..end) != Some(&reply.bytes[4..])
+    {
+        return Err("read fd or returned file contents differ".into());
+    }
+    Ok(end)
 }
 
 pub(crate) struct FileContents {
@@ -219,7 +259,10 @@ impl FileContents {
             (LABEL_WASI_PATH_OPEN, LABEL_WASI_PATH_OPEN_RET) => {
                 self.open(request, reply, matches_path)
             }
-            (LABEL_WASI_FD_READ, LABEL_WASI_FD_READ_RET) => self.read(request, reply),
+            (LABEL_WASI_FD_READ, LABEL_WASI_FD_READ_RET) => {
+                self.offset = read_at(self.fd, &self.bytes, self.offset, (request, reply))?;
+                Ok(())
+            }
             (LABEL_WASI_FD_WRITE_OBJECT, LABEL_WASI_FD_WRITE_OBJECT_RET) => {
                 self.write(request, reply)
             }
@@ -276,24 +319,6 @@ impl FileContents {
             self.bytes[start..end].copy_from_slice(&input[..count]);
             self.offset = end;
         }
-        Ok(())
-    }
-
-    fn read(&mut self, request: &Frame, reply: &Frame) -> Result<()> {
-        request.validate::<protocol::FdReadReq>()?;
-        reply.validate::<protocol::FdReadDoneRet>()?;
-        let end = self
-            .offset
-            .saturating_add(usize::from(request.bytes[1]))
-            .min(self.bytes.len());
-        if request.bytes[0] != self.fd
-            || reply.bytes[0] != self.fd
-            || reply.bytes[1..3] != [0, 0]
-            || self.bytes.get(self.offset..end) != Some(&reply.bytes[4..])
-        {
-            return Err("read fd or returned file contents differ".into());
-        }
-        self.offset = end;
         Ok(())
     }
 
@@ -383,6 +408,32 @@ mod tests {
         assert!(!application(&f));
     }
 
+    #[test]
+    fn completed_shell_status_is_checked_on_its_projected_edge_only() -> Result<()> {
+        use crate::projection::ProjectedPayload::Wire;
+        let edges = BTreeSet::from([(1, 2)]);
+        for label in [240, 241] {
+            let mut status = frame(&[0, 0, 0, 1]);
+            status.source = 1;
+            status.target = 2;
+            status.logical_label = label;
+            status.payload = Wire(i32::SCHEMA_ID);
+            let mut frames = BTreeMap::from([(8, status)]);
+            assert!(check_results(&frames, &edges).is_err());
+            check_results(&frames, &BTreeSet::from([(2, 1)]))?;
+            let status = frames.get_mut(&8).unwrap();
+            status.payload = Wire(u32::SCHEMA_ID);
+            check_results(&frames, &edges)?;
+            let status = frames.get_mut(&8).unwrap();
+            status.payload = Wire(i32::SCHEMA_ID);
+            status.bytes = vec![0; 3];
+            assert!(check_results(&frames, &edges).is_err());
+            frames.get_mut(&8).unwrap().bytes.push(0);
+            check_results(&frames, &edges)?;
+        }
+        Ok(())
+    }
+
     fn message<M: Message>(bytes: &[u8]) -> Frame<'static>
     where
         M::Payload: WirePayload,
@@ -445,16 +496,26 @@ mod tests {
         file.open(&open, &opened, |p| p == b"x")?;
         let read = message::<FdReadReqMsg>(&[7, 2]);
         assert!(
-            file.read(&read, &message::<FdReadRetMsg>(&[7, 0, 0, 2, b'a', b'b']))
-                .is_err()
+            file.observe(
+                &read,
+                &message::<FdReadRetMsg>(&[7, 0, 0, 2, b'a', b'b']),
+                |_| false
+            )
+            .is_err()
         );
-        file.read(&read, &message::<FdReadRetMsg>(&[7, 0, 0, 2, b'a', b'a']))?;
+        file.observe(
+            &read,
+            &message::<FdReadRetMsg>(&[7, 0, 0, 2, b'a', b'a']),
+            |_| false,
+        )?;
         open.bytes[10] = 8; // truncate
         file.open(&open, &message::<PathOpenRetMsg>(&[0, 0, 2, 0]), |_| false)?;
-        file.read(&read, &message::<FdReadRetMsg>(&[7, 0, 0, 1, b'b']))?;
+        file.observe(&read, &message::<FdReadRetMsg>(&[7, 0, 0, 1, b'b']), |_| {
+            false
+        })?;
         assert!(file.open(&open, &opened, |p| p == b"y").is_err());
         file.open(&open, &opened, |p| p == b"x")?;
-        file.read(&read, &message::<FdReadRetMsg>(&[7, 0, 0, 0]))?;
+        file.observe(&read, &message::<FdReadRetMsg>(&[7, 0, 0, 0]), |_| false)?;
         assert!(
             file.close(
                 &message::<FdCloseReqMsg>(&[7]),

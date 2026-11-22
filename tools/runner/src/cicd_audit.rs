@@ -1,5 +1,5 @@
 //! EPF checks source execution; this auditor checks actual file/effect data.
-use crate::journal::file::{FileContents, same_path};
+use crate::journal::file::{CLOSE_OBJECT, CLOSE_OBJECT_REPLIES, FileContents, same_path};
 use crate::projection::named_id;
 use crate::{
     evidence::Result,
@@ -55,18 +55,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let exchanges = crate::journal::file::descriptor_exchanges(
             frames,
             (file, owner),
-            |f| {
-                f.direction(file, control)
-                    && f.logical_label == protocol::LABEL_WASI_FD_CLOSE_OBJECT
-            },
-            |f| {
-                f.direction(control, file)
-                    && matches!(
-                        f.logical_label,
-                        protocol::LABEL_WASI_FD_CLOSE_OBJECT_RET
-                            | protocol::LABEL_WASI_FD_CLOSE_REJECTED
-                    )
-            },
+            (control, CLOSE_OBJECT),
+            (control, CLOSE_OBJECT_REPLIES),
         )?;
         if exchanges.len() == 0 {
             return Err("no file operations".into());
@@ -153,10 +143,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 }
             }
         }
-        let exit = one(journal.edge(file, owner, 241))?.1;
-        if exit.bytes != [0, 0, 0, 0] {
-            return Err("file termination differs".into());
-        }
+        journal.exit(file, owner, 241)?;
     }
     let notice = named_id(&compiled["labels"], "Notice")?;
     let mut notices = BTreeSet::new();

@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
+    io::{BufRead, BufReader},
     path::Path,
 };
 
@@ -41,6 +42,18 @@ impl Frame<'_> {
         }
         P::validate_payload(Payload::new(&self.bytes))
             .map_err(|error| format!("WASI payload: {error:?}").into())
+    }
+    pub(crate) fn check_exit(&self) -> Result<()> {
+        if self.payload != crate::projection::ProjectedPayload::Wire(i32::SCHEMA_ID)
+            || self.bytes != 0i32.to_be_bytes()
+        {
+            return Err(format!(
+                "unsuccessful exit {} -> {} (label {})",
+                self.source, self.target, self.logical_label
+            )
+            .into());
+        }
+        Ok(())
     }
     pub(crate) fn value(&self) -> Result<Value> {
         Ok(serde_json::from_slice(&self.bytes)?)
@@ -253,7 +266,10 @@ fn participants<'a>(fixture: &'a Value, metadata: &Value) -> Result<&'a [Value]>
 }
 
 pub(crate) fn records(path: &Path) -> Result<Vec<Value>> {
-    parse_records(&fs::read_to_string(path)?)
+    BufReader::new(fs::File::open(path)?)
+        .lines()
+        .map(|v| Ok(serde_json::from_str(&v?)?))
+        .collect()
 }
 
 fn parse_records(text: &str) -> Result<Vec<Value>> {
@@ -610,6 +626,13 @@ impl<'a> Journal<'a> {
         crate::projection::named_id(&self.projection["compiled"]["roles"], name).map(u64::from)
     }
 
+    /// A mounted operation file or named service must deliver its required exit exactly once.
+    pub(crate) fn exit(&self, from: u64, to: u64, label: u8) -> Result<u64> {
+        let (&id, frame) = one(self.edge(from, to, label))?;
+        frame.check_exit()?;
+        Ok(id)
+    }
+
     pub(crate) fn edge(
         &self,
         from: u64,
@@ -942,8 +965,7 @@ fn from_receipts<'a>(
     if scored_events.len() != calls.len() {
         return Err("original simulator event count differs from actual effect count".into());
     }
-    file::check_closes(&frames)?;
-    Ok(Journal {
+    let journal = Journal {
         rows,
         projection,
         execution: dynamic,
@@ -953,7 +975,9 @@ fn from_receipts<'a>(
         calls,
         scored_events,
         simulator_complete,
-    })
+    };
+    file::check_results(&journal.frames, &journal.shell_edges())?;
+    Ok(journal)
 }
 
 #[cfg(test)]
@@ -1493,7 +1517,7 @@ mod tests {
             receipt: &Value::Null,
         };
         let mut frames = BTreeMap::from([(1, request), (2, reply)]);
-        assert!(file::check_closes(&frames).is_ok());
+        assert!(file::check_results(&frames, &BTreeSet::new()).is_ok());
         // A business payload may use the identical numeric label on either edge.
         // It must neither enter the close pairs nor stand in for a missing reply.
         let mut business = Frame {
@@ -1508,23 +1532,23 @@ mod tests {
             receipt: &Value::Null,
         };
         std::mem::swap(&mut business, frames.get_mut(&2).unwrap());
-        assert!(file::check_closes(&frames).is_err());
+        assert!(file::check_results(&frames, &BTreeSet::new()).is_err());
         frames.insert(4, business);
-        assert!(file::check_closes(&frames).is_ok());
+        assert!(file::check_results(&frames, &BTreeSet::new()).is_ok());
         let reply = frames.remove(&4).unwrap();
         frames.insert(2, reply);
         frames.get_mut(&2).unwrap().bytes = vec![6, 0, 2];
-        assert!(file::check_closes(&frames).is_ok());
+        assert!(file::check_results(&frames, &BTreeSet::new()).is_ok());
         for bytes in [vec![], vec![6], vec![6, 0], vec![6, 0, 0, 0]] {
             frames.get_mut(&2).unwrap().bytes = bytes;
-            assert!(file::check_closes(&frames).is_err());
+            assert!(file::check_results(&frames, &BTreeSet::new()).is_err());
         }
         frames.get_mut(&2).unwrap().bytes = vec![6, 0, 0];
         frames.get_mut(&1).unwrap().logical_label = protocol::LABEL_WASI_FD_CLOSE_RET;
-        assert!(file::check_closes(&frames).is_err());
+        assert!(file::check_results(&frames, &BTreeSet::new()).is_err());
         frames.get_mut(&1).unwrap().logical_label = protocol::LABEL_WASI_FD_CLOSE;
         frames.get_mut(&2).unwrap().bytes[0] = 4;
-        assert!(file::check_closes(&frames).is_err());
+        assert!(file::check_results(&frames, &BTreeSet::new()).is_err());
         frames.get_mut(&2).unwrap().bytes[0] = 6;
 
         frames.insert(
@@ -1543,6 +1567,6 @@ mod tests {
                 receipt: &Value::Null,
             },
         );
-        assert!(file::check_closes(&frames).is_err());
+        assert!(file::check_results(&frames, &BTreeSet::new()).is_err());
     }
 }

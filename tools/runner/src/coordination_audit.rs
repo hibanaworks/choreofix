@@ -1,5 +1,5 @@
 //! EPF owns execution/custody; this reader checks file bytes and actual effects.
-use crate::journal::file::{FileContents, same_path};
+use crate::journal::file::{CLOSE_OBJECT, CLOSE_OBJECT_REPLIES, FileContents, same_path};
 use crate::journal::{Journal, ScoreMatches};
 use crate::projection::named_id;
 use crate::{evidence::Result, journal};
@@ -79,20 +79,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let exchanges = crate::journal::file::descriptor_exchanges(
             frames,
             (file, metadata),
-            |f| {
-                (f.direction(file, metadata) && f.logical_label == protocol::LABEL_WASI_FD_READ)
-                    || f.direction(file, control)
-                        && f.logical_label == protocol::LABEL_WASI_FD_CLOSE_OBJECT
-            },
-            |f| {
-                (f.direction(metadata, file) && f.logical_label == protocol::LABEL_WASI_FD_READ_RET)
-                    || f.direction(control, file)
-                        && matches!(
-                            f.logical_label,
-                            protocol::LABEL_WASI_FD_CLOSE_OBJECT_RET
-                                | protocol::LABEL_WASI_FD_CLOSE_REJECTED
-                        )
-            },
+            (control, CLOSE_OBJECT),
+            (control, CLOSE_OBJECT_REPLIES),
         )?;
         if exchanges.len() == 0 {
             return Err("no file operations".into());
@@ -325,12 +313,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 }
             }
         }
-        let (&id, exit) = journal::one(
-            frames
-                .iter()
-                .filter(|(_, f)| f.direction(file, metadata) && f.logical_label == 241),
-        )?;
-        if !used_frames.insert(id) || exit.bytes != 0i32.to_be_bytes() {
+        if !used_frames.insert(journal.exit(file, metadata, 241)?) {
             return Err("operation file has failed guest exit".into());
         }
 
@@ -386,12 +369,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         // EPF binds the received message to this file view. Its chunked WASI
         // projection is implemented and boundary-tested in the SDK.
         received_result_messages += 1;
-        let (&id, exit) = journal::one(
-            frames
-                .iter()
-                .filter(|(_, f)| f.direction(file, owner) && f.logical_label == 241),
-        )?;
-        if !used_frames.insert(id) || exit.bytes != 0i32.to_be_bytes() {
+        if !used_frames.insert(journal.exit(file, owner, 241)?) {
             return Err("outcome guest failed".into());
         }
 
@@ -417,12 +395,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         ("TESTER_VM", "TesterExit"),
     ] {
         let (vm, status) = (journal.role(vm)?, label(status)?);
-        let (&id, exit) = journal::one(
-            frames
-                .iter()
-                .filter(|(_, f)| f.direction(vm, store) && f.logical_label == status),
-        )?;
-        if !used_frames.insert(id) || exit.bytes != 0i32.to_be_bytes() {
+        if !used_frames.insert(journal.exit(vm, store, status)?) {
             return Err("failed coordination guest exit".into());
         }
     }

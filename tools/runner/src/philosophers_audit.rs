@@ -1,6 +1,6 @@
 //! Bind EPF-checked receive occurrences to actual file data, effects and replies.
 //! Source eligibility and affine custody are checked by EPF, not reimplemented.
-use crate::journal::file::FileContents;
+use crate::journal::file::{CLOSE_OBJECT, CLOSE_OBJECT_REPLIES, FileContents};
 use crate::journal::{Journal, ScoreMatches};
 use crate::{evidence::Result, journal};
 use hibana_wasip1_runtime::protocol;
@@ -19,109 +19,46 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     let actors = journal.participants;
     let count = actors.len();
-    // Physical integration identities, shared with the actual application.
-    // This is not a source execution or a current-holder table.
-    let layout = [
+    use roles::*;
+    // The application declares the physical roles. EPF supplies their actual receives.
+    let diners = [
         (
-            "FORK_A",
-            [
-                roles::A,
-                roles::FORK_A,
-                roles::A_WASI,
-                roles::A_IO,
-                roles::FORK_A_RESOURCE,
-                roles::A_THINK_FILE,
-                roles::THINK_A,
-                roles::A_EAT_FILE,
-                roles::A_EAT_CLOSE,
-            ],
+            [A_WASI, A_IO],
+            [THINK_A, A_THINK_FILE],
+            [A, A_EAT_FILE, A_EAT_CLOSE],
         ),
         (
-            "FORK_B",
-            [
-                roles::B,
-                roles::FORK_B,
-                roles::B_WASI,
-                roles::B_IO,
-                roles::FORK_B_RESOURCE,
-                roles::B_THINK_FILE,
-                roles::THINK_B,
-                roles::B_EAT_FILE,
-                roles::B_EAT_CLOSE,
-            ],
+            [B_WASI, B_IO],
+            [THINK_B, B_THINK_FILE],
+            [B, B_EAT_FILE, B_EAT_CLOSE],
         ),
         (
-            "FORK_C",
-            [
-                roles::C,
-                roles::FORK_C,
-                roles::C_WASI,
-                roles::C_IO,
-                roles::FORK_C_RESOURCE,
-                roles::C_THINK_FILE,
-                roles::THINK_C,
-                roles::C_EAT_FILE,
-                roles::C_EAT_CLOSE,
-            ],
+            [C_WASI, C_IO],
+            [THINK_C, C_THINK_FILE],
+            [C, C_EAT_FILE, C_EAT_CLOSE],
         ),
         (
-            "FORK_D",
-            [
-                roles::D,
-                roles::FORK_D,
-                roles::D_WASI,
-                roles::D_IO,
-                roles::FORK_D_RESOURCE,
-                roles::D_THINK_FILE,
-                roles::THINK_D,
-                roles::D_EAT_FILE,
-                roles::D_EAT_CLOSE,
-            ],
+            [D_WASI, D_IO],
+            [THINK_D, D_THINK_FILE],
+            [D, D_EAT_FILE, D_EAT_CLOSE],
         ),
         (
-            "FORK_E",
-            [
-                roles::E,
-                roles::FORK_E,
-                roles::E_WASI,
-                roles::E_IO,
-                roles::FORK_E_RESOURCE,
-                roles::E_THINK_FILE,
-                roles::THINK_E,
-                roles::E_EAT_FILE,
-                roles::E_EAT_CLOSE,
-            ],
+            [E_WASI, E_IO],
+            [THINK_E, E_THINK_FILE],
+            [E, E_EAT_FILE, E_EAT_CLOSE],
         ),
         (
-            "FORK_F",
-            [
-                roles::F,
-                roles::FORK_F,
-                roles::F_WASI,
-                roles::F_IO,
-                roles::FORK_F_RESOURCE,
-                roles::F_THINK_FILE,
-                roles::THINK_F,
-                roles::F_EAT_FILE,
-                roles::F_EAT_CLOSE,
-            ],
+            [F_WASI, F_IO],
+            [THINK_F, F_THINK_FILE],
+            [F, F_EAT_FILE, F_EAT_CLOSE],
         ),
         (
-            "FORK_G",
-            [
-                roles::G,
-                roles::FORK_G,
-                roles::G_WASI,
-                roles::G_IO,
-                roles::FORK_G_RESOURCE,
-                roles::G_THINK_FILE,
-                roles::THINK_G,
-                roles::G_EAT_FILE,
-                roles::G_EAT_CLOSE,
-            ],
+            [G_WASI, G_IO],
+            [THINK_G, G_THINK_FILE],
+            [G, G_EAT_FILE, G_EAT_CLOSE],
         ),
     ];
-    let layout = &layout[..count];
+    let diners = diners.get(..count).ok_or("unknown dining participant")?;
     if actors
         .iter()
         .zip(AGENTS)
@@ -143,47 +80,38 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         (false, true) => false,
         _ => return Err("dining projection has no unique table grant destination".into()),
     };
-    let forks: BTreeMap<_, _> = layout
-        .iter()
-        .map(|(name, ids)| (*name, (u64::from(ids[1]), u64::from(ids[4]))))
-        .collect();
+    let forks: BTreeMap<_, _> = [
+        ("FORK_A", FORK_A, FORK_A_RESOURCE),
+        ("FORK_B", FORK_B, FORK_B_RESOURCE),
+        ("FORK_C", FORK_C, FORK_C_RESOURCE),
+        ("FORK_D", FORK_D, FORK_D_RESOURCE),
+        ("FORK_E", FORK_E, FORK_E_RESOURCE),
+        ("FORK_F", FORK_F, FORK_F_RESOURCE),
+        ("FORK_G", FORK_G, FORK_G_RESOURCE),
+    ]
+    .into_iter()
+    .take(count)
+    .map(|(name, fork, resource)| (name, (u64::from(fork), u64::from(resource))))
+    .collect();
     let mut effects = BTreeMap::<u64, (u64, Option<u64>)>::new();
     let mut rejected_closes = 0;
     let mut read_results = 0;
-    for (index, (_, ids)) in layout.iter().enumerate() {
-        let [
-            eat_owner,
-            _,
-            vm,
-            _,
-            _,
-            think_view,
-            think_owner,
-            eat_view,
-            eat_close,
-        ] = ids.map(u64::from);
+    for (index, &(shell, think, eat)) in diners.iter().enumerate() {
+        let [vm, private_io] = shell.map(u64::from);
+        journal.exit(vm, private_io, 240)?;
+        let [think_owner, think_view] = think.map(u64::from);
+        let [eat_owner, eat_view, eat_close] = eat.map(u64::from);
         let agent = AGENTS[index];
         for (tool, view, owner, controller, fd) in [
             ("think", think_view, think_owner, think_owner, 4),
             ("eat", eat_view, eat_owner, eat_close, 5),
         ] {
-            let initial = journal::one(journal.frames.values().filter(|frame| {
+            journal::one(journal.frames.values().filter(|frame| {
                 frame.direction(owner, vm)
                     && frame.logical_label == 10
                     && frame.payload.endpoint_role() == Some(view as u8)
             }))?;
-            if initial.bytes.len() != 3 {
-                return Err("file view was not transferred as an actual Endpoint".into());
-            }
-            let exit = journal::one(
-                journal
-                    .frames
-                    .values()
-                    .filter(|frame| frame.direction(view, owner) && frame.logical_label == 241),
-            )?;
-            if exit.bytes != 0i32.to_be_bytes() {
-                return Err("file owner received a nonzero guest exit".into());
-            }
+            journal.exit(view, owner, 241)?;
             let authority_id = if tool == "think" {
                 // This file sends every close directly to its permanent effect owner.
                 None
@@ -198,25 +126,23 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 }
                 Some(id)
             };
+            let (requests, replies): (&[u8], &[u8]) = if tool == "think" {
+                (
+                    &[protocol::LABEL_WASI_FD_CLOSE_OBJECT, THINK_REQUEST],
+                    &[
+                        protocol::LABEL_WASI_FD_CLOSE_OBJECT_RET,
+                        protocol::LABEL_WASI_FD_CLOSE_REJECTED,
+                        THINK_COMPLETED,
+                    ],
+                )
+            } else {
+                (CLOSE_OBJECT, CLOSE_OBJECT_REPLIES)
+            };
             let exchanges = crate::journal::file::descriptor_exchanges(
                 &journal.frames,
                 (view, owner),
-                |f| {
-                    (f.direction(view, owner) && f.logical_label == protocol::LABEL_WASI_FD_READ)
-                        || f.direction(view, controller)
-                            && (f.logical_label == protocol::LABEL_WASI_FD_CLOSE_OBJECT
-                                || (tool == "think" && f.logical_label == THINK_REQUEST))
-                },
-                |f| {
-                    (f.direction(owner, view)
-                        && f.logical_label == protocol::LABEL_WASI_FD_READ_RET)
-                        || f.direction(controller, view)
-                            && (matches!(
-                                f.logical_label,
-                                protocol::LABEL_WASI_FD_CLOSE_OBJECT_RET
-                                    | protocol::LABEL_WASI_FD_CLOSE_REJECTED
-                            ) || (tool == "think" && f.logical_label == THINK_COMPLETED))
-                },
+                (controller, requests),
+                (controller, replies),
             )?;
             // Reconstruct descriptor data only. EPF owns the dynamic protocol
             // interpretation; no stage, next-operation or owner state is here.
@@ -396,9 +322,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut used = BTreeSet::new();
     let mut meals = Vec::new();
     let mut effect_receipts = Vec::new();
-    for (index, (_, ids)) in layout.iter().enumerate() {
-        let owner = u64::from(ids[0]);
-        let controller = u64::from(ids[8]);
+    for (index, &(_, _, [owner, _, controller])) in diners.iter().enumerate() {
+        let owner = u64::from(owner);
+        let controller = u64::from(controller);
         let agent = AGENTS[index];
         let assignment = &actors[index];
         for tool in ["think", "eat"] {

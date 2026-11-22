@@ -1,13 +1,13 @@
 //! Independent saved-evidence checks. No experiment execution or task authority.
 use crate::{
     evidence::{Result, digest},
+    journal::{one, records},
     model, snapshot,
 };
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    io::{BufRead, BufReader},
     path::{Component, Path},
 };
 
@@ -98,21 +98,11 @@ pub(crate) fn check_assignments(
 fn load(path: &Path) -> Result<Value> {
     Ok(serde_json::from_slice(&fs::read(path)?)?)
 }
-fn records(path: &Path) -> Result<Vec<Value>> {
-    BufReader::new(fs::File::open(path)?)
-        .lines()
-        .map(|v| Ok(serde_json::from_str(&v?)?))
-        .collect()
-}
 fn unique<'a>(rows: &'a [Value], direction: &str, method: &str) -> Result<&'a Value> {
-    let values: Vec<_> = rows
+    one(rows
         .iter()
-        .filter(|v| v["direction"] == direction && v["message"]["method"] == method)
-        .collect();
-    if values.len() != 1 {
-        return Err(format!("expected one {direction} {method}").into());
-    }
-    Ok(values[0])
+        .filter(|v| v["direction"] == direction && v["message"]["method"] == method))
+    .map_err(|_| format!("expected one {direction} {method}").into())
 }
 
 fn reply<'a>(rows: &'a [Value], request: &Value) -> Result<&'a Value> {
@@ -120,18 +110,13 @@ fn reply<'a>(rows: &'a [Value], request: &Value) -> Result<&'a Value> {
     if id.is_null() {
         return Err("RPC request has no ID".into());
     }
-    let replies: Vec<_> = rows
-        .iter()
-        .filter(|row| {
-            row["direction"] == "receive"
-                && row["message"]["id"] == *id
-                && row["message"].get("method").is_none()
-        })
-        .collect();
-    if replies.len() != 1 {
-        return Err("expected one reply to the recorded RPC request".into());
-    }
-    Ok(&replies[0]["message"]["result"])
+    let response = one(rows.iter().filter(|row| {
+        row["direction"] == "receive"
+            && row["message"]["id"] == *id
+            && row["message"].get("method").is_none()
+    }))
+    .map_err(|_| "expected one reply to the recorded RPC request")?;
+    Ok(&response["message"]["result"])
 }
 fn tokens(value: &Value) -> Result<u64> {
     let input = value["inputTokens"].as_u64().ok_or("input tokens")?;
@@ -627,27 +612,32 @@ pub fn run(root: &Path) -> Result<Value> {
     {
         return Err("projection differs from the frozen executable and artifact".into());
     }
-    let runtime = result["outcomes"]
-        .as_array()
-        .ok_or("run outcomes")?
-        .iter()
-        .filter(|o| o["kind"] == "guest_runtime")
-        .collect::<Vec<_>>();
-    if runtime.len() != 1 {
-        return Err("expected one actual guest runtime outcome".into());
+    let guest = crate::journal::one(
+        result["outcomes"]
+            .as_array()
+            .ok_or("run outcomes")?
+            .iter()
+            .filter(|outcome| outcome["kind"] == "guest_runtime"),
+    )
+    .map_err(|_| "expected one actual guest runtime outcome")?;
+    let runtime = &guest["result"];
+    // The effect audit already required exactly one of each terminal observation.
+    // Bind the published result, including every score event, to those same values.
+    for (field, direction, kind) in [
+        ("score", "simulator", "score"),
+        ("protocol", "runtime", "run_result"),
+    ] {
+        let row = rows
+            .iter()
+            .rev()
+            .find(|row| row["direction"] == direction && row["message"]["type"] == kind)
+            .ok_or("missing terminal observation")?;
+        if runtime.get(field) != row.get("message") {
+            return Err(format!("saved guest {field} differs from its journal observation").into());
+        }
     }
-    let runtime = &runtime[0]["result"];
-    if protocol["status"] != "passed"
-        || protocol["task"] != fixture_task
-        || protocol["simulator_complete"] != runtime["score"]["complete"]
-        || runtime["score"]["complete"].as_bool().is_none()
-        || protocol["violations"] != 0
-        || runtime["score"]["violations"] != json!([])
-        || runtime["protocol"]["status"] != "complete"
-        || runtime["runtime_exit_code"] != 0
-        || runtime["backend_errors"] != json!([])
-    {
-        return Err("protocol verification differs from the actual task outcome".into());
+    if runtime["runtime_exit_code"] != 0 || runtime["backend_errors"] != json!([]) {
+        return Err("guest runtime failed".into());
     }
     let total: u64 = participants
         .iter()
@@ -684,10 +674,18 @@ pub fn check_mutants(root: &Path, output: &Path) -> Result<Value> {
         }
         Ok(())
     }
-    let actors = records(&root.join("events.jsonl"))?;
-    let agent = actors[0]["message"]["fixtures"][0]["agent"]
+    use std::borrow::Cow;
+    let runtime_rows = records(&root.join("events.jsonl"))?;
+    let agent = runtime_rows[0]["message"]["fixtures"][0]["agent"]
         .as_str()
         .ok_or("first actor")?;
+    let model_events = format!("{agent}/events.jsonl");
+    let model_summary = format!("{agent}/participant.json");
+    let model_rows = records(&root.join(&model_events))?;
+    let original_participant = load(&root.join(&model_summary))?;
+    let original_result = load(&root.join("result.json"))?;
+    let case = output.join("trial");
+    copy(root, &case)?;
     let mut checked = Vec::new();
     for kind in [
         "forged_model",
@@ -695,6 +693,7 @@ pub fn check_mutants(root: &Path, output: &Path) -> Result<Value> {
         "forged_command",
         "missing_tool_reply",
         "false_simulator_score",
+        "altered_published_effect_count",
         "changed_upstream_source",
         "unqualified_runtime",
         "missing_guest_artifact",
@@ -702,18 +701,22 @@ pub fn check_mutants(root: &Path, output: &Path) -> Result<Value> {
         "simulator_contract_mismatch",
         "artificial_delay_in_model_fixture",
     ] {
-        let case = output.join(kind);
-        copy(root, &case)?;
-        let events = case.join(agent).join("events.jsonl");
-        let mut rows = records(&events)?;
-        let mut participant = load(&case.join(agent).join("participant.json"))?;
-        let mut result = load(&case.join("result.json"))?;
+        // Only files written by this mutation need restoring between trials.
+        let mut modified = BTreeSet::new();
+        let mut edit = |name: &str| {
+            modified.insert(name.to_owned());
+            case.join(name)
+        };
+        let mut result = original_result.clone();
+        let mut participant = original_participant.clone();
+        let mut rows = Cow::Borrowed(&model_rows);
+        let mut runtime = Cow::Borrowed(&runtime_rows);
         match kind {
             "forged_model" => {
                 participant["requested_model"] = json!("other");
                 participant["returned_model"] = json!("other");
                 let thread_id = unique(&rows, "send", "thread/start")?["message"]["id"].clone();
-                for row in &mut rows {
+                for row in rows.to_mut() {
                     let received = row["direction"] == "receive";
                     let message = &mut row["message"];
                     if ["thread/start", "turn/start"]
@@ -732,7 +735,7 @@ pub fn check_mutants(root: &Path, output: &Path) -> Result<Value> {
                     .ok_or("usage")?
                     + 1;
                 participant["usage"]["totalTokens"] = json!(total);
-                for row in &mut rows {
+                for row in rows.to_mut() {
                     if row["message"]["method"] == "thread/tokenUsage/updated" {
                         row["message"]["params"]["tokenUsage"]["total"]["totalTokens"] =
                             json!(total);
@@ -740,7 +743,8 @@ pub fn check_mutants(root: &Path, output: &Path) -> Result<Value> {
                 }
             }
             "forged_command" => {
-                rows.iter_mut()
+                rows.to_mut()
+                    .iter_mut()
                     .find(|r| r["message"]["method"] == "item/tool/call")
                     .ok_or("tool call")?["message"]["params"]["arguments"]["command"] =
                     json!("echo forged");
@@ -754,7 +758,7 @@ pub fn check_mutants(root: &Path, output: &Path) -> Result<Value> {
                 // Server call IDs and client request IDs may overlap. Remove
                 // only the tool response, preserving client requests with that ID.
                 let before = rows.len();
-                rows.retain(|r| {
+                rows.to_mut().retain(|r| {
                     !(r["direction"] == "send"
                         && r["message"]["id"] == id
                         && r["message"].get("method").is_none())
@@ -763,9 +767,23 @@ pub fn check_mutants(root: &Path, output: &Path) -> Result<Value> {
                     return Err("expected one actual tool response to remove".into());
                 }
             }
+            "altered_published_effect_count" => {
+                let guest = result["outcomes"]
+                    .as_array_mut()
+                    .ok_or("run outcomes")?
+                    .iter_mut()
+                    .find(|outcome| outcome["kind"] == "guest_runtime")
+                    .ok_or("guest outcome")?;
+                let events = guest["result"]["score"]["events"]
+                    .as_array_mut()
+                    .ok_or("published events")?;
+                if events.pop().is_none() {
+                    events.push(json!({}));
+                }
+            }
             "false_simulator_score" => {
-                let mut runtime = records(&case.join("events.jsonl"))?;
                 let score = runtime
+                    .to_mut()
                     .iter_mut()
                     .find(|r| r["direction"] == "simulator" && r["message"]["type"] == "score")
                     .ok_or("score")?;
@@ -773,11 +791,19 @@ pub fn check_mutants(root: &Path, output: &Path) -> Result<Value> {
                     .as_bool()
                     .ok_or("score outcome")?;
                 score["message"]["complete"] = json!(!complete);
-                fs::write(
-                    case.join("events.jsonl"),
-                    runtime.iter().map(|r| format!("{r}\n")).collect::<String>(),
-                )?;
-                result["events_sha256"] = json!(digest(&case.join("events.jsonl"))?);
+            }
+            "wrong_participant_set" => {
+                runtime.to_mut()[0]["message"]["fixtures"]
+                    .as_array_mut()
+                    .ok_or("actors")?
+                    .pop();
+            }
+            "simulator_contract_mismatch" => {
+                runtime.to_mut()[0]["message"]["simulator_contract"] =
+                    json!("unmatched-world-contract")
+            }
+            "artificial_delay_in_model_fixture" => {
+                runtime.to_mut()[0]["message"]["test_delays"] = json!({"synthetic_barrier":true})
             }
             "changed_upstream_source" => {
                 let mut manifest = load(&case.join("source-manifest.json"))?;
@@ -785,79 +811,72 @@ pub fn check_mutants(root: &Path, output: &Path) -> Result<Value> {
                     "benchmark/descriptions/{}/description.md",
                     result["task"].as_str().ok_or("task")?
                 );
-                fs::write(case.join("source").join(&relative), "changed input\n")?;
+                fs::write(edit(&format!("source/{relative}")), "changed input\n")?;
                 manifest[format!("source/{relative}")] =
                     json!(digest(&case.join("source").join(&relative))?);
-                crate::evidence::save(&case.join("source-manifest.json"), &manifest)?;
+                crate::evidence::save(&edit("source-manifest.json"), &manifest)?;
                 let mut versions = load(&case.join("versions.json"))?;
                 versions["source_manifest_sha256"] =
                     json!(digest(&case.join("source-manifest.json"))?);
-                crate::evidence::save(&case.join("versions.json"), &versions)?;
+                crate::evidence::save(&edit("versions.json"), &versions)?;
                 result["versions"] = versions;
             }
             "unqualified_runtime" => {
-                let path = case.join("runtime");
+                let path = edit("runtime");
                 let mut bytes = fs::read(&path)?;
                 bytes[0] ^= 1;
                 fs::write(&path, bytes)?;
                 let mut versions = load(&case.join("versions.json"))?;
                 versions["binaries"]["runtime"] = json!(digest(&path)?);
-                crate::evidence::save(&case.join("versions.json"), &versions)?;
+                crate::evidence::save(&edit("versions.json"), &versions)?;
                 result["versions"] = versions;
             }
             "missing_guest_artifact" => {
-                fs::remove_file(case.join("wash.wasm"))?;
+                fs::remove_file(edit("wash.wasm"))?;
                 let mut versions = load(&case.join("versions.json"))?;
                 versions["binaries"]
                     .as_object_mut()
                     .ok_or("binary hashes")?
                     .remove("wash.wasm");
-                crate::evidence::save(&case.join("versions.json"), &versions)?;
+                crate::evidence::save(&edit("versions.json"), &versions)?;
                 result["versions"] = versions;
-            }
-            "wrong_participant_set" | "simulator_contract_mismatch" => {
-                let mut runtime = records(&case.join("events.jsonl"))?;
-                if kind == "wrong_participant_set" {
-                    runtime[0]["message"]["fixtures"]
-                        .as_array_mut()
-                        .ok_or("actors")?
-                        .pop();
-                } else {
-                    runtime[0]["message"]["simulator_contract"] = json!("unmatched-world-contract");
-                }
-                fs::write(
-                    case.join("events.jsonl"),
-                    runtime.iter().map(|r| format!("{r}\n")).collect::<String>(),
-                )?;
-                result["events_sha256"] = json!(digest(&case.join("events.jsonl"))?);
-            }
-            "artificial_delay_in_model_fixture" => {
-                let mut runtime = records(&case.join("events.jsonl"))?;
-                runtime[0]["message"]["test_delays"] = json!({"synthetic_barrier":true});
-                fs::write(
-                    case.join("events.jsonl"),
-                    runtime
-                        .iter()
-                        .map(|row| format!("{row}\n"))
-                        .collect::<String>(),
-                )?;
-                result["events_sha256"] = json!(digest(&case.join("events.jsonl"))?);
             }
             _ => unreachable!(),
         }
-        fs::write(
-            &events,
-            rows.iter().map(|r| format!("{r}\n")).collect::<String>(),
-        )?;
-        participant["raw_events_sha256"] = json!(digest(&events)?);
-        crate::evidence::save(&case.join(agent).join("participant.json"), &participant)?;
-        crate::evidence::save(&case.join("result.json"), &result)?;
+        if let Cow::Owned(rows) = rows {
+            let path = edit(&model_events);
+            fs::write(
+                &path,
+                rows.iter()
+                    .map(|row| format!("{row}\n"))
+                    .collect::<String>(),
+            )?;
+            participant["raw_events_sha256"] = json!(digest(&path)?);
+            crate::evidence::save(&edit(&model_summary), &participant)?;
+        }
+        if let Cow::Owned(rows) = runtime {
+            let path = edit("events.jsonl");
+            fs::write(
+                &path,
+                rows.iter()
+                    .map(|row| format!("{row}\n"))
+                    .collect::<String>(),
+            )?;
+            result["events_sha256"] = json!(digest(&path)?);
+        }
+        if result != original_result {
+            crate::evidence::save(&edit("result.json"), &result)?;
+        }
         let error = run(&case)
-            .expect_err("altered evidence passed independent audit")
+            .err()
+            .ok_or_else(|| format!("audit accepted {kind}"))?
             .to_string();
         checked.push(json!({"mutation":kind,"status":"rejected","reason":error,"outer_hashes_recomputed":true}));
-        fs::remove_dir_all(case)?;
+        for name in modified {
+            fs::copy(root.join(&name), case.join(&name))?;
+        }
     }
+    fs::remove_dir_all(&case)?;
     let report = json!({"status":"passed","baseline":baseline,"checked":checked,
         "auditor_sha256":digest(&std::env::current_exe()?)?,
         "original_events_sha256":digest(&root.join("events.jsonl"))?});

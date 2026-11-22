@@ -98,9 +98,7 @@ pub(super) fn check_business_frames(journal: &Journal, mut matched: BTreeSet<usi
             && frame.logical_label == label
             && frame.payload == Wire(i32::SCHEMA_ID)
         {
-            if frame.bytes != 0i32.to_be_bytes() {
-                return Err(format!("unsuccessful review service exit at frame {id}").into());
-            }
+            frame.check_exit()?;
         } else if !matched.remove(&frame.sent) {
             return Err(format!("unmatched review data at frame {id}").into());
         }
