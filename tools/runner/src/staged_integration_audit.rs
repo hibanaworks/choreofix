@@ -7,31 +7,6 @@ use crate::{
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) const BUSINESS_ROLES: &[&str] = &[
-    "REPO",
-    "REPO_OWNER",
-    "MERGE_REQUESTS",
-    "STAGE_OWNER",
-    "STAGE_OWNER_B",
-    "STAGE_OWNER_C",
-    "TEST_ENV",
-    "BUILD_SERVER",
-    "CI_OWNER",
-    "STAGING_ENV",
-    "REVIEW_A",
-    "REVIEW_B",
-    "REVIEW_C",
-    "A_FILE",
-    "B_FILE",
-    "C_FILE",
-    "A_REVIEW_FILE",
-    "B_REVIEW_FILE",
-    "C_REVIEW_FILE",
-    "TEST_FILE",
-    "CI_FILE",
-    "RELEASE_FILE",
-];
-
 const FEATURES: [&str; 3] = [
     "user_authentication",
     "payment_processing",
@@ -99,6 +74,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     let ordered = journal.issued_calls();
     let mut used = BTreeSet::new();
+    let mut stage_history = [Value::Null, Value::Null, Value::Null];
     for call in &ordered {
         let tool = call.tool;
         let f = feature(call)?;
@@ -617,6 +593,19 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 )?
                 .received;
                 let after = if result["success"] == true {
+                    stage_history[f] = json!({"deployment":deployed.result.1,"validation":result});
+                    let owners = ["STAGE_OWNER", "STAGE_OWNER_B", "STAGE_OWNER_C"];
+                    if let Some(successor) = owners.get(f + 1) {
+                        take_json_frame(
+                            (frames, &mut used),
+                            (
+                                role(owners[f])?,
+                                role(successor)?,
+                                &[label("StageHistory")?],
+                            ),
+                            (&json!(stage_history), at, journal_end),
+                        )?;
+                    }
                     committed
                 } else {
                     let rollback = one(calls.values().filter(|rollback| {
@@ -688,7 +677,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             _ => unreachable!(),
         }
     }
-    let actual = crate::review_audit::business_frames(journal, BUSINESS_ROLES)?
+    let actual = crate::review_audit::business_frames(journal)?
+        .into_iter()
         .map(|(_, frame)| frame.sent)
         .collect::<BTreeSet<_>>();
     if used != actual {

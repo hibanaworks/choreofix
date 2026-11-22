@@ -580,34 +580,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if publications != 1 {
         return Err("unmatched report effect or publication".into());
     }
-    let business = [
-        a,
-        b,
-        editor,
-        doc,
-        doc_service,
-        initial_doc,
-        role("WRITE_REQUESTS")?,
-        role("REFERENCE_REQUESTS")?,
-        db,
-        db_service,
-        role("A_FILE")?,
-        role("B_FILE")?,
-        role("EDITOR_FILE")?,
-        role("RESEARCH_A")?,
-        role("RESEARCH_B")?,
-        role("REVIEW_A")?,
-        role("REVIEW_B")?,
-    ];
-    for (id, frame) in frames {
-        if frame.payload.endpoint_role().is_none()
-            && business.contains(&frame.source)
-            && business.contains(&frame.target)
-            && !used.contains(id)
-        {
-            return Err("unused or extra report request or result".into());
-        }
-    }
+    journal.check_application_data(|id, _| used.contains(&id))?;
     Ok(
         json!({"status":"passed","task":"3E","kind":"direct_file_actual_wasi_report_trace","scored_benchmark":false,"domain_calls":calls.len(),"actual_resource_endpoint_requests":resource_requests,"actual_review_requests":review_count,"forwarded_approvals":2,"guest_exits":actors.len(),"simulator_complete":true,"violations":0,"overlapping_effect_pairs":journal.overlapping_effect_pairs(),"dynamic_protocol":dynamic}),
     )

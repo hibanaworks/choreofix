@@ -108,7 +108,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("no file operations".into());
         }
         let mut contents = FileContents::new(fd);
-        for ((_, request), (_, reply)) in exchanges {
+        for ((request_id, request), (reply_id, reply)) in exchanges {
+            if !used_frames.insert(request_id) || !used_frames.insert(reply_id) {
+                return Err("file exchange counted twice".into());
+            }
             let request_at = request.received;
             let reply_at = reply.first_poll;
             if !request.actors(guest, metadata)
@@ -376,12 +379,12 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 }
             }
         }
-        let exit = journal::one(
+        let (&id, exit) = journal::one(
             frames
-                .values()
-                .filter(|f| f.direction(file, metadata) && f.logical_label == 241),
+                .iter()
+                .filter(|(_, f)| f.direction(file, metadata) && f.logical_label == 241),
         )?;
-        if exit.bytes != 0i32.to_be_bytes() {
+        if !used_frames.insert(id) || exit.bytes != 0i32.to_be_bytes() {
             return Err("operation file has failed guest exit".into());
         }
 
@@ -440,12 +443,12 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         // EPF binds the received message to this file view. Its chunked WASI
         // projection is implemented and boundary-tested in the SDK.
         received_result_messages += 1;
-        let exit = journal::one(
+        let (&id, exit) = journal::one(
             frames
-                .values()
-                .filter(|f| f.direction(file, owner) && f.logical_label == 241),
+                .iter()
+                .filter(|(_, f)| f.direction(file, owner) && f.logical_label == 241),
         )?;
-        if exit.bytes != 0i32.to_be_bytes() {
+        if !used_frames.insert(id) || exit.bytes != 0i32.to_be_bytes() {
             return Err("outcome guest failed".into());
         }
 
@@ -465,38 +468,22 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             used_frames.insert(id);
         }
     }
-    let effect_labels = [
-        "DefineIntent",
-        "DefineApi",
-        "ApiDefined",
-        "Contract",
-        "BackendFirst",
-        "FrontendFirst",
-        "AgreementAccepted",
-        "BackendIntent",
-        "ImplementBackend",
-        "BackendImplemented",
-        "FrontendIntent",
-        "ImplementFrontend",
-        "FrontendImplemented",
-        "Ready",
-        "TestIntent",
-        "ReadForTests",
-        "RunTests",
-        "RepositoryTested",
-        "EnvironmentTested",
-        "BackendResult",
-        "FrontendResult",
-    ]
-    .into_iter()
-    .map(label)
-    .collect::<Result<BTreeSet<_>>>()?;
-    if frames
-        .iter()
-        .any(|(id, f)| effect_labels.contains(&f.logical_label) && !used_frames.contains(id))
-    {
-        return Err("unmatched effect data/receipt".into());
+    for (vm, status) in [
+        ("BACKEND_VM", "BackendExit"),
+        ("FRONTEND_VM", "FrontendExit"),
+        ("TESTER_VM", "TesterExit"),
+    ] {
+        let (vm, status) = (role(vm)?, label(status)?);
+        let (&id, exit) = journal::one(
+            frames
+                .iter()
+                .filter(|(_, f)| f.direction(vm, store) && f.logical_label == status),
+        )?;
+        if !used_frames.insert(id) || exit.bytes != 0i32.to_be_bytes() {
+            return Err("failed coordination guest exit".into());
+        }
     }
+    journal.check_application_data(|id, _| used_frames.contains(&id))?;
     if completed_files.len() != 7 {
         return Err("missing mounted file termination".into());
     }

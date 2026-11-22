@@ -382,34 +382,24 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             _ => unreachable!(),
         }
     }
-    let business_roles = [
-        "ARCH_FILE",
-        "A_FILE",
-        "B_FILE",
-        "REVIEW_FILE",
-        "TEST_FILE",
-        "ARCHITECT",
-        "REVIEWER",
-        "REPO",
-        "REPO_OWNER",
-        "TEST_ENV",
-    ]
-    .into_iter()
-    .map(role)
-    .collect::<Result<BTreeSet<_>>>()?;
-    for frame in frames.values() {
-        let from = frame.source;
-        let to = frame.target;
-        if business_roles.contains(&from)
-            && business_roles.contains(&to)
-            && frame.payload.endpoint_role().is_none()
-            && ![label("ReviewExit")?, label("TestExit")?, label("RepoExit")?]
-                .contains(&u64::from(frame.logical_label))
-            && !used.contains(&frame.sent)
-        {
-            return Err("unused or extra business observation".into());
+    let owner = role("REPO_OWNER")?;
+    for (peer, exit, status) in [
+        ("REVIEWER", "ReviewExit", Some(0i32.to_be_bytes())),
+        ("TEST_ENV", "TestExit", Some(0i32.to_be_bytes())),
+        ("REPO", "RepoExit", None),
+    ] {
+        let peer = role(peer)?;
+        let exit = label(exit)?;
+        let frame = one(journal
+            .application_data()
+            .map(|(_, f)| f)
+            .filter(|f| f.direction(owner, peer) && u64::from(f.logical_label) == exit))?;
+        if frame.bytes != status.as_ref().map_or(&[][..], |bytes| bytes.as_slice()) {
+            return Err("invalid refactoring service exit".into());
         }
+        used.insert(frame.sent);
     }
+    journal.check_application_data(|_, frame| used.contains(&frame.sent))?;
     Ok(
         json!({"status":"passed","task":"4M","domain_calls":calls.len(),"violations":0,"simulator_complete":true,
         "actual_code_hashes_checked":true,"publication_uses_completed_current_review_and_tests":true,

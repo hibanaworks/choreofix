@@ -306,13 +306,19 @@ pub(crate) fn json_frame_mutants(
                                 })
                                 .collect::<std::result::Result<Vec<_>, _>>()?;
                             let mut value: Value = serde_json::from_slice(&bytes)?;
-                            if value
-                                .as_object_mut()
-                                .ok_or("business JSON object")?
-                                .insert("unadmitted_value".into(), json!(true))
-                                .is_some()
-                            {
-                                return Err("baseline already contains the mutation marker".into());
+                            match &mut value {
+                                Value::Object(fields) => {
+                                    if fields
+                                        .insert("unadmitted_value".into(), json!(true))
+                                        .is_some()
+                                    {
+                                        return Err(
+                                            "baseline already contains the mutation marker".into(),
+                                        );
+                                    }
+                                }
+                                Value::Array(items) => items.push(json!({"unadmitted_value":true})),
+                                _ => return Err("expected structured application data".into()),
                             }
                             message["payload"] = json!(serde_json::to_vec(&value)?);
                         }
@@ -399,6 +405,46 @@ impl<'a> Journal<'a> {
         let report = task_effects(self, &mut scores)?;
         scores.finish()?;
         Ok(report)
+    }
+
+    /// Enumerate ordinary messages and resource transfers outside typed shell I/O.
+    /// A standard private-I/O or metadata channel contains a typed path-open
+    /// request. On that channel only its shell ABI messages and exit are excluded.
+    /// Unknown contracts and malformed application bytes remain visible.
+    pub(crate) fn application_frames(&self) -> impl Iterator<Item = (&u64, &Frame<'a>)> {
+        use crate::projection::ProjectedPayload::Wire;
+        let shell_edges = self
+            .contracts
+            .values()
+            .filter_map(|contract| {
+                (contract.label == file::PATH_OPEN.0 && contract.payload == Wire(file::PATH_OPEN.1))
+                    .then_some((u64::from(contract.source), u64::from(contract.target)))
+            })
+            .collect::<BTreeSet<_>>();
+        self.frames
+            .iter()
+            .filter(move |(_, f)| file::application_message(f, &shell_edges))
+    }
+
+    pub(crate) fn application_data(&self) -> impl Iterator<Item = (&u64, &Frame<'a>)> {
+        self.application_frames()
+            .filter(|(_, f)| f.payload.endpoint_role().is_none())
+    }
+
+    pub(crate) fn check_application_data(
+        &self,
+        accounted: impl Fn(u64, &Frame) -> bool,
+    ) -> Result<()> {
+        for (&id, frame) in self.application_data() {
+            if !accounted(id, frame) {
+                return Err(format!(
+                    "unmatched application data at frame {id} ({} -> {}, label {})",
+                    frame.source, frame.target, frame.logical_label
+                )
+                .into());
+            }
+        }
+        Ok(())
     }
 
     /// A uniquely identified receipt in the entire journal cannot be reused.

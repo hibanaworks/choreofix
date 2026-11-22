@@ -230,33 +230,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if completed.len() != 4 * participants || journal.simulator_complete != reviews_passed {
         return Err("incomplete original work or invalid outcome".into());
     }
-    let mut business = compiled["participants"]
-        .as_object()
-        .ok_or("participants")?
-        .values()
-        .flat_map(|p| [p["role"].as_u64(), p["file"].as_u64()])
-        .chain(
-            compiled["resources"]
-                .as_object()
-                .ok_or("resources")?
-                .values()
-                .flat_map(|r| [r["role"].as_u64(), r["service"].as_u64()]),
-        )
-        .collect::<Option<BTreeSet<_>>>()
-        .ok_or("compiled business role")?;
-    if compiled.get("submissions").is_some() {
-        business.insert(compiled["submissions"].as_u64().ok_or("submission role")?);
-        business.insert(compiled["editor"].as_u64().ok_or("editor role")?);
-    }
-    for (id, frame) in &journal.frames {
-        if frame.payload.endpoint_role().is_none()
-            && business.contains(&frame.source)
-            && business.contains(&frame.target)
-            && !used.contains(id)
-        {
-            return Err("extra or unused writing request/result".into());
-        }
-    }
+    journal.check_application_data(|id, _| used.contains(&id))?;
     // Completion additionally requires both actual returns for each section;
     // EPF already checked their custody. No owner/transfer state is replayed.
     for resource in compiled["resources"]

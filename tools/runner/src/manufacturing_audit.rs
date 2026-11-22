@@ -195,37 +195,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         };
         score_matches.take(call.emitted, &scored_arguments)?;
     }
-    let business = [
-        "RequestLatheA",
-        "RequestLatheB",
-        "RequestMillA",
-        "RequestMillB",
-        "LatheJobA",
-        "LatheJobB",
-        "MillJobA",
-        "MillJobB",
-        "LatheResult",
-        "MillResult",
-        "LatheDoneA",
-        "LatheDoneB",
-        "MillDoneA",
-        "MillDoneB",
-        "FileLatheResultA",
-        "FileLatheResultB",
-        "FileMillResultA",
-        "FileMillResultB",
-        "CollectReports",
-        "Reports",
-    ]
-    .into_iter()
-    .map(|label| name("labels", label).map(|n| n as u8))
-    .collect::<Result<BTreeSet<_>>>()?;
-    if frames
-        .iter()
-        .any(|(id, frame)| business.contains(&frame.logical_label) && !used.contains(id))
-    {
-        return Err("unmatched manufacturing effect or business occurrence".into());
-    }
+    journal.check_application_data(|id, _| used.contains(&id))?;
     let return_labels = [
         name("labels", "ReturnLathe")? as u8,
         name("labels", "ReturnMill")? as u8,

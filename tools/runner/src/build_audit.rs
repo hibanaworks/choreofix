@@ -181,31 +181,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
         }
     }
-    let business_labels = [
-        "CompileA",
-        "CompileB",
-        "CompileCore",
-        "CompileTypes",
-        "CoreCompiled",
-        "TypesCompiled",
-        "BuiltA",
-        "BuiltB",
-        "TypesUpdated",
-        "Link",
-        "Linked",
-        "Compiled",
-    ]
-    .into_iter()
-    .map(|label| name("labels", label).map(|n| n as u8))
-    .collect::<Result<BTreeSet<_>>>()?;
-    if links != 1
-        || objects.len() != 2
-        || frames
-            .iter()
-            .any(|(id, f)| business_labels.contains(&f.logical_label) && !used.contains(id))
-    {
-        return Err("unmatched build effect, data delivery or result".into());
+    if links != 1 || objects.len() != 2 {
+        return Err("missing build objects or final link".into());
     }
+    journal.check_application_data(|id, _| used.contains(&id))?;
     for label in ["BuiltA", "BuiltB", "TypesUpdated"] {
         let label = name("labels", label)? as u8;
         if frames

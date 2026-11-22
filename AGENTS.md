@@ -67,6 +67,11 @@ Pass the validated journal to each task effect checker. Select the checker from 
 compiled task in the common reader, pair it with the original participant roster,
 and use the same entry point for record mutations. Keep task-specific code for
 physical resource, argument and result correspondence.
+Classify application data by the recorded operation's endpoints, direction, label
+and payload type. A failed JSON decode must not remove an operation from the
+effect audit. Use the shared journal for this classification. A task that also
+carries private coordination data should identify which messages require
+physical effect receipts and leave their protocol ordering to EPF.
 For each actual effect, supply its scored arguments to the common journal.
 The journal consumes one effect occurrence and one scored event, and requires
 both to be exhausted before accepting the task report. Keep an original score

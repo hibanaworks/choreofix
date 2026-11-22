@@ -1,6 +1,6 @@
 //! Actual clinical admissions, resource requests and effects; EPF owns progress.
 use crate::medical_audit::EffectReceipt::{self, Reply, Request};
-use crate::medical_audit::{clinical_frames, panel};
+use crate::medical_audit::panel;
 use crate::{
     evidence::Result,
     journal::{Call, Journal, ScoreMatches, one},
@@ -55,7 +55,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if calls.len() < 12 || !simulator_complete {
         return Err("incomplete or unsafe multi-specialty outcome".into());
     }
-    let business = clinical_frames(compiled)?;
+    let business: Vec<_> = journal.application_frames().collect();
     let ordered = journal.issued_calls();
     let tests = ordered.iter().filter(|c| c.tool == "order_tests").count();
     for actor in ["ER_DOCTOR", "CARDIOLOGIST", "NEUROLOGIST"] {
@@ -164,9 +164,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         ("RoomLoan", 2),
     ]) {
         let n = label(name)?;
-        if frames
-            .values()
-            .filter(|f| business(f) && f.logical_label == n)
+        if business
+            .iter()
+            .filter(|(_, f)| f.logical_label == n)
             .count()
             != count
         {
@@ -198,11 +198,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .filter(|call| call.agent == actor && call.tool == "order_tests")
             .count();
         for name in [request, admitted, result] {
-            if frames
-                .values()
-                .filter(|f| {
-                    business(f) && f.logical_label == label(name).expect("declared file label")
-                })
+            if business
+                .iter()
+                .filter(|(_, f)| f.logical_label == label(name).expect("declared file label"))
                 .count()
                 != expected
             {
@@ -392,8 +390,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
         }
     }
-    for (id, f) in frames {
-        if used.contains(id) || !business(f) {
+    for (id, f) in business {
+        if used.contains(id) {
             continue;
         }
         let name = compiled["labels"]

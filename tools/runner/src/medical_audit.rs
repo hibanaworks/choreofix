@@ -56,32 +56,6 @@ fn completed<'a>(calls: &[&'a Call], actor: &str, tool: &str, before: usize) -> 
     Ok(call.result.1)
 }
 
-// Immutable classification of the recorded compiled contracts, never task authority.
-pub(super) fn clinical_frames(compiled: &Value) -> Result<impl Fn(&Frame) -> bool> {
-    let mut infrastructure = [false; 256];
-    let mut labels = [false; 256];
-    for (name, role) in compiled["roles"].as_object().ok_or("compiled roles")? {
-        let role = role.as_u64().filter(|r| *r < 256).ok_or("compiled role")? as usize;
-        infrastructure[role] |=
-            name.ends_with("_DATA") || name.ends_with("_IO") || name.ends_with("_VM");
-    }
-    for label in compiled["labels"]
-        .as_object()
-        .ok_or("compiled labels")?
-        .values()
-    {
-        labels[label
-            .as_u64()
-            .filter(|n| *n < 256)
-            .ok_or("compiled label")? as usize] = true;
-    }
-    Ok(move |frame: &Frame| {
-        !infrastructure[frame.source as usize]
-            && !infrastructure[frame.target as usize]
-            && labels[frame.logical_label as usize]
-    })
-}
-
 // Reconstruct actual current panel contents, not an expected-next-operation cursor.
 pub(super) fn panel(calls: &[&Call], actor: &str, before: usize) -> Result<Value> {
     let mut panel = serde_json::Map::new();
@@ -121,13 +95,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if calls.len() < 6 || !simulator_complete {
         return Err("incomplete or unsafe consultation outcome".into());
     }
-    let business = |frame: &Frame| {
-        compiled["labels"].as_object().is_some_and(|labels| {
-            labels
-                .values()
-                .any(|label| label.as_u64() == Some(u64::from(frame.logical_label)))
-        })
-    };
+    let business: Vec<_> = journal.application_frames().collect();
     let ordered = journal.issued_calls();
     let general_calls = ordered
         .iter()
@@ -191,9 +159,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         ("CompletedConsultation", 1),
     ] {
         let number = label(name)?;
-        if frames
-            .values()
-            .filter(|frame| business(frame) && frame.logical_label == number)
+        if business
+            .iter()
+            .filter(|(_, frame)| frame.logical_label == number)
             .count()
             != count
         {
@@ -272,8 +240,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             )?;
         }
     }
-    for (id, frame) in frames {
-        if used_frames.contains(id) || !business(frame) {
+    for (id, frame) in business {
+        if used_frames.contains(id) {
             continue;
         }
         let name = compiled["labels"]
@@ -387,22 +355,9 @@ pub fn check_mutants(task: &str, path: &Path, output: &Path) -> Result<Value> {
     let (rows, artifact) = (evidence.rows, evidence.projection);
     let dynamic = &baseline["dynamic_protocol"];
     let journal = crate::journal::read(&rows, &artifact, dynamic)?;
-    let business = clinical_frames(&artifact["compiled"])?;
-    let labels = artifact["compiled"]["labels"]
-        .as_object()
-        .ok_or("compiled labels")?;
     let selected = journal
-        .frames
-        .iter()
-        .filter_map(|(id, frame)| {
-            (frame.payload.endpoint_role().is_none()
-                && (business(frame)
-                    || task == "5E"
-                        && labels
-                            .values()
-                            .any(|label| label.as_u64() == Some(u64::from(frame.logical_label)))))
-            .then_some(*id)
-        })
+        .application_data()
+        .map(|(&id, _)| id)
         .collect::<Vec<_>>();
     fs::create_dir(output)?;
     let verify = crate::journal::effect_checker(&artifact, dynamic)?;

@@ -1,6 +1,5 @@
 //! Actual typed file/resource receives and clinical effects. EPF owns dynamic order.
 use crate::medical_audit::EffectReceipt::{self, Reply, Request};
-use crate::medical_audit::clinical_frames;
 use crate::{
     evidence::Result,
     journal::{Call, Journal, ScoreMatches, one},
@@ -85,7 +84,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if calls.len() < 16 || !simulator_complete {
         return Err("incomplete or unsafe critical-care outcome".into());
     }
-    let business = clinical_frames(compiled)?;
+    let business: Vec<_> = journal.application_frames().collect();
     let ordered = journal.issued_calls();
     let tests = ordered.iter().filter(|c| c.tool == "order_tests").count();
     let tests_a = ordered
@@ -112,9 +111,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "PanelFileRequestB" | "PanelAdmittedB" | "FilePanelResultB" => tests_b,
             _ => 1,
         };
-        let actual = frames
-            .values()
-            .filter(|f| business(f) && f.logical_label == number)
+        let actual = business
+            .iter()
+            .filter(|(_, f)| f.logical_label == number)
             .count();
         if actual != count {
             return Err(format!("missing or excess {name}: {actual} != {count}").into());
@@ -380,8 +379,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
     }
 
-    for (id, frame) in frames {
-        if used.contains(id) || !business(frame) {
+    for (id, frame) in business {
+        if used.contains(id) {
             continue;
         }
         let name = compiled["labels"]

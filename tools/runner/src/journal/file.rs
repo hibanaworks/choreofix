@@ -1,8 +1,75 @@
 //! Reconstruct one file's contents from recorded WASI requests and replies.
 use super::Frame;
 use crate::evidence::Result;
+use hibana::{g::Message, runtime::wire::WirePayload};
 use hibana_wasip1_runtime::protocol;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Only imports used for shell I/O and descriptor metadata belong here. Business
+/// closes and their replies are matched by the effect checkers that use them.
+const fn signature<M: Message>() -> (u8, u32)
+where
+    M::Payload: WirePayload,
+{
+    (M::LOGICAL_LABEL, M::Payload::SCHEMA_ID)
+}
+
+pub(super) const PATH_OPEN: (u8, u32) = signature::<protocol::PathOpenReqMsg>();
+
+fn shell_io(label: u8, schema: u32, request: bool) -> bool {
+    use protocol::*;
+    let signatures: &[(u8, u32)] = if request {
+        &[
+            PATH_OPEN,
+            signature::<PathFilestatGetReqMsg>(),
+            signature::<FdReaddirReqMsg>(),
+            signature::<FdWriteReqMsg>(),
+            signature::<FdWriteObjectReqMsg>(),
+            signature::<FdReadReqMsg>(),
+            signature::<FdFdstatGetReqMsg>(),
+            signature::<FdFilestatGetReqMsg>(),
+            signature::<FdPrestatGetReqMsg>(),
+            signature::<FdPrestatDirNameReqMsg>(),
+            signature::<FdCloseReqMsg>(),
+            signature::<MemoryGrowReqMsg>(),
+        ]
+    } else {
+        &[
+            signature::<PathOpenRetMsg>(),
+            signature::<PathFilestatGetRetMsg>(),
+            signature::<FdReaddirRetMsg>(),
+            signature::<FdWriteRetMsg>(),
+            signature::<FdWriteObjectRetMsg>(),
+            signature::<FdReadRetMsg>(),
+            signature::<FdFdstatGetRetMsg>(),
+            signature::<FdFilestatGetRetMsg>(),
+            signature::<FdPrestatGetRetMsg>(),
+            signature::<FdPrestatDirNameRetMsg>(),
+            signature::<FdCloseRetMsg>(),
+            signature::<MemoryGrowRetMsg>(),
+        ]
+    };
+    signatures.contains(&(label, schema))
+}
+
+pub(super) fn application_message(frame: &Frame, shell_edges: &BTreeSet<(u64, u64)>) -> bool {
+    use crate::projection::ProjectedPayload::{Endpoint, Wire};
+    let schema = match frame.payload {
+        // The file metadata owner lends its projected file endpoint to the guest.
+        Endpoint(file) => {
+            return !(frame.logical_label == 47
+                && shell_edges.contains(&(u64::from(file), frame.source)));
+        }
+        Wire(schema) => schema,
+    };
+    let label = frame.logical_label;
+    let request = shell_edges.contains(&(frame.source, frame.target));
+    let reply = shell_edges.contains(&(frame.target, frame.source));
+    !(request
+        && (shell_io(label, schema, true)
+            || (matches!(label, 240 | 241) && schema == i32::SCHEMA_ID))
+        || reply && shell_io(label, schema, false))
+}
 
 type ObservedFrame<'a> = (u64, &'a Frame<'a>);
 type Observations<'a> = std::vec::IntoIter<ObservedFrame<'a>>;
@@ -254,6 +321,43 @@ mod tests {
             received: 0,
             receipt: &Value::Null,
         }
+    }
+
+    #[test]
+    fn application_data_uses_projected_schema_and_direction_even_for_invalid_json() {
+        use crate::projection::ProjectedPayload::{Endpoint, Wire};
+        let edge = BTreeSet::from([(1, 2)]);
+        let mut f = frame(&[0xff]);
+        f.source = 1;
+        f.target = 2;
+        let (open_label, open_schema) = PATH_OPEN;
+        f.logical_label = open_label;
+        f.payload = Wire(open_schema);
+        assert!(!application_message(&f, &edge));
+        f.payload = Wire(u32::SCHEMA_ID);
+        assert!(application_message(&f, &edge));
+        f.payload = Wire(open_schema);
+        f.target = 3;
+        assert!(application_message(&f, &edge));
+        f.source = 2;
+        f.target = 1;
+        assert!(application_message(&f, &edge));
+        let (reply, schema) = signature::<protocol::PathOpenRetMsg>();
+        f.logical_label = reply;
+        f.payload = Wire(schema);
+        assert!(!application_message(&f, &edge));
+        f.logical_label = 241;
+        f.payload = Wire(i32::SCHEMA_ID);
+        assert!(application_message(&f, &edge));
+        f.source = 1;
+        f.target = 2;
+        assert!(!application_message(&f, &edge));
+        f.payload = Endpoint(1);
+        f.logical_label = 47;
+        assert!(application_message(&f, &edge));
+        f.source = 2;
+        f.target = 3;
+        assert!(!application_message(&f, &edge));
     }
 
     #[test]

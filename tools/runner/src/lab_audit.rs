@@ -369,27 +369,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("scientific effect used undelivered material".into());
         }
     }
-    let business = [
-        "CHEMIST",
-        "BIOLOGIST",
-        "ANALYST",
-        "SPECTROMETER",
-        "CENTRIFUGE",
-        "CHEM_FILE",
-        "BIO_FILE",
-        "ANALYST_FILE",
-    ]
-    .into_iter()
-    .map(role)
-    .collect::<Result<BTreeSet<_>>>()?;
-    for frame in frames.values() {
-        if business.contains(&frame.source)
-            && business.contains(&frame.target)
-            && !used.contains(&frame.sent)
-        {
-            return Err("unused or extra scientific request/result".into());
-        }
-    }
+    journal.check_application_data(|_, f| used.contains(&f.sent))?;
     for (owner, message) in [("SPEC_OWNER", "SpecLoan"), ("CENT_OWNER", "CentLoan")] {
         let (owner, init, message) = (role(owner)?, role("INIT")?, label(message)?);
         one(frames

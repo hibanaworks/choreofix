@@ -1035,56 +1035,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             (Some(value), after, before),
         )?;
     }
-    let business = [
-        "CHEMIST",
-        "BIOLOGIST",
-        "ANALYST",
-        "QC_CONTROLLER",
-        "SPEC_SERVICE",
-        "CENT_SERVICE",
-        "QC_SERVICE",
-        "SPECTROMETER",
-        "CENTRIFUGE",
-        "FUME_HOOD",
-        "CHEMISTRY",
-        "BIOLOGY",
-        "CHEM_FILE",
-        "BIO_FILE",
-        "ANALYST_FILE",
-        "QC_FILE",
-    ]
-    .into_iter()
-    .map(role)
-    .collect::<Result<BTreeSet<_>>>()?;
-    let business_labels = compiled["labels"]
-        .as_object()
-        .ok_or("business contracts")?
-        .iter()
-        .filter(|(name, _)| {
-            ![
-                "SpecLoan",
-                "CentLoan",
-                "FumeLoan",
-                "ChemAccess",
-                "BioAccess",
-            ]
-            .contains(&name.as_str())
-        })
-        .map(|(_, v)| v.as_u64().ok_or_else(|| "business label".into()))
-        .collect::<Result<BTreeSet<_>>>()?;
-    for f in frames.values() {
-        if business.contains(&f.source)
-            && business.contains(&f.target)
-            && business_labels.contains(&u64::from(f.logical_label))
-            && !used.contains(&f.sent)
-        {
-            return Err(format!(
-                "unused scientific request/result {} -> {} label {}",
-                f.source, f.target, f.logical_label
-            )
-            .into());
-        }
-    }
+    journal.check_application_data(|_, f| used.contains(&f.sent))?;
     for (from, message) in [
         ("SPEC_SERVICE", "SpecLoan"),
         ("CENT_SERVICE", "CentLoan"),

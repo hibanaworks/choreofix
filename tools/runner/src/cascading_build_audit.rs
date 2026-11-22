@@ -743,48 +743,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
         }
     }
-    let json_labels = compiled["labels"]
-        .as_object()
-        .ok_or("business labels")?
-        .iter()
-        .filter(|(name, _)| {
-            !name.starts_with("Loan") && !name.starts_with("Return") && !name.starts_with("Frozen")
-        })
-        .map(|(_, value)| {
-            value
-                .as_u64()
-                .map(|v| v as u8)
-                .ok_or("business label".into())
-        })
-        .collect::<Result<BTreeSet<_>>>()?;
-    let business = [
-        "BUILDER_A",
-        "BUILDER_B",
-        "BUILDER_C",
-        "INTEGRATOR",
-        "TEST_RUNNER",
-        "COMPILER",
-        "TEST_SERVICE",
-        "CORE_LIB",
-        "CONFIG",
-        "DATA_MODELS",
-        "A_FILE",
-        "B_FILE",
-        "C_FILE",
-        "INTEGRATOR_FILE",
-        "TESTER_FILE",
-    ]
-    .into_iter()
-    .map(role)
-    .collect::<Result<BTreeSet<_>>>()?;
-    if frames.iter().any(|(id, f)| {
-        json_labels.contains(&f.logical_label)
-            && business.contains(&f.source)
-            && business.contains(&f.target)
-            && !used.contains(id)
-    }) {
-        return Err("unmatched or extra actual business request/result".into());
-    }
+    journal.check_application_data(|id, _| used.contains(&id))?;
     let ids = used
         .iter()
         .filter(|id| {

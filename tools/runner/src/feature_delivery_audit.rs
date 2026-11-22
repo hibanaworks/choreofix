@@ -42,26 +42,6 @@ pub(super) fn material<'a>(
         .values()
         .filter(|call| call.tool == tool && receipt(call.result.1).ok() == Some(id)))
 }
-pub(super) const BUSINESS_ROLES: &[&str] = &[
-    "MERGE_REQUESTS",
-    "REPO_OWNER",
-    "REVIEW_INITIAL",
-    "REVIEW_REPAIR_A",
-    "REVIEW_REPAIR_B",
-    "REPO",
-    "TEST_ENV",
-    "BUILD_SERVER",
-    "REVIEW_A",
-    "REVIEW_B",
-    "A_FILE",
-    "B_FILE",
-    "A_MERGE_FILE",
-    "B_MERGE_FILE",
-    "A_REVIEW_FILE",
-    "B_REVIEW_FILE",
-    "TEST_FILE",
-    "CI_FILE",
-];
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
@@ -499,7 +479,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             _ => unreachable!(),
         }
     }
-    let actual = crate::review_audit::business_frames(journal, BUSINESS_ROLES)?
+    let actual = crate::review_audit::business_frames(journal)?
+        .into_iter()
         .map(|(_, frame)| frame.sent)
         .collect::<BTreeSet<_>>();
     if used != actual {

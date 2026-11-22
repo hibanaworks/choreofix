@@ -79,34 +79,40 @@ fn role(projection: &Value, name: &str) -> Result<u64> {
     crate::projection::named_id(&projection["compiled"]["roles"], name).map(u64::from)
 }
 
-const BUSINESS_ROLES: &[&str] = &[
-    "REPO",
-    "REVIEW_A",
-    "REVIEW_B",
-    "REVIEW_OWNER_A",
-    "REVIEW_OWNER_B",
-    "A_FILE",
-    "B_FILE",
-    "A_REVIEW_FILE",
-    "B_REVIEW_FILE",
-];
-
-/// All JSON-object frames on the review family's declared business endpoints.
-/// The effect audit must consume exactly this set. Record mutations challenge the same population.
+/// Review files exchange application data and one kind of terminal status.
 pub(super) fn business_frames<'a>(
     journal: &'a Journal,
-    names: &[&str],
-) -> Result<impl Iterator<Item = (u64, &'a crate::journal::Frame<'a>)>> {
-    let roles = names
-        .iter()
-        .map(|name| role(journal.projection, name))
-        .collect::<Result<BTreeSet<_>>>()?;
-    Ok(journal.frames.iter().filter_map(move |(&id, f)| {
-        (roles.contains(&f.source)
-            && roles.contains(&f.target)
-            && f.value().is_ok_and(|v| v.is_object()))
-        .then_some((id, f))
-    }))
+) -> Result<Vec<(u64, &'a crate::journal::Frame<'a>)>> {
+    use crate::projection::ProjectedPayload::Wire;
+    use hibana::runtime::wire::WirePayload;
+    let compiled = &journal.projection["compiled"];
+    let (owner, label) = match compiled["task"].as_str() {
+        Some("6E") => ("REVIEW_OWNER_A", 234),
+        Some("6M") => (
+            "REPO",
+            crate::projection::named_id(&compiled["labels"], "TaskExit")?,
+        ),
+        Some("6H") => (
+            "STAGING_ENV",
+            crate::projection::named_id(&compiled["labels"], "TaskExit")?,
+        ),
+        _ => return Err("expected a review-family trial".into()),
+    };
+    let owner = role(journal.projection, owner)?;
+    let mut data = Vec::new();
+    for (&id, frame) in journal.application_data() {
+        if frame.source == owner
+            && frame.logical_label == label
+            && frame.payload == Wire(i32::SCHEMA_ID)
+        {
+            if frame.bytes != 0i32.to_be_bytes() {
+                return Err(format!("unsuccessful review service exit at frame {id}").into());
+            }
+        } else {
+            data.push((id, frame));
+        }
+    }
+    Ok(data)
 }
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
@@ -317,7 +323,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             _ => unreachable!(),
         }
     }
-    let actual_json = business_frames(journal, BUSINESS_ROLES)?
+    let actual_json = business_frames(journal)?
+        .into_iter()
         .map(|(_, frame)| frame.sent)
         .collect::<BTreeSet<_>>();
     if actual_json != checked_json {
@@ -343,17 +350,12 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
 }
 
 pub fn check_mutants(task: &str, path: &Path, output: &Path) -> Result<Value> {
-    let names = match task {
-        "6E" => BUSINESS_ROLES,
-        "6M" => crate::feature_delivery_audit::BUSINESS_ROLES,
-        "6H" => crate::staged_integration_audit::BUSINESS_ROLES,
-        _ => return Err("expected a review-family trial".into()),
-    };
     let evidence = crate::journal::Evidence::open(path)?;
     let audit = evidence.audit(task)?;
     let dynamic = &audit["dynamic_protocol"];
     let journal = crate::journal::read(&evidence.rows, &evidence.projection, dynamic)?;
-    let ids = business_frames(&journal, names)?
+    let ids = business_frames(&journal)?
+        .into_iter()
         .map(|(id, _)| id)
         .collect::<Vec<_>>();
     let first = *ids.first().ok_or("no review-family business frames")?;

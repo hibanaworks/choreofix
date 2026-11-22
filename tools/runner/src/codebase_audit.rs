@@ -340,42 +340,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     {
         return Err("incomplete original work or invalid score/decision evidence".into());
     }
-    let mut business = compiled["participants"]
-        .as_object()
-        .ok_or("participants")?
-        .values()
-        .flat_map(|p| [p["role"].as_u64(), p["file"].as_u64()])
-        .chain(
-            compiled["resources"]
-                .as_object()
-                .ok_or("resources")?
-                .values()
-                .flat_map(|r| [r["role"].as_u64(), r["service"].as_u64()]),
-        )
-        .collect::<Option<BTreeSet<_>>>()
-        .ok_or("compiled business role")?;
-    if matches!(task, "1E" | "1M") {
-        business.insert(compiled["repository"].as_u64().ok_or("repository")?);
-        business.insert(
-            compiled["submissions"]
-                .as_u64()
-                .ok_or("repository requests")?,
-        );
-    }
-    if task == "1H" {
-        for module in compiled["resources"]
-            .as_object()
-            .ok_or("module resources")?
-            .values()
-        {
-            business.insert(module["service"].as_u64().ok_or("module service")?);
-            business.insert(
-                module["requests"]
-                    .as_u64()
-                    .ok_or("module request endpoint")?,
-            );
-        }
-    }
     if task == "1H" {
         for actor in actors {
             let declaration =
@@ -399,15 +363,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
         }
     }
-    for (id, frame) in &journal.frames {
-        if frame.payload.endpoint_role().is_none()
-            && business.contains(&frame.source)
-            && business.contains(&frame.target)
-            && !used.contains(id)
-        {
-            return Err("extra or unused codebase request/result".into());
-        }
-    }
+    journal.check_application_data(|id, _| used.contains(&id))?;
     let mut returned = 0;
     for (name, binding) in compiled["resources"].as_object().ok_or("resources")? {
         let role = binding["role"].as_u64().ok_or("resource role")?;

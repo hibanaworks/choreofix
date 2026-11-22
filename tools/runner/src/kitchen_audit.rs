@@ -190,36 +190,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }) {
         return Err("actual oven effects overlap".into());
     }
-    let owned_labels = [
-        "OvenLoanA",
-        "StoveLoanA",
-        "OvenLoanB",
-        "StoveLoanB",
-        "OvenLoanC",
-        "ReturnOvenA",
-        "ReturnStoveA",
-        "ReturnOvenB",
-        "ReturnStoveB",
-        "ReturnOvenC",
-    ]
-    .into_iter()
-    .map(|label| name("labels", label))
-    .collect::<Result<BTreeSet<_>>>()?;
-    let business = compiled["labels"]
-        .as_object()
-        .ok_or("kitchen labels")?
-        .values()
-        .map(|value| value.as_u64().ok_or("kitchen label"))
-        .collect::<std::result::Result<BTreeSet<_>, _>>()?
-        .difference(&owned_labels)
-        .copied()
-        .collect::<BTreeSet<_>>();
-    if frames
-        .iter()
-        .any(|(id, frame)| business.contains(&u64::from(frame.logical_label)) && !used.contains(id))
-    {
-        return Err("unmatched kitchen effect or business occurrence".into());
-    }
+    journal.check_application_data(|id, _| used.contains(&id))?;
     let return_labels = [
         "ReturnOvenA",
         "ReturnStoveA",

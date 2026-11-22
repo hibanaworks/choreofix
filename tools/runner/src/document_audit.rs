@@ -420,6 +420,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if publications != 1 {
         return Err("unmatched effect or repeated publication".into());
     }
+    // Allocation, handoffs and progress notifications are also checked by EPF.
+    // Only the document effect messages below consume entries in the receipt set.
     let required = [
         "WriteA",
         "WriteB",
@@ -462,31 +464,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     .into_iter()
     .map(|label| name("labels", label).map(|n| n as u8))
     .collect::<Result<BTreeSet<_>>>()?;
-    // Logical labels are scoped to their communication contract. In particular,
-    // engine memory growth uses the same label bytes as revision results.
-    // Static wire matching and EPF check the I/O edges independently.
-    let business_roles = BTreeSet::from([
-        document,
-        service,
-        editor,
-        writer_a,
-        name("roles", "WRITER_B")?,
-        editor_file,
-        name("roles", "A_FILE")?,
-        name("roles", "B_FILE")?,
-    ]);
-    if let Some((id, frame)) = frames.iter().find(|(id, frame)| {
-        required.contains(&frame.logical_label)
-            && business_roles.contains(&frame.source)
-            && business_roles.contains(&frame.target)
-            && !used.contains(id)
-    }) {
-        return Err(format!(
-            "unused document request, receipt or result: frame {id}, {} -> {}, label {}",
-            frame.source, frame.target, frame.logical_label
-        )
-        .into());
-    }
+    journal.check_application_data(|id, f| {
+        !required.contains(&f.logical_label) || used.contains(&id)
+    })?;
     Ok(
         json!({"dynamic_protocol":dynamic,"status":"passed","task":"7E","domain_calls":calls.len(),
         "actual_resource_endpoint_requests":resources,"actual_review_requests":reviews,

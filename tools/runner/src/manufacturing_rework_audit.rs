@@ -19,7 +19,6 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut calls = history.calls.iter().collect::<Vec<_>>();
     calls.sort_by_key(|(_, c)| c.emitted);
     let mut spent = BTreeSet::new();
-    let mut request_edges = BTreeSet::new();
     let mut evidence = Vec::new();
     // A part, gauge reading and work order are real simulator outputs kept for correspondence.
     let mut parts: [Option<(&Value, usize)>; 6] = [None; 6];
@@ -64,7 +63,6 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                          before: Option<usize>|
          -> Result<&Frame> {
             let edge = (from, to, label);
-            request_edges.insert(edge);
             let (fid, f) = history
                 .frames
                 .iter()
@@ -295,14 +293,18 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                    "effect_start_row":call.started.0,"effect_end_row":call.ended.0}),
         );
     }
-    for (id, f) in &history.frames {
-        let edge = (f.source, f.target, f.logical_label);
-        if !spent.contains(id)
-            && (request_edges.contains(&edge) || f.value().is_ok_and(|v| v.is_object()))
-        {
-            return Err("unmatched workshop request or reply".into());
-        }
-    }
+    let station_exits = [
+        role("ALPHA_DRIVE")?,
+        role("BETA_DRIVE")?,
+        role("GAMMA_DRIVE")?,
+    ];
+    history.check_application_data(|id, f| {
+        use hibana::runtime::wire::WirePayload;
+        spent.contains(&id)
+            || (f.payload == crate::projection::ProjectedPayload::Wire(i32::SCHEMA_ID)
+                && (f.logical_label == 241 || station_exits.contains(&u64::from(f.logical_label)))
+                && f.bytes == 0i32.to_be_bytes())
+    })?;
     for &(station, tool, start, _) in &intervals {
         let active = intervals
             .iter()
