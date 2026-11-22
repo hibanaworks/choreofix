@@ -272,12 +272,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "resources":resources,"success":success}),
         );
     }
-    if history.frames.iter().any(|(id, frame)| {
-        let key = (frame.source, frame.target, u64::from(frame.logical_label));
-        effect_edges.contains(&key) && !used_frames.contains(id)
-    }) {
-        return Err("unused 14H effect frame".into());
-    }
+    history.check_receipt_edges(&effect_edges, &used_frames)?;
     let overlap_count = crate::journal::exclusive_use(&intervals)?.pairs;
     let outcome = terminal.ok_or("missing actual terminal director decision")?;
     let documentation = documentation.ok_or("missing actual final documentation")?;

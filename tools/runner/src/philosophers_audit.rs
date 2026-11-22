@@ -7,15 +7,12 @@ use hibana_wasip1_runtime::protocol;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs::{self, File},
-    io::Write,
+    fs,
     path::Path,
-    process::{Command, Stdio},
 };
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
-    let projection = journal.projection;
     use crate::philosopher_identity::{AGENTS, THINK_COMPLETED, THINK_REQUEST, roles};
     let fixture = journal.fixture();
     if fixture["terminal_review_failure"] != false {
@@ -135,14 +132,18 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     let table = u64::from(roles::TABLE);
     let requests_role = u64::from(roles::MEAL_REQUESTS);
-    let programs = projection["compiled"]["programs"]
-        .as_array()
-        .ok_or("compiled dining programs")?;
-    let selects_meals = programs.iter().any(|program| program["role"] == table);
-    let grants_to_forks = journal
-        .contracts
-        .values()
-        .any(|header| header.source == roles::TABLE && header.target == roles::FORK_A);
+    // Resolve the actual grant destination from the frozen wire contracts.
+    let grants_to = |to| {
+        journal
+            .contracts
+            .values()
+            .any(|edge| edge.source == roles::TABLE && edge.target == to)
+    };
+    let grants_to_forks = match (grants_to(roles::FORK_A), grants_to(roles::A_EAT_CLOSE)) {
+        (true, false) => true,
+        (false, true) => false,
+        _ => return Err("dining projection has no unique table grant destination".into()),
+    };
     let forks: BTreeMap<_, _> = layout
         .iter()
         .map(|(name, ids)| (*name, (u64::from(ids[1]), u64::from(ids[4]))))
@@ -271,8 +272,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         // returned Endpoint arrives. In an arbitrated meal the
                         // initial fd acknowledgement precedes fork acquisition.
                         let arguments = serde_json::from_slice::<Value>(&contents.bytes).ok();
-                        let (effect_after, completion) = if selects_meals
-                            && tool == "eat"
+                        let (effect_after, completion) = if tool == "eat"
                             && reply.logical_label == protocol::LABEL_WASI_FD_CLOSE_OBJECT_RET
                         {
                             let (ready_id, ready) =
@@ -456,62 +456,39 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         } else {
                             controller
                         };
-                        let find = |source, target, label| -> Result<(u64, &journal::Frame)> {
-                            let sender = if source == controller {
-                                owner
-                            } else if source == resource {
-                                if target == receiver {
-                                    fork_owner
-                                } else {
-                                    owner
-                                }
-                            } else {
-                                source
-                            };
-                            let (&id, frame) = journal::one(journal.frames.iter().filter(
-                            |(frame_id, frame)| {
-                                frame.direction(source, target)
-                                    && u64::from(frame.logical_label) == label
-                                    && journal.frames[*frame_id].receipt["send_actor"] == sender
-                            },
-                        ))
-                        .map_err(|error| {
-                            format!(
-                                "{agent}/{tool} frame {source}->{target}, label {label}: {error}"
-                            )
-                        })?;
-                            Ok((id, frame))
+                        let find = |source, target, label, sender| -> Result<_> {
+                            journal::one(journal.frames.iter().filter(|(_, f)| {
+                                f.direction(source, target)
+                                    && u64::from(f.logical_label) == label
+                                    && f.receipt["send_actor"] == sender
+                            }))
                         };
-                        let (intent_id, intent) = if grants_to_forks {
-                            find(
-                                table,
-                                fork_owner,
-                                if side == 0 { fork_owner } else { resource },
-                            )?
+                        let (intent_view, intent_actor) = if grants_to_forks {
+                            (table, table)
                         } else {
-                            find(
-                                controller,
-                                fork_owner,
-                                if side == 0 { fork_owner } else { resource },
-                            )?
+                            (controller, owner)
                         };
-                        let (request_id, request) = find(resource, receiver, resource)?;
-                        let (loan_id, _) = find(fork_owner, receiver, 10)?;
-                        let (reply_id, reply) = find(resource, fork_owner, resource)?;
-                        let (return_id, _) = find(receiver, fork_owner, 10)?;
+                        let (&intent_id, intent) = find(
+                            intent_view,
+                            fork_owner,
+                            if side == 0 { fork_owner } else { resource },
+                            intent_actor,
+                        )?;
+                        let (&request_id, request) =
+                            find(resource, receiver, resource, fork_owner)?;
+                        let (&loan_id, loan) = find(fork_owner, receiver, 10, fork_owner)?;
+                        let (&reply_id, reply) = find(resource, fork_owner, resource, owner)?;
+                        let (&return_id, _) = find(receiver, fork_owner, 10, owner)?;
+
                         if intent.value()? != *call.arguments
                             || request.value()? != *call.arguments
                             || reply.value()? != *result
-                            || !(journal.frames[&request_id].received < call.emitted
-                                && journal.frames[&loan_id].received < call.emitted
-                                && result_at < journal.frames[&reply_id].received)
-                            || journal.frames[&request_id].receipt["send_actor"] != fork_owner
-                            || journal.frames[&request_id].receipt["receive_commit"]["actor"]
-                                != owner
-                            || journal.frames[&loan_id].receipt["receive_commit"]["actor"] != owner
-                            || journal.frames[&reply_id].receipt["send_actor"] != owner
-                            || journal.frames[&reply_id].receipt["receive_commit"]["actor"]
-                                != fork_owner
+                            || request.received >= call.emitted
+                            || loan.received >= call.emitted
+                            || result_at >= reply.received
+                            || request.receipt["receive_commit"]["actor"] != owner
+                            || loan.receipt["receive_commit"]["actor"] != owner
+                            || reply.receipt["receive_commit"]["actor"] != fork_owner
                         {
                             return Err("effect lacks its two committed resource requests, Endpoints or actual replies".into());
                         }
@@ -854,44 +831,10 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<(Value, Value)> {
                     | "effect_before_second_request"
                     | "duplicate_effect_fresh_id"
             );
-            let mutant_path = output.join(format!("{mutation}.jsonl"));
-            let mut file = std::io::BufWriter::new(File::create_new(&mutant_path)?);
-            for row in &copy {
-                serde_json::to_writer(&mut file, row)?;
-                writeln!(file)?;
-            }
-            file.flush()?;
-            drop(file);
-            let error = journal::reject_mutant(
-                path,
-                &mutant_path,
-                baseline["task"].as_str().ok_or("dining task")?,
-            )?;
-            if epf_still_valid {
-                // Release the complete search workspace after each input, just as
-                // the effect auditor does. No source implementation is restored.
-                #[cfg(test)]
-                let auditor =
-                    std::env::var_os("CHOREOFIX_AUDITOR").ok_or("qualified auditor missing")?;
-                #[cfg(not(test))]
-                let auditor = std::env::current_exe()?;
-                let checked = Command::new(auditor)
-                    .arg("--audit-protocol")
-                    .arg(&mutant_path)
-                    .stdout(Stdio::null())
-                    .output()?;
-                if !checked.status.success() {
-                    return Err(format!(
-                        "effect-data counterexample changed source execution: {}",
-                        String::from_utf8(checked.stderr)?
-                    )
-                    .into());
-                }
-            }
+            let (hash, error) = evidence.reject_mutation(&copy, epf_still_valid)?;
             checked.push(json!({"mutation":mutation,"rejected":true,
-                "sha256":crate::evidence::digest(&mutant_path)?,
+                "sha256":hash,
                 "epf_execution_preserved":epf_still_valid.then_some(true),"error":error}));
-            fs::remove_file(&mutant_path)?;
         }
         let result = json!({"mutants":checked,"original_unchanged":true});
         fs::write(

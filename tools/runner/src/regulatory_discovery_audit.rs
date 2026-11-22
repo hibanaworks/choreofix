@@ -311,12 +311,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
         choices.push(choice);
     }
-    if history.frames.iter().any(|(id, frame)| {
-        let key = (frame.source, frame.target, u64::from(frame.logical_label));
-        checked_edges.contains(&key) && !consumed.contains(id)
-    }) {
-        return Err("unused committed effect request or response".into());
-    }
+    history.check_receipt_edges(&checked_edges, &consumed)?;
     let overlaps = crate::journal::exclusive_use(&intervals)?.pairs;
     Ok(json!({
         "status":"passed","task":"14M","domain_calls":history.calls.len(),"guest_exits":actors.len(),

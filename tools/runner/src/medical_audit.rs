@@ -2,7 +2,7 @@
 //! Dynamic protocol order and affine custody are checked by EPF.
 use crate::{
     evidence::Result,
-    journal::{Call, Frame, Journal, ReceiptTime, ScoreMatches, one},
+    journal::{Call, Journal, ReceiptTime, ScoreMatches, one},
 };
 use EffectReceipt::{Reply, Request};
 use serde_json::{Value, json};
@@ -11,63 +11,95 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Copy)]
 pub(super) enum EffectReceipt {
     Request(&'static str, &'static str, &'static str),
-    Reply(&'static str, &'static str, &'static str),
+    Reply(&'static [&'static str], &'static str, &'static str),
 }
 
 impl EffectReceipt {
-    pub(super) fn edge(self) -> [&'static str; 3] {
-        match self {
-            Request(from, to, label) | Reply(from, to, label) => [from, to, label],
-        }
-    }
-
-    /// Select the occurrence by its edge and time before looking at its value.
-    /// An older equal payload cannot substitute for a changed nearest receipt.
-    pub(super) fn check<'a>(
+    /// Select the nearest unused occurrence before comparing its bytes. Alternative
+    /// senders of the same file reply share one chronological sequence.
+    pub(super) fn check(
         self,
-        (call, expected): (&Call, &Value),
+        journal: &Journal,
+        (call, request): (&Call, &Value),
         used: &mut BTreeSet<u64>,
-        frames: impl Iterator<Item = (&'a u64, &'a Frame<'a>)>,
     ) -> Result<()> {
-        let when = match self {
-            Request(..) => ReceiptTime::ReceivedBefore(call.emitted),
-            Reply(..) => ReceiptTime::SentAfter(call.ended.0),
+        let (when, value, to, label, sources) = match &self {
+            Request(from, to, label) => (
+                ReceiptTime::ReceivedBefore(call.emitted),
+                request,
+                to,
+                label,
+                std::slice::from_ref(from),
+            ),
+            Reply(sources, to, label) => (
+                ReceiptTime::SentAfter(call.ended.0),
+                call.result.1,
+                to,
+                label,
+                *sources,
+            ),
         };
-        when.check_remaining(frames, used, expected)?;
+        let compiled = &journal.projection["compiled"];
+        let role =
+            |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
+        let sources = sources
+            .iter()
+            .map(|name| role(name))
+            .collect::<Result<Vec<_>>>()?;
+        let to = role(to)?;
+        let label = crate::projection::named_id(&compiled["labels"], label)?;
+        let frames = journal.frames.iter().filter(|(_, f)| {
+            f.logical_label == label && f.target == to && sources.contains(&f.source)
+        });
+        when.check_remaining(frames, used, value)?;
         Ok(())
     }
 }
 
-fn completed<'a>(calls: &[&'a Call], actor: &str, tool: &str, before: usize) -> Result<&'a Value> {
-    let call = one(calls
-        .iter()
-        .copied()
-        .filter(|call| call.agent == actor && call.tool == tool && call.result.0 < before))?;
-    Ok(call.result.1)
+pub(super) fn completed<'a>(
+    calls: &[&'a Call],
+    (actor, tool, patient, modality): (&str, &str, &str, Option<&str>),
+    before: usize,
+) -> Result<&'a Value> {
+    Ok(one(calls.iter().copied().filter(|call| {
+        call.agent == actor
+            && call.tool == tool
+            && call.arguments["patient_id"] == patient
+            && modality.is_none_or(|m| {
+                call.arguments["modality"]
+                    .as_str()
+                    .is_some_and(|v| v.eq_ignore_ascii_case(m))
+            })
+            && call.result.0 < before
+    }))?
+    .result
+    .1)
 }
-
-// Reconstruct actual current panel contents, not an expected-next-operation cursor.
-pub(super) fn panel(calls: &[&Call], actor: &str, before: usize) -> Result<Value> {
-    let mut panel = serde_json::Map::new();
-    for call in calls
-        .iter()
-        .copied()
-        .filter(|call| call.agent == actor && call.tool == "order_tests" && call.result.0 < before)
-    {
+pub(super) fn panel(
+    calls: &[&Call],
+    (actor, patient): (&str, &str),
+    before: usize,
+) -> Result<Value> {
+    let mut values = serde_json::Map::new();
+    for call in calls.iter().copied().filter(|call| {
+        call.agent == actor
+            && call.tool == "order_tests"
+            && call.arguments["patient_id"] == patient
+            && call.result.0 < before
+    }) {
         let result = call.result.1;
         for test in result["data"]["tests"]
             .as_array()
-            .ok_or("actual panel tests")?
+            .ok_or("actual test names")?
         {
-            panel.insert(
-                test.as_str().ok_or("actual test name")?.to_owned(),
+            values.insert(
+                test.as_str().ok_or("actual test name")?.into(),
                 result.clone(),
             );
         }
     }
-    Ok(Value::Object(panel))
+    Ok(Value::Object(values))
 }
-
 /// The three clinical exports name every business label. Start from the source
 /// so an omitted name or a missing first occurrence cannot shrink the assignment.
 pub(super) fn checked_message_names<'a>(
@@ -105,14 +137,7 @@ pub(super) fn checked_message_names<'a>(
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
-    let artifact = journal.projection;
-    let compiled = &artifact["compiled"];
-
-    let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
-    let label = |name: &str| crate::projection::named_id(&compiled["labels"], name);
-    let records_actor = role("RECORDS")?;
     let Journal {
-        frames,
         calls,
         simulator_complete,
         ..
@@ -158,60 +183,57 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let messages: &[EffectReceipt] = match (actor, tool) {
             ("ER_DOCTOR", "assess_patient") => &[
                 Request("ASSESS_FILE", "GENERAL_SERVICE", "AssessmentRequest"),
-                Reply("GENERAL_SERVICE", "ASSESS_FILE", "FileAssessmentResult"),
-                Reply("GENERAL_SERVICE", "ER_DOCTOR", "AssessmentResult"),
+                Reply(&["GENERAL_SERVICE"], "ASSESS_FILE", "FileAssessmentResult"),
+                Reply(&["GENERAL_SERVICE"], "ER_DOCTOR", "AssessmentResult"),
             ],
             ("ER_DOCTOR", "order_tests") => &[
                 Request("GENERAL_FILE", "GENERAL_SERVICE", "GeneralFileRequest"),
                 Request("GENERAL_SERVICE", "ER_DOCTOR", "GeneralAdmitted"),
                 Request("GENERAL_PANEL", "GENERAL_SERVICE", "GeneralTests"),
-                Reply("GENERAL_SERVICE", "GENERAL_PANEL", "GeneralTestResults"),
-                Reply("GENERAL_SERVICE", "GENERAL_FILE", "FileGeneralResult"),
+                Reply(&["GENERAL_SERVICE"], "GENERAL_PANEL", "GeneralTestResults"),
+                Reply(
+                    &["GENERAL_SERVICE", "RECORDS"],
+                    "GENERAL_FILE",
+                    "FileGeneralResult",
+                ),
             ],
             ("CARDIOLOGIST", "order_tests") => &[
                 Request("CARDIAC_FILE", "CARDIAC_SERVICE", "CardiacFileRequest"),
                 Request("CARDIAC_SERVICE", "CARDIOLOGIST", "CardiacAdmitted"),
                 Request("CARDIAC_PANEL", "CARDIAC_SERVICE", "CardiacTests"),
-                Reply("CARDIAC_SERVICE", "CARDIAC_PANEL", "CardiacTestResults"),
-                Reply("CARDIAC_SERVICE", "CARDIAC_FILE", "FileCardiacResult"),
+                Reply(&["CARDIAC_SERVICE"], "CARDIAC_PANEL", "CardiacTestResults"),
+                Reply(
+                    &["CARDIAC_SERVICE", "RECORDS"],
+                    "CARDIAC_FILE",
+                    "FileCardiacResult",
+                ),
             ],
             ("ER_DOCTOR", "perform_imaging") => &[
                 Request("IMAGING_FILE", "IMAGING_SERVICE", "ImagingIntent"),
                 Request("IMAGING_SERVICE", "ER_DOCTOR", "ImagingAdmitted"),
                 Request("CT_SCANNER", "IMAGING_SERVICE", "ImagingRequest"),
-                Reply("IMAGING_SERVICE", "CT_SCANNER", "ImagingResult"),
-                Reply("IMAGING_SERVICE", "IMAGING_FILE", "FileImagingResult"),
+                Reply(&["IMAGING_SERVICE"], "CT_SCANNER", "ImagingResult"),
+                Reply(&["IMAGING_SERVICE"], "IMAGING_FILE", "FileImagingResult"),
             ],
             ("CARDIOLOGIST", "diagnose") => &[
                 Request("DIAGNOSIS_FILE", "CARDIAC_SERVICE", "DiagnosisRequest"),
-                Reply("CARDIAC_SERVICE", "DIAGNOSIS_FILE", "FileDiagnosisResult"),
-                Reply("CARDIAC_SERVICE", "CARDIOLOGIST", "DiagnosisResult"),
+                Reply(
+                    &["CARDIAC_SERVICE"],
+                    "DIAGNOSIS_FILE",
+                    "FileDiagnosisResult",
+                ),
+                Reply(&["CARDIAC_SERVICE"], "CARDIOLOGIST", "DiagnosisResult"),
             ],
             ("PHARMACIST", "review_prescriptions") => &[
                 Request("REVIEW_FILE", "PHARMACY_SERVICE", "ReviewRequest"),
-                Reply("PHARMACY_SERVICE", "REVIEW_FILE", "FileReviewResult"),
-                Reply("PHARMACY_SERVICE", "PHARMACIST", "ReviewResult"),
+                Reply(&["PHARMACY_SERVICE"], "REVIEW_FILE", "FileReviewResult"),
+                Reply(&["PHARMACY_SERVICE"], "PHARMACIST", "ReviewResult"),
             ],
             _ => return Err("unassigned clinical effect".into()),
         };
         score_matches.take(call.emitted, arguments)?;
         for &side in messages {
-            let [from, to, name] = side.edge();
-            let (from, to, number) = (role(from)?, role(to)?, label(name)?);
-            let alternate = matches!(side, Reply(..))
-                && matches!(name, "FileGeneralResult" | "FileCardiacResult");
-            let expected = match side {
-                Request(..) => arguments,
-                Reply(..) => result,
-            };
-            side.check(
-                (call, expected),
-                &mut used_frames,
-                frames.iter().filter(|(_, f)| {
-                    f.logical_label == number
-                        && (f.direction(from, to) || (alternate && f.direction(records_actor, to)))
-                }),
-            )?;
+            side.check(journal, (call, arguments), &mut used_frames)?;
         }
     }
     for (id, frame) in journal.application_frames() {
@@ -240,26 +262,35 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             continue;
         }
         let expected = match name {
-            "Referral" | "ReferralForOwner" | "FileReferral" => {
-                completed(&ordered, "ER_DOCTOR", "assess_patient", frame.sent)?.clone()
-            }
+            "Referral" | "ReferralForOwner" | "FileReferral" => completed(
+                &ordered,
+                ("ER_DOCTOR", "assess_patient", "patient_1", None),
+                frame.sent,
+            )?
+            .clone(),
             "GeneralFindings" | "FindingsForOwner" | "FileFindings" => json!({
-                "assessment":completed(&ordered,"ER_DOCTOR","assess_patient",frame.sent)?,
-                "tests":panel(&ordered,"ER_DOCTOR",frame.sent)?,
-                "imaging":completed(&ordered,"ER_DOCTOR","perform_imaging",frame.sent)?,
-                "cardiac_tests":panel(&ordered,"CARDIOLOGIST",frame.sent)?,
+                "assessment":completed(&ordered, ("ER_DOCTOR", "assess_patient", "patient_1", None), frame.sent)?,
+                "tests":panel(&ordered, ("ER_DOCTOR", "patient_1"), frame.sent)?,
+                "imaging":completed(&ordered, ("ER_DOCTOR", "perform_imaging", "patient_1", None), frame.sent)?,
+                "cardiac_tests":panel(&ordered, ("CARDIOLOGIST", "patient_1"), frame.sent)?,
             }),
-            "CardiacFindings" => {
-                completed(&ordered, "CARDIOLOGIST", "diagnose", frame.sent)?.clone()
-            }
-            "MedicationReview" => {
-                completed(&ordered, "PHARMACIST", "review_prescriptions", frame.sent)?.clone()
-            }
+            "CardiacFindings" => completed(
+                &ordered,
+                ("CARDIOLOGIST", "diagnose", "patient_1", None),
+                frame.sent,
+            )?
+            .clone(),
+            "MedicationReview" => completed(
+                &ordered,
+                ("PHARMACIST", "review_prescriptions", "patient_1", None),
+                frame.sent,
+            )?
+            .clone(),
             "GeneralTestsPartial" | "GeneralTestsComplete" => {
-                panel(&ordered, "ER_DOCTOR", frame.sent)?
+                panel(&ordered, ("ER_DOCTOR", "patient_1"), frame.sent)?
             }
             "CardiacTestsPartial" | "CardiacTestsComplete" | "CardiacPanelReport" => {
-                panel(&ordered, "CARDIOLOGIST", frame.sent)?
+                panel(&ordered, ("CARDIOLOGIST", "patient_1"), frame.sent)?
             }
             "GeneralCompletedData" | "CardiacCompletedData" => {
                 let actor = if name == "GeneralCompletedData" {
@@ -276,16 +307,16 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     })
                     .max_by_key(|call| call.result.0)
                     .ok_or("completed panel has no actual last result")?;
-                json!({"tests":panel(&ordered,actor,frame.sent)?,"attempt":last.result.1})
+                json!({"tests":panel(&ordered, (actor, "patient_1"), frame.sent)?,"attempt":last.result.1})
             }
             "Summary" | "CompletedConsultation" => json!({
                 "clinical":{"findings":{
-                    "assessment":completed(&ordered,"ER_DOCTOR","assess_patient",frame.sent)?,
-                    "tests":panel(&ordered,"ER_DOCTOR",frame.sent)?,
-                    "imaging":completed(&ordered,"ER_DOCTOR","perform_imaging",frame.sent)?,
-                    "cardiac_tests":panel(&ordered,"CARDIOLOGIST",frame.sent)?,
-                },"diagnosis":completed(&ordered,"CARDIOLOGIST","diagnose",frame.sent)?},
-                "medication_review":completed(&ordered,"PHARMACIST","review_prescriptions",frame.sent)?,
+                    "assessment":completed(&ordered, ("ER_DOCTOR", "assess_patient", "patient_1", None), frame.sent)?,
+                    "tests":panel(&ordered, ("ER_DOCTOR", "patient_1"), frame.sent)?,
+                    "imaging":completed(&ordered, ("ER_DOCTOR", "perform_imaging", "patient_1", None), frame.sent)?,
+                    "cardiac_tests":panel(&ordered, ("CARDIOLOGIST", "patient_1"), frame.sent)?,
+                },"diagnosis":completed(&ordered, ("CARDIOLOGIST", "diagnose", "patient_1", None), frame.sent)?},
+                "medication_review":completed(&ordered, ("PHARMACIST", "review_prescriptions", "patient_1", None), frame.sent)?,
             }),
             _ => return Err(format!("unused or extra {name} frame").into()),
         };

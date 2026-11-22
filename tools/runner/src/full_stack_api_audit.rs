@@ -23,20 +23,12 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     interval: Range<usize>,
                     expected: Option<&Value>|
      -> Result<(u64, Value)> {
-        let (from_id, to_id, logical) = (role(from)?, role(to)?, label(message)?);
         let actor = actor.map(role).transpose()?;
-        let (&id, frame) = one(frames.iter().filter(|(id, frame)| {
-            !used.contains(*id)
-                && frame.direction(from_id, to_id)
-                && u64::from(frame.logical_label) == logical
-                && interval.contains(&frame.received)
-                && actor.is_none_or(|actor| {
-                    journal.frames[id].receipt["receive_commit"]["actor"] == actor
-                })
-                && expected.is_none_or(|value| frame.value().is_ok_and(|payload| payload == *value))
-        }))
-        .map_err(|error| format!("{message} {from}->{to} in {interval:?}: {error}"))?;
-        used.insert(id);
+        let (id, frame) =
+            journal.unique_receive((from, to, message), interval, &mut used, |f| {
+                actor.is_none_or(|a| f.receipt["receive_commit"]["actor"] == a)
+                    && expected.is_none_or(|v| f.value().is_ok_and(|actual| actual == *v))
+            })?;
         Ok((id, frame.value()?))
     };
 

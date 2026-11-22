@@ -27,20 +27,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     window: Range<usize>,
                     expected: &Value|
      -> Result<u64> {
-        let (from, to, actor) = (role(from)?, role(to)?, role(actor)?);
-        let logical = compiled["labels"][label]
-            .as_u64()
-            .ok_or("pipeline message")?;
-        let (&id, _) = one(journal.frames.iter().filter(|(id, frame)| {
-            !used.contains(*id)
-                && frame.direction(from, to)
-                && u64::from(frame.logical_label) == logical
-                && window.contains(&frame.received)
-                && frame.receipt["receive_commit"]["actor"] == actor
-                && frame.value().is_ok_and(|value| value == *expected)
-        }))
-        .map_err(|error| format!("{label} {from}->{to}: {error}"))?;
-        used.insert(id);
+        let actor = role(actor)?;
+        let (id, _) = journal.unique_receive((from, to, label), window, &mut used, |f| {
+            f.receipt["receive_commit"]["actor"] == actor
+                && f.value().is_ok_and(|value| value == *expected)
+        })?;
         Ok(id)
     };
 

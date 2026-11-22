@@ -16,7 +16,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&compiled["labels"], name).map(u64::from);
     let journal::Journal {
-        frames,
         calls,
         simulator_complete,
         ..
@@ -365,13 +364,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
         terminal
     };
-    for (&id, frame) in frames {
-        let from = frame.source;
-        let to = frame.target;
-        if relevant.contains(&(from, to, u64::from(frame.logical_label))) && !used.contains(&id) {
-            return Err(format!("unmatched scientific request or result frame {id}").into());
-        }
-    }
+    journal.check_receipt_edges(&relevant, &used)?;
     Ok(
         json!({"status":"passed","task":"13H","domain_calls":calls.len(),"violations":0,
         "simulator_complete":complete,"terminal_result":expected,"guest_exits":actors.len(),

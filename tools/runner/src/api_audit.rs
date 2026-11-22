@@ -6,16 +6,10 @@ use hibana_wasip1_runtime::protocol;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs::{self, File},
-    io::Write,
+    fs,
     path::Path,
 };
 
-fn send(output: &mut impl Write, value: &Value) -> Result<()> {
-    serde_json::to_writer(&mut *output, value)?;
-    writeln!(output)?;
-    Ok(())
-}
 fn payload(message: &Value) -> Result<Vec<u8>> {
     message["payload"]
         .as_array()
@@ -344,7 +338,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
 pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
     let evidence = crate::journal::Evidence::open(path)?;
     evidence.audit("8E")?;
-    let rows = evidence.rows;
+    let rows = &evidence.rows;
     fs::create_dir(output)?;
     let mut reports = Vec::new();
     for kind in [
@@ -512,15 +506,7 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
                 _ => unreachable!(),
             }
         }
-        let file = output.join(format!("{kind}.jsonl"));
-        let mut out = std::io::BufWriter::new(File::create(&file)?);
-        for r in &copy {
-            send(&mut out, r)?
-        }
-        out.flush()?;
-        let error = crate::journal::reject_mutant(path, &file, "8E")?;
-        let hash = crate::evidence::digest(&file)?;
-        fs::remove_file(&file)?;
+        let (hash, error) = evidence.reject_mutation(&copy, false)?;
         reports.push(json!({"mutation":kind,"rejected":true,"sha256":hash,"error":error}));
     }
     let report = json!({"mutants":reports,"original_unchanged":true});

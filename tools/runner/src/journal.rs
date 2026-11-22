@@ -299,14 +299,53 @@ impl Evidence {
         {
             return Err("expected task differs from the compiled projection or run fixture".into());
         }
-        let (execution, labels) = crate::projection::audit(&self.projection, &self.rows)?;
+        let observed = crate::projection::audit(&self.projection, &self.rows)?;
+        self.with_effects(&self.rows, observed, |journal, mut report| {
+            report["source_events_sha256"] = json!(self.events_hash);
+            report["compiled_projection_sha256"] = json!(self.projection_hash);
+            report["runtime_binary_sha256"] = self.projection["runtime_binary_sha256"].clone();
+            finish(journal, report)
+        })
+    }
+
+    fn with_effects<T>(
+        &self,
+        rows: &[Value],
+        (execution, frames): (Value, crate::projection::FrameContracts),
+        finish: impl FnOnce(&Journal, Value) -> Result<T>,
+    ) -> Result<T> {
+        let task = self.projection["compiled"]["task"]
+            .as_str()
+            .ok_or("compiled task")?;
         let (metadata, check) = crate::audit::task_audit(task)?;
-        let journal = read_task(&self.rows, &self.projection, &execution, metadata, labels)?;
-        let mut report = journal.check(check)?;
-        report["source_events_sha256"] = json!(self.events_hash);
-        report["compiled_projection_sha256"] = json!(self.projection_hash);
-        report["runtime_binary_sha256"] = self.projection["runtime_binary_sha256"].clone();
+        let journal = read_task(rows, &self.projection, &execution, metadata, frames)?;
+        let report = journal.check(check)?;
         finish(&journal, report)
+    }
+
+    /// Replay the changed rows, including their producer capture. A mutation
+    /// isolating the effect boundary must reach it with a valid EPF witness.
+    pub(crate) fn reject_mutation(
+        &self,
+        rows: &[Value],
+        require_valid_execution: bool,
+    ) -> Result<(String, String)> {
+        let rejection = match crate::projection::audit(&self.projection, rows) {
+            Err(error) if require_valid_execution => {
+                return Err(format!("effect mutation changed source execution: {error}").into());
+            }
+            Err(error) => error,
+            Ok(observed) => self
+                .with_effects(rows, observed, |_, _| Ok(()))
+                .err()
+                .ok_or("audit accepted the changed record")?,
+        };
+        let mut hash = Sha256::new();
+        for row in rows {
+            serde_json::to_writer(&mut hash, row)?;
+            hash.update(b"\n");
+        }
+        Ok((format!("{:x}", hash.finalize()), rejection.to_string()))
     }
 
     /// Choose mutation targets from the captured application traffic, independently
@@ -331,43 +370,6 @@ impl Evidence {
             Ok((baseline, checked.len()))
         })
     }
-}
-
-/// Run a saved-record counterexample in the same production auditor, releasing
-/// its search workspace on exit. This neither rebuilds nor restores any source.
-pub(crate) fn reject_mutant(original: &Path, changed: &Path, task: &str) -> Result<String> {
-    let source = original.parent().ok_or("original evidence directory")?;
-    let output = changed.parent().ok_or("mutant evidence directory")?;
-    for name in ["projection.json", "case.json", "versions.json"] {
-        let from = source.join(name);
-        if !from.exists() {
-            continue;
-        }
-        let to = output.join(name);
-        if !to.exists() {
-            fs::copy(&from, &to)?;
-        }
-        if crate::evidence::digest(&from)? != crate::evidence::digest(&to)? {
-            return Err("mutant context differs from original evidence".into());
-        }
-    }
-    #[cfg(test)]
-    let auditor = std::env::var_os("CHOREOFIX_AUDITOR").ok_or("qualified auditor missing")?;
-    #[cfg(not(test))]
-    let auditor = std::env::current_exe()?;
-    let result = std::process::Command::new(auditor)
-        .args(["--audit", task])
-        .arg(changed)
-        .output()?;
-    let error = String::from_utf8(result.stderr)?;
-    if result.status.code() != Some(1) || !error.starts_with("Error:") {
-        return Err(format!(
-            "record counterexample was accepted or its auditor failed: status={}, stderr={error}",
-            result.status
-        )
-        .into());
-    }
-    Ok(error)
 }
 
 /// Disturb the two independently recorded wire fields of one physical acceptance.
@@ -576,6 +578,22 @@ impl<'a> Journal<'a> {
         Ok(())
     }
 
+    /// Some projected data only informs peers. Check every frame on the effect
+    /// edges examined, including alternative reply labels with no matched call.
+    pub(crate) fn check_receipt_edges(
+        &self,
+        edges: &BTreeSet<(u64, u64, u64)>,
+        used: &BTreeSet<u64>,
+    ) -> Result<()> {
+        for (&id, frame) in &self.frames {
+            let edge = (frame.source, frame.target, u64::from(frame.logical_label));
+            if edges.contains(&edge) && !used.contains(&id) {
+                return Err(format!("unmatched effect receipt {id} on {edge:?}").into());
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn edge(
         &self,
         from: u64,
@@ -585,6 +603,29 @@ impl<'a> Journal<'a> {
         self.frames
             .iter()
             .filter(move |(_, f)| f.direction(from, to) && f.logical_label == label)
+    }
+
+    /// Require exactly one unconsumed receive on the compiled edge in this
+    /// interval. The caller supplies the physical actor and data for its effect.
+    pub(crate) fn unique_receive(
+        &self,
+        (from, to, label): (&str, &str, &str),
+        interval: std::ops::Range<usize>,
+        used: &mut BTreeSet<u64>,
+        matches: impl Fn(&Frame) -> bool,
+    ) -> Result<(u64, &Frame<'a>)> {
+        let compiled = &self.projection["compiled"];
+        let role = |name| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
+        let edge = self.edge(
+            role(from)?,
+            role(to)?,
+            crate::projection::named_id(&compiled["labels"], label)?,
+        );
+        let (&id, frame) = one(edge
+            .filter(|(id, f)| !used.contains(*id) && interval.contains(&f.received) && matches(f)))
+        .map_err(|error| format!("{label} {from}->{to} in {interval:?}: {error}"))?;
+        used.insert(id);
+        Ok((id, frame))
     }
 
     /// Take the first qualifying EPF receive commit in this journal interval.
@@ -929,6 +970,64 @@ fn from_receipts<'a>(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn an_equal_payload_cannot_replace_the_nearest_resource_request_or_reply() -> Result<()> {
+        use crate::medical_audit::EffectReceipt::{Reply, Request};
+        let compiled = json!({"compiled":{"roles":{"R":0,"S":1,"T":2},"labels":{"Read":7}}});
+        let mut journal = Journal {
+            rows: &[],
+            projection: &compiled,
+            execution: &Value::Null,
+            participants: &[],
+            contracts: BTreeMap::new(),
+            calls: BTreeMap::new(),
+            scored_events: &[],
+            simulator_complete: false,
+            frames: BTreeMap::new(),
+        };
+        for (at, source, data) in [(1, 0, 1), (3, 0, 2), (8, 2, 2), (10, 0, 1)] {
+            journal.frames.insert(
+                at as u64,
+                Frame {
+                    logical_label: 7,
+                    source,
+                    target: 1,
+                    payload: crate::projection::ProjectedPayload::Wire(0),
+                    bytes: data.to_string().into_bytes(),
+                    sent: at,
+                    first_poll: at,
+                    received: at + 1,
+                    receipt: &Value::Null,
+                },
+            );
+        }
+        let expected = json!(2);
+        let other = json!(1);
+        let mut call = Call {
+            agent: "doctor",
+            tool: "read",
+            arguments: &expected,
+            emitted: 5,
+            started: (6, 0.0),
+            ended: (7, 1.0),
+            result: (12, &expected),
+        };
+        for (side, id) in [
+            (Request("R", "S", "Read"), 3),
+            (Reply(&["R", "T"], "S", "Read"), 8),
+        ] {
+            let mut used = BTreeSet::new();
+            call.result.1 = &other;
+            assert!(side.check(&journal, (&call, &other), &mut used).is_err());
+            assert!(used.is_empty());
+            call.result.1 = &expected;
+            side.check(&journal, (&call, &expected), &mut used)?;
+            assert!(used.contains(&id));
+            assert!(side.check(&journal, (&call, &expected), &mut used).is_err());
+        }
+        Ok(())
+    }
 
     #[test]
     fn only_positive_duration_counts_towards_exclusive_resource_use() -> Result<()> {

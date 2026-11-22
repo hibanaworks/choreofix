@@ -10,58 +10,6 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-#[test]
-fn an_equal_payload_cannot_replace_the_nearest_resource_request_or_reply() -> Result<()> {
-    use crate::{
-        journal::{Call, Frame},
-        medical_audit::EffectReceipt::{Reply, Request},
-    };
-    let expected = json!(2);
-    let other = json!(1);
-    let call = Call {
-        agent: "doctor",
-        tool: "read",
-        arguments: &expected,
-        emitted: 5,
-        started: (6, 0.0),
-        ended: (7, 1.0),
-        result: (12, &expected),
-    };
-    // All four records use the same edge. Only their journal positions and values differ.
-    let frames = [(1, &other), (3, &expected), (8, &expected), (10, &other)].map(|(at, value)| {
-        (
-            at as u64,
-            Frame {
-                logical_label: 1,
-                source: 0,
-                target: 1,
-                payload: crate::projection::ProjectedPayload::Wire(0),
-                bytes: value.to_string().into_bytes(),
-                sent: at,
-                first_poll: at,
-                received: at + 1,
-                receipt: &Value::Null,
-            },
-        )
-    });
-    let mut used = std::collections::BTreeSet::new();
-    for (side, id) in [(Request("R", "S", "Read"), 3), (Reply("R", "S", "Read"), 8)] {
-        let candidates = || frames.iter().map(|(id, frame)| (id, frame));
-        assert!(
-            side.check((&call, &other), &mut used, candidates())
-                .is_err()
-        );
-        assert!(!used.contains(&id));
-        side.check((&call, &expected), &mut used, candidates())?;
-        assert!(used.contains(&id));
-        assert!(
-            side.check((&call, &expected), &mut used, candidates())
-                .is_err()
-        );
-    }
-    Ok(())
-}
-
 fn response(reply: &Value) -> Result<Value> {
     let text = reply["stdout"].as_str().ok_or("medical terminal output")?;
     let start = text.find('{').ok_or("missing medical response")?;

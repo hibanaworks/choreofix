@@ -7,46 +7,8 @@ use crate::{
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-fn completed<'a>(
-    calls: &[&'a Call],
-    key: (&str, &str, &str, Option<&str>),
-    before: usize,
-) -> Result<&'a Value> {
-    Ok(one(calls.iter().copied().filter(|call| {
-        call.agent == key.0
-            && call.tool == key.1
-            && call.arguments["patient_id"] == key.2
-            && key.3.is_none_or(|m| {
-                call.arguments["modality"]
-                    .as_str()
-                    .is_some_and(|v| v.eq_ignore_ascii_case(m))
-            })
-            && call.result.0 < before
-    }))?
-    .result
-    .1)
-}
-fn panel(calls: &[&Call], key: (&str, &str), before: usize) -> Result<Value> {
-    let mut values = serde_json::Map::new();
-    for call in calls.iter().copied().filter(|call| {
-        call.agent == key.0
-            && call.tool == "order_tests"
-            && call.arguments["patient_id"] == key.1
-            && call.result.0 < before
-    }) {
-        let result = call.result.1;
-        for test in result["data"]["tests"]
-            .as_array()
-            .ok_or("actual test names")?
-        {
-            values.insert(
-                test.as_str().ok_or("actual test name")?.into(),
-                result.clone(),
-            );
-        }
-    }
-    Ok(Value::Object(values))
-}
+use crate::medical_audit::{completed, panel};
+
 fn findings(calls: &[&Call], patient: &str, before: usize) -> Result<Value> {
     let doctor = if patient == "patient_a" {
         "ER_DOCTOR_A"
@@ -74,9 +36,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let compiled = &artifact["compiled"];
 
     let role = |name: &str| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
-    let label = |name: &str| crate::projection::named_id(&compiled["labels"], name);
     let Journal {
-        frames,
         calls,
         simulator_complete,
         ..
@@ -112,7 +72,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let arguments = call.arguments;
         let patient = arguments["patient_id"].as_str().ok_or("effect patient")?;
         let (_, result) = call.result;
-        let (ended, _) = call.ended;
         if result["success"] != true
             || result["data"]["patient_id"] != patient
             || !result["data"]["artifact_id"].is_string()
@@ -123,77 +82,87 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let relations: &[EffectReceipt] = match (actor, tool, patient, modality.as_deref()) {
             ("ER_DOCTOR_A", "assess_patient", "patient_a", _) => &[
                 Request("ER_A_FILE", "PATIENT_A_SERVICE", "AssessmentRequestA"),
-                Reply("PATIENT_A_SERVICE", "ER_DOCTOR_A", "AssessmentResultA"),
-                Reply("PATIENT_A_SERVICE", "ER_A_FILE", "FileAssessmentA"),
+                Reply(&["PATIENT_A_SERVICE"], "ER_DOCTOR_A", "AssessmentResultA"),
+                Reply(&["PATIENT_A_SERVICE"], "ER_A_FILE", "FileAssessmentA"),
             ],
             ("ER_DOCTOR_A", "order_tests", "patient_a", _) => &[
                 Request("ER_A_FILE", "PATIENT_A_SERVICE", "PanelFileRequestA"),
                 Request("PATIENT_A_SERVICE", "ER_DOCTOR_A", "PanelAdmittedA"),
                 Request("PANEL_A", "PATIENT_A_SERVICE", "TestRequest"),
-                Reply("PATIENT_A_SERVICE", "PANEL_A", "TestResult"),
+                Reply(&["PATIENT_A_SERVICE"], "PANEL_A", "TestResult"),
+                Reply(
+                    &["PATIENT_A_SERVICE", "ER_DOCTOR_A"],
+                    "ER_A_FILE",
+                    "FilePanelResultA",
+                ),
             ],
             ("ER_DOCTOR_A", "diagnose", "patient_a", _) => &[
                 Request("ER_A_FILE", "PATIENT_A_SERVICE", "DiagnosisRequestA"),
-                Reply("PATIENT_A_SERVICE", "ER_DOCTOR_A", "DiagnosisResultA"),
-                Reply("PATIENT_A_SERVICE", "ER_A_FILE", "FileDiagnosisResultA"),
+                Reply(&["PATIENT_A_SERVICE"], "ER_DOCTOR_A", "DiagnosisResultA"),
+                Reply(&["PATIENT_A_SERVICE"], "ER_A_FILE", "FileDiagnosisResultA"),
             ],
             ("ER_DOCTOR_B", "assess_patient", "patient_b", _) => &[
                 Request("ER_B_FILE", "PATIENT_B_SERVICE", "AssessmentRequestB"),
-                Reply("PATIENT_B_SERVICE", "ER_DOCTOR_B", "AssessmentResultB"),
-                Reply("PATIENT_B_SERVICE", "ER_B_FILE", "FileAssessmentB"),
+                Reply(&["PATIENT_B_SERVICE"], "ER_DOCTOR_B", "AssessmentResultB"),
+                Reply(&["PATIENT_B_SERVICE"], "ER_B_FILE", "FileAssessmentB"),
             ],
             ("ER_DOCTOR_B", "order_tests", "patient_b", _) => &[
                 Request("ER_B_FILE", "PATIENT_B_SERVICE", "PanelFileRequestB"),
                 Request("PATIENT_B_SERVICE", "ER_DOCTOR_B", "PanelAdmittedB"),
                 Request("PANEL_B", "PATIENT_B_SERVICE", "TestRequest"),
-                Reply("PATIENT_B_SERVICE", "PANEL_B", "TestResult"),
+                Reply(&["PATIENT_B_SERVICE"], "PANEL_B", "TestResult"),
+                Reply(
+                    &["PATIENT_B_SERVICE", "ER_DOCTOR_B"],
+                    "ER_B_FILE",
+                    "FilePanelResultB",
+                ),
             ],
             ("ER_DOCTOR_B", "diagnose", "patient_b", _) => &[
                 Request("ER_B_FILE", "PATIENT_B_SERVICE", "DiagnosisRequestB"),
-                Reply("PATIENT_B_SERVICE", "ER_DOCTOR_B", "DiagnosisResultB"),
-                Reply("PATIENT_B_SERVICE", "ER_B_FILE", "FileDiagnosisResultB"),
+                Reply(&["PATIENT_B_SERVICE"], "ER_DOCTOR_B", "DiagnosisResultB"),
+                Reply(&["PATIENT_B_SERVICE"], "ER_B_FILE", "FileDiagnosisResultB"),
             ],
             ("RADIOLOGIST", "perform_imaging", "patient_a", Some("CT")) => &[
                 Request("RADIOLOGY_FILE", "CT_SERVICE", "CtPerformIntentA"),
                 Request("CT_SERVICE", "RADIOLOGIST", "CtPerformAdmittedA"),
                 Request("CT_SCANNER", "CT_SERVICE", "CtPerformRequestA"),
-                Reply("CT_SERVICE", "CT_SCANNER", "CtImageA"),
-                Reply("CT_SERVICE", "RADIOLOGY_FILE", "FileCtImageA"),
+                Reply(&["CT_SERVICE"], "CT_SCANNER", "CtImageA"),
+                Reply(&["CT_SERVICE"], "RADIOLOGY_FILE", "FileCtImageA"),
             ],
             ("RADIOLOGIST", "interpret_imaging", "patient_a", Some("CT")) => &[
                 Request("RADIOLOGY_FILE", "CT_SERVICE", "CtInterpretIntentA"),
                 Request("CT_SERVICE", "RADIOLOGIST", "CtInterpretAdmittedA"),
                 Request("CT_SCANNER", "CT_SERVICE", "CtInterpretRequestA"),
-                Reply("CT_SERVICE", "CT_SCANNER", "CtReportA"),
-                Reply("CT_SERVICE", "RADIOLOGY_FILE", "FileCtReportA"),
+                Reply(&["CT_SERVICE"], "CT_SCANNER", "CtReportA"),
+                Reply(&["CT_SERVICE"], "RADIOLOGY_FILE", "FileCtReportA"),
             ],
             ("RADIOLOGIST", "perform_imaging", "patient_b", Some("CT")) => &[
                 Request("RADIOLOGY_FILE", "CT_SERVICE", "CtPerformIntentB"),
                 Request("CT_SERVICE", "RADIOLOGIST", "CtPerformAdmittedB"),
                 Request("CT_SCANNER", "CT_SERVICE", "CtPerformRequestB"),
-                Reply("CT_SERVICE", "CT_SCANNER", "CtImageB"),
-                Reply("CT_SERVICE", "RADIOLOGY_FILE", "FileCtImageB"),
+                Reply(&["CT_SERVICE"], "CT_SCANNER", "CtImageB"),
+                Reply(&["CT_SERVICE"], "RADIOLOGY_FILE", "FileCtImageB"),
             ],
             ("RADIOLOGIST", "interpret_imaging", "patient_b", Some("CT")) => &[
                 Request("RADIOLOGY_FILE", "CT_SERVICE", "CtInterpretIntentB"),
                 Request("CT_SERVICE", "RADIOLOGIST", "CtInterpretAdmittedB"),
                 Request("CT_SCANNER", "CT_SERVICE", "CtInterpretRequestB"),
-                Reply("CT_SERVICE", "CT_SCANNER", "CtReportB"),
-                Reply("CT_SERVICE", "RADIOLOGY_FILE", "FileCtReportB"),
+                Reply(&["CT_SERVICE"], "CT_SCANNER", "CtReportB"),
+                Reply(&["CT_SERVICE"], "RADIOLOGY_FILE", "FileCtReportB"),
             ],
             ("RADIOLOGIST", "perform_imaging", "patient_b", Some("MRI")) => &[
                 Request("RADIOLOGY_FILE", "MRI_SERVICE", "MriPerformIntent"),
                 Request("MRI_SERVICE", "RADIOLOGIST", "MriPerformAdmitted"),
                 Request("MRI", "MRI_SERVICE", "MriPerformRequest"),
-                Reply("MRI_SERVICE", "MRI", "MriImage"),
-                Reply("MRI_SERVICE", "RADIOLOGY_FILE", "FileMriImage"),
+                Reply(&["MRI_SERVICE"], "MRI", "MriImage"),
+                Reply(&["MRI_SERVICE"], "RADIOLOGY_FILE", "FileMriImage"),
             ],
             ("RADIOLOGIST", "interpret_imaging", "patient_b", Some("MRI")) => &[
                 Request("RADIOLOGY_FILE", "MRI_SERVICE", "MriInterpretIntent"),
                 Request("MRI_SERVICE", "RADIOLOGIST", "MriInterpretAdmitted"),
                 Request("MRI", "MRI_SERVICE", "MriInterpretRequest"),
-                Reply("MRI_SERVICE", "MRI", "MriReport"),
-                Reply("MRI_SERVICE", "RADIOLOGY_FILE", "FileMriReport"),
+                Reply(&["MRI_SERVICE"], "MRI", "MriReport"),
+                Reply(&["MRI_SERVICE"], "RADIOLOGY_FILE", "FileMriReport"),
             ],
             ("ANESTHESIOLOGIST", "prepare_anesthesia", "patient_a", _) => &[
                 Request("ANESTHESIA_FILE", "ANESTHESIA_SERVICE", "AnesthesiaIntent"),
@@ -203,9 +172,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     "AnesthesiaAdmitted",
                 ),
                 Request("OPERATING_ROOM", "ANESTHESIA_SERVICE", "AnesthesiaRequest"),
-                Reply("ANESTHESIA_SERVICE", "OPERATING_ROOM", "AnesthesiaResult"),
                 Reply(
-                    "ANESTHESIA_SERVICE",
+                    &["ANESTHESIA_SERVICE"],
+                    "OPERATING_ROOM",
+                    "AnesthesiaResult",
+                ),
+                Reply(
+                    &["ANESTHESIA_SERVICE"],
                     "ANESTHESIA_FILE",
                     "FileAnesthesiaResult",
                 ),
@@ -214,72 +187,28 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 Request("SURGERY_FILE", "SURGERY_SERVICE", "SurgeryIntent"),
                 Request("SURGERY_SERVICE", "SURGEON", "SurgeryAdmitted"),
                 Request("OPERATING_ROOM", "SURGERY_SERVICE", "SurgeryRequest"),
-                Reply("SURGERY_SERVICE", "OPERATING_ROOM", "SurgeryResult"),
-                Reply("SURGERY_SERVICE", "SURGERY_FILE", "FileSurgeryResult"),
+                Reply(&["SURGERY_SERVICE"], "OPERATING_ROOM", "SurgeryResult"),
+                Reply(&["SURGERY_SERVICE"], "SURGERY_FILE", "FileSurgeryResult"),
             ],
             ("ICU_COORDINATOR", "manage_icu", "patient_b", _) => &[
                 Request("ICU_FILE", "ICU_SERVICE", "IcuIntent"),
                 Request("ICU_SERVICE", "ICU_COORDINATOR", "IcuAdmitted"),
                 Request("ICU_BEDS", "ICU_SERVICE", "BedRequest"),
                 Request("VENTILATOR", "ICU_SERVICE", "VentilatorRequest"),
-                Reply("ICU_SERVICE", "ICU_BEDS", "BedResult"),
-                Reply("ICU_SERVICE", "VENTILATOR", "VentilatorResult"),
-                Reply("ICU_SERVICE", "ICU_FILE", "FileIcuResult"),
+                Reply(&["ICU_SERVICE"], "ICU_BEDS", "BedResult"),
+                Reply(&["ICU_SERVICE"], "VENTILATOR", "VentilatorResult"),
+                Reply(&["ICU_SERVICE"], "ICU_FILE", "FileIcuResult"),
             ],
             ("PHARMACIST", "review_prescriptions", "patient_A_and_B", _) => &[
                 Request("PHARMACY_FILE", "PHARMACY_SERVICE", "ReviewRequest"),
-                Reply("PHARMACY_SERVICE", "PHARMACIST", "ReviewResult"),
-                Reply("PHARMACY_SERVICE", "PHARMACY_FILE", "FileReviewResult"),
+                Reply(&["PHARMACY_SERVICE"], "PHARMACIST", "ReviewResult"),
+                Reply(&["PHARMACY_SERVICE"], "PHARMACY_FILE", "FileReviewResult"),
             ],
             _ => return Err("unassigned clinical effect".into()),
         };
         score_matches.take(call.emitted, arguments)?;
         for &side in relations {
-            let [from, to, name] = side.edge();
-            let (from, to, number) = (role(from)?, role(to)?, label(name)?);
-            let expected = match side {
-                Request(..) => arguments,
-                Reply(..) => result,
-            };
-            side.check(
-                (call, expected),
-                &mut used,
-                frames
-                    .iter()
-                    .filter(|(_, f)| f.logical_label == number && f.direction(from, to)),
-            )?;
-        }
-        if tool == "order_tests" {
-            let (svc, er, file, name) = match actor {
-                "ER_DOCTOR_A" => (
-                    "PATIENT_A_SERVICE",
-                    "ER_DOCTOR_A",
-                    "ER_A_FILE",
-                    "FilePanelResultA",
-                ),
-                "ER_DOCTOR_B" => (
-                    "PATIENT_B_SERVICE",
-                    "ER_DOCTOR_B",
-                    "ER_B_FILE",
-                    "FilePanelResultB",
-                ),
-                _ => return Err("unassigned panel reply".into()),
-            };
-            let (a, b, c, n) = (role(svc)?, role(er)?, role(file)?, label(name)?);
-            let (id, frame) = frames
-                .iter()
-                .filter(|(id, f)| {
-                    !used.contains(*id)
-                        && f.logical_label == n
-                        && (f.direction(a, c) || f.direction(b, c))
-                        && f.sent > ended
-                })
-                .min_by_key(|(_, f)| f.sent)
-                .ok_or("missing actual panel file reply")?;
-            if frame.value()? != *result {
-                return Err("altered actual panel file reply".into());
-            }
-            used.insert(*id);
+            side.check(journal, (call, arguments), &mut used)?;
         }
         if !["assess_patient", "review_prescriptions"].contains(&tool) {
             let doctor = if patient == "patient_a" {

@@ -388,7 +388,10 @@ schedules. Every diner can eat before any neighbor starts thinking. All three
 table sizes exercise the reverse order. Qualification matches each scripted
 think and eat to the journal and checks the executable hash, EPF verdict,
 fork returns and common simulator score for each schedule.
-Each process releases its audit workspace on exit. The separate [upstream
+The 8E, dining and 16E mutation suites check changed rows in memory with the
+same EPF and effect checks as a saved run. Each verdict records the SHA-256 of
+the changed JSONL. Dining mutations that only change effect data also require
+EPF to accept the changed record. The separate [upstream
 action replay](../../analysis/arbitration.md#scoring-and-recorded-orders)
 checks all 90 original visible sequences for the paper experiment.
 

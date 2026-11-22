@@ -1,8 +1,8 @@
 //! EPF checks source execution; this auditor checks actual file/effect data.
 use crate::journal::file::{FileContents, same_path};
 use crate::{
-    evidence::{Result, digest},
-    journal::{self, Journal, ScoreMatches, one},
+    evidence::Result,
+    journal::{Journal, ScoreMatches, one},
 };
 use hibana_wasip1_runtime::protocol;
 use serde_json::{Value, json};
@@ -378,18 +378,7 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
                     }
                 }
             }
-            let mutant = output.join(format!("{kind}.jsonl"));
-            use std::io::Write;
-            let mut stream = std::io::BufWriter::new(fs::File::create_new(&mutant)?);
-            for row in &copy {
-                serde_json::to_writer(&mut stream, row)?;
-                writeln!(stream)?;
-            }
-            stream.flush()?;
-            drop(stream);
-            let error = journal::reject_mutant(path, &mutant, "16E")?;
-            let hash = digest(&mutant)?;
-            fs::remove_file(&mutant)?;
+            let (hash, error) = evidence.reject_mutation(&copy, false)?;
             results.push(json!({"kind":kind,"status":"rejected","sha256":hash,"error":error}));
         }
         let result = json!({"control":"passed","mutants":results});
