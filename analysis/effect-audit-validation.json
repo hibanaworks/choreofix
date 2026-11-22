@@ -1,4 +1,122 @@
 {
+  "clinical_message_inventory": {
+    "runner_commit": "14cf59815c152d0ae06860521df78233f5977897",
+    "runner_src_tree": "01152c3b4eb223be5e5836ba47464cb5fa3507fa",
+    "verifier_sha256": "77566fcc830931544f784004ba2a66a274211fd2da81d85ddc8d64646dd92a7a",
+    "scope": "Offline validation of frozen journals. EPF checks source execution. Clinical label coverage starts from the static application operations, including unseen branches. Task rules still match actual patients, resource transfers and values to the common simulator.",
+    "input_inventory": "The events_sha256 and projection_sha256 of the cases[] entries for each replayed task.",
+    "archives": "output/verification/clinical-labels-20261122",
+    "replayed_tasks": [
+      "1E",
+      "1M",
+      "5E",
+      "5H",
+      "5M",
+      "16E",
+      "10E",
+      "11E",
+      "2E",
+      "4M",
+      "12E",
+      "14E",
+      "8E",
+      "13E",
+      "7E",
+      "7M",
+      "8M",
+      "2M",
+      "6E",
+      "3E",
+      "9E",
+      "13M",
+      "2H",
+      "4H",
+      "4E",
+      "13H",
+      "16M",
+      "15E",
+      "14H",
+      "14M",
+      "11M",
+      "9M",
+      "6M",
+      "6H",
+      "9H",
+      "3H",
+      "3M"
+    ],
+    "simulator_effects": 562,
+    "comparison": "Every replay matched the recorded reference. 6H includes the verifier digest, normalized to the reference for comparison. For 7E the pre-change document checker already reported an additional receipt; the verifier recorded in final_repair_choice_validation produced the same complete output.",
+    "outside_this_replay": [
+      "10M",
+      "1H",
+      "7H"
+    ],
+    "outside_scope": "1H replay was interrupted before it produced a verdict. 7H and 10M were not started for this change. Their earlier checks retain their original versions.",
+    "clinical_cases": [
+      {
+        "task": "5E",
+        "effects": 12,
+        "application_frames": 75,
+        "rejected": 227,
+        "report_sha256": "1f50df5bcde1aadbfebefbce3f41613cf2bacd504ad93243e47bafe7af1ecae6",
+        "named_labels": 48,
+        "mutation_report_sha256": "c116cead170046e100374580edd594b1f6c95206ed61350f41b90dc47bef5365"
+      },
+      {
+        "task": "5H",
+        "effects": 16,
+        "application_frames": 100,
+        "rejected": 302,
+        "report_sha256": "7083818830d03c5603f7d606a6b60fadc2066907b2d517f79cf991b40869fd3e",
+        "named_labels": 108,
+        "mutation_report_sha256": "be644f5518803e0b18619366881c3b65d5608c76e2bff6c4193b92ba4e1b75ae"
+      },
+      {
+        "task": "5M",
+        "effects": 12,
+        "application_frames": 102,
+        "rejected": 308,
+        "report_sha256": "8277fc12131b9c281494e2b0356d64b7c84e946c108c641dfff6c00511f70280",
+        "named_labels": 102,
+        "mutation_report_sha256": "8482f5e0c31a84717b9110fcdea2488c812c3dd5aee15bd2fa742eb7fa79dcc1"
+      }
+    ],
+    "name_inventory_controls": [
+      {
+        "control": "missing_name",
+        "error": "Error: \"unnamed projected clinical labels: [6]\""
+      },
+      {
+        "control": "duplicate_id",
+        "error": "Error: \"duplicate or unprojected clinical label ConferenceIntent\""
+      },
+      {
+        "control": "out_of_range",
+        "error": "Error: \"missing or invalid projected ID for ConferenceIntent\""
+      }
+    ],
+    "name_control_method": "On the 5M case, remove PanelPartial, duplicate the ConferenceIntent ID or replace it with 256. Change the names in both the archive and observed projection and rebind the local test receipt, preserving every source row and frame. Run --audit 5M and require the name check itself to reject.",
+    "local_checks": {
+      "rustfmt": "passed",
+      "clippy_all_targets": "passed",
+      "runner_native": {
+        "passed": 65,
+        "failed": 0,
+        "ignored": 144,
+        "scope": "Local uncommitted edits affected the ignored 11M manufacturing experiment. It was not executed."
+      }
+    },
+    "tracked_lines": {
+      "per_task_checkers": 34,
+      "before": 15456,
+      "after": 15288,
+      "runner_net_change": -145
+    },
+    "new_scored_comparisons": 0,
+    "new_live_model_runs": 0,
+    "new_qualifications": 0
+  },
   "projected_application_evidence": {
     "shared_checker_commit": "614e6810b77b65c8d4fb4fec4731a3e3989b4822",
     "compared_to": "74fe7e67fe8dbf42fc6c0590ebed4c0558f910a1",
