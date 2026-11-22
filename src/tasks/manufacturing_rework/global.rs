@@ -78,7 +78,7 @@ pub type PartReady<'a> = g::Msg<22, &'a [u8]>;
 pub type JobLoan<'r, const CAP: u8> = g::Msg<23, Endpoint<'r, CAP>>;
 pub type Approved<'a, const JOB: u8> = g::Msg<25, super::imp::InspectionReply<'a, JOB, APPROVED>>;
 pub type Failed<'a, const JOB: u8> = g::Msg<26, super::imp::InspectionReply<'a, JOB, REJECTED>>;
-pub type FailureStream<'a, const JOB: u8> = g::Msg<26, super::imp::FailureItem<'a, JOB>>;
+pub type FailureStream<'a> = g::Msg<26, super::imp::FailureItem<'a>>;
 pub type DispatchRequest<const JOB: u8> = g::Msg<27, super::imp::DispatchArguments<JOB>>;
 pub type Dispatched<'a> = g::Msg<28, &'a [u8]>;
 pub type WorkOrder<'a, const JOB: u8> = g::Msg<JOB, &'a [u8]>;
@@ -281,7 +281,7 @@ fn work_order<const SERVICE: u8, const FILE: u8, const JOB: u8, const ORDER: u8>
         ),
     );
     let rework = g::seq(
-        g::send::<SERVICE, DISPATCHER, FailureStream<JOB>>(),
+        g::send::<SERVICE, DISPATCHER, FailureStream>(),
         g::seq(
             g::send::<DISPATCHER, ORDER, DispatchRequest<JOB>>(),
             g::par(
@@ -294,7 +294,7 @@ fn work_order<const SERVICE: u8, const FILE: u8, const JOB: u8, const ORDER: u8>
         g::send::<SERVICE, BENCH, Loan<ORDER>>(),
         g::par(
             g::send::<ORDER, FILE, JobUpdate>(),
-            g::send::<ORDER, DISPATCHER, FailureStream<JOB>>(),
+            g::send::<ORDER, DISPATCHER, FailureStream>(),
         ),
     );
     g::seq(

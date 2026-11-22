@@ -185,8 +185,8 @@ pub async fn station_job<
             job.send::<Loan<ORDER>>(orders).await?;
             return Ok(());
         }
-        let failure = imp::FailureItem::rejected(imp::InspectionReply::from_bytes(&bytes)?);
-        job.send::<FailureStream<JOB>>(&failure).await?;
+        let failure = imp::FailureItem::rejected::<JOB>(&bytes)?;
+        job.send::<FailureStream>(&failure).await?;
         let request = orders.recv::<DispatchRequest<JOB>>().await?;
         let arguments = imp::decode(request.as_bytes())?;
         imp::rework_input(&verdict, &arguments)?;

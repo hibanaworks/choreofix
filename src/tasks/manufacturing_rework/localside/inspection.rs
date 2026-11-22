@@ -137,12 +137,11 @@ pub async fn bench<'run>(bench: &mut Endpoint<'run, BENCH>) -> ShellResult<i32> 
                     let mut order = bench.recv::<Loan<ORDER_ALPHA_JOB_A>>().await?;
                     async {
                         let [mut station, mut dispatcher] = order.par()?;
-                        let closed =
-                            imp::FailureItem::closed(imp::InspectionReply::from_bytes(&reading)?);
+                        let closed = imp::FailureItem::closed::<WORKER_A>(&reading)?;
                         async {
                             station.send::<JobUpdate>(&reading.as_slice()).await?;
                         };
-                        dispatcher.send::<FailureStream<WORKER_A>>(&closed).await?;
+                        dispatcher.send::<FailureStream>(&closed).await?;
                         Ok::<(), ShellError>(())
                     }
                     .await?;
@@ -156,12 +155,11 @@ pub async fn bench<'run>(bench: &mut Endpoint<'run, BENCH>) -> ShellResult<i32> 
                     let mut order = bench.recv::<Loan<ORDER_BETA_JOB_B>>().await?;
                     async {
                         let [mut station, mut dispatcher] = order.par()?;
-                        let closed =
-                            imp::FailureItem::closed(imp::InspectionReply::from_bytes(&reading)?);
+                        let closed = imp::FailureItem::closed::<WORKER_B>(&reading)?;
                         async {
                             station.send::<JobUpdate>(&reading.as_slice()).await?;
                         };
-                        dispatcher.send::<FailureStream<WORKER_B>>(&closed).await?;
+                        dispatcher.send::<FailureStream>(&closed).await?;
                         Ok::<(), ShellError>(())
                     }
                     .await?;
@@ -175,12 +173,11 @@ pub async fn bench<'run>(bench: &mut Endpoint<'run, BENCH>) -> ShellResult<i32> 
                     let mut order = bench.recv::<Loan<ORDER_GAMMA_JOB_C>>().await?;
                     async {
                         let [mut station, mut dispatcher] = order.par()?;
-                        let closed =
-                            imp::FailureItem::closed(imp::InspectionReply::from_bytes(&reading)?);
+                        let closed = imp::FailureItem::closed::<WORKER_C>(&reading)?;
                         async {
                             station.send::<JobUpdate>(&reading.as_slice()).await?;
                         };
-                        dispatcher.send::<FailureStream<WORKER_C>>(&closed).await?;
+                        dispatcher.send::<FailureStream>(&closed).await?;
                         Ok::<(), ShellError>(())
                     }
                     .await?;
@@ -194,14 +191,11 @@ pub async fn bench<'run>(bench: &mut Endpoint<'run, BENCH>) -> ShellResult<i32> 
                     let mut order = bench.recv::<Loan<ORDER_BETA_JOB_A>>().await?;
                     async {
                         let [mut station, mut dispatcher] = order.par()?;
-                        let closed =
-                            imp::FailureItem::closed(imp::InspectionReply::from_bytes(&reading)?);
+                        let closed = imp::FailureItem::closed::<BETA_JOB_A>(&reading)?;
                         async {
                             station.send::<JobUpdate>(&reading.as_slice()).await?;
                         };
-                        dispatcher
-                            .send::<FailureStream<BETA_JOB_A>>(&closed)
-                            .await?;
+                        dispatcher.send::<FailureStream>(&closed).await?;
                         Ok::<(), ShellError>(())
                     }
                     .await?;
@@ -215,14 +209,11 @@ pub async fn bench<'run>(bench: &mut Endpoint<'run, BENCH>) -> ShellResult<i32> 
                     let mut order = bench.recv::<Loan<ORDER_GAMMA_JOB_B>>().await?;
                     async {
                         let [mut station, mut dispatcher] = order.par()?;
-                        let closed =
-                            imp::FailureItem::closed(imp::InspectionReply::from_bytes(&reading)?);
+                        let closed = imp::FailureItem::closed::<GAMMA_JOB_B>(&reading)?;
                         async {
                             station.send::<JobUpdate>(&reading.as_slice()).await?;
                         };
-                        dispatcher
-                            .send::<FailureStream<GAMMA_JOB_B>>(&closed)
-                            .await?;
+                        dispatcher.send::<FailureStream>(&closed).await?;
                         Ok::<(), ShellError>(())
                     }
                     .await?;
@@ -236,14 +227,11 @@ pub async fn bench<'run>(bench: &mut Endpoint<'run, BENCH>) -> ShellResult<i32> 
                     let mut order = bench.recv::<Loan<ORDER_ALPHA_JOB_C>>().await?;
                     async {
                         let [mut station, mut dispatcher] = order.par()?;
-                        let closed =
-                            imp::FailureItem::closed(imp::InspectionReply::from_bytes(&reading)?);
+                        let closed = imp::FailureItem::closed::<ALPHA_JOB_C>(&reading)?;
                         async {
                             station.send::<JobUpdate>(&reading.as_slice()).await?;
                         };
-                        dispatcher
-                            .send::<FailureStream<ALPHA_JOB_C>>(&closed)
-                            .await?;
+                        dispatcher.send::<FailureStream>(&closed).await?;
                         Ok::<(), ShellError>(())
                     }
                     .await?;

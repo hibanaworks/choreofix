@@ -179,30 +179,32 @@ impl<const JOB: u8, const VERDICT: u8> WirePayload for InspectionReply<'_, JOB, 
     }
 }
 /// The dispatcher receives the rejected measurement or the identity of the closed job.
-pub struct FailureItem<'a, const JOB: u8>(Option<InspectionReply<'a, JOB, REJECTED>>);
-impl<'a, const JOB: u8> FailureItem<'a, JOB> {
-    pub fn closed(_: InspectionReply<JOB, APPROVED>) -> Self {
-        Self(None)
+pub struct FailureItem<'a>(Result<&'static str, &'a [u8]>);
+impl<'a> FailureItem<'a> {
+    pub fn closed<const JOB: u8>(reading: &[u8]) -> ShellResult<Self> {
+        InspectionReply::<JOB, APPROVED>::from_bytes(reading)?;
+        Ok(Self(Ok(JOBS[usize::from(JOB)])))
     }
-    pub fn rejected(reply: InspectionReply<'a, JOB, REJECTED>) -> Self {
-        Self(Some(reply))
+    pub fn rejected<const JOB: u8>(reading: &'a [u8]) -> ShellResult<Self> {
+        InspectionReply::<JOB, REJECTED>::from_bytes(reading)?;
+        Ok(Self(Err(reading)))
     }
 }
-impl<const JOB: u8> WireEncode for FailureItem<'_, JOB> {
+impl WireEncode for FailureItem<'_> {
     fn encode_into(&self, output: &mut [u8]) -> Result<usize, CodecError> {
         use std::io::Write;
-        if let Some(reply) = &self.0 {
-            return reply.encode_into(output);
-        }
-        let job = JOBS.get(usize::from(JOB)).ok_or(CodecError::Malformed)?;
         let len = output.len();
         let mut remaining = output;
-        writeln!(remaining, r#"{{"closed":"{job}"}}"#).map_err(|_| CodecError::Truncated)?;
+        match self.0 {
+            Ok(job) => writeln!(remaining, r#"{{"closed":"{job}"}}"#),
+            Err(reading) => remaining.write_all(reading),
+        }
+        .map_err(|_| CodecError::Truncated)?;
         Ok(len - remaining.len())
     }
 }
-impl<const JOB: u8> WirePayload for FailureItem<'_, JOB> {
-    const SCHEMA_ID: u32 = 0xac11_4100 | JOB as u32;
+impl WirePayload for FailureItem<'_> {
+    const SCHEMA_ID: u32 = 0xac11_4200;
     type Decoded<'a> = &'a [u8];
     fn validate_payload(input: Payload<'_>) -> Result<(), CodecError> {
         if let Some(name) = input
@@ -211,12 +213,15 @@ impl<const JOB: u8> WirePayload for FailureItem<'_, JOB> {
             .and_then(|s| s.strip_suffix(b"\"}\n"))
         {
             return JOBS
-                .get(usize::from(JOB))
-                .filter(|job| job.as_bytes() == name)
-                .map(|_| ())
+                .iter()
+                .any(|job| job.as_bytes() == name)
+                .then_some(())
                 .ok_or(CodecError::Malformed);
         }
-        InspectionReply::<JOB, REJECTED>::validate_payload(input)
+        let reading: Value =
+            serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
+        rework_input(&reading, &json!({"job_id":reading["data"]["job_id"]}))
+            .map_err(|_| CodecError::Malformed)
     }
     fn decode_validated_payload<'a>(input: ReceivedPayload<'a, Self>) -> &'a [u8] {
         input.as_bytes()
@@ -518,24 +523,33 @@ mod tests {
                     InspectionReply::<JOB, REJECTED>::from_bytes(&encoded).is_ok(),
                     usize::from(JOB) == target_index && !success
                 );
-                if let Ok(approval) = InspectionReply::<JOB, APPROVED>::from_bytes(&encoded) {
-                    let notice = FailureItem::closed(approval);
+                assert_eq!(
+                    FailureItem::rejected::<JOB>(&encoded).is_ok(),
+                    usize::from(JOB) == target_index && !success
+                );
+                assert_eq!(
+                    FailureItem::closed::<JOB>(&encoded).is_ok(),
+                    usize::from(JOB) == target_index && success
+                );
+                assert_eq!(
+                    FailureItem::validate_payload(Payload::new(&encoded)).is_ok(),
+                    !success
+                );
+                if let Ok(notice) = FailureItem::closed::<JOB>(&encoded) {
                     let mut bytes = [0; 64];
                     let len = notice.encode_into(&mut bytes).unwrap();
                     assert_eq!(decode(&bytes[..len]).unwrap(), json!({"closed":target}));
-                    assert!(
-                        FailureItem::<JOB>::validate_payload(Payload::new(&bytes[..len])).is_ok()
-                    );
+                    assert!(FailureItem::validate_payload(Payload::new(&bytes[..len])).is_ok());
                     assert!(notice.encode_into(&mut bytes[..len - 1]).is_err());
                 }
             }
             let closed = format!("{{\"closed\":\"{target}\"}}\n");
-            assert_eq!(
-                FailureItem::<JOB>::validate_payload(Payload::new(closed.as_bytes())).is_ok(),
-                usize::from(JOB) == target_index
-            );
+            assert!(FailureItem::validate_payload(Payload::new(closed.as_bytes())).is_ok());
         }
-        assert!(FailureItem::<JOB>::validate_payload(Payload::new(&[])).is_err());
+        assert!(FailureItem::validate_payload(Payload::new(&[])).is_err());
+        assert!(
+            FailureItem::validate_payload(Payload::new(b"{\"closed\":\"unknown\"}\n")).is_err()
+        );
         let unknown = json!({"job_id":"unknown_job"});
         assert!(
             DispatchArguments::<JOB>::from_bytes(&serde_json::to_vec(&unknown).unwrap()).is_err()

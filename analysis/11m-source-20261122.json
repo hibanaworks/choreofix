@@ -1,4 +1,28 @@
 {
+  "shared_inspection_notices": {
+    "source_base": "486bc22fc5c9d8fa4e320fd8bd3500152e7f4d50",
+    "runtime_sha256": "82d4c951c03ff7bb4255b9f68ff6c2f40198aff51883a6213d03921715deba20",
+    "source_manifest_sha256": "d6c1391b07ba7fd45cae046efadc999f4824a7cae5a90a3b0148f7e492fe3c2d",
+    "projection_sha256": "550097fd6625cfe0c9864afeadf45f60f8e10f9990988517e1eb78b743ba5261",
+    "scripted": {
+      "case_index": "output/verification/11m-shared-notices-20261122/wasm.json",
+      "case_index_sha256": "fa495a3c2db16ba42d5dcb004e0027294f01af61a17971b0790bf1e2b59c809f",
+      "archive": "output/verification/11m-shared-notices-20261122/wasm-records.tar.gz",
+      "archive_sha256": "3bab1ba3e12012a55002471bf4b1d89a12823e653399529b7024e0ed97350ac0",
+      "files_verified_against_originals": 184,
+      "cases_passed": 30,
+      "domain_calls": 522,
+      "captured_records": 249310,
+      "model_calls": 0,
+      "first_inspection_after_blocking_notice_read": {
+        "0-dispatch-during-work": "alpha_job_a",
+        "2-dispatch-during-work": "beta_job_b",
+        "4-dispatch-during-work": "gamma_job_c"
+      }
+    },
+    "live_depth_two_assignment": "output/verification/11m-shared-notices-20261122/assignment-depth2.json",
+    "assignment_sha256": "8832e787ff8fbfd064872d200723b76933136a24de0967b59fbd9bc2303b9d27"
+  },
   "order_handoff": {
     "scripted": {
       "runtime_sha256": "c37d066e28f117db34adc3825480f02839d774e1eca480a785beb0b32701bf8e",
