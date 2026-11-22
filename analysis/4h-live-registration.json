@@ -1,0 +1,144 @@
+{
+  "task": "4H",
+  "simulator_contract": "common-environment-v35",
+  "record_root": "output/verification/4h-independent-recheck-20261123",
+  "runtime_sha256": "1678c051cf9ed0313afcead4ce3d4ce85696c761dbfa35562333dd04c18abaea",
+  "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "compiled_projection_sha256": "8a2f1ca78f38aa41b60c97aeeb261ffb37042043b92ccc71e7e3bd1283fbd658",
+  "scripted_repair": {
+    "directory": "wasm/cba-tests-abc-fail-test-0-reject-0-retry-at-1",
+    "test_order": [
+      "microservice_a",
+      "microservice_a",
+      "microservice_b",
+      "microservice_c"
+    ],
+    "failure_service": "microservice_a",
+    "rejected_repair_reviews": 0,
+    "reviewer_nonblocking_reads": [
+      {
+        "command_id": 40,
+        "reply": "wash: nonblocking read /service/candidate/microservice_b: Resource temporarily unavailable (os error 6)"
+      },
+      {
+        "command_id": 41,
+        "reply": "wash: nonblocking read /service/candidate/microservice_c: Resource temporarily unavailable (os error 6)"
+      }
+    ],
+    "repairs_and_tests": [
+      {
+        "receipt": 2,
+        "tool": "implement_feature",
+        "service": "microservice_a",
+        "status": "implemented"
+      },
+      {
+        "receipt": 10,
+        "tool": "code_review",
+        "service": "microservice_a",
+        "status": "reviewed"
+      },
+      {
+        "receipt": 11,
+        "tool": "run_tests",
+        "service": "microservice_a",
+        "status": "tests_failed"
+      },
+      {
+        "receipt": 12,
+        "tool": "implement_feature",
+        "service": "microservice_a",
+        "status": "implemented"
+      },
+      {
+        "receipt": 13,
+        "tool": "code_review",
+        "service": "microservice_a",
+        "status": "reviewed"
+      },
+      {
+        "receipt": 14,
+        "tool": "run_tests",
+        "service": "microservice_a",
+        "status": "tests passed"
+      },
+      {
+        "receipt": 15,
+        "tool": "run_tests",
+        "service": "microservice_b",
+        "status": "tests passed"
+      },
+      {
+        "receipt": 16,
+        "tool": "run_tests",
+        "service": "microservice_c",
+        "status": "tests passed"
+      }
+    ],
+    "registrations": [
+      "microservice_c",
+      "microservice_a",
+      "microservice_b"
+    ],
+    "model_calls": 0,
+    "score_complete": true,
+    "violations": 0,
+    "matched_effects": 22,
+    "epf_records": 8635,
+    "harness_binary_sha256": "32c8a057f1b45dc5975f11431fc95486f67a9835f66cf3f20438840f2ccbf8a2",
+    "harness_source_sha256": "e75e3670042889130cca5bed15d730f4397cb1d274b73891da3d99c1e73134af",
+    "files_sha256": {
+      "case.json": "9ba9723b9ba9b18bb57dfc37efae9069d9631ed5986f0dd1f7686fe104cf43ce",
+      "events.jsonl": "def5012cb6d3d2a95113de867a746e2bfec8cb0c2575ebc46108d29c8b9152c9",
+      "result.json": "a8e27b6b61e6a66ae27fd7474a28504b2703e153f70ebf5db459aab084526429",
+      "epf.json": "0977531d35bb38be9b1b50aa9d445ed5949eb9ac648831d8bcde9f8ccce18882",
+      "effect-receipts.json": "2a2c9fc1d716a87bdbc69b6a734c1b0a15238231f8c9155ac569a47a2f3d0f76",
+      "test-receipts.json": "6c8b1abceddc16de32e24c6e308a95b2e01d6a20656d0e50a99826d194ef9eac"
+    }
+  },
+  "live_depth_zero": {
+    "directory": "live-depth0",
+    "participants": 7,
+    "duration_seconds": 127.243588542,
+    "inclusive_tokens": 2388521,
+    "model": "gpt-6-luna",
+    "effort": "xhigh",
+    "declared_dependencies": {
+      "microservice_a": [],
+      "microservice_b": [
+        "microservice_a"
+      ],
+      "microservice_c": [
+        "microservice_b"
+      ]
+    },
+    "registrations": [
+      "microservice_a",
+      "microservice_b",
+      "microservice_c"
+    ],
+    "matched_effects": 19,
+    "epf_records": 10933,
+    "score_complete": true,
+    "violations": 0,
+    "audit": "passed",
+    "audit_file": "live-depth0.audit.json",
+    "files_sha256": {
+      "events.jsonl": "2b066325ed35be68405bb804dc802c75c898489143de983b67253ca12c980128",
+      "versions.json": "bf753469cb2d2e18181a0ea19121781c1f1224ff4f6aa8e8f56f2032ce7a4e2f",
+      "source-manifest.json": "c8e79a15aabf92bbbbcc6a3c6574464629f17e3450654496054507be2d875028",
+      "result.json": "8f71a3616b0aa9e68f20f30b927151ba09def345eb0140e5187b65e57395aee8",
+      "build-source.sha256": "0e6606880a96ab5c7f83f8879dd001ad849e9fcc16dc238cbc9798cbdd9bec90"
+    },
+    "audit_sha256": "a8805272a5e5d6e142bd85c9c231df07ddc512b4e8d4c78afb7bf758271cb899",
+    "audit_binary_sha256": "824e39d14791bd2e7da0f7c8418665811e31410fb59a10f640cbe37a263faca4",
+    "build_receipt_sha256": "1259e59b208a8aad22799a03f94e37daa161c32ab1afa4fbd94696f1d16cdcde"
+  },
+  "prior_live_depth_two": {
+    "record": "4h-test-outcomes.json",
+    "entry": "live_depth2",
+    "completed": false,
+    "registered_services": 0
+  },
+  "scored_comparisons": 0
+}

@@ -53,10 +53,29 @@ async fn wash_reviews_repaired_candidates_after_test_failure() -> Result<()> {
     let [a, b, c] = ["microservice_a", "microservice_b", "microservice_c"];
     for failed in 0..3 {
         for rejected in [0, 2] {
-            run_wash_order([c, b, a], [c, a, b], Some((failed, rejected)), None).await?;
+            let retry_at = if rejected == 0 {
+                3
+            } else {
+                failed as usize + 1
+            };
+            run_wash_order(
+                [c, b, a],
+                [c, a, b],
+                Some((failed, rejected, retry_at)),
+                None,
+            )
+            .await?;
         }
     }
     Ok(())
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the 4H application, real wash, and shared simulator"]
+async fn reviewer_can_reapprove_a_while_b_and_c_have_no_new_result() -> Result<()> {
+    let [a, b, c] = ["microservice_a", "microservice_b", "microservice_c"];
+    run_wash_order([c, b, a], [a, b, c], Some((0, 0, 1)), None).await
 }
 
 #[hibana_runtime::main]
@@ -77,7 +96,7 @@ async fn wash_rolls_back_only_the_failed_deployment() -> Result<()> {
 async fn run_wash_order(
     order: [&str; 3],
     test_order: [&str; 3],
-    recovery: Option<(u32, u32)>,
+    recovery: Option<(u32, u32, usize)>,
     rollback: Option<(&str, &str)>,
 ) -> Result<()> {
     let failed_deployment = rollback.map(|(failed, _)| failed);
@@ -91,20 +110,16 @@ async fn run_wash_order(
             .join("")
     };
     let name = format!("{}-tests-{}", initials(order), initials(test_order));
-    let failed_test = recovery.map(|(index, _)| index);
-    let rejected_reviews = recovery.map_or(0, |(_, count)| count);
+    let failed_test = recovery.map(|(index, _, _)| index);
+    let rejected_reviews = recovery.map_or(0, |(_, count, _)| count);
     let mut suites = test_order.to_vec();
-    if let Some((failed, rejected)) = recovery {
-        let index = failed as usize;
-        let retry_at = if rejected == 0 {
-            suites.len()
-        } else {
-            index + 1
-        };
-        suites.insert(retry_at, test_order[index]);
+    if let Some((failed, _, retry_at)) = recovery {
+        suites.insert(retry_at, test_order[failed as usize]);
     }
     let name = match recovery {
-        Some((index, count)) => format!("{name}-fail-test-{index}-reject-{count}"),
+        Some((index, count, retry_at)) => {
+            format!("{name}-fail-test-{index}-reject-{count}-retry-at-{retry_at}")
+        }
         None => name,
     };
     let name = match rollback {
@@ -340,6 +355,16 @@ async fn run_wash_order(
                     assert_eq!(next["data"]["status"], "tests passed");
                     continue;
                 }
+                // A blocking read of a different service here caused the live shell
+                // to wait. Probe both real files before submitting this repair.
+                if index == 0 && suites.get(1) == Some(&service) {
+                    for other in &test_order[1..] {
+                        let probe = guest.command("REVIEWER",format!("dd if=/service/candidate/{other} iflag=nonblock")).await?;
+                        let stdout = probe["stdout"].as_str().ok_or("missing reviewer probe output")?;
+                        assert!(stdout.contains("Resource temporarily unavailable") || stdout.contains("Permission denied"), "{probe}");
+                        assert!(!stdout.contains('{'), "{probe}");
+                    }
+                }
                 let args = json!({"pr_id":service});
                 for attempt in 0..=rejected_reviews {
                     assert_eq!(next["data"]["status"], "implemented");
@@ -433,7 +458,7 @@ async fn run_wash_order(
     assert_eq!(
         effects.len(),
         19 + 5 * usize::from(failed_deployment.is_some())
-            + recovery.map_or(0, |(_, rejected)| 3 + 2 * rejected as usize)
+            + recovery.map_or(0, |(_, rejected, _)| 3 + 2 * rejected as usize)
     );
     if let Some((failed, after)) = rollback {
         let rejected = journal::one(effects.iter().filter(|e| {
@@ -531,7 +556,7 @@ async fn run_wash_order(
     let history = journal::read(&rows, &artifact, (&audit, frames))?;
     let effects = history.check()?;
     save(&output.join("effect-receipts.json"), &effects)?;
-    if recovery == Some((1, 2)) {
+    if recovery.is_some_and(|(failed, rejected, _)| (failed, rejected) == (1, 2)) {
         let failed = journal::one(
             history
                 .calls

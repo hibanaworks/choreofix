@@ -1177,6 +1177,7 @@
       "3H",
       "3M",
       "4E",
+      "4H",
       "4M",
       "5E",
       "5H",
@@ -1193,9 +1194,9 @@
       "9H",
       "9M"
     ],
-    "count": 39,
-    "remaining": 9,
-    "qualified_direct_families": 31,
+    "count": 40,
+    "remaining": 8,
+    "qualified_direct_families": 32,
     "final_source_all_family_certification": false,
     "scored_comparisons": 0,
     "removed_legacy_adapters": {
@@ -1213,16 +1214,16 @@
     },
     "latest_source_bound_port": {
       "tasks": [
-        "11M"
+        "4H"
       ],
-      "simulator_contract": "common-environment-v34",
-      "evidence": "analysis/11m-source-20261122.json",
-      "record": "shared_part_inbox.live_depth_two"
+      "simulator_contract": "common-environment-v35",
+      "evidence": "analysis/4h-live-registration.json",
+      "record": "live_depth_zero"
     },
     "direct_choreofs_boundary": {
       "status": "migration_in_progress",
-      "strengthened_boundary_qualified_tasks": 39,
-      "remaining_tasks": 9,
+      "strengthened_boundary_qualified_tasks": 40,
+      "remaining_tasks": 8,
       "unsafe_application_miri_required": false,
       "scored_runs": 0,
       "full_48_task_goal_unchanged": true,
@@ -1410,7 +1411,6 @@
       "15H",
       "15M",
       "16H",
-      "4H",
       "8H"
     ]
   },

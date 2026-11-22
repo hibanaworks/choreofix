@@ -478,6 +478,17 @@ Across 300 staging operations and 156 tests, no two effects using the same
 resource overlapped. The scripts exercise these orderings directly. Their
 frequencies describe these runs.
 
+On this executable a depth-two live pilot stopped after A's test failed
+and its developer submitted a revision. The reviewer read the revision
+and then blocked reading B in the same shell command. No service registered.
+A scripted reviewer on the same executable probed B and C without blocking,
+approved A, and let the tester pass A before testing either other service.
+All three services registered. In a depth-zero pilot, seven live agents
+completed the migration in 127.24 seconds. Their architect made B depend on A
+and C depend on B. The three registrations followed those dependencies.
+EPF replay accepted 10,933 observations, the effect audit matched all 19
+requests and replies, and the common simulator recorded zero violations.
+
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid
 retry in the same session. Both arms must expose the same admissible orders,
