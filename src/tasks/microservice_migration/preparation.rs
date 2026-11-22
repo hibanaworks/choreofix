@@ -1257,7 +1257,7 @@ pub(super) async fn register_service<
     effects: &impl ReceivedEffects,
 ) -> ShellResult<()> {
     let (migrated, (deployed, mut service)) = async {
-        async { Ok::<_, ShellError>(decode(schema.recv::<SchemaReceipt<SCHEMA>>().await?)?) };
+        async { decode(schema.recv::<SchemaReceipt<SCHEMA>>().await?) };
         async {
             let service = staging.recv::<Loan<SERVICE>>().await?;
             let deployed = decode(staging.recv::<Staged<DEPLOY>>().await?)?;
