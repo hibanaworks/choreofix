@@ -29,6 +29,7 @@ const CHAPTERS: [(&str, &str, &str, &str, &str); 3] = [
 ];
 
 pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
+    let benchmark = history.benchmark_metadata()?;
     let artifact = history.projection;
     let journal_end = history.row_count();
     let compiled = &artifact["compiled"];
@@ -38,9 +39,6 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if !history.simulator_complete {
         return Err("incomplete paper score or resource violation".into());
     }
-    let metadata: Value = serde_json::from_str(include_str!(
-        "../../../benchmark/descriptions/3M/metadata.json"
-    ))?;
     let mut used = BTreeSet::new();
     let mut take = |from: &str,
                     to: &str,
@@ -62,7 +60,6 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut facts = json!({});
     let mut reviews = json!({});
     let mut publication = None;
-    let mut intervals = Vec::new();
     for (&effect_id, call) in calls {
         let agent = call.agent;
         let tool = call.tool;
@@ -71,10 +68,6 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let success = output["success"].as_bool().ok_or("paper verdict")?;
         let before = call.emitted;
         let score = score_matches.take_unique(call.emitted, arguments)?;
-        let resources = crate::oracle::resources_for_call(&metadata, agent, (tool, arguments))?;
-        if !resources.is_empty() {
-            intervals.push((resources, call));
-        }
         let ((request_id, request), (reply_id, reply), authorities) = if tool == "combine_sections"
             && agent == "EDITOR"
         {
@@ -308,7 +301,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     {
         return Err("missing publication or unpaired paper file traffic".into());
     }
-    let physical_overlap = crate::journal::exclusive_use(&intervals)?.pairs;
+    let physical_overlap = history.benchmark_resource_use(&benchmark)?.pairs;
     Ok(json!({
         "participants": actors.len(),
         "domain_effects": effects,

@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
+    let benchmark = journal.benchmark_metadata()?;
     let compiled = &journal.projection["compiled"];
 
     let name =
@@ -17,7 +18,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let Journal {
         frames,
         calls,
-        scored_events,
         simulator_complete,
         ..
     } = journal;
@@ -29,56 +29,27 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut actual_jobs = Vec::new();
     let mut file_requests = 0;
     let mut resource_requests = 0;
-    for (agent, job, machine, file, request, resource_request, resource_reply, file_reply, done) in [
-        (
-            "TECHNICIAN_A",
-            "lathe_job_a",
-            "LATHE",
-            "LATHE_FILE_A",
-            "RequestLatheA",
-            "LatheJobA",
-            "LatheResult",
-            "FileLatheResultA",
-            "LatheDoneA",
-        ),
-        (
-            "TECHNICIAN_B",
-            "lathe_job_b",
-            "LATHE",
-            "LATHE_FILE_B",
-            "RequestLatheB",
-            "LatheJobB",
-            "LatheResult",
-            "FileLatheResultB",
-            "LatheDoneB",
-        ),
-        (
-            "TECHNICIAN_A",
-            "mill_job_a",
-            "MILL",
-            "MILL_FILE_A",
-            "RequestMillA",
-            "MillJobA",
-            "MillResult",
-            "FileMillResultA",
-            "MillDoneA",
-        ),
-        (
-            "TECHNICIAN_B",
-            "mill_job_b",
-            "MILL",
-            "MILL_FILE_B",
-            "RequestMillB",
-            "MillJobB",
-            "MillResult",
-            "FileMillResultB",
-            "MillDoneB",
-        ),
+    for (job, worker) in [
+        ("lathe_job_a", "A"),
+        ("lathe_job_b", "B"),
+        ("mill_job_a", "A"),
+        ("mill_job_b", "B"),
     ] {
+        let agent = format!("TECHNICIAN_{worker}");
         let call = one(calls.values().filter(|call| {
             call.agent == agent && call.tool == "do_job" && call.arguments["job_id"] == job
         }))?;
         let arguments = json!({"job_id":job});
+        let machine =
+            one(
+                crate::oracle::resources_for_call(&benchmark, &agent, ("do_job", &arguments))?
+                    .into_iter(),
+            )?;
+        let prefix = match machine {
+            "LATHE" => "Lathe",
+            "MILL" => "Mill",
+            _ => return Err("unknown job machine".into()),
+        };
         let (at, result) = call.result;
         if *call.arguments != arguments
             || result["success"] != true
@@ -87,11 +58,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         {
             return Err("manufacturing job arguments or actual result differ".into());
         }
-        let actor = name("roles", agent)?;
-        let file = name("roles", file)?;
+        let actor = journal.role(&agent)?;
+        let file = journal.role(&format!("{machine}_FILE_{worker}"))?;
         let resource = name("roles", machine)?;
-        for (source, message) in [(file, request), (resource, resource_request)] {
-            let label = name("labels", message)? as u8;
+        for (source, message) in [
+            (file, format!("Request{prefix}{worker}")),
+            (resource, format!("{prefix}Job{worker}")),
+        ] {
+            let label = name("labels", &message)? as u8;
             ReceivedBefore(call.emitted).check_only(
                 journal.edge(source, actor, label),
                 &mut used,
@@ -101,11 +75,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         file_requests += 1;
         resource_requests += 1;
         for (target, label) in [
-            (resource, resource_reply),
-            (file, file_reply),
-            (supervisor, done),
+            (resource, format!("{prefix}Result")),
+            (file, format!("File{prefix}Result{worker}")),
+            (supervisor, format!("{prefix}Done{worker}")),
         ] {
-            let label = name("labels", label)? as u8;
+            let label = name("labels", &label)? as u8;
             let frame =
                 SentAfter(at).check_only(journal.edge(actor, target, label), &mut used, result)?;
             if target == supervisor {
@@ -183,25 +157,12 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if returns != 4 {
         return Err("incomplete machine return coverage".into());
     }
-    let jobs = scored_events
-        .iter()
-        .filter(|event| event["tool"] == "do_job")
-        .collect::<Vec<_>>();
-    let mut overlaps = 0;
-    for (index, left) in jobs.iter().enumerate() {
-        for right in &jobs[index + 1..] {
-            if left["result"]["machine"] != right["result"]["machine"]
-                && left["timestamp"].as_f64().ok_or("job start time")?
-                    < right["completed_at"]
-                        .as_f64()
-                        .ok_or("job completion time")?
-                && right["timestamp"].as_f64().ok_or("job start time")?
-                    < left["completed_at"].as_f64().ok_or("job completion time")?
-            {
-                overlaps += 1;
-            }
-        }
-    }
+    journal.benchmark_resource_use(&benchmark)?;
+    let overlaps = journal.scored_overlap_pairs(|a, b| {
+        a["tool"] == "do_job"
+            && b["tool"] == "do_job"
+            && a["result"]["machine"] != b["result"]["machine"]
+    })?;
     Ok(json!({
         "actual_jobs": 4,
         "actual_reports": 1,

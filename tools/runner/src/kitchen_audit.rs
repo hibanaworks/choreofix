@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
+    let benchmark = journal.benchmark_metadata()?;
     let compiled = &journal.projection["compiled"];
 
     let name =
@@ -34,10 +35,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut combinations = Vec::new();
     let prep = name("roles", "INGREDIENTS")?;
     let finish = name("roles", "FINISH")?;
-    let oven = name("roles", "OVEN")?;
-    let stove = name("roles", "STOVETOP")?;
     let scored = scored_events;
-    let mut intervals = Vec::new();
     for (chef, letter, dish, ingredient, recipient, received) in recipes {
         let actor = name("roles", chef)?;
         let material = match letter {
@@ -113,10 +111,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 result,
             )?;
             if tool == "prepare_base_dish" {
-                for (resource, prefix) in [(oven, "Oven"), (stove, "Stove")] {
-                    if letter == "C" && resource == stove {
-                        continue;
-                    }
+                for equipment in crate::oracle::resources_for_call(&benchmark, chef, (tool, &args))?
+                {
+                    let prefix = match equipment {
+                        "OVEN" => "Oven",
+                        "STOVETOP" => "Stove",
+                        _ => return Err("unrecognized kitchen equipment".into()),
+                    };
+                    let resource = journal.role(equipment)?;
                     let actual_label = name("labels", &format!("{prefix}Request{letter}"))? as u8;
                     let response_label = name("labels", &format!("{prefix}Result{letter}"))? as u8;
                     ReceivedBefore(call.emitted).check_only(
@@ -131,7 +133,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     )?;
                 }
                 bases.insert(chef, (score_index, end));
-                intervals.push((chef, start, end));
             } else if tool == "prepare_ingredient" {
                 let consumer = name("roles", recipient)?;
                 let ready_label = name("labels", material)? as u8;
@@ -174,13 +175,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("dish lacks its actual completed base and delivered ingredient".into());
         }
     }
-    if intervals.iter().enumerate().any(|(i, (_, start, end))| {
-        intervals[i + 1..]
-            .iter()
-            .any(|(_, a, b)| start < b && a < end)
-    }) {
-        return Err("actual oven effects overlap".into());
-    }
+    journal.benchmark_resource_use(&benchmark)?;
     journal.check_application_data(|id, _| used.contains(&id))?;
     let return_labels = [
         "ReturnOvenA",
@@ -199,20 +194,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if returns != 5 {
         return Err("incomplete kitchen equipment return coverage".into());
     }
-    let mut overlaps = 0;
-    for (i, left) in scored.iter().enumerate() {
-        for right in &scored[i + 1..] {
-            if (left["tool"] == "prepare_base_dish" && right["tool"] == "prepare_ingredient"
-                || right["tool"] == "prepare_base_dish" && left["tool"] == "prepare_ingredient")
-                && left["timestamp"].as_f64().ok_or("effect start")?
-                    < right["completed_at"].as_f64().ok_or("effect end")?
-                && right["timestamp"].as_f64().ok_or("effect start")?
-                    < left["completed_at"].as_f64().ok_or("effect end")?
-            {
-                overlaps += 1;
-            }
-        }
-    }
+    let overlaps = journal.scored_overlap_pairs(|a, b| {
+        matches!(
+            (a["tool"].as_str(), b["tool"].as_str()),
+            (Some("prepare_base_dish"), Some("prepare_ingredient"))
+                | (Some("prepare_ingredient"), Some("prepare_base_dish"))
+        )
+    })?;
     Ok(json!({
         "dishes": 3,
         "actual_typed_file_requests": 9,

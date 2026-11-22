@@ -577,24 +577,20 @@ different observed schedules without requiring the model to follow a recipe.
 The three model trials used 1,171,689 inclusive tokens in total. This is a cost
 observation, not evidence of a token saving.
 
-The read-only auditor replays the original simulator and checks every actual
-close before its domain effect, nonoverlapping shared-resource intervals,
-code-ready delivery, review-feedback contents, revised implementation after
-rejection, merge after approval, and complete frame consumption. It also checks
-raw model identity and turn completion, shell command correspondence, source
-and binary hashes, and inclusive token arithmetic. Altered copies remove or
-forge required requests and notifications, alter feedback, or overlap resource
-intervals. They must fail even after the event-file hash is recomputed.
+For 6E, the offline audit reads the recorded execution. EPF checks the
+endpoint observations against the compiled source. The review checker links
+each admitted request to a simulator call and its reply, including the candidate
+and feedback used in a later review or merge. The bundle verifier compares the
+published score, event by event, with the score written by that simulator in
+the same run. It also checks model identity, completed turns, shell commands,
+source and binary hashes, and inclusive token counts.
 
-EPF validates the compiled role programs and reconstructs a source execution
-from the endpoint observations. The experiment runner matches the physical
-frames to that execution and compares the received values with the simulator's
-calls, replies, and scoring events. The bundle verifier compares the published score,
-including each scored event, with the score in that same simulator journal.
-The project maintains the task-specific
-rules that associate a receipt with a particular effect. An error in one of
-those rules can affect the reported evidence for that task. Replaying altered
-records measures which discrepancies the implemented checks detect.
+These checks use distinct observations but share trust in the captured source
+and the project's rules for mapping physical receipts to effects. A wrong
+mapping can invalidate a task's result even when its EPF check passes. The
+boundary tests challenge the offline checker with missing requests, changed
+feedback and forged records. They do not participate in its verdict. The
+maintainability study counts changes to both the checker and its tests.
 
 Later boundary tests found a caller-side limitation in that model checkpoint.
 After a duplicate request to a completed review service, the shared caller

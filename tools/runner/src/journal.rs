@@ -101,28 +101,40 @@ pub(crate) struct Overlap {
 pub(crate) fn exclusive_use<R: Eq + std::fmt::Debug>(
     uses: &[(impl AsRef<[R]>, &Call)],
 ) -> Result<Overlap> {
+    resource_use(uses, |_| Ok(1))
+}
+
+fn resource_use<R: Eq + std::fmt::Debug>(
+    uses: &[(impl AsRef<[R]>, &Call)],
+    capacity: impl Fn(&R) -> Result<usize>,
+) -> Result<Overlap> {
     let mut overlap = Overlap { pairs: 0, peak: 0 };
     for (i, (resources, call)) in uses.iter().enumerate() {
-        let start = call.started.1;
-        let active = uses
+        let (row, time) = call.started;
+        let active = |other: &Call| other.started.1 <= time && time < other.ended.1;
+        overlap.peak = overlap
+            .peak
+            .max(uses.iter().filter(|(_, other)| active(other)).count());
+        overlap.pairs += uses[..i]
             .iter()
-            .filter(|(_, other)| other.started.1 <= start && start < other.ended.1)
+            .filter(|(_, other)| call.overlaps(other))
             .count();
-        overlap.peak = overlap.peak.max(active);
-        for (other_resources, other) in &uses[..i] {
-            let measured = call.overlaps(other);
-            let in_flight = call.started.0 < other.ended.0 && other.started.0 < call.ended.0;
-            if (in_flight || measured)
-                && let Some(resource) = resources
-                    .as_ref()
-                    .iter()
-                    .find(|r| other_resources.as_ref().contains(r))
+        for resource in resources.as_ref() {
+            let limit = capacity(resource)?;
+            let mut by_time = 0;
+            let mut by_row = 0;
+            for (_, other) in uses
+                .iter()
+                .filter(|(assigned, _)| assigned.as_ref().contains(resource))
             {
+                by_time += usize::from(active(other));
+                by_row += usize::from(other.started.0 <= row && row < other.ended.0);
+            }
+            if by_time > limit || by_row > limit {
                 return Err(
-                    format!("physical resource {resource:?} has overlapping effects").into(),
+                    format!("physical resource {resource:?} exceeds capacity {limit}").into(),
                 );
             }
-            overlap.pairs += usize::from(measured);
         }
     }
     Ok(overlap)
@@ -684,6 +696,61 @@ impl<'a> Journal<'a> {
         Ok((id, frame))
     }
 
+    pub(crate) fn benchmark_metadata(&self) -> Result<Value> {
+        let task = self.fixture()["task"].as_str().ok_or("task identity")?;
+        let (description, _, _) = crate::audit::task_audit(task)?;
+        Ok(serde_json::from_str(description)?)
+    }
+
+    /// For tasks whose benchmark describes the complete physical requirements,
+    /// select each call's resources from its accepted arguments.
+    pub(crate) fn benchmark_resource_use(&self, metadata: &Value) -> Result<Overlap> {
+        let mut uses = Vec::new();
+        for call in self.calls.values() {
+            let resources = crate::oracle::resources_for_call(
+                metadata,
+                call.agent,
+                (call.tool, call.arguments),
+            )?;
+            if !resources.is_empty() {
+                uses.push((resources, call));
+            }
+        }
+        resource_use(&uses, |resource| {
+            match metadata["resource_capacity"].get(*resource) {
+                None => Ok(1),
+                Some(capacity) => capacity
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| format!("invalid capacity for {resource}").into()),
+            }
+        })
+    }
+
+    /// The simulator measures physical work on its own clock, inside the host call.
+    pub(crate) fn scored_overlap_pairs(
+        &self,
+        select: impl Fn(&Value, &Value) -> bool,
+    ) -> Result<usize> {
+        let mut prior = Vec::new();
+        let mut pairs = 0;
+        for event in self.scored_events {
+            let start = event["timestamp"].as_f64().ok_or("scored effect start")?;
+            let end = event["completed_at"].as_f64().ok_or("scored effect end")?;
+            if start > end {
+                return Err("scored effect ends before its start".into());
+            }
+            for &(other, other_start, other_end) in &prior {
+                if start.max(other_start) < end.min(other_end) && select(other, event) {
+                    pairs += 1;
+                }
+            }
+            prior.push((event, start, end));
+        }
+        Ok(pairs)
+    }
+
     pub(crate) fn issued_calls(&self) -> Vec<&Call<'a>> {
         let mut ordered = self.calls.values().collect::<Vec<_>>();
         ordered.sort_unstable_by_key(|call| call.emitted);
@@ -1069,6 +1136,30 @@ mod tests {
         let mut conflict = uses;
         conflict[3].0 = [2, 6];
         assert!(exclusive_use(&conflict).is_err());
+        let two_slots = |_: &u8| Ok(2);
+        let shared = [([1], &first), ([1], &second), ([1], &following)];
+        assert!(resource_use(&shared, two_slots).is_ok());
+        // Three active journal intervals still exceed capacity when one clock
+        // interval has zero duration. Two independent clocks are never pooled.
+        assert!(
+            resource_use(&[([1], &first), ([1], &second), ([1], &instant)], two_slots).is_err()
+        );
+        let later_rows = interval((11, 2.0), (12, 3.0));
+        assert!(
+            resource_use(
+                &[([1], &first), ([1], &second), ([1], &later_rows)],
+                two_slots
+            )
+            .is_err()
+        );
+        let second_by_row = interval((2, 5.0), (4, 6.0));
+        assert!(
+            resource_use(
+                &[([1], &first), ([1], &second_by_row), ([1], &later_rows)],
+                two_slots
+            )
+            .is_ok()
+        );
         // A changed clock reading alone must not manufacture safe disjoint intervals.
         let altered = interval((11, 3.0), (12, 4.0));
         assert!(exclusive_use(&[([1], &first), ([1], &altered)]).is_err());

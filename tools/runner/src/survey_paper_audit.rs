@@ -36,6 +36,7 @@ const CHAPTERS: [(&str, &str, &str, &str, &str); 4] = [
 ];
 
 pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
+    let benchmark = history.benchmark_metadata()?;
     let artifact = history.projection;
     let journal_end = history.row_count();
     let compiled = &artifact["compiled"];
@@ -60,13 +61,9 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         )
     };
 
-    let metadata: Value = serde_json::from_str(include_str!(
-        "../../../benchmark/descriptions/3H/metadata.json"
-    ))?;
     let mut calls: Vec<_> = history.calls.iter().collect();
     calls.sort_by_key(|(_, call)| call.emitted);
     let mut effects = Vec::new();
-    let mut intervals = Vec::new();
     for (&id, call) in calls.iter().copied() {
         let agent = call.agent;
         let args = call.arguments;
@@ -75,10 +72,6 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let success = output["success"].as_bool().ok_or("survey effect verdict")?;
         let before = call.emitted;
         let score = score_matches.take_unique(call.emitted, args)?;
-        intervals.push((
-            crate::oracle::resources_for_call(&metadata, agent, (tool, args))?,
-            call,
-        ));
 
         let mut authorities = Vec::new();
         let (request, reply) = if agent == "EDITOR_IN_CHIEF" {
@@ -338,7 +331,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     {
         return Err("survey requires exactly one publication".into());
     }
-    crate::journal::exclusive_use(&intervals)?;
+    history.benchmark_resource_use(&benchmark)?;
     Ok(json!({
         "participants": actors.len(),
         "effects": effects,

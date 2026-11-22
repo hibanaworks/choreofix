@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
+    let benchmark = history.benchmark_metadata()?;
     let dispatcher = history.role("DISPATCHER")?;
     let inspector = history.role("INSPECTOR")?;
     let bench = history.role("BENCH")?;
@@ -21,23 +22,21 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut parts: [Option<(&Value, usize)>; 6] = [None; 6];
     let mut readings: [Option<(&Value, usize)>; 6] = [None; 6];
     let mut orders: [Option<(&Value, usize)>; 6] = [None; 6];
-    let mut intervals = Vec::new();
     for (id, call) in calls {
         let args = call.arguments;
         let job = args["job_id"].as_str().ok_or("manufacturing job")?;
-        let (index, agent, station, file, worker) = match job {
-            "alpha_job_a" => (0u8, "WORKER_A", "ALPHA", "ALPHA", "WORKER_A"),
-            "beta_job_b" => (1, "WORKER_B", "BETA", "BETA", "WORKER_B"),
-            "gamma_job_c" => (2, "WORKER_C", "GAMMA", "GAMMA", "WORKER_C"),
-            "beta_job_a" => (3, "WORKER_A", "BETA", "BETA_A", "BETA_SERVICE"),
-            "gamma_job_b" => (4, "WORKER_B", "GAMMA", "GAMMA_B", "GAMMA_SERVICE"),
-            "alpha_job_c" => (5, "WORKER_C", "ALPHA", "ALPHA_C", "ALPHA_SERVICE"),
+        let (index, agent, file, worker) = match job {
+            "alpha_job_a" => (0u8, "WORKER_A", "ALPHA", "WORKER_A"),
+            "beta_job_b" => (1, "WORKER_B", "BETA", "WORKER_B"),
+            "gamma_job_c" => (2, "WORKER_C", "GAMMA", "WORKER_C"),
+            "beta_job_a" => (3, "WORKER_A", "BETA_A", "BETA_SERVICE"),
+            "gamma_job_b" => (4, "WORKER_B", "GAMMA_B", "GAMMA_SERVICE"),
+            "alpha_job_c" => (5, "WORKER_C", "ALPHA_C", "ALPHA_SERVICE"),
             _ => return Err("unknown manufacturing job".into()),
         };
         let i = usize::from(index);
         let worker = history.role(worker)?;
         let file = history.role(file)?;
-        let machine = history.role(&format!("{station}_MACHINE"))?;
         let (reply_at, result) = call.result;
         let tool = call.tool;
         let expected_agent = match tool {
@@ -83,6 +82,15 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         };
         match tool {
             "do_job" => {
+                let equipment =
+                    crate::oracle::resources_for_call(&benchmark, call.agent, (tool, args))?;
+                let cabinet_required = equipment.contains(&"TOOL_CABINET");
+                let station =
+                    journal::one(equipment.iter().filter_map(|r| r.strip_prefix("STATION_")))?;
+                if equipment.len() != 1 + usize::from(cabinet_required) {
+                    return Err("unexpected workshop equipment assignment".into());
+                }
+                let machine = history.role(&format!("{station}_MACHINE"))?;
                 let part = &result["data"]["part"];
                 let previous = parts[i];
                 if args != &json!({"job_id":job})
@@ -130,13 +138,13 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 let input = frame(
                     machine,
                     drive,
-                    if index < 3 { 10 } else { 20 },
+                    if cabinet_required { 10 } else { 20 },
                     Some(args),
                     Some(claim),
                     Some(call.emitted),
                 )?
                 .received;
-                let equipment_result = if index < 3 {
+                let equipment_result = if cabinet_required {
                     let demand = frame(
                         drive,
                         cabinet,
@@ -192,7 +200,6 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 parts[i] = Some((part, delivered));
                 readings[i] = None;
                 orders[i] = None;
-                intervals.push((station, index < 3, call.started.1, call.ended.1));
             }
             "inspect_quality" => {
                 let (part, produced) = parts[i].ok_or("inspection without a manufactured part")?;
@@ -302,17 +309,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 && (f.logical_label == 241 || station_exits.contains(&u64::from(f.logical_label)))
                 && f.bytes == 0i32.to_be_bytes())
     })?;
-    for &(station, tool, start, _) in &intervals {
-        let active = intervals
-            .iter()
-            .filter(|(_, _, a, b)| *a <= start && start < *b)
-            .collect::<Vec<_>>();
-        if active.iter().filter(|(s, _, _, _)| *s == station).count() > 1
-            || (tool && active.iter().filter(|(_, t, _, _)| *t).count() > 2)
-        {
-            return Err("overlapping effects exceed workshop capacity".into());
-        }
-    }
+    history.benchmark_resource_use(&benchmark)?;
     if history.simulator_complete
         != readings
             .iter()
