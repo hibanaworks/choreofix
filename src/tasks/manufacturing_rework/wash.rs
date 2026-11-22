@@ -52,20 +52,15 @@ const fn inspect(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
         FdBinding::write(FdWriteRow::Object),
     )
 }
-const INSPECTION_FILES: [ChoreoFsObject<'static>; 13] = [
-    readable(b"service/parts/alpha_job_a", 4),
-    readable(b"service/parts/beta_job_b", 5),
-    readable(b"service/parts/gamma_job_c", 6),
-    inspect(b"service/inspect_quality/alpha_job_a", 7),
-    inspect(b"service/inspect_quality/beta_job_b", 8),
-    inspect(b"service/inspect_quality/gamma_job_c", 9),
-    readable(b"service/inspection_result", 10),
-    readable(b"service/parts/beta_job_a", 11),
-    readable(b"service/parts/gamma_job_b", 12),
-    readable(b"service/parts/alpha_job_c", 13),
-    inspect(b"service/inspect_quality/beta_job_a", 14),
-    inspect(b"service/inspect_quality/gamma_job_b", 15),
-    inspect(b"service/inspect_quality/alpha_job_c", 16),
+const INSPECTION_FILES: [ChoreoFsObject<'static>; 8] = [
+    readable(b"service/parts", 4),
+    inspect(b"service/inspect_quality/alpha_job_a", 5),
+    inspect(b"service/inspect_quality/beta_job_b", 6),
+    inspect(b"service/inspect_quality/gamma_job_c", 7),
+    inspect(b"service/inspect_quality/beta_job_a", 8),
+    inspect(b"service/inspect_quality/gamma_job_b", 9),
+    inspect(b"service/inspect_quality/alpha_job_c", 10),
+    readable(b"service/inspection_result", 11),
 ];
 
 const fn request_reply(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
@@ -502,12 +497,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         let mut parts_files = rv.enter(session, &parts_files)?;
         let parts = rv.enter(session, &parts)?;
         async {
-            file_metadata::run(
-                &mut parts_files,
-                parts,
-                [7, 8, 9].map(|i| INSPECTION_FILES[i]),
-            )
-            .await?;
+            file_metadata::run(&mut parts_files, parts, [INSPECTION_FILES[0]]).await?;
         };
         let part_inbox = inspector_files.recv::<Loan<PARTS>>().await?;
         let readout = rv.enter(session, &readout)?;
@@ -589,7 +579,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             file_metadata::run(
                 &mut inspector_files,
                 inspector,
-                [0, 1, 2, 3, 4, 5, 6, 10, 11, 12].map(|i| INSPECTION_FILES[i]),
+                [1, 2, 3, 4, 5, 6, 7].map(|i| INSPECTION_FILES[i]),
             )
             .await?;
         };
@@ -607,39 +597,27 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 bench.send::<FileExit>(&status).await?;
             };
             let inbox = inspector_vm.recv::<Loan<INSPECTOR>>().await?;
-            let [mut alpha, mut beta, mut gamma] = [(); 3].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+            let mut part = vec![0; GUEST_MEMORY_BYTES];
             let [mut check_a, mut check_b, mut check_c, mut verdict] =
                 [(); 4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
-            let [mut beta_a, mut gamma_b, mut alpha_c] =
-                [(); 3].map(|_| vec![0; GUEST_MEMORY_BYTES]);
             let [mut check_ba, mut check_gb, mut check_ac] =
                 [(); 3].map(|_| vec![0; GUEST_MEMORY_BYTES]);
-            let parts = ChoreoFsFile::new(INSPECTION_FILES[7], part_inbox)
-                .read_as::<FinishedPart<BETA_JOB_A>>(&mut beta_a)
-                .file(INSPECTION_FILES[8])?
-                .read_as::<FinishedPart<GAMMA_JOB_B>>(&mut gamma_b)
-                .file(INSPECTION_FILES[9])?
-                .read_as::<FinishedPart<ALPHA_JOB_C>>(&mut alpha_c);
-            let inspection = ChoreoFsFile::new(INSPECTION_FILES[0], inbox)
-                .read_as::<FinishedPart<WORKER_A>>(&mut alpha)
-                .file(INSPECTION_FILES[1])?
-                .read_as::<FinishedPart<WORKER_B>>(&mut beta)
-                .file(INSPECTION_FILES[2])?
-                .read_as::<FinishedPart<WORKER_C>>(&mut gamma)
-                .file(INSPECTION_FILES[3])?
+            let parts = ChoreoFsFile::new(INSPECTION_FILES[0], part_inbox)
+                .read_as::<FinishedPart>(&mut part);
+            let inspection = ChoreoFsFile::new(INSPECTION_FILES[1], inbox)
                 .write_as::<CheckPart<WORKER_A>>(&mut check_a)
-                .file(INSPECTION_FILES[4])?
+                .file(INSPECTION_FILES[2])?
                 .write_as::<CheckPart<WORKER_B>>(&mut check_b)
-                .file(INSPECTION_FILES[5])?
+                .file(INSPECTION_FILES[3])?
                 .write_as::<CheckPart<WORKER_C>>(&mut check_c)
-                .file(INSPECTION_FILES[6])?
-                .read_as::<InspectionResult>(&mut verdict)
-                .file(INSPECTION_FILES[10])?
+                .file(INSPECTION_FILES[4])?
                 .write_as::<CheckPart<BETA_JOB_A>>(&mut check_ba)
-                .file(INSPECTION_FILES[11])?
+                .file(INSPECTION_FILES[5])?
                 .write_as::<CheckPart<GAMMA_JOB_B>>(&mut check_gb)
-                .file(INSPECTION_FILES[12])?
-                .write_as::<CheckPart<ALPHA_JOB_C>>(&mut check_ac);
+                .file(INSPECTION_FILES[6])?
+                .write_as::<CheckPart<ALPHA_JOB_C>>(&mut check_ac)
+                .file(INSPECTION_FILES[7])?
+                .read_as::<InspectionResult>(&mut verdict);
             let files = ChoreoFsFiles::new(inspector_vm)
                 .file(parts)?
                 .file(inspection)?;

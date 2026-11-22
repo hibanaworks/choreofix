@@ -202,29 +202,34 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     Some(returned),
                     None,
                 )?;
-                // The file read and the bench receive carry the same manufactured specimen.
-                let path = format!("service/parts/{job}");
+                // Locate the material file by its WASI open, then resolve
+                // the unique data contract from this producer before inspecting its bytes.
+                let job_path = format!("service/parts/{job}");
                 let readers: BTreeSet<_> = history
+                    .frames
+                    .values()
+                    .filter_map(|f| {
+                        (f.logical_label == hibana_wasip1_runtime::protocol::LABEL_WASI_PATH_OPEN
+                            && f.validate::<hibana_wasip1_runtime::protocol::PathOpenReq>()
+                                .is_ok()
+                            && ["service/parts", &job_path]
+                                .iter()
+                                .any(|path| journal::file::same_path(&f.bytes[14..], path)))
+                        .then_some(f.source)
+                    })
+                    .collect();
+                let deliveries: BTreeSet<_> = history
                     .contracts
                     .values()
                     .filter(|c| {
                         u64::from(c.source) == worker
-                            && c.label == index
-                            && c.payload == sample.payload
+                            && readers.contains(&u64::from(c.target))
+                            && matches!(c.payload, crate::projection::ProjectedPayload::Wire(_))
                     })
-                    .map(|c| u64::from(c.target))
+                    .map(|c| (u64::from(c.target), c.label))
                     .collect();
-                let reader = journal::one(readers.into_iter().filter(|&reader| {
-                    history.frames.values().any(|f| {
-                        f.source == reader
-                            && f.logical_label
-                                == hibana_wasip1_runtime::protocol::LABEL_WASI_PATH_OPEN
-                            && f.validate::<hibana_wasip1_runtime::protocol::PathOpenReq>()
-                                .is_ok()
-                            && journal::file::same_path(&f.bytes[14..], &path)
-                    })
-                }))?;
-                frame(worker, reader, index, Some(part), Some(returned), None)?;
+                let (reader, label) = journal::one(deliveries.into_iter())?;
+                frame(worker, reader, label, Some(part), Some(returned), None)?;
                 parts[i] = Some((part, sample.received));
                 readings[i] = None;
                 orders[i] = None;

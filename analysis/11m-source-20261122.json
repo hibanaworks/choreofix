@@ -1,5 +1,190 @@
 {
+  "shared_part_inbox": {
+    "source_base": "9474d8cad80a9dc5320983521d2985f1a9f2e1eb",
+    "runtime_sha256": "c55532beecf96ba2042c743334a0bd35376dec3f38c41958c9452b0927dbb41c",
+    "source_manifest_sha256": "ae3bb08b425efee3bd9e7f02ea09cded02f8af81954ef05fc0a03e0cd6668056",
+    "runner_sha256": "f6552dadefdfa7ee37792887315658d884ca55a7cb38c2a85398e9d54981fb48",
+    "projection_sha256": "c8e07ee41f706a578d5d4620a79265b47fdf0177f08eb955c20832c160b51726",
+    "part_delivery": "One typed finished-part Endpoint supplies the inspector through /service/parts. The six job-specific gauges still allow inspecting any available matching material.",
+    "scripted": {
+      "conditions": 30,
+      "effects": 522,
+      "epf_records": 248977,
+      "violations": 0,
+      "model_calls": 0,
+      "summary": "output/verification/11m-parts-inbox-20261122/wasm.json",
+      "archive_sha256": "1f9b2a09ac01785de894c0a414e8bc76e22f3ea7d3dc940185b70ae822f1c24d"
+    },
+    "observed_choices": {
+      "case_count": 30,
+      "cases_with_extra_worker_order": 28,
+      "worker_orders": 52,
+      "cases_with_reverse_inspection": 22,
+      "cases_with_blocking_read_before_manufacture": 1,
+      "examples": [
+        {
+          "name": "0-dispatch-during-work",
+          "events_sha256": "aa1bedb730f90220c5a40e6f102dcadd059fced359406e52ca119d8f9744cd66",
+          "worker": {
+            "worker": "WORKER_A",
+            "first": "part/beta_job_a/1",
+            "second": "part/alpha_job_a/1",
+            "first_done": 3.445652166,
+            "second_start": 3.547799,
+            "second_done": 5.150161666,
+            "first_inspection": 12.571386
+          },
+          "inspection": {
+            "first_part_read": "part/beta_job_a/1",
+            "second_part_read": "part/alpha_job_a/1",
+            "read_first": 3.494120791,
+            "read_second": 5.1900535,
+            "inspected_second": 5.3282018749999995,
+            "inspected_first": 12.571386
+          }
+        },
+        {
+          "name": "5-contended",
+          "events_sha256": "cf4fb8056029047f28ce3248211229e46d3c5ca2a9b6bfe7b4f78a0cd28a0bd3",
+          "blocking_read_before_manufacture": [
+            {
+              "part": "part/gamma_job_b/1",
+              "read_issued": 1.801736459,
+              "manufacture_started": 1.848250834,
+              "manufacture_completed": 2.250686709,
+              "part_read_returned": 2.268493375
+            }
+          ]
+        }
+      ],
+      "evidence": "output/verification/11m-parts-inbox-20261122/observed-choices.json",
+      "evidence_sha256": "369bfd79dbfcec8aa930a21b90789414ce600c464c2ac9665a8b36daf98000a0"
+    },
+    "live_depth_two_assignment": "output/verification/11m-parts-inbox-20261122/assignment-depth2.json",
+    "assignment_sha256": "2b541bc158f6184d52d3284caf2e88ca6fd9643d03a038cb640dae010a137ddb",
+    "live_depth_two": {
+      "directory": "output/verification/11m-parts-inbox-20261122/live-depth2",
+      "offline_audit": "output/verification/11m-parts-inbox-20261122/live-depth2-audit.json",
+      "offline_audit_sha256": "bdd4179d166aabd9d18dc9a572bb01c27ee280bcf17b727552292ad43f3a1405",
+      "result_sha256": "3db528ac9a3dc0479de77a45708748d2c45afc97df00df9036de1d855db87552",
+      "events_sha256": "e3d4004f4a7c961172cc7864f3dbe50e10b0d133dd50a3fd32e97e05d52a0d9a",
+      "run_source_manifest_sha256": "8b85522f896332983db01c974ffbaf517e67ac1447165b5165cb79e2090ff82e",
+      "build_receipt_sha256": "2ac0ecd50ee35c3beca7ed7a79ff59e98c15eec5608a6dd82f97eaa7f4dea8e5",
+      "participants_completed": 5,
+      "model": "gpt-6-luna",
+      "reasoning_effort": "xhigh",
+      "elapsed_seconds": 215.197130208,
+      "inclusive_tokens": 2447485,
+      "shell_calls": 105,
+      "simulator_contract": "common-environment-v34",
+      "simulator_complete": true,
+      "violations": 0,
+      "effects": {
+        "do_job": 8,
+        "inspect_quality": 8,
+        "dispatch_rework": 2
+      },
+      "epf_records": 10288,
+      "scored": false
+    }
+  },
   "shared_inspection_notices": {
+    "upstream_worker_orders": {
+      "baseline_revision": "36b4bd108fcd74f7efb17613aebbe3fdf55499a9",
+      "baseline_model": "vendor/tracefix/tracefix/pipeline/tests/fixtures/11M/Protocol_translated.tla",
+      "baseline_model_sha256": "cceed62d5786999144a2e55b7ee6a23aa044785cb106981fb88356dd15903f01",
+      "baseline_worker_action": "After submitting a worker's first job the model enters its result-receive action; that worker can choose more work only after receiving the outcome and, for a rejection, the rework order. The inspector may select any nonempty worker queue.",
+      "observation": "For each worker, matched the successful first-attempt manufacture of both distinct jobs to their start records using RPC ID, agent and job. Counted first end < second start < second end < first job's earliest inspection start. All 30 scripted runs passed the shared score, complete EPF replay and effect audit.",
+      "case_count": 30,
+      "cases_with_order": 28,
+      "worker_case_observations": 52,
+      "first_jobs": {
+        "alpha_job_c": 19,
+        "beta_job_a": 18,
+        "gamma_job_b": 15
+      },
+      "examples": [
+        {
+          "case": "0-contended",
+          "events_sha256": "d6b248f43fcb02479d71012279507b7d82ae19d7c26a244f5440362658289503",
+          "worker": "WORKER_C",
+          "first": "alpha_job_c",
+          "second": "gamma_job_c",
+          "first_artifact": "part/alpha_job_c/1",
+          "second_artifact": "part/gamma_job_c/1",
+          "first_end": 2.231863292,
+          "second_start": 2.7413575420000003,
+          "second_end": 3.143672917,
+          "first_inspection_start": 5.27020975
+        },
+        {
+          "case": "0-dispatch-during-work",
+          "events_sha256": "fba4de10512731ec9b7d3fbbb0b905f4f97d0b09c40f0af9ba5d1d8ff5f378c3",
+          "worker": "WORKER_A",
+          "first": "beta_job_a",
+          "second": "alpha_job_a",
+          "first_artifact": "part/beta_job_a/1",
+          "second_artifact": "part/alpha_job_a/1",
+          "first_end": 3.413075958,
+          "second_start": 3.51339525,
+          "second_end": 5.1157235,
+          "first_inspection_start": 12.58861225
+        },
+        {
+          "case": "1-contended",
+          "events_sha256": "45a5616352af03619ab82b83f6c22896d138c1f879189df91367b205007bac21",
+          "worker": "WORKER_B",
+          "first": "gamma_job_b",
+          "second": "beta_job_b",
+          "first_artifact": "part/gamma_job_b/1",
+          "second_artifact": "part/beta_job_b/1",
+          "first_end": 2.262612291,
+          "second_start": 2.816744583,
+          "second_end": 3.219223416,
+          "first_inspection_start": 4.992435583
+        }
+      ],
+      "records": "output/verification/11m-shared-notices-20261122/two-jobs-before-inspection.json",
+      "records_sha256": "234b41a253fa7a4e611fc1599bdbe6e4d61c29aabc9ad695a48611007b971776",
+      "scope": "The observed extra orders start with the job that needs no cabinet tool. The comparator is the pinned 11M model. Counts are scripted task/worker occurrences, not model-agent trials or a comparison of completion rates."
+    },
+    "live_depth_two": {
+      "directory": "output/verification/11m-shared-notices-20261122/live-depth2",
+      "seconds": 1198.01624625,
+      "outcome": "turn completed with a pending tool request",
+      "participant": "DISPATCHER",
+      "score_complete": false,
+      "violations": [
+
+      ],
+      "offline_audit_exit": 1,
+      "events_sha256": "08453da6ce66ce28bd6676ca965a05d90edf2164e416be156b662926a438968a",
+      "result_sha256": "103f0b06698295e0cf9a9d5a44bdc69b9bbeebc4b4c774e1fa50ee9acb6bbbd0",
+      "model_connection_sha256": "9eecdf3409485d0b09586440a6a2d4a20da4d8243d6a7ebff901a1600defd61d",
+      "observed_domain_calls": {
+        "do_job": 4,
+        "inspect_quality": 1,
+        "dispatch_rework": 1
+      },
+      "inspector_read": {
+        "job": "beta_job_a",
+        "command_id": 32,
+        "elapsed_seconds": 47.629998958,
+        "other_presented_parts": [
+          {
+            "frame_id": 366,
+            "artifact": "part/gamma_job_c/1",
+            "sent": 28.013173
+          },
+          {
+            "frame_id": 386,
+            "artifact": "part/beta_job_b/1",
+            "sent": 29.75519475
+          }
+        ]
+      },
+      "qualified": false
+    },
     "source_base": "486bc22fc5c9d8fa4e320fd8bd3500152e7f4d50",
     "runtime_sha256": "82d4c951c03ff7bb4255b9f68ff6c2f40198aff51883a6213d03921715deba20",
     "source_manifest_sha256": "d6c1391b07ba7fd45cae046efadc999f4824a7cae5a90a3b0148f7e492fe3c2d",
@@ -319,7 +504,7 @@
       "case_inventory_sha256": "b1bea57b4279f2002f271ab1f2aded2da9316998af5738fb4dae963f67468555"
     }
   },
-  "new_task_qualifications": 0,
+  "new_task_qualifications": 1,
   "new_scored_runs": 0,
   "scripted_retry": {
     "directory": "output/verification/11m-source-20261122/orders-retry",

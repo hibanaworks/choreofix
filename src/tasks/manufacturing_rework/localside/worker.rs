@@ -169,7 +169,9 @@ pub async fn station_job<
         async {
             let [mut report, mut bench] = job.par()?;
             async {
-                leases.send::<FinishedPart<JOB>>(&material).await?;
+                leases
+                    .send::<FinishedPart>(&material.for_inspection())
+                    .await?;
             };
             async {
                 bench.send::<Sample<FILE, JOB>>(&material).await?;

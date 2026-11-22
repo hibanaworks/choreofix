@@ -239,12 +239,24 @@ pub fn agent(admitted: &Value) -> ShellResult<&'static str> {
         .find(|agent| admitted["agent"] == *agent)
         .ok_or_else(|| ShellError::message("admitted worker missing"))
 }
-/// Material delivered to the inspector carries its manufacturing attempt.
-pub struct Part<'a, const JOB: u8>(&'a [u8]);
+/// The inspection inbox accepts material from every workstation. Each bench
+/// input additionally binds the specimen to the producing job.
+const ANY_JOB: u8 = u8::MAX;
+pub struct Part<'a, const JOB: u8 = ANY_JOB>(&'a [u8]);
 impl<'a, const JOB: u8> Part<'a, JOB> {
     pub fn from_bytes(bytes: &'a [u8]) -> ShellResult<Self> {
-        part_attempt(&decode(bytes)?, usize::from(JOB))?;
+        let part = decode(bytes)?;
+        let job = if JOB == ANY_JOB {
+            part_job(&part)?
+        } else {
+            usize::from(JOB)
+        };
+        part_attempt(&part, job)?;
         Ok(Self(bytes))
+    }
+
+    pub fn for_inspection(&self) -> Part<'a> {
+        Part(self.0)
     }
 }
 impl<const JOB: u8> WireEncode for Part<'_, JOB> {
@@ -295,11 +307,14 @@ fn occurrence(value: &Value, prefix: &str) -> bool {
     })
 }
 
-pub fn inspection_input(part: &Value, arguments: &Value) -> ShellResult<()> {
-    let job = JOBS
-        .iter()
+fn part_job(part: &Value) -> ShellResult<usize> {
+    JOBS.iter()
         .position(|job| part["job_id"] == *job)
-        .ok_or_else(|| ShellError::message("unknown inspected part"))?;
+        .ok_or_else(|| ShellError::message("unknown inspected part"))
+}
+
+pub fn inspection_input(part: &Value, arguments: &Value) -> ShellResult<()> {
+    let job = part_job(part)?;
     part_attempt(part, job)?;
     if arguments != &json!({"job_id":JOBS[job]}) {
         return Err(ShellError::message("inspection requested another material"));
@@ -614,6 +629,17 @@ mod tests {
                     "worker":worker,"station":station,"attempt":1}}});
             completed(&admitted, &initial, None).unwrap();
             let prior = &initial["data"]["part"];
+            let bytes = encode(prior).unwrap();
+            Part::<ANY_JOB>::validate_payload(Payload::new(&bytes)).unwrap();
+            let mut changed = prior.clone();
+            for key in ["job_id", "artifact_id", "worker", "station", "attempt"] {
+                changed[key] = Value::Null;
+                assert!(
+                    Part::<ANY_JOB>::validate_payload(Payload::new(&encode(&changed).unwrap()))
+                        .is_err()
+                );
+                changed[key] = prior[key].clone();
+            }
             let inspection = json!({"tool_name":"inspect_quality","success":false,"data":{
                 "job_id":target,"input_part":prior,"receipt":"inspection/1",
                 "inspector":"INSPECTOR","status":"failed_inspection"}});

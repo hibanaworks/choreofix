@@ -400,7 +400,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
                 "/service/do_job (gamma_job_c), /service/do_job_at_other_station (alpha_job_c); their readings are /service/job_update and /service/other_job_update"
             }
             "INSPECTOR" => {
-                "read-only /service/parts/<job_id> delivers the finished part; write-only /service/inspect_quality/<job_id> accepts {\"job_id\":\"<job_id>\"}; read-only /service/inspection_result delivers the actual gauge reading"
+                "read-only /service/parts delivers the next manufactured part, including its job ID, worker, station, artifact ID and attempt; write-only /service/inspect_quality/<job_id> accepts {\"job_id\":\"<job_id>\"}; read-only /service/inspection_result delivers the actual gauge reading"
             }
             "DISPATCHER" => {
                 "read-only /service/inspection_notices delivers the next available notice for any job: the actual failed inspection as JSON, or {\"closed\":\"<job_id>\"} on final approval. Each delivery can be read once. /service/dispatch_rework/<job_id> accepts {\"job_id\":\"<job_id>\"} with optional reason on write and delivers the actual order on read"

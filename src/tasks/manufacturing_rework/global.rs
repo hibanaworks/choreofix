@@ -71,7 +71,7 @@ pub type Return1<'r> = g::Msg<8, Endpoint<'r, TOOL_1>>;
 pub type JobIntent<const JOB: u8> = g::Msg<20, super::imp::JobArguments<JOB, DO_JOB>>;
 pub type JobResult<'a> = g::Msg<21, &'a [u8]>;
 pub type StationResult<'a, const FILE: u8> = g::Msg<FILE, &'a [u8]>;
-pub type FinishedPart<'a, const JOB: u8> = g::Msg<JOB, super::imp::Part<'a, JOB>>;
+pub type FinishedPart<'a> = g::Msg<22, super::imp::Part<'a>>;
 pub type Sample<'a, const FILE: u8, const JOB: u8> = g::Msg<FILE, super::imp::Part<'a, JOB>>;
 pub type CheckPart<const JOB: u8> = g::Msg<JOB, super::imp::JobArguments<JOB, INSPECT_QUALITY>>;
 pub type PartReady<'a> = g::Msg<22, &'a [u8]>;
@@ -229,7 +229,7 @@ fn workstation<
                         g::send::<DRIVE, MACHINE, JobResult>(),
                         g::seq(
                             g::send::<WORKER, OWNER, JobLoan<MACHINE>>(),
-                            g::send::<WORKER, INSPECTOR, FinishedPart<WORKER>>(),
+                            g::send::<WORKER, PARTS, FinishedPart>(),
                         ),
                     ),
                 ),
@@ -246,7 +246,7 @@ fn workstation<
                     g::send::<DRIVE, MACHINE, JobResult>(),
                     g::seq(
                         g::send::<SERVICE, OWNER, JobLoan<MACHINE>>(),
-                        g::send::<SERVICE, PARTS, FinishedPart<OTHER_JOB>>(),
+                        g::send::<SERVICE, PARTS, FinishedPart>(),
                     ),
                 ),
             ),
