@@ -912,7 +912,9 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 }.await?;
                 request_data.send::<Closed<REQUEST_DATA>>(&()).await?;
                 async {
-                    let [mut a, mut b, mut ui, mut ops] = request_data.par()?;
+                    let [mut review, mut test, mut a, mut b, mut ui, mut ops] = request_data.par()?;
+                    async { review.send::<ReviewInputsClosed>(&()).await?; };
+                    async { test.send::<TestInputsClosed>(&()).await?; };
                     async { a.send::<ANoticesClosed>(&()).await?; };
                     async { b.send::<BNoticesClosed>(&()).await?; };
                     async { ui.send::<UiNoticesClosed>(&()).await?; };
@@ -955,7 +957,23 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 request.send::<Closed<UI_REVIEW_CLOSED>>(&()).await?;
                 request.send::<ReviewFileClosed>(&()).await?;
                 request.send::<FileExit>(&status).await?;
-                inbox.into_endpoint().send::<FileExit>(&status).await?;
+                let mut inbox = inbox.into_endpoint();
+                inbox.send::<FileExit>(&status).await?;
+                async {
+                    loop {
+                        let branch = inbox.offer().await?;
+                        match branch.label() {
+                            Candidate::LOGICAL_LABEL => { branch.recv::<Candidate>().await?; }
+                            ApiRevision::LOGICAL_LABEL => { branch.recv::<ApiRevision>().await?; }
+                            ReviewInputsClosed::LOGICAL_LABEL => {
+                                branch.recv::<ReviewInputsClosed>().await?;
+                                break;
+                            }
+                            label => return Err(ShellError::message(format!("unexpected review input {label}"))),
+                        }
+                    }
+                    Ok::<(), ShellError>(())
+                };
                 vm.send::<Exit>(&status).await?;
                 vm.send::<Loan<REVIEW_REQUEST>>(request).await?;
                 Ok::<(), ShellError>(())
@@ -993,7 +1011,22 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 env.send::<Closed<TEST_ENV>>(&()).await?;
                 env.send::<Closed<UI_TEST_CLOSED>>(&()).await?;
                 env.send::<FileExit>(&status).await?;
-                inbox.into_endpoint().send::<FileExit>(&status).await?;
+                let mut inbox = inbox.into_endpoint();
+                inbox.send::<FileExit>(&status).await?;
+                async {
+                    loop {
+                        let branch = inbox.offer().await?;
+                        match branch.label() {
+                            ReviewRecord::LOGICAL_LABEL => { branch.recv::<ReviewRecord>().await?; }
+                            TestInputsClosed::LOGICAL_LABEL => {
+                                branch.recv::<TestInputsClosed>().await?;
+                                break;
+                            }
+                            label => return Err(ShellError::message(format!("unexpected tester input {label}"))),
+                        }
+                    }
+                    Ok::<(), ShellError>(())
+                };
                 vm.send::<Exit>(&status).await?;
                 vm.send::<Loan<TEST_ENV>>(env).await?;
                 Ok::<(), ShellError>(())

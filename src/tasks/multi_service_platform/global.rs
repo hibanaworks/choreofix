@@ -111,6 +111,8 @@ pub(super) type ANoticesClosed = g::Msg<188, ()>;
 pub(super) type BNoticesClosed = g::Msg<189, ()>;
 pub(super) type UiNoticesClosed = g::Msg<190, ()>;
 pub(super) type OpsNoticesClosed = g::Msg<191, ()>;
+pub(super) type ReviewInputsClosed = g::Msg<192, ()>;
+pub(super) type TestInputsClosed = g::Msg<193, ()>;
 pub(super) const ROLLBACK_B_CLOSED: u8 = 186;
 pub(super) const ROLLBACK_UI_CLOSED: u8 = 187;
 fn valid_subject(subject: &serde_json::Value, api: Option<&str>) -> bool {
@@ -1423,12 +1425,18 @@ pub(super) fn global() -> impl Projectable {
         platform,
         g::par(
             g::par(
-                g::send::<REQUEST_DATA, A_NOTICE_DATA, ANoticesClosed>(),
-                g::send::<REQUEST_DATA, B_NOTICE_DATA, BNoticesClosed>(),
+                g::send::<REQUEST_DATA, REVIEW_FILE, ReviewInputsClosed>(),
+                g::send::<REQUEST_DATA, TEST_INBOX, TestInputsClosed>(),
             ),
             g::par(
-                g::send::<REQUEST_DATA, UI_NOTICE_DATA, UiNoticesClosed>(),
-                g::send::<REQUEST_DATA, OPS_NOTICE_DATA, OpsNoticesClosed>(),
+                g::par(
+                    g::send::<REQUEST_DATA, A_NOTICE_DATA, ANoticesClosed>(),
+                    g::send::<REQUEST_DATA, B_NOTICE_DATA, BNoticesClosed>(),
+                ),
+                g::par(
+                    g::send::<REQUEST_DATA, UI_NOTICE_DATA, UiNoticesClosed>(),
+                    g::send::<REQUEST_DATA, OPS_NOTICE_DATA, OpsNoticesClosed>(),
+                ),
             ),
         ),
     )

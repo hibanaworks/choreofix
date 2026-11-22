@@ -132,7 +132,13 @@ async fn platform_reviewer_reads_builds_and_api_edits_in_either_order() -> Resul
                     assert_eq!(value["success"], true);
                     submissions_seen.push((file, value["data"].clone()));
                 }
-                for file in ["/service/candidate/service_a", "/service/api_edits"] {
+                // A guest can exit after its last useful read, even with an unread end marker.
+                let endings: &[&str] = if order == "no-edits" {
+                    &["/service/api_edits"]
+                } else {
+                    &["/service/candidate/service_a", "/service/api_edits"]
+                };
+                for file in endings {
                     let reply = guest.command("REVIEWER", format!("cat {file} && echo end")).await?;
                     assert_eq!(reply["stdout"].as_str().map(str::trim), Some("end\nwash>"), "{reply}");
                 }
@@ -973,8 +979,6 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 assert_eq!(checked["data"]["review"], approval["data"]["receipt"]);
                 tested.push(checked);
                 if !register_get {
-                    let end = guest.command("TESTER",format!("{verdict_file} && echo end")).await?;
-                    assert_eq!(end["stdout"].as_str().map(str::trim), Some("end\nwash>"));
                     assert_eq!(guest.command("TESTER","exit 0".into()).await?["exit_status"], 0);
                 }
                 if case=="rollback-after-repair" {
