@@ -273,6 +273,8 @@ failure would remove those six legal executions. These trials used the common
 simulator directly and made zero model calls.
 [Recovery schedules and receipt checks](../benchmark/tests/test_microservice_migration.py)
 
+In the subsequent 48 completed seven-guest Wasm runs we measured when the common simulator actually used each resource. The original 4H tool-to-resource map assigns schema migration, deployment and rollback to `STAGING_ENV`, and tests to `TEST_ENV`. Among 300 staging uses and 156 test uses, no two uses of the same resource overlapped. In 22 of the 48 runs, a migration and a test occupied their respective resources at the same time. For example, in `abc-tests-acb`, receipts 11 and 12 overlapped for 18 ms. We counted a pair only when both effects had started and neither had finished. This measures concurrency in the simulator under scripted shell inputs. [Original resource map](../benchmark/descriptions/4H/metadata.json) · [Per-run hashes and measured intervals](4h-service-registration.json)
+
 To reproduce the seven-guest preparation test from the repository root, build the `microservice_migration` family with the runner's `--build-wasi` option. Set `CHOREOFIX_MICROSERVICE_MIGRATION_WASI_BINARY` to the built executable and `CHOREOFIX_EVIDENCE_ROOT` to a fresh directory. Run the following under the repository's resource guard.
 
 ```sh

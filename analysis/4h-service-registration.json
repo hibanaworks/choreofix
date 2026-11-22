@@ -592,5 +592,59 @@
       "observed": "The reviewer exited after reviewing all three candidates. A had deployed; B and C had not.",
       "record_root": "output/verification/4h-registration-20261122/live-depth0"
     }
-  ]
+  ],
+  "observed_resource_intervals": {
+    "clock": "Common simulator timestamp and completed_at, compared only within each run. Two intervals overlap if the later start is strictly before the earlier end.",
+    "resource_map": "benchmark/descriptions/4H/metadata.json",
+    "resource_map_sha256": "323a0af8b9a321646baac6326fa646d23e3f2dd9b48ed7af69d108ec1798588b",
+    "runs": 48,
+    "effects": 972,
+    "uses": {
+      "STAGING_ENV": 300,
+      "TEST_ENV": 156
+    },
+    "overlapping_pairs_on_same_resource": {
+      "STAGING_ENV": 0,
+      "TEST_ENV": 0
+    },
+    "overlapping_pairs_on_distinct_resources": {
+      "migrate_schema + run_tests": 22
+    },
+    "runs_with_overlapping_distinct_resources": [
+      "abc-tests-acb",
+      "abc-tests-bac",
+      "abc-tests-bca",
+      "acb-tests-abc",
+      "acb-tests-bca",
+      "bac-tests-bac",
+      "bca-tests-bac",
+      "bca-tests-cba",
+      "cab-tests-cba",
+      "cba-tests-bac",
+      "cba-tests-bca",
+      "cba-tests-bca-rollback-microservice_b-after-microservice_a",
+      "cba-tests-bca-rollback-microservice_b-after-microservice_b",
+      "cba-tests-bca-rollback-microservice_c-after-microservice_a",
+      "cba-tests-bca-rollback-microservice_c-after-microservice_c",
+      "cba-tests-cab",
+      "cba-tests-cab-fail-test-1-reject-0",
+      "cba-tests-cab-fail-test-1-reject-2",
+      "cba-tests-cab-fail-test-2-reject-0",
+      "cba-tests-cab-fail-test-2-reject-2",
+      "cba-tests-cab-rollback-microservice_a-after-microservice_a",
+      "cba-tests-cab-rollback-microservice_a-after-microservice_b"
+    ],
+    "first_witness": {
+      "case": "abc-tests-acb",
+      "receipts": [
+        11,
+        12
+      ],
+      "operations": [
+        "run_tests",
+        "migrate_schema"
+      ],
+      "overlap_seconds": 0.017973835
+    }
+  }
 }
