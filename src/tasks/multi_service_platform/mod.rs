@@ -48,7 +48,9 @@ programs!(database: DATABASE, migrator: MIGRATOR, a_file: A_FILE, builder: BUILD
           b_file: B_FILE, b_vm: B_VM, b_io: B_IO, b_data: B_DATA,
           ui_file: UI_FILE, ui_vm: UI_VM, ui_io: UI_IO, ui_data: UI_DATA,
           gateway: API_GATEWAY, store: API_STORE, owner: GATEWAY_OWNER,
-          review_file: REVIEW_FILE, review_vm: REVIEW_VM, review_io: REVIEW_IO, review_data: REVIEW_DATA);
+          review_file: REVIEW_FILE, review_vm: REVIEW_VM, review_io: REVIEW_IO, review_data: REVIEW_DATA,
+          review_service: REVIEW_SERVICE, candidate_feed: CANDIDATE_FEED, api_feed: API_FEED,
+          review_request: REVIEW_REQUEST, request_data: REQUEST_DATA);
 
 async fn editing_guest<const VM: u8, const FILE: u8, const END: u8>(
     mut vm: Endpoint<'_, VM>,
@@ -102,6 +104,9 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             (session, UI_FILE),
             (session, API_GATEWAY),
             (session, REVIEW_FILE),
+            (session, CANDIDATE_FEED),
+            (session, API_FEED),
+            (session, REVIEW_REQUEST),
         ],
     );
     let (bus, simulator) = connection.split();
@@ -137,8 +142,13 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             let mut a_io = rv.enter(session, &programs.a_io)?;
             let mut review_data = rv.enter(session, &programs.review_data)?;
             let review_file = rv.enter(session, &programs.review_file)?;
+            let mut request_data = rv.enter(session, &programs.request_data)?;
+            let review_request = rv.enter(session, &programs.review_request)?;
             let mut review_vm = rv.enter(session, &programs.review_vm)?;
+            let candidate_feed = rv.enter(session, &programs.candidate_feed)?;
+            let api_feed = rv.enter(session, &programs.api_feed)?;
             let mut review_io = rv.enter(session, &programs.review_io)?;
+            let mut reviews = rv.enter(session, &programs.review_service)?;
 
             async {
                 let request = migrator.recv::<Migrate>().await?;
@@ -157,49 +167,61 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 Ok::<(), ShellError>(())
             };
             async {
-                let schema = builder.recv::<SchemaReady>().await?.to_vec();
-                let migration = decode(&schema)?;
-                let receipt = migration["data"]["receipt"]
-                    .as_u64()
-                    .filter(|id| {
-                        *id > 0
-                            && migration["success"] == true
-                            && migration["data"]["status"] == "migrated"
-                            && migration["data"]["migration_name"] == "shared_db_schema"
-                    })
-                    .ok_or_else(|| {
-                        ShellError::message("8H schema receipt is not a completed migration")
-                    })?;
+                let mut feed = builder.recv::<Loan<CANDIDATE_FEED>>().await?;
+                let mut schema = None;
+                let mut build = None;
                 loop {
                     let branch = builder.offer().await?;
                     match branch.label() {
+                        SchemaReady::LOGICAL_LABEL => {
+                            let result = decode(branch.recv::<SchemaReady>().await?)?;
+                            schema = Some(result["data"]["receipt"].as_u64()
+                                .filter(|id| *id > 0 && result["success"] == true
+                                    && result["data"]["migration_name"] == "shared_db_schema"
+                                    && result["data"]["status"] == "migrated")
+                                .ok_or_else(|| ShellError::message("8H incomplete schema migration"))?);
+                        }
+                        Review::LOGICAL_LABEL => {
+                            let request = branch.recv::<Review>().await?;
+                            let data = encode(&json!({"request":decode(request.as_bytes())?, "build":build}))?;
+                            builder.send::<ReviewBuild>(&data.as_slice()).await?;
+                            builder.recv::<Sampled>().await?;
+                        }
+                        <Closed<REVIEW_SERVICE>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<REVIEW_SERVICE>>().await?;
+                            builder.send::<Closed<REVIEW_SERVICE>>(&()).await?;
+                        }
+                        <Closed<REQUEST_DATA>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<REQUEST_DATA>>().await?;
+                            break;
+                        }
                         Implement::LOGICAL_LABEL => {
                             let request = branch.recv::<Implement>().await?;
                             let result = simulator.apply(request).await?;
                             if result["success"] != true
-                                || result["data"]["inputs"]["schema"].as_u64() != Some(receipt)
+                                || schema.is_none() || result["data"]["inputs"]["schema"].as_u64() != schema
                             {
                                 return Err(ShellError::message(
                                     "8H build does not reference the received schema",
                                 ));
                             }
+                            build = Some(result["data"]["receipt"].as_u64().filter(|id| *id > 0)
+                                .ok_or_else(|| ShellError::message("8H missing build receipt"))?);
                             let bytes = encode(&result)?;
                             async {
-                                let [mut author, mut reviewer] = builder.par()?;
                                 async {
-                                    author.send::<Implemented>(&bytes.as_slice()).await?;
+                                    builder.send::<Implemented>(&bytes.as_slice()).await?;
                                 };
                                 async {
-                                    reviewer.send::<Candidate>(&bytes.as_slice()).await?;
+                                    feed.send::<Candidate>(&bytes.as_slice()).await?;
                                 };
                                 Ok::<(), ShellError>(())
                             }
                             .await?;
                         }
-                        <Closed<BUILDER_A>>::LOGICAL_LABEL => {
-                            branch.recv::<Closed<BUILDER_A>>().await?;
-                            builder.send::<Candidate>(&[].as_slice()).await?;
-                            break;
+                        <Closed<BUILD_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<BUILD_CLOSED>>().await?;
+                            feed.send::<Candidate>(&[].as_slice()).await?;
                         }
                         label => {
                             return Err(ShellError::message(format!(
@@ -211,7 +233,10 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 Ok::<(), ShellError>(())
             };
             async {
+                let mut feed = store.recv::<Loan<API_FEED>>().await?;
                 store.send::<Loan<API_GATEWAY>>(gateway).await?;
+                // The last actual definition of service_a_api from each of its three authors.
+                let mut methods: [Option<String>; 3] = [None, None, None];
                 loop {
                     let branch = store.offer().await?;
                     let reply = match branch.label() {
@@ -230,10 +255,39 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                 .apply(branch.recv::<Apply<UI_FILE>>().await?)
                                 .await?
                         }
+                        ReviewBuild::LOGICAL_LABEL => {
+                            let input = decode(branch.recv::<ReviewBuild>().await?)?;
+                            let method = methods[0].as_ref()
+                                .filter(|own| methods[1..].iter().flatten().all(|m| m == *own));
+                            let request = &input["request"];
+                            if let (Some(build), Some(method)) = (input["build"].as_u64(), method) {
+                                let subject = json!({"build":build,"api":{"endpoint":"service_a_api","method":method}});
+                                if request.get("subject").is_none_or(|expected| expected == &subject) {
+                                    let data = encode(&json!({"arguments":{"pr_id":request["pr_id"]}, "subject":subject}))?;
+                                    store.send::<ReviewSubject>(&Arguments(data)).await?;
+                                } else {
+                                    store.send::<Unavailable>(&b"stale_subject".as_slice()).await?;
+                                }
+                            } else {
+                                store.send::<Unavailable>(&b"unavailable_inputs".as_slice()).await?;
+                            }
+                            store.recv::<Sampled>().await?;
+                            store.send::<Sampled>(&()).await?;
+                            continue;
+                        }
+                        <Closed<REVIEW_SERVICE>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<REVIEW_SERVICE>>().await?;
+                            store.send::<Closed<REVIEW_SERVICE>>(&()).await?;
+                            continue;
+                        }
+                        <Loan<API_GATEWAY>>::LOGICAL_LABEL => {
+                            let _gateway = branch.recv::<Loan<API_GATEWAY>>().await?;
+                            break;
+                        }
                         <Closed<API_STORE>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<API_STORE>>().await?;
-                            store.send::<ApiRevision>(&[].as_slice()).await?;
-                            break;
+                            feed.send::<ApiRevision>(&[].as_slice()).await?;
+                            continue;
                         }
                         label => {
                             return Err(ShellError::message(format!(
@@ -241,20 +295,28 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             )));
                         }
                     };
+                    if reply["success"] == true && reply["data"]["endpoint"] == "service_a_api" {
+                        let author = match reply["data"]["agent"].as_str() {
+                            Some("BACKEND_A") => 0,
+                            Some("BACKEND_B") => 1,
+                            Some("FRONTEND_DEV") => 2,
+                            _ => return Err(ShellError::message("8H unknown API author")),
+                        };
+                        methods[author] = Some(reply["data"]["method"].as_str()
+                            .ok_or_else(|| ShellError::message("8H API result lacks method"))?.to_owned());
+                    }
                     let bytes = encode(&reply)?;
                     async {
-                        let [mut gateway, mut reviewer] = store.par()?;
                         async {
-                            gateway.send::<Stored>(&bytes.as_slice()).await?;
+                            store.send::<Stored>(&bytes.as_slice()).await?;
                         };
                         async {
-                            reviewer.send::<ApiRevision>(&bytes.as_slice()).await?;
+                            feed.send::<ApiRevision>(&bytes.as_slice()).await?;
                         };
                         Ok::<(), ShellError>(())
                     }
                     .await?;
                 }
-                let _gateway = store.recv::<Loan<API_GATEWAY>>().await?;
                 Ok::<(), ShellError>(())
             };
             async {
@@ -306,7 +368,63 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 owner.send::<Loan<API_GATEWAY>>(gateway).await?;
                 Ok::<(), ShellError>(())
             };
-            async { file_metadata::run(&mut review_data, review_file, REVIEW_FILES).await };
+            async {
+                let mut last_review: Option<Value> = None;
+                loop {
+                    let branch = reviews.offer().await?;
+                    let result = match branch.label() {
+                        ReviewSubject::LOGICAL_LABEL => {
+                            let request = branch.recv::<ReviewSubject>().await?;
+                            let subject = decode(request.as_bytes())?["subject"].take();
+                            if last_review.as_ref().is_some_and(|actual| {
+                                actual["data"]["status"] == "changes_requested" && actual["data"]["subject"] == subject
+                            }) {
+                                reviews.send::<Sampled>(&()).await?;
+                                json!({"success":false,"status":"rework_required","service":"service_a"})
+                            } else {
+                                // The physical call enters the FIFO before either author can change its inputs.
+                                let reply = simulator.submit(request)?;
+                                reviews.send::<Sampled>(&()).await?;
+                                let reply = reply.await?;
+                                if reply["data"]["subject"] != subject {
+                                    return Err(ShellError::message("8H review used different material"));
+                                }
+                                last_review = Some(reply.clone());
+                                reply
+                            }
+                        }
+                        Unavailable::LOGICAL_LABEL => {
+                            let reason = std::str::from_utf8(branch.recv::<Unavailable>().await?)
+                                .map_err(|_| ShellError::message("8H invalid review response"))?.to_owned();
+                            reviews.send::<Sampled>(&()).await?;
+                            json!({"success":false,"status":reason,"service":"service_a"})
+                        }
+                        <Closed<REVIEW_SERVICE>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<REVIEW_SERVICE>>().await?;
+                            break;
+                        }
+                        label => return Err(ShellError::message(format!("unexpected 8H review {label}"))),
+                    };
+                    let data = encode(&result)?;
+                    reviews.send::<Reviewed>(&data.as_slice()).await?;
+                }
+                Ok::<(), ShellError>(())
+            };
+            async {
+                async {
+                    let [mut builds, mut api] = review_data.par()?;
+                    async { builds.send::<Loan<CANDIDATE_FEED>>(candidate_feed).await?; };
+                    async { api.send::<Loan<API_FEED>>(api_feed).await?; };
+                    Ok::<(), ShellError>(())
+                }.await?;
+                file_metadata::run(&mut review_data, review_file, [REVIEW_FILES[0], REVIEW_FILES[1]]).await
+            };
+            async {
+                file_metadata::run(&mut request_data, review_request, [REVIEW_FILES[2]]).await?;
+                let _returned = request_data.recv::<Loan<REVIEW_REQUEST>>().await?;
+                request_data.send::<Closed<REQUEST_DATA>>(&()).await?;
+                Ok::<(), ShellError>(())
+            };
             async {
                 private_io::run(
                     &mut review_io,
@@ -316,20 +434,28 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             };
             async {
                 let file = review_vm.recv::<Loan<REVIEW_FILE>>().await?;
-                let [mut candidate, mut edits] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let review_request = review_vm.recv::<Loan<REVIEW_REQUEST>>().await?;
+                let [mut candidate, mut edits, mut request, mut result] = [(); 4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
                 let inbox = ChoreoFsFile::new(REVIEW_FILES[0], file)
                     .read_as::<Candidate>(&mut candidate)
                     .file(REVIEW_FILES[1])?
                     .read_as::<ApiRevision>(&mut edits);
-                let files = ChoreoFsFiles::new(review_vm).file(inbox)?;
+                let review = ChoreoFsFile::new(REVIEW_FILES[2], review_request)
+                    .write_as::<Review>(&mut request)
+                    .read_as::<Reviewed>(&mut result);
+                let files = ChoreoFsFiles::new(review_vm).file(inbox)?.file(review)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
                 let guest = storage.init(wash, GuestMemory::new(&mut memory), files)?;
                 let (exit, files) = guest.run().await?;
                 let status = exit.status() as i32;
-                let (mut vm, (inbox, ())) = files.into_parts();
+                let (mut vm, (review, (inbox, ()))) = files.into_parts();
+                let mut request = review.into_endpoint();
+                request.send::<Closed<REVIEW_SERVICE>>(&()).await?;
+                request.send::<FileExit>(&status).await?;
                 inbox.into_endpoint().send::<FileExit>(&status).await?;
                 vm.send::<Exit>(&status).await?;
+                vm.send::<Loan<REVIEW_REQUEST>>(request).await?;
                 Ok::<(), ShellError>(())
             };
             async { file_metadata::run(&mut b_data, b_file, EDIT_FILES).await };
@@ -365,7 +491,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         gateway.send::<Closed<GATEWAY_OWNER>>(&()).await?;
                     };
                     async {
-                        builder.send::<Closed<BUILDER_A>>(&()).await?;
+                        builder.send::<Closed<BUILD_CLOSED>>(&()).await?;
                     };
                     Ok(())
                 }
@@ -426,5 +552,5 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
         result
     };
     let result = hibana_runtime::race(trial, io.run(bus)).await;
-    io.finish(bus, result, Some("review_inputs")).await
+    io.finish(bus, result, Some("service_a_review")).await
 }

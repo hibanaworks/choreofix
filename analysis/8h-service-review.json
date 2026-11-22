@@ -1,0 +1,328 @@
+{
+  "task": "8H",
+  "common_world": "v35",
+  "scope": "Service A review of its actual build and API revision. Five wash Wasm guests driven by scripts. Service B, frontend builds, tests, deployment, registration and a full live-agent trial are outstanding.",
+  "record_root": "output/verification/8h-service-review-20261123/verified",
+  "artifact": {
+    "compiled_projection_sha256": "c9aba85d183cd6842c1c79a2fb7253a3e24d95e18371865321cc7b8f8a362987",
+    "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "harness_binary_sha256": "40b21d6c071b69fe7b062d009e3cd97d34dd37ece71efdbd1b0df40b58111ed3",
+    "runtime_binary_sha256": "a4c1632f67c4b736d68ca93669aeab6de59cf7a06d038bfc8a32dcf37e7828d2",
+    "source_manifest_sha256": "24caa91a13b86d3002758125daa02386a078fd45ab54e9a0b5da2c95b0007230"
+  },
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "full_task_qualified": false,
+  "review_frame_ids": "request file -> builder, builder -> API store, API store -> review service, review service -> request file. Journal rows for effects are receipt commit, domain start, domain end and reply commit, zero based.",
+  "cases": [
+    {
+      "case": "abc",
+      "effects": 6,
+      "epf_observations": 2356,
+      "journal_sha256": "5ed94fb91ec549d2df56a2bbe600eb1c534a67843cd997a66abf006e06655fb4",
+      "audit_sha256": "0ac9a29d62460e55c007240fa2f570e6b7e6b2103a4db6132ea96d4793c581f5",
+      "result_sha256": "7133fc3d8a278acf4dc6504d6a55887a9fa2ea4efe5cf51f8564ecfe2f6f3f98",
+      "returned_review_right_frame": 436
+    },
+    {
+      "case": "acb",
+      "effects": 6,
+      "epf_observations": 2356,
+      "journal_sha256": "c78ad7ae24724c532ddd3370d0b009fc83eb79a24cb62b16f6432562960744b6",
+      "audit_sha256": "fed7d294dada53a9338c15bfbec32bfb18474e46120dacbc446625ff4f8f552d",
+      "result_sha256": "c9688a000213b6da151fb71d4767bb4f199f7d39b6303b579adf33b092355ea4",
+      "returned_review_right_frame": 436
+    },
+    {
+      "case": "bac",
+      "effects": 6,
+      "epf_observations": 2356,
+      "journal_sha256": "4fde81e625bcf968ce5e015b75147b53e3b6cbc3cdd02ebe83b1e723587d1ff7",
+      "audit_sha256": "4c608b47cf77e494737648393fa06fa18de82de4b36f093502c0f7b3bf07826c",
+      "result_sha256": "54d8108169d466f10de4d3cc3d0e29e81bb523b905e03b278ebb06cda7ec57fc",
+      "returned_review_right_frame": 436
+    },
+    {
+      "case": "bca",
+      "effects": 6,
+      "epf_observations": 2356,
+      "journal_sha256": "0b3ebd0104e304ed2d58d9b61905c82bda5de7bef05c31b10786b5acbf93af5a",
+      "audit_sha256": "267930f3aa2fa128966c30248b19bd1066b54501c2a3c3883d5e5301a0f6baf0",
+      "result_sha256": "ff3109d3d064ad35fcce28c6c8d7fe04bbce95f7806a606881199cc2dbf4ff19",
+      "returned_review_right_frame": 436
+    },
+    {
+      "case": "cab",
+      "effects": 6,
+      "epf_observations": 2356,
+      "journal_sha256": "7bc0ee362d15dbb2dc2de556c2fc8fff1b0812ec7f6f7cef9e53f277412129e1",
+      "audit_sha256": "baa54d2c55be7f57a535b1297ac85d7ddec8890353291fd0683b74ee125d543f",
+      "result_sha256": "7758740fe0bfeee95ac9f7fce59b0799bcfd385e23a5a24877c18e586daeffd2",
+      "returned_review_right_frame": 436
+    },
+    {
+      "case": "cba",
+      "effects": 6,
+      "epf_observations": 2356,
+      "journal_sha256": "73d0b306514221ad3e01cc0744fd64cb3d433ec820e7e6658802f8760e378e81",
+      "audit_sha256": "cc38bcffdf7efde46325e6404f017e46db57a690e1d664c88c8993d65a9be11b",
+      "result_sha256": "faa2a3d47ae54bc822829e4588456c57423583d791be539c1b289c091fefd494",
+      "returned_review_right_frame": 436
+    },
+    {
+      "case": "concurrent",
+      "effects": 6,
+      "epf_observations": 2356,
+      "journal_sha256": "e35a2e191bebcbae70238fbec68e2b39b9a9102bac38bbef6b5a67d86ec90860",
+      "audit_sha256": "131173013f1fbd2d6b2a6f25c19591202bbd501d875665c7ad7f5c8b34fdbb07",
+      "result_sha256": "cfe41296743a47a0657f7f67d79b10c35f5dc60b17aef92fcc303796b8c91914",
+      "returned_review_right_frame": 436
+    },
+    {
+      "case": "edit-between-builds",
+      "effects": 6,
+      "epf_observations": 2317,
+      "journal_sha256": "88b08bfb6365860f3c99b4659934d0ccbff083d52f622b35fef6aa9cd7020e17",
+      "audit_sha256": "c9e8ffc8287f3944a2cf4d54c0a3e31f4320e65e9bc5b4378f5f6f576e5654dd",
+      "result_sha256": "f7e18aeb3dafd83c3f398eede030ac76ab3ee193dc4a9d15696d0a12da9cd456",
+      "returned_review_right_frame": 428
+    },
+    {
+      "case": "no-edits",
+      "effects": 3,
+      "epf_observations": 1491,
+      "journal_sha256": "ecb2929db5e71ddef8ed4ba5eb1c238cbc382ea9900c73600be8005712f2dfd1",
+      "audit_sha256": "7f7616625556694186684e16b9547385600bba4a97f35e3c5c205b9e81d5b33a",
+      "result_sha256": "73d3c2c5b1db127c98ef6c950a2c06e4512a48868a2c1bb3d95012629c1c6dd4",
+      "returned_review_right_frame": 275
+    },
+    {
+      "case": "review-rejected",
+      "effects": 8,
+      "epf_observations": 3377,
+      "journal_sha256": "ccefeb3bd72d98d01afdc20730677dc802d6c867231555db74af35ec9c6540b3",
+      "audit_sha256": "1603d75b0f5423a2e804bd528bdb05e0021a412fe4489605211f2e19fdf2340a",
+      "result_sha256": "3fa7f1f13b2163f9b76d7fadeb72e44083ab0bdd3f3cb67ce8cbec27fa7a3c30",
+      "returned_review_right_frame": 628,
+      "attempts": [
+        {
+          "frame_ids": [
+            71,
+            73,
+            74,
+            76
+          ],
+          "outcome": "unavailable_inputs"
+        },
+        {
+          "frame_ids": [
+            184,
+            186,
+            189,
+            191
+          ],
+          "outcome": "unavailable_inputs"
+        },
+        {
+          "frame_ids": [
+            255,
+            257,
+            260,
+            266
+          ],
+          "outcome": "changes_requested",
+          "effect_receipt": 4,
+          "subject": {
+            "api": {
+              "endpoint": "service_a_api",
+              "method": "GET"
+            },
+            "build": 2
+          },
+          "journal_rows": [
+            1692,
+            1695,
+            1727,
+            1733
+          ]
+        },
+        {
+          "frame_ids": [
+            287,
+            289,
+            290,
+            292
+          ],
+          "outcome": "rework_required"
+        },
+        {
+          "frame_ids": [
+            350,
+            352,
+            353,
+            355
+          ],
+          "outcome": "unavailable_inputs"
+        },
+        {
+          "frame_ids": [
+            407,
+            409,
+            412,
+            414
+          ],
+          "outcome": "stale_subject"
+        },
+        {
+          "frame_ids": [
+            464,
+            466,
+            467,
+            469
+          ],
+          "outcome": "stale_subject"
+        },
+        {
+          "frame_ids": [
+            602,
+            604,
+            605,
+            613
+          ],
+          "outcome": "reviewed",
+          "effect_receipt": 8,
+          "subject": {
+            "api": {
+              "endpoint": "service_a_api",
+              "method": "POST"
+            },
+            "build": 7
+          },
+          "journal_rows": [
+            3925,
+            3928,
+            3973,
+            3979
+          ]
+        }
+      ],
+      "edit_completed_during_first_review": false,
+      "second_review_after_other_four_guests_exited": true
+    },
+    {
+      "case": "review-while-editing",
+      "effects": 8,
+      "epf_observations": 3227,
+      "journal_sha256": "35cc8fddc41d5010afd909ef8f8baec2e6a96402d4860726c7e844985cbce3ca",
+      "audit_sha256": "1c5eacfc7213019e10af578a21750de9fe663890d7395e27aab66904ba328042",
+      "result_sha256": "213e967c4505e1f926dd7ccc88edf1e5a1c1323db87bd46abfbe3b68be19b3ca",
+      "returned_review_right_frame": 600,
+      "attempts": [
+        {
+          "frame_ids": [
+            71,
+            73,
+            74,
+            76
+          ],
+          "outcome": "unavailable_inputs"
+        },
+        {
+          "frame_ids": [
+            184,
+            186,
+            189,
+            191
+          ],
+          "outcome": "unavailable_inputs"
+        },
+        {
+          "frame_ids": [
+            255,
+            257,
+            260,
+            301
+          ],
+          "outcome": "reviewed",
+          "effect_receipt": 4,
+          "subject": {
+            "api": {
+              "endpoint": "service_a_api",
+              "method": "GET"
+            },
+            "build": 2
+          },
+          "journal_rows": [
+            1692,
+            1695,
+            1953,
+            1959
+          ]
+        },
+        {
+          "frame_ids": [
+            322,
+            324,
+            325,
+            327
+          ],
+          "outcome": "unavailable_inputs"
+        },
+        {
+          "frame_ids": [
+            379,
+            381,
+            382,
+            384
+          ],
+          "outcome": "stale_subject"
+        },
+        {
+          "frame_ids": [
+            436,
+            438,
+            441,
+            443
+          ],
+          "outcome": "stale_subject"
+        },
+        {
+          "frame_ids": [
+            574,
+            576,
+            577,
+            585
+          ],
+          "outcome": "reviewed",
+          "effect_receipt": 8,
+          "subject": {
+            "api": {
+              "endpoint": "service_a_api",
+              "method": "POST"
+            },
+            "build": 7
+          },
+          "journal_rows": [
+            3745,
+            3748,
+            3793,
+            3799
+          ]
+        }
+      ],
+      "edit_completed_during_first_review": true,
+      "second_review_after_other_four_guests_exited": true
+    },
+    {
+      "case": "ui-exits-before-edits",
+      "effects": 6,
+      "epf_observations": 2306,
+      "journal_sha256": "bca4b843ca9276834f09f559b1c4303dd2228fdb937e4f07a0691c0cb44344e2",
+      "audit_sha256": "25a294a80ba3b2fff655e0771967081ff66903f0dd4b06a97329557813bdbc2e",
+      "result_sha256": "99e9f31360f56873af20ca0e3b89291bd5ce861b88cc9ff75bf95e2327e025ea",
+      "returned_review_right_frame": 426
+    }
+  ],
+  "total_effects": 73,
+  "total_epf_observations": 29210
+}

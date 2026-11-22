@@ -43,7 +43,13 @@ pub(super) const REVIEW_VM: u8 = 22;
 pub(super) const REVIEW_IO: u8 = 23;
 pub(super) const REVIEW_DATA: u8 = 24;
 
-pub(super) struct Arguments<const ROLE: u8>(Vec<u8>);
+pub(super) const REVIEW_SERVICE: u8 = 25;
+pub(super) const CANDIDATE_FEED: u8 = 26;
+pub(super) const API_FEED: u8 = 27;
+pub(super) const REVIEW_REQUEST: u8 = 28;
+pub(super) const REQUEST_DATA: u8 = 29;
+
+pub(super) struct Arguments<const ROLE: u8>(pub(super) Vec<u8>);
 
 impl<const ROLE: u8> WireEncode for Arguments<ROLE> {
     fn encode_into(&self, output: &mut [u8]) -> Result<usize, CodecError> {
@@ -60,6 +66,35 @@ impl<const ROLE: u8> WirePayload for Arguments<ROLE> {
     fn validate_payload(input: Payload<'_>) -> Result<(), CodecError> {
         let value: serde_json::Value =
             serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
+        if ROLE == REVIEW_REQUEST || ROLE == REVIEW_SERVICE {
+            let (args, subject) = if ROLE == REVIEW_SERVICE {
+                (&value["arguments"], value.get("subject"))
+            } else {
+                (&value, value.get("subject"))
+            };
+            let valid_subject = |s: &serde_json::Value| {
+                s.as_object().is_some_and(|o| o.len() == 2)
+                    && s["build"].as_u64().is_some_and(|id| id > 0)
+                    && s["api"].as_object().is_some_and(|o| o.len() == 2)
+                    && s["api"]["endpoint"] == "service_a_api"
+                    && s["api"]["method"].as_str().is_some_and(|m| !m.is_empty())
+            };
+            let fields = args.as_object().ok_or(CodecError::Malformed)?;
+            let valid = args["pr_id"] == "service_a"
+                && if ROLE == REVIEW_SERVICE {
+                    value.as_object().is_some_and(|o| o.len() == 2)
+                        && fields.len() == 1
+                        && subject.is_some_and(valid_subject)
+                } else {
+                    fields.keys().all(|k| k == "pr_id" || k == "subject")
+                        && subject.is_none_or(valid_subject)
+                };
+            return if valid {
+                Ok(())
+            } else {
+                Err(CodecError::Malformed)
+            };
+        }
         let (field, target) = match ROLE {
             DATABASE => ("migration_name", "shared_db_schema"),
             A_FILE => ("component", "service_a_user_mgmt"),
@@ -86,6 +121,17 @@ impl SimulatorOperation for Arguments<A_FILE> {
     const RPC: (&'static str, &'static str) = ("BACKEND_A", "implement_backend");
 }
 
+impl SimulatorOperation for Arguments<REVIEW_SERVICE> {
+    const RPC: (&'static str, &'static str) = ("REVIEWER", "code_review");
+    const ARGUMENT_FIELD: Option<&'static str> = Some("arguments");
+}
+
+pub(super) type Review = g::Msg<50, Arguments<REVIEW_REQUEST>>;
+pub(super) type ReviewBuild<'a> = g::Msg<51, &'a [u8]>;
+pub(super) type ReviewSubject = g::Msg<52, Arguments<REVIEW_SERVICE>>;
+pub(super) type Unavailable<'a> = g::Msg<53, &'a [u8]>;
+pub(super) type Sampled = g::Msg<54, ()>;
+pub(super) type Reviewed<'a> = g::Msg<55, &'a [u8]>;
 pub(super) type Migrate = g::Msg<1, Arguments<DATABASE>>;
 pub(super) type Migrated<'a> = g::Msg<2, &'a [u8]>;
 pub(super) type SchemaReady<'a> = g::Msg<3, &'a [u8]>;
@@ -158,6 +204,7 @@ pub(super) type Defined<'a, const FILE: u8> = g::Msg<FILE, &'a [u8]>;
 pub(super) const A_CLOSED: u8 = 32;
 pub(super) const B_CLOSED: u8 = 33;
 pub(super) const UI_CLOSED: u8 = 34;
+pub(super) const BUILD_CLOSED: u8 = 35;
 pub(super) type Closed<const LABEL: u8> = g::Msg<LABEL, ()>;
 
 const fn operation(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
@@ -187,7 +234,7 @@ pub(super) const A_FILES: [ChoreoFsObject<'static>; 3] = [
 ];
 pub(super) const EDIT_FILES: [ChoreoFsObject<'static>; 1] = [operation(b"service/define_api", 4)];
 
-pub(super) const REVIEW_FILES: [ChoreoFsObject<'static>; 2] = [
+pub(super) const REVIEW_FILES: [ChoreoFsObject<'static>; 3] = [
     ChoreoFsObject::readable(
         b"service/candidate/service_a",
         ObjectId(4),
@@ -202,6 +249,7 @@ pub(super) const REVIEW_FILES: [ChoreoFsObject<'static>; 2] = [
         b"",
         FdBinding::read(FdReadRow::Base),
     ),
+    operation(b"service/code_review/service_a", 6),
 ];
 
 fn editor_io<const FILE: u8, const DATA: u8, const VM: u8, const IO: u8, const END: u8>()
@@ -230,7 +278,7 @@ pub(super) fn global() -> impl Projectable {
         g::send::<A_FILE, BUILDER_A, Implement>(),
         g::par(
             g::send::<BUILDER_A, A_FILE, Implemented>(),
-            g::send::<BUILDER_A, REVIEW_FILE, Candidate>(),
+            g::send::<CANDIDATE_FEED, REVIEW_FILE, Candidate>(),
         ),
     );
     let prepare = g::seq(
@@ -256,12 +304,12 @@ pub(super) fn global() -> impl Projectable {
         ),
         g::par(
             g::send::<API_STORE, API_GATEWAY, Stored>(),
-            g::send::<API_STORE, REVIEW_FILE, ApiRevision>(),
+            g::send::<API_FEED, REVIEW_FILE, ApiRevision>(),
         ),
     );
     let retire = g::seq(
         g::send::<API_GATEWAY, API_STORE, Closed<API_STORE>>(),
-        g::send::<API_STORE, REVIEW_FILE, ApiRevision>(),
+        g::send::<API_FEED, REVIEW_FILE, ApiRevision>(),
     );
     let edits = g::route(g::seq(write.roll(), retire), retire);
     let db_exit = g::send::<DATABASE, DB_DATA, FileExit>();
@@ -279,6 +327,41 @@ pub(super) fn global() -> impl Projectable {
             g::send::<REVIEW_VM, REVIEW_IO, Exit>(),
         ),
     );
+    let request_exit = g::send::<REVIEW_REQUEST, REQUEST_DATA, FileExit>();
+    let request_io = g::route(
+        g::seq(
+            file_metadata::<REVIEW_REQUEST, REQUEST_DATA>().roll(),
+            request_exit,
+        ),
+        request_exit,
+    );
+    let review = g::seq(
+        g::send::<REVIEW_REQUEST, BUILDER_A, Review>(),
+        g::seq(
+            g::send::<BUILDER_A, API_STORE, ReviewBuild>(),
+            g::seq(
+                g::route(
+                    g::send::<API_STORE, REVIEW_SERVICE, ReviewSubject>(),
+                    g::send::<API_STORE, REVIEW_SERVICE, Unavailable>(),
+                ),
+                g::par(
+                    g::seq(
+                        g::send::<REVIEW_SERVICE, API_STORE, Sampled>(),
+                        g::send::<API_STORE, BUILDER_A, Sampled>(),
+                    ),
+                    g::send::<REVIEW_SERVICE, REVIEW_REQUEST, Reviewed>(),
+                ),
+            ),
+        ),
+    );
+    let review_end = g::seq(
+        g::send::<REVIEW_REQUEST, BUILDER_A, Closed<REVIEW_SERVICE>>(),
+        g::seq(
+            g::send::<BUILDER_A, API_STORE, Closed<REVIEW_SERVICE>>(),
+            g::send::<API_STORE, REVIEW_SERVICE, Closed<REVIEW_SERVICE>>(),
+        ),
+    );
+    let reviews = g::route(g::seq(review.roll(), review_end), review_end);
     let guests = g::par(
         g::par(
             g::par(
@@ -308,38 +391,54 @@ pub(super) fn global() -> impl Projectable {
             g::send::<UI_DATA, UI_VM, Loan<UI_FILE>>(),
         ),
     );
+    let publishers = g::par(
+        g::send::<REVIEW_DATA, BUILDER_A, Loan<CANDIDATE_FEED>>(),
+        g::send::<REVIEW_DATA, API_STORE, Loan<API_FEED>>(),
+    );
     g::seq(
-        g::par(
-            g::par(
-                grants,
-                g::send::<REVIEW_DATA, REVIEW_VM, Loan<REVIEW_FILE>>(),
-            ),
-            g::send::<API_STORE, GATEWAY_OWNER, Loan<API_GATEWAY>>(),
-        ),
+        publishers,
         g::seq(
             g::par(
-                g::par(edits, review_io),
-                g::seq(
-                    g::par(guests, prepare),
+                g::par(
+                    grants,
                     g::seq(
-                        g::par(
-                            g::send::<A_VM, A_DATA, Loan<A_FILE>>(),
+                        g::send::<REVIEW_DATA, REVIEW_VM, Loan<REVIEW_FILE>>(),
+                        g::send::<REQUEST_DATA, REVIEW_VM, Loan<REVIEW_REQUEST>>(),
+                    ),
+                ),
+                g::send::<API_STORE, GATEWAY_OWNER, Loan<API_GATEWAY>>(),
+            ),
+            g::seq(
+                g::par(
+                    g::par(edits, g::par(review_io, g::par(request_io, reviews))),
+                    g::seq(
+                        g::par(guests, prepare),
+                        g::seq(
                             g::par(
-                                g::send::<B_VM, A_DATA, Loan<B_FILE>>(),
-                                g::send::<UI_VM, A_DATA, Loan<UI_FILE>>(),
+                                g::send::<A_VM, A_DATA, Loan<A_FILE>>(),
+                                g::par(
+                                    g::send::<B_VM, A_DATA, Loan<B_FILE>>(),
+                                    g::send::<UI_VM, A_DATA, Loan<UI_FILE>>(),
+                                ),
                             ),
-                        ),
-                        g::par(
-                            g::send::<A_DATA, GATEWAY_OWNER, Closed<GATEWAY_OWNER>>(),
-                            g::seq(
-                                g::send::<A_DATA, BUILDER_A, Closed<BUILDER_A>>(),
-                                g::send::<BUILDER_A, REVIEW_FILE, Candidate>(),
+                            g::par(
+                                g::send::<A_DATA, GATEWAY_OWNER, Closed<GATEWAY_OWNER>>(),
+                                g::seq(
+                                    g::send::<A_DATA, BUILDER_A, Closed<BUILD_CLOSED>>(),
+                                    g::send::<CANDIDATE_FEED, REVIEW_FILE, Candidate>(),
+                                ),
                             ),
                         ),
                     ),
                 ),
+                g::par(
+                    g::send::<GATEWAY_OWNER, API_STORE, Loan<API_GATEWAY>>(),
+                    g::seq(
+                        g::send::<REVIEW_VM, REQUEST_DATA, Loan<REVIEW_REQUEST>>(),
+                        g::send::<REQUEST_DATA, BUILDER_A, Closed<REQUEST_DATA>>(),
+                    ),
+                ),
             ),
-            g::send::<GATEWAY_OWNER, API_STORE, Loan<API_GATEWAY>>(),
         ),
     )
 }

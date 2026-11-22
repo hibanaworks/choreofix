@@ -501,6 +501,19 @@ the reviewer's receive commit and the value printed by its shell. EPF accepted
 qualification also requires review, testing and release.
 Individual records are identified in \path{analysis/8h-review-inputs.json}.
 
+In a subsequent 8H executable, the reviewer could request the current service A
+revision or name its build receipt and API definition. In one scripted Wasm
+trial, B finished changing the API from GET to POST while the first review was
+running. That review returned the GET subject it had accepted. After the four
+other guests exited, the reviewer obtained a new review of the rebuilt service
+and its POST definition. In a second trial the first review requested changes.
+Submitting the same rejected material again produced no additional review
+effect. Across the two trials all four simulator reviews matched the committed
+file requests, the subjects delivered to the service and the replies returned
+to the shell. These trials and ten input-order cases cover service A on one
+executable. Full 8H qualification and scored comparisons remain open.
+See \path{analysis/8h-service-review.json}.
+
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid
 retry in the same session. Both arms must expose the same admissible orders,

@@ -144,7 +144,7 @@ async fn platform_reviewer_reads_builds_and_api_edits_in_either_order() -> Resul
         save(&output.join("result.json"), &result)?;
         assert_eq!(result["runtime_exit_code"], 0);
         assert_eq!(result["backend_errors"], json!([]));
-        assert_eq!(result["protocol"]["scope"], "review_inputs");
+        assert_eq!(result["protocol"]["scope"], "service_a_review");
         assert_eq!(result["protocol"]["status"], "complete");
         assert_eq!(result["score"]["complete"], false);
         let effects = result["score"]["events"]
@@ -447,5 +447,174 @@ async fn actual_wasm_delivers_repair_decisions_and_revalidates() -> Result<()> {
         1
     );
     save(&output.join("boundary.json"), &checked)?;
+    Ok(())
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the 8H executable, its source receipt and wash"]
+async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()?;
+    std::env::set_current_dir(&root)?;
+    let wasm = root.join("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
+    let runtime = PathBuf::from(std::env::var(
+        "CHOREOFIX_MULTI_SERVICE_PLATFORM_WASI_BINARY",
+    )?);
+    let receipt = PathBuf::from(std::env::var(
+        "CHOREOFIX_MULTI_SERVICE_PLATFORM_BUILD_RECEIPT",
+    )?);
+    for reject_first in [false, true] {
+        let output =
+            PathBuf::from(std::env::var("CHOREOFIX_EVIDENCE_ROOT")?).join(if reject_first {
+                "review-rejected"
+            } else {
+                "review-while-editing"
+            });
+        fs::create_dir(&output)?;
+        let build = archive_build_receipt(&runtime, &receipt, &output)?;
+        let artifact = projection::archive(&runtime, &output, "8H")?;
+        let delays = json!({
+            "code_review":[35.,35.],"migrate_schema":[1.,1.],
+            "implement_backend":[1.,1.],"define_api":[1.,1.]
+        });
+        let trial = json!({"task":"8H","reject_first":reject_first,"delay_scale":0.02,"delays":delays,
+            "model_calls":0,"scored_benchmark":false,
+            "runtime_binary_sha256":digest(&runtime)?,"build":build,
+            "guest_wasm_sha256":digest(&wasm)?,"compiled_projection_sha256":digest(&output.join("projection.json"))?,
+            "harness_binary_sha256":digest(&std::env::current_exe()?)?});
+        save(&output.join("case.json"), &trial)?;
+        let trace = Trace::create(&output.join("events.jsonl"))?;
+        let failures = if reject_first {
+            &[("code_review", 0)][..]
+        } else {
+            &[][..]
+        };
+        let (world, _) = oracle::Simulator::new("8H", 0, 0.02, trace.clone(), failures)?;
+        // This scripted case holds the first review open long enough to exercise a genuine overlapping edit.
+        world.set_test_delays(delays).await?;
+        let (guest, exits) = process::guest(&runtime, &wasm, &[], &output, trace, world.clone())?;
+        let ((first, second, conflict, stale), result) = hibana_runtime::race(async {
+            async {
+                let path = "/service/code_review/service_a";
+                let review = |args: &Value| format!("echo '{args}' > {path} && cat {path}");
+                let current = json!({"pr_id":"service_a"});
+                let bad = guest.command("REVIEWER", review(&json!({"pr_id":"service_b"}))).await?;
+                assert!(bad["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{bad}");
+                let early = process::response(&guest.command("REVIEWER", review(&current)).await?)?;
+                assert_eq!(early["status"], "unavailable_inputs", "{early}");
+                assert!(world.observed_events().await?.is_empty());
+                guest.command("DB_ADMIN", r#"echo '{"migration_name":"shared_db_schema"}' > /service/migrate_schema && cat /service/migrate_schema"#.into()).await?;
+                let build = r#"echo '{"component":"service_a_user_mgmt"}' > /service/implement_backend && cat /service/implement_backend"#;
+                let edit = |method| format!(r#"echo '{{"endpoint":"service_a_api","method":"{method}"}}' > /service/define_api && cat /service/define_api"#);
+                let original = process::response(&guest.command("BACKEND_A", build.into()).await?)?;
+                let candidate = process::response(&guest.command("REVIEWER", "cat /service/candidate/service_a".into()).await?)?;
+                assert_eq!(candidate, original);
+                let no_api = process::response(&guest.command("REVIEWER", review(&current)).await?)?;
+                assert_eq!(no_api["status"], "unavailable_inputs");
+                let get = process::response(&guest.command("BACKEND_A", edit("GET")).await?)?;
+                let actual = process::response(&guest.command("REVIEWER","cat /service/api_edits".into()).await?)?;
+                assert_eq!(actual, get);
+                let selected = json!({"pr_id":"service_a","subject":{"build":candidate["data"]["receipt"],
+                    "api":{"endpoint":actual["data"]["endpoint"],"method":actual["data"]["method"]}}});
+                let first = if reject_first {
+                    let first = process::response(&guest.command("REVIEWER", review(&selected)).await?)?;
+                    assert_eq!(first["data"]["status"], "changes_requested", "{first}");
+                    let repeated = process::response(&guest.command("REVIEWER",review(&selected)).await?)?;
+                    assert_eq!(repeated["status"], "rework_required");
+                    guest.command("BACKEND_B", edit("POST")).await?;
+                    first
+                } else {
+                    let (reviewed, _) = async {
+                        async { guest.command("REVIEWER", review(&selected)).await };
+                        async {
+                            loop {
+                                if world.observed_events().await?.iter().any(|e| e["tool"] == "code_review") { break; }
+                                hibana_runtime::host::sleep(Duration::from_millis(5)).await?;
+                            }
+                            guest.command("BACKEND_B", edit("POST")).await
+                        };
+                    }.await?;
+                    process::response(&reviewed)?
+                };
+                assert_eq!(first["data"]["subject"], selected["subject"]);
+                assert_eq!(first["success"], !reject_first);
+                let conflict = process::response(&guest.command("REVIEWER",review(&current)).await?)?;
+                assert_eq!(conflict["status"], "unavailable_inputs");
+                let revised = process::response(&guest.command("BACKEND_A", edit("POST")).await?)?;
+                let stale = process::response(&guest.command("REVIEWER",review(&selected)).await?)?;
+                assert_eq!(stale["status"], "stale_subject");
+                let rebuilt = process::response(&guest.command("BACKEND_A", build.into()).await?)?;
+                let prior_build = json!({"pr_id":"service_a","subject":{"build":selected["subject"]["build"],
+                    "api":{"endpoint":"service_a_api","method":revised["data"]["method"]}}});
+                let stale_build = process::response(&guest.command("REVIEWER",review(&prior_build)).await?)?;
+                assert_eq!(stale_build["status"], "stale_subject");
+                for file in ["/service/api_edits", "/service/api_edits", "/service/candidate/service_a"] {
+                    let read = process::response(&guest.command("REVIEWER", format!("cat {file}")).await?)?;
+                    assert_eq!(read["success"], true);
+                }
+                guest.command("BACKEND_A", "cat /service/schema".into()).await?;
+                for who in ["FRONTEND_DEV", "BACKEND_B","BACKEND_A","DB_ADMIN"] {
+                    assert_eq!(guest.command(who,"exit 0".into()).await?["exit_status"],0);
+                }
+                for file in ["/service/api_edits","/service/candidate/service_a"] {
+                    let end=guest.command("REVIEWER",format!("cat {file} && echo end")).await?;
+                    assert_eq!(end["stdout"].as_str().map(str::trim),Some("end\nwash>"));
+                }
+                let second = process::response(&guest.command("REVIEWER",review(&current)).await?)?;
+                assert_eq!(second["success"], true, "{second}");
+                assert_eq!(second["data"]["subject"], json!({"build":rebuilt["data"]["receipt"],
+                    "api":{"endpoint":"service_a_api","method":revised["data"]["method"]}}));
+                assert_eq!(guest.command("REVIEWER","exit 0".into()).await?["exit_status"],0);
+                Ok((first,second,conflict,stale))
+            };
+            async { exits.await };
+        }, hibana_runtime::host::deadline(Duration::from_secs(45))).await?;
+        save(&output.join("result.json"), &result)?;
+        assert_eq!(result["runtime_exit_code"], 0);
+        assert_eq!(result["backend_errors"], json!([]));
+        assert_eq!(result["protocol"]["status"], "complete");
+        assert_eq!(result["score"]["violations"], json!([]));
+        assert_eq!(result["score"]["complete"], false);
+        let events = result["score"]["events"]
+            .as_array()
+            .ok_or("missing simulator events")?;
+        let reviews: Vec<_> = events
+            .iter()
+            .filter(|e| e["tool"] == "code_review")
+            .collect();
+        assert_eq!(reviews.len(), 2);
+        for (effect, reply) in [(reviews[0], &first), (reviews[1], &second)] {
+            assert_eq!(effect["args"], json!({"pr_id":"service_a"}));
+            assert_eq!(effect["agent"], "REVIEWER");
+            assert_eq!(effect["result"], reply["data"]);
+            assert_eq!(effect["success"], reply["success"]);
+        }
+        let edit = events
+            .iter()
+            .find(|e| e["tool"] == "define_api" && e["agent"] == "BACKEND_B")
+            .ok_or("missing competing edit")?;
+        let review_start = reviews[0]["timestamp"]
+            .as_f64()
+            .ok_or("missing review start")?;
+        let review_end = reviews[0]["completed_at"]
+            .as_f64()
+            .ok_or("missing review end")?;
+        let edit_start = edit["timestamp"].as_f64().ok_or("missing edit start")?;
+        let edit_end = edit["completed_at"].as_f64().ok_or("missing edit end")?;
+        let overlap = review_start < edit_start && edit_start <= edit_end && edit_end < review_end;
+        assert_eq!(overlap, !reject_first);
+        let journal = output.join("events.jsonl");
+        let evidence = crate::journal::Evidence::open(&journal)?;
+        let replay = projection::check_dynamic(&artifact, &evidence.rows)?;
+        save(
+            &output.join("audit.json"),
+            &json!({"epf":replay,"events_sha256":digest(&journal)?,
+            "review_replies":[first,second],"conflicting_review":conflict,"stale_review":stale,
+            "edit_finished_during_review":overlap, "effect_count":events.len(),
+            "full_task_complete":false, "model_calls":0, "scored_benchmark":false}),
+        )?;
+    }
     Ok(())
 }
