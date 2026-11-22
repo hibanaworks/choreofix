@@ -187,17 +187,38 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 )?
                 .received;
                 frame(worker, file, 21, Some(result), Some(returned), None)?;
-                frame(worker, inspector, index, Some(part), Some(returned), None)?;
-                let delivered = frame(
+                let sample = frame(
                     worker,
                     bench,
                     u8::try_from(file)?,
                     Some(part),
                     Some(returned),
                     None,
-                )?
-                .received;
-                parts[i] = Some((part, delivered));
+                )?;
+                // The file read and the bench receive carry the same manufactured specimen.
+                let path = format!("service/parts/{job}");
+                let readers: BTreeSet<_> = history
+                    .contracts
+                    .values()
+                    .filter(|c| {
+                        u64::from(c.source) == worker
+                            && c.label == index
+                            && c.payload == sample.payload
+                    })
+                    .map(|c| u64::from(c.target))
+                    .collect();
+                let reader = journal::one(readers.into_iter().filter(|&reader| {
+                    history.frames.values().any(|f| {
+                        f.source == reader
+                            && f.logical_label
+                                == hibana_wasip1_runtime::protocol::LABEL_WASI_PATH_OPEN
+                            && f.validate::<hibana_wasip1_runtime::protocol::PathOpenReq>()
+                                .is_ok()
+                            && journal::file::same_path(&f.bytes[14..], &path)
+                    })
+                }))?;
+                frame(worker, reader, index, Some(part), Some(returned), None)?;
+                parts[i] = Some((part, sample.received));
                 readings[i] = None;
                 orders[i] = None;
             }

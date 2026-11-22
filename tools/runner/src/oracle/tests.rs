@@ -2429,6 +2429,8 @@ async fn wash_manufactures_all_six_jobs_on_their_shared_workstations() -> Result
             let batch = matches!(profile, "contended" | "three-rejections");
             let streamed = profile == "dispatch-during-work";
             let same_station = index == 0 && profile == "serial";
+            // The depth-two inspector waited on beta_job_a with two gamma parts available.
+            let probe_before_inspection = profile == "contended" && order == [2, 1, 0];
             let directory = output.join(format!("{index}-{profile}"));
             fs::create_dir(&directory)?;
             let journal = directory.join("events.jsonl");
@@ -2549,7 +2551,12 @@ async fn wash_manufactures_all_six_jobs_on_their_shared_workstations() -> Result
                             let part = shell_json_result(&guest.command(agent, "cat /service/do_job_at_other_station".into()).await?)?;
                             assert_eq!(part["data"]["part"]["job_id"], job);
                             assert_eq!(part["data"]["part"]["attempt"], 1);
-                            let received = shell_json_result(&guest.command("INSPECTOR", format!("cat /service/parts/{job}")).await?)?;
+                            let command = if probe_before_inspection && i == 2 {
+                                format!("dd if=/service/parts/{job} iflag=nonblock")
+                            } else {
+                                format!("cat /service/parts/{job}")
+                            };
+                            let received = shell_json_result(&guest.command("INSPECTOR", command).await?)?;
                             assert_eq!(received, part["data"]["part"]);
                             Ok(())
                         };
@@ -2557,7 +2564,9 @@ async fn wash_manufactures_all_six_jobs_on_their_shared_workstations() -> Result
                             if before & (1 << i) != 0 { submit_other(i).await?; }
                         }
                         for &i in &order {
-                            if before & (1 << i) != 0 { read_other(i).await?; }
+                            if before & (1 << i) != 0 && !(probe_before_inspection && i == 2) {
+                                read_other(i).await?;
+                            }
                         }
                         for &i in &order {
                             let (agent, job, _) = jobs[i];
@@ -2600,6 +2609,14 @@ async fn wash_manufactures_all_six_jobs_on_their_shared_workstations() -> Result
                                 )?;
                                 parts.push((i, part));
                             }
+                            if probe_before_inspection {
+                                let empty = guest.command("INSPECTOR", "dd if=/service/parts/beta_job_a iflag=nonblock".into()).await?;
+                                assert!(empty["stdout"].as_str().is_some_and(|s| s.contains("Resource temporarily unavailable") || s.contains("Permission denied")), "{empty}");
+                                let received = guest.command("INSPECTOR", "dd if=/service/parts/gamma_job_c iflag=nonblock".into()).await?;
+                                let (_, gamma) = parts.iter().find(|(i, _)| *i == 2).ok_or("missing gamma workstation result")?;
+                                assert_eq!(shell_json_result(&received)?, gamma["data"]["part"]);
+                                read_other(2).await?;
+                            }
                             for (i, part) in parts.iter().cycle().skip(1).take(parts.len()) {
                                 let inspected = inspect(*i, part).await?;
                                 if index % 2 == 0 && let Some(order) = disposition(jobs[*i].0, jobs[*i].1, "/service/do_job", &inspected).await? {
@@ -2608,6 +2625,7 @@ async fn wash_manufactures_all_six_jobs_on_their_shared_workstations() -> Result
                                 inspections.push((*i, inspected));
                             }
                             for (i, part) in &parts {
+                                if probe_before_inspection && *i == 2 { continue; }
                                 let job = jobs[*i].1;
                                 let delivered = shell_json_result(&guest.command("INSPECTOR", format!("cat /service/parts/{job}")).await?)?;
                                 assert_eq!(delivered, part["data"]["part"]);

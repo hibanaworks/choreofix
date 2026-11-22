@@ -1,4 +1,22 @@
 {
+  "projected_part_files": {
+    "scripted": {
+      "runtime_sha256": "2614d5839a7e9e2d221e9796c79f0f7275b96e0bc25e8b7afd87e6d57e711791",
+      "source_manifest_sha256": "36863a3a5d67b1eb1876984b1eb1d439cbadcf23ee9d8eba310897926d1ba88c",
+      "build_receipt_sha256": "cb4b9c6444e0c05360db0416aabfe0f32f3577d247a381c7ffdd39b370d3c98e",
+      "test_executable_sha256": "eb525c2258d2ee5f17679a8a10edca0d81299f48ca22650e990a1d8fb3673349",
+      "projection_sha256": "60d517a8c8ff2d65db956294bff77013e11e39d0ca947a80bde70ccb20092e35",
+      "simulator_effects": 522,
+      "epf_records": 248868,
+      "model_calls": 0,
+      "scored_comparisons": 0,
+      "cases_passed": 30,
+      "case_index": "output/verification/11m-projected-part-files-20261122/wasm.json",
+      "case_index_sha256": "9da327f90d033d4063874dcec1dfa93380306b0449be69e90d4a0d4d4107a883",
+      "build_receipt": "output/verification/11m-part-files-attached.UT2UZpzt/compiled/manufacturing-build-receipt.json",
+      "covered_order": "After the gamma operator goes first, the inspector can read both gamma parts from their projected files before a pending beta part. This exercise uses the public Wasm shell."
+    }
+  },
   "runtime_build_receipt": "output/verification/11m-source-20261122/frozen/manufacturing-build-receipt.json",
   "build_receipt_sha256": "3fe77df402035802db1b66c6c25aabd81fc0a0eb7860499eb46481316a615937",
   "runtime_binary_sha256": "2e1fd419eaa7613ccbb2514f0f7020c7a97a93012fd8b95a580c0de11cbaf309",

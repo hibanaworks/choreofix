@@ -28,6 +28,7 @@ const A_TERM: u8 = 12;
 const B_TERM: u8 = 13;
 const C_TERM: u8 = 14;
 const INSPECTOR_VM: u8 = 18;
+const PARTS_FILES: u8 = 51;
 const INSPECTOR_TERM: u8 = 19;
 const INSPECTOR_FILES: u8 = 20;
 const DISPATCHER_VM: u8 = 21;
@@ -188,14 +189,23 @@ pub async fn run(path: &str) -> ShellResult<()> {
         workstation_files(),
         g::par(
             g::seq(
-                g::send::<INSPECTOR_FILES, INSPECTOR_VM, Loan<BENCH>>(),
+                g::seq(
+                    g::send::<PARTS_FILES, INSPECTOR_FILES, Loan<PARTS>>(),
+                    g::send::<INSPECTOR_FILES, INSPECTOR_VM, Loan<BENCH>>(),
+                ),
                 g::send::<INSPECTOR_FILES, INSPECTOR_VM, Loan<INSPECTOR>>(),
             ),
             g::send::<DISPATCHER_FILES, DISPATCHER_VM, Loan<DISPATCHER>>(),
         ),
     );
     let files = g::par(
-        g::par(io, metadata),
+        g::par(
+            g::par(io, metadata),
+            g::seq(
+                file_metadata::<PARTS, PARTS_FILES>().roll(),
+                g::send::<PARTS, PARTS_FILES, FileExit>(),
+            ),
+        ),
         g::par(
             g::par(
                 g::seq(
@@ -251,6 +261,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let cabinet = project::<CABINET>(&global);
     let inspector = project::<INSPECTOR>(&global);
     let bench = project::<BENCH>(&global);
+    let parts = project::<PARTS>(&global);
+    let parts_files = project::<PARTS_FILES>(&global);
     let gauge = project::<GAUGE>(&global);
     let readout = project::<READOUT>(&global);
     let dispatcher = project::<DISPATCHER>(&global);
@@ -298,6 +310,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let gamma_b_files = project::<GAMMA_B_FILES>(&global);
     let roles = [
         ("BENCH", BENCH),
+        ("PARTS", PARTS),
+        ("PARTS_FILES", PARTS_FILES),
         ("GAUGE", GAUGE),
         ("READOUT", READOUT),
         ("ALPHA_MACHINE", ALPHA_MACHINE),
@@ -350,6 +364,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
     .collect::<std::collections::BTreeMap<_, _>>();
     let programs = vec![
         rows(&bench),
+        rows(&parts),
+        rows(&parts_files),
         rows(&gauge),
         rows(&readout),
         rows(&alpha_machine),
@@ -449,6 +465,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             (session, INSPECTOR),
             (session, GAUGE),
             (session, BENCH),
+            (session, PARTS),
             (session, DISPATCHER),
         ],
     );
@@ -463,6 +480,17 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let trial = async {
         let mut inspector_files = rv.enter(session, &inspector_files)?;
         let bench = rv.enter(session, &bench)?;
+        let mut parts_files = rv.enter(session, &parts_files)?;
+        let parts = rv.enter(session, &parts)?;
+        async {
+            file_metadata::run(
+                &mut parts_files,
+                parts,
+                [7, 8, 9].map(|i| INSPECTION_FILES[i]),
+            )
+            .await?;
+        };
+        let part_inbox = inspector_files.recv::<Loan<PARTS>>().await?;
         let readout = rv.enter(session, &readout)?;
         let gauge = rv.enter(session, &gauge)?;
         async {
@@ -556,7 +584,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
         let mut inspector_term = rv.enter(session, &inspector_term)?;
         async {
             inspector_files.send::<Loan<BENCH>>(bench).await?;
-            file_metadata::run(&mut inspector_files, inspector, INSPECTION_FILES).await?;
+            file_metadata::run(
+                &mut inspector_files,
+                inspector,
+                [0, 1, 2, 3, 4, 5, 6, 10, 11, 12].map(|i| INSPECTION_FILES[i]),
+            )
+            .await?;
         };
         async {
             private_io::run(
@@ -579,7 +612,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 [(); 3].map(|_| vec![0; GUEST_MEMORY_BYTES]);
             let [mut check_ba, mut check_gb, mut check_ac] =
                 [(); 3].map(|_| vec![0; GUEST_MEMORY_BYTES]);
-            let parts = ChoreoFsFile::new(INSPECTION_FILES[0], inbox)
+            let parts = ChoreoFsFile::new(INSPECTION_FILES[7], part_inbox)
+                .read_as::<FinishedPart<BETA_JOB_A>>(&mut beta_a)
+                .file(INSPECTION_FILES[8])?
+                .read_as::<FinishedPart<GAMMA_JOB_B>>(&mut gamma_b)
+                .file(INSPECTION_FILES[9])?
+                .read_as::<FinishedPart<ALPHA_JOB_C>>(&mut alpha_c);
+            let inspection = ChoreoFsFile::new(INSPECTION_FILES[0], inbox)
                 .read_as::<FinishedPart<WORKER_A>>(&mut alpha)
                 .file(INSPECTION_FILES[1])?
                 .read_as::<FinishedPart<WORKER_B>>(&mut beta)
@@ -593,25 +632,24 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .write_as::<CheckPart<WORKER_C>>(&mut check_c)
                 .file(INSPECTION_FILES[6])?
                 .read_as::<InspectionResult>(&mut verdict)
-                .file(INSPECTION_FILES[7])?
-                .read_as::<FinishedPart<BETA_JOB_A>>(&mut beta_a)
-                .file(INSPECTION_FILES[8])?
-                .read_as::<FinishedPart<GAMMA_JOB_B>>(&mut gamma_b)
-                .file(INSPECTION_FILES[9])?
-                .read_as::<FinishedPart<ALPHA_JOB_C>>(&mut alpha_c)
                 .file(INSPECTION_FILES[10])?
                 .write_as::<CheckPart<BETA_JOB_A>>(&mut check_ba)
                 .file(INSPECTION_FILES[11])?
                 .write_as::<CheckPart<GAMMA_JOB_B>>(&mut check_gb)
                 .file(INSPECTION_FILES[12])?
                 .write_as::<CheckPart<ALPHA_JOB_C>>(&mut check_ac);
-            let files = ChoreoFsFiles::new(inspector_vm).file(parts)?;
+            let files = ChoreoFsFiles::new(inspector_vm)
+                .file(parts)?
+                .file(inspection)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
             let guest = storage.init(&module, GuestMemory::new(&mut memory), files)?;
             let (exit, files) = guest.run().await?;
             let status = exit.status() as i32;
-            let (mut vm, (parts, ())) = files.into_parts();
+            let (mut vm, (inspection, (parts, ()))) = files.into_parts();
+            async {
+                inspection.into_endpoint().send::<FileExit>(&status).await?;
+            };
             async {
                 parts.into_endpoint().send::<FileExit>(&status).await?;
             };

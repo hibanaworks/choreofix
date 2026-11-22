@@ -44,6 +44,7 @@ pub const GAMMA_JOB_B: u8 = 4;
 pub const INSPECTOR: u8 = 26;
 pub const DISPATCHER: u8 = 27;
 pub const BENCH: u8 = 43;
+pub const PARTS: u8 = 50;
 pub const GAUGE: u8 = 44;
 pub const READOUT: u8 = 45;
 pub const ALPHA_DRIVE: u8 = 46;
@@ -237,7 +238,7 @@ fn workstation<
                     g::send::<DRIVE, MACHINE, JobResult>(),
                     g::seq(
                         g::send::<SERVICE, OWNER, JobLoan<MACHINE>>(),
-                        g::send::<SERVICE, INSPECTOR, FinishedPart<OTHER_JOB>>(),
+                        g::send::<SERVICE, PARTS, FinishedPart<OTHER_JOB>>(),
                     ),
                 ),
             ),
