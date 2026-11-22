@@ -1,28 +1,20 @@
 //! EPF owns execution/custody; this reader checks file bytes and actual effects.
 use crate::journal::file::{FileContents, same_path};
 use crate::journal::{Journal, ScoreMatches};
+use crate::projection::named_id;
 use crate::{evidence::Result, journal};
 use hibana_wasip1_runtime::protocol;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-fn number(value: &Value) -> Result<u64> {
-    value
-        .as_u64()
-        .filter(|n| *n <= 255)
-        .ok_or_else(|| "invalid compiled file field".into())
-}
-
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let compiled = &journal.projection["compiled"];
     let actors = journal.participants;
 
-    let role = |name: &str| number(&compiled["roles"][name]);
-    let label =
-        |name: &str| -> Result<u8> { Ok(u8::try_from(number(&compiled["labels"][name])?)?) };
-    let store = role("STORE")?;
-    let repo = role("REPO")?;
-    let environment = role("TEST_ENV")?;
+    let label = |name| named_id(&compiled["labels"], name);
+    let store = journal.role("STORE")?;
+    let repo = journal.role("REPO")?;
+    let environment = journal.role("TEST_ENV")?;
     let frames = &journal.frames;
     if !journal.simulator_complete || journal.calls.is_empty() {
         return Err("coordination completion or session differs".into());
@@ -64,11 +56,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         {
             return Err("unknown or repeated operation binding".into());
         }
-        let file = number(&binding["file"])?;
-        let metadata = number(&binding["metadata"])?;
-        let control = number(&binding["control"])?;
-        let guest = number(&binding["guest"])?;
-        let fd = u8::try_from(number(&binding["fd"])?)?;
+        let file = u64::from(named_id(binding, "file")?);
+        let metadata = u64::from(named_id(binding, "metadata")?);
+        let control = u64::from(named_id(binding, "control")?);
+        let guest = u64::from(named_id(binding, "guest")?);
+        let fd = named_id(binding, "fd")?;
         let path = binding["path"].as_str().ok_or("operation path")?;
         let agent = binding["agent"].as_str().ok_or("operation agent")?;
         let actor = journal::one(actors.iter().filter(|a| a["agent"] == agent))?;
@@ -344,7 +336,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         if actual_reply.value()? != result || !used_frames.insert(reply_id) {
                             return Err("incoming agreement response differs or is reused".into());
                         }
-                        let backend_file = role("BACKEND_OUTCOME_FILE")?;
+                        let backend_file = journal.role("BACKEND_OUTCOME_FILE")?;
                         let backend_notice = label("BackendResult")?;
                         let (&id, notice) = journal::one(frames.iter().filter(|(id, f)| {
                             f.direction(control, backend_file)
@@ -406,12 +398,12 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     let mut received_result_messages = 0;
     for binding in outcomes {
-        let file = number(&binding["file"])?;
-        let owner = number(&binding["metadata"])?;
-        let guest = number(&binding["guest"])?;
-        let result_label = if owner == role("BACKEND_OUTCOME")? {
+        let file = u64::from(named_id(binding, "file")?);
+        let owner = u64::from(named_id(binding, "metadata")?);
+        let guest = u64::from(named_id(binding, "guest")?);
+        let result_label = if owner == journal.role("BACKEND_OUTCOME")? {
             label("BackendResult")?
-        } else if owner == role("FRONTEND_OUTCOME")? {
+        } else if owner == journal.role("FRONTEND_OUTCOME")? {
             label("FrontendResult")?
         } else {
             return Err("unknown outcome binding".into());
@@ -444,7 +436,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("duplicate outcome binding".into());
         }
     }
-    let tester_file = role("TESTER_FILE")?;
+    let tester_file = journal.role("TESTER_FILE")?;
     for (&id, frame) in frames
         .iter()
         .filter(|(_, f)| f.direction(store, tester_file) && f.logical_label == ready_label)
@@ -461,7 +453,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         ("FRONTEND_VM", "FrontendExit"),
         ("TESTER_VM", "TesterExit"),
     ] {
-        let (vm, status) = (role(vm)?, label(status)?);
+        let (vm, status) = (journal.role(vm)?, label(status)?);
         let (&id, exit) = journal::one(
             frames
                 .iter()

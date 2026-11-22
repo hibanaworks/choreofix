@@ -1,48 +1,19 @@
 //! Scientific input/effect correspondence. EPF alone checks protocol execution.
 use crate::{
     evidence::Result,
-    journal::{self, Call, Frame, Journal, ScoreMatches, one},
+    journal::{self, Call, Journal, ScoreMatches, one, take_json_frame},
 };
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 #[cfg(test)]
 use std::path::Path;
-fn target<'a>(call: &Call<'a>) -> Result<&'a str> {
-    let key = match call.tool {
-        "run_analysis" => "sample",
-        "run_separation" => "material",
-        "run_bioassay" => "compound",
-        _ => return Err("unassigned scientific tool".into()),
-    };
-    call.arguments[key]
-        .as_str()
-        .ok_or_else(|| "scientific target".into())
-}
-fn result<'a>(
-    calls: &'a BTreeMap<u64, Call>,
-    (actor, tool, name): (&str, &str, &str),
-) -> Result<&'a Value> {
-    Ok(one(calls
-        .values()
-        .filter(|c| c.agent == actor && c.tool == tool && target(c).ok() == Some(name)))?
-    .result
-    .1)
-}
-fn frame<'a>(
-    (frames, used): (&'a BTreeMap<u64, Frame<'a>>, &mut BTreeSet<usize>),
-    (from, to, label): (u64, u64, u64),
-    (value, after, before): (&Value, usize, usize),
-) -> Result<&'a Frame<'a>> {
-    let frame = one(frames.values().filter(|f| {
-        f.direction(from, to)
-            && u64::from(f.logical_label) == label
-            && after < f.sent
-            && f.sent < before
-            && !used.contains(&f.sent)
-            && f.value().is_ok_and(|v| v == *value)
-    }))?;
-    used.insert(frame.sent);
-    Ok(frame)
+fn target_key(tool: &str) -> Result<&'static str> {
+    match tool {
+        "run_analysis" => Ok("sample"),
+        "run_separation" => Ok("material"),
+        "run_bioassay" => Ok("compound"),
+        _ => Err("unassigned scientific tool".into()),
+    }
 }
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let compiled = &journal.projection["compiled"];
@@ -60,72 +31,58 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "incomplete laboratory world, extra effects or a physical resource violation".into(),
         );
     }
-    let raw = result(calls, ("CHEMIST", "run_analysis", "raw_materials"))?;
-    let cells = result(calls, ("BIOLOGIST", "run_separation", "cell_cultures"))?;
-    let purified = result(
-        calls,
-        ("CHEMIST", "run_separation", "compound_purification"),
-    )?;
-    let calibrated = result(calls, ("BIOLOGIST", "run_analysis", "fluorescence"))?;
-    let assay = result(
-        calls,
-        ("BIOLOGIST", "run_bioassay", "compound_purification"),
-    )?;
-    let molecular = result(calls, ("ANALYST", "run_analysis", "molecular_detail"))?;
-    let verified = result(calls, ("ANALYST", "run_separation", "verification"))?;
+    let observed = |actor: &str, tool: &str, name: &str| -> Result<&Call> {
+        let key = target_key(tool)?;
+        one(calls
+            .values()
+            .filter(|c| c.agent == actor && c.tool == tool && c.arguments[key] == name))
+    };
+    let raw = observed("CHEMIST", "run_analysis", "raw_materials")?
+        .result
+        .1;
+    let cells = observed("BIOLOGIST", "run_separation", "cell_cultures")?
+        .result
+        .1;
+    let calibrated = observed("BIOLOGIST", "run_analysis", "fluorescence")?
+        .result
+        .1;
+    let purification = observed("CHEMIST", "run_separation", "compound_purification")?;
+    let bioassay = observed("BIOLOGIST", "run_bioassay", "compound_purification")?;
+    let molecular_analysis = observed("ANALYST", "run_analysis", "molecular_detail")?;
+    let verification = observed("ANALYST", "run_separation", "verification")?;
+    let final_validation = observed("CHEMIST", "run_analysis", "final_validation")?;
+    let purified = purification.result.1;
+    let assay = bioassay.result.1;
+    let molecular = molecular_analysis.result.1;
+    let verified = verification.result.1;
     let specimen = json!({"raw":raw,"compound":purified});
     let assay_data = json!({"raw":raw,"compound":purified,"cells":cells,"calibration":calibrated,"bioassay":assay});
     let quality = json!({"assay":assay_data,"molecular":molecular,"verification":verified});
     let mut used = BTreeSet::new();
-    let mut assigned = BTreeSet::new();
     for call in calls.values() {
         let actor = call.agent;
         let tool = call.tool;
-        let name = target(call)?;
         let args = call.arguments;
+        let key = target_key(tool)?;
+        let name = args[key].as_str().ok_or("scientific target")?;
         let original = one(actors.iter().filter(|a| a["agent"] == actor))?;
         if !original["calls"]
             .as_array()
             .ok_or("original assignments")?
             .iter()
-            .any(|c| {
-                if c["tool"] != tool {
-                    return false;
-                }
-                let key = match tool {
-                    "run_analysis" => "sample",
-                    "run_separation" => "material",
-                    _ => "compound",
-                };
-                c["arguments"][key] == args[key]
-            })
-            || !assigned.insert((actor.to_owned(), tool.to_owned(), name.to_owned()))
+            .any(|c| c["tool"] == tool && c["arguments"][key] == name)
         {
-            return Err("unassigned or duplicated scientific effect".into());
+            return Err("unassigned scientific effect".into());
         }
-        let allowed = if tool == "run_bioassay" { 2 } else { 1 };
-        let argument_key = match tool {
-            "run_analysis" => "sample",
-            "run_separation" => "material",
-            _ => "compound",
-        };
         if args.as_object().is_none_or(|a| {
-            a.is_empty()
-                || a.len() > allowed
-                || a.keys().any(|key| {
-                    key != argument_key && !(tool == "run_bioassay" && key == "cell_type")
-                })
+            a.keys()
+                .any(|field| field != key && !(tool == "run_bioassay" && field == "cell_type"))
         }) || (args.get("cell_type").is_some() && !args["cell_type"].is_string())
         {
             return Err("scientific arguments contain invented fields".into());
         }
         let (ended, value) = call.result;
         let data = &value["data"];
-        let key = match tool {
-            "run_analysis" => "sample",
-            "run_separation" => "material",
-            _ => "compound",
-        };
         if value["success"] != true
             || data["scientist"] != actor
             || data[key] != name
@@ -239,21 +196,25 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 return Err("scientific input was not complete before use".into());
             }
         }
-        let admitted = frame(
+        let admitted = take_json_frame(
             (frames, &mut used),
-            (journal.role(file)?, journal.role(native)?, label(request)?),
+            (
+                journal.role(file)?,
+                journal.role(native)?,
+                &[label(request)?],
+            ),
             (args, 0, call.emitted),
         )?;
         if admitted.received >= call.emitted {
             return Err("scientific effect preceded its actual file request receive".into());
         }
         if let (Some(resource), Some(operation)) = (resource, operation) {
-            let received = frame(
+            let received = take_json_frame(
                 (frames, &mut used),
                 (
                     journal.role(native)?,
                     journal.role(resource)?,
-                    label(operation)?,
+                    &[label(operation)?],
                 ),
                 (&packet, admitted.received, call.emitted),
             )?;
@@ -262,22 +223,22 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     "instrument effect preceded its evidence-bearing resource receive".into(),
                 );
             }
-            frame(
+            take_json_frame(
                 (frames, &mut used),
                 (
                     journal.role(resource)?,
                     journal.role(native)?,
-                    label(reply)?,
+                    &[label(reply)?],
                 ),
                 (value, ended, usize::MAX),
             )?;
         }
-        frame(
+        take_json_frame(
             (frames, &mut used),
             (
                 journal.role(native)?,
                 journal.role(file)?,
-                label(file_reply)?,
+                &[label(file_reply)?],
             ),
             (value, ended, usize::MAX),
         )?;
@@ -290,93 +251,44 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("scientific artifact identifies another actual world occurrence".into());
         }
     }
-    let find_call = |(actor, tool, name): (&str, &str, &str)| -> Result<&Call> {
-        one(calls
-            .values()
-            .filter(|c| c.agent == actor && c.tool == tool && target(c).ok() == Some(name)))
-    };
-    let first_quality = find_call(("ANALYST", "run_analysis", "molecular_detail"))?
-        .emitted
-        .min(find_call(("ANALYST", "run_separation", "verification"))?.emitted);
-    for (from, to, message, value, after, before) in [
+    for (edges, value, after, before) in [
         (
-            "CHEMIST",
-            "BIOLOGIST",
-            "Purified",
+            [
+                ("CHEMIST", "BIOLOGIST", "Purified"),
+                ("BIOLOGIST", "BIO_FILE", "Sample"),
+            ],
             &specimen,
-            find_call(("CHEMIST", "run_separation", "compound_purification"))?
-                .ended
-                .0,
-            find_call(("BIOLOGIST", "run_bioassay", "compound_purification"))?.emitted,
+            purification.ended.0,
+            bioassay.emitted,
         ),
         (
-            "BIOLOGIST",
-            "BIO_FILE",
-            "Sample",
-            &specimen,
-            find_call(("CHEMIST", "run_separation", "compound_purification"))?
-                .ended
-                .0,
-            find_call(("BIOLOGIST", "run_bioassay", "compound_purification"))?.emitted,
-        ),
-        (
-            "BIOLOGIST",
-            "ANALYST",
-            "AssayNotice",
+            [
+                ("BIOLOGIST", "ANALYST", "AssayNotice"),
+                ("ANALYST", "ANALYST_FILE", "FileAssay"),
+            ],
             &assay_data,
-            find_call(("BIOLOGIST", "run_bioassay", "compound_purification"))?
-                .ended
-                .0,
-            first_quality,
+            bioassay.ended.0,
+            molecular_analysis.emitted.min(verification.emitted),
         ),
         (
-            "ANALYST",
-            "ANALYST_FILE",
-            "FileAssay",
-            &assay_data,
-            find_call(("BIOLOGIST", "run_bioassay", "compound_purification"))?
-                .ended
-                .0,
-            first_quality,
-        ),
-        (
-            "ANALYST",
-            "CHEMIST",
-            "Quality",
+            [
+                ("ANALYST", "CHEMIST", "Quality"),
+                ("CHEMIST", "CHEM_FILE", "FileQuality"),
+            ],
             &quality,
-            find_call(("ANALYST", "run_analysis", "molecular_detail"))?
-                .ended
-                .0
-                .max(
-                    find_call(("ANALYST", "run_separation", "verification"))?
-                        .ended
-                        .0,
-                ),
-            find_call(("CHEMIST", "run_analysis", "final_validation"))?.emitted,
-        ),
-        (
-            "CHEMIST",
-            "CHEM_FILE",
-            "FileQuality",
-            &quality,
-            find_call(("ANALYST", "run_analysis", "molecular_detail"))?
-                .ended
-                .0
-                .max(
-                    find_call(("ANALYST", "run_separation", "verification"))?
-                        .ended
-                        .0,
-                ),
-            find_call(("CHEMIST", "run_analysis", "final_validation"))?.emitted,
+            molecular_analysis.ended.0.max(verification.ended.0),
+            final_validation.emitted,
         ),
     ] {
-        let material = frame(
-            (frames, &mut used),
-            (journal.role(from)?, journal.role(to)?, label(message)?),
-            (value, after, before),
-        )?;
-        if material.received >= before {
-            return Err("scientific effect used undelivered material".into());
+        for (from, to, message) in edges {
+            let material = take_json_frame(
+                (frames, &mut used),
+                (journal.role(from)?, journal.role(to)?, &[label(message)?]),
+                (value, after, before),
+            )?;
+            if material.received >= before {
+                return Err("scientific effect used undelivered material".into());
+            }
         }
     }
     journal.check_application_data(|_, f| used.contains(&f.sent))?;

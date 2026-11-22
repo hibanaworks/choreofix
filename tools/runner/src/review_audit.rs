@@ -75,10 +75,6 @@ pub(super) fn check_scored_assignment(
     Ok(())
 }
 
-fn role(projection: &Value, name: &str) -> Result<u64> {
-    crate::projection::named_id(&projection["compiled"]["roles"], name).map(u64::from)
-}
-
 /// Review files exchange application data and one kind of terminal status.
 pub(super) fn check_business_frames(journal: &Journal, mut matched: BTreeSet<usize>) -> Result<()> {
     use crate::projection::ProjectedPayload::Wire;
@@ -96,7 +92,7 @@ pub(super) fn check_business_frames(journal: &Journal, mut matched: BTreeSet<usi
         ),
         _ => return Err("expected a review-family trial".into()),
     };
-    let owner = role(journal.projection, owner)?;
+    let owner = journal.role(owner)?;
     for (&id, frame) in journal.application_data() {
         if frame.source == owner
             && frame.logical_label == label
@@ -116,7 +112,6 @@ pub(super) fn check_business_frames(journal: &Journal, mut matched: BTreeSet<usi
 }
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let projection = journal.projection;
     let journal_end = journal.row_count();
     let fixture = journal.fixture();
     if fixture["depth"].as_u64().is_none_or(|d| d > 2) {
@@ -153,7 +148,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         check_scored_assignment(actors, call, call.target()?, score_matches)?;
     }
 
-    let repo = role(projection, "REPO")?;
+    let repo = journal.role("REPO")?;
     let mut checked_json = BTreeSet::new();
     let repository_calls = calls
         .values()
@@ -176,10 +171,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             ("B_FILE", "REVIEW_B", "REVIEW_OWNER_B", "B_REVIEW_FILE")
         };
         let (file, reviewer, owner, review_file) = (
-            role(projection, file)?,
-            role(projection, reviewer)?,
-            role(projection, owner)?,
-            role(projection, review_file)?,
+            journal.role(file)?,
+            journal.role(reviewer)?,
+            journal.role(owner)?,
+            journal.role(review_file)?,
         );
         let (result_at, result) = call.result;
         let next = calls

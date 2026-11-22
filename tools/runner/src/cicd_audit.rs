@@ -1,5 +1,6 @@
 //! EPF checks source execution; this auditor checks actual file/effect data.
 use crate::journal::file::{FileContents, same_path};
+use crate::projection::named_id;
 use crate::{
     evidence::Result,
     journal::{Journal, ScoreMatches, one},
@@ -12,11 +13,6 @@ use std::{
     path::Path,
 };
 
-fn field(v: &Value) -> Result<u64> {
-    v.as_u64()
-        .filter(|v| *v <= 255)
-        .ok_or_else(|| "invalid compiled operation field".into())
-}
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let compiled = &journal.projection["compiled"];
     let fixture = journal.fixture();
@@ -38,13 +34,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut rejected = 0;
     let mut returns = 0;
     for binding in operations {
-        let file = field(&binding["file"])?;
-        let owner = field(&binding["metadata"])?;
-        let control = field(&binding["close"])?;
-        let guest = field(&binding["guest"])?;
-        let resource = field(&binding["resource"])?;
-        let effect_owner = field(&binding["effect_owner"])?;
-        let fd = u8::try_from(field(&binding["fd"])?)?;
+        let file = u64::from(named_id(binding, "file")?);
+        let owner = u64::from(named_id(binding, "metadata")?);
+        let control = u64::from(named_id(binding, "close")?);
+        let guest = u64::from(named_id(binding, "guest")?);
+        let resource = u64::from(named_id(binding, "resource")?);
+        let effect_owner = u64::from(named_id(binding, "effect_owner")?);
+        let fd = named_id(binding, "fd")?;
         let path = binding["path"].as_str().ok_or("file path")?;
         let agent = binding["agent"].as_str().ok_or("agent")?;
         let tool = binding["tool"].as_str().ok_or("tool")?;
@@ -114,9 +110,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     {
                         return Err("accepted input/effect/result differs or is reused".into());
                     }
-                    let intent_label = u8::try_from(field(&binding["intent_label"])?)?;
-                    let request_label = u8::try_from(field(&binding["request_label"])?)?;
-                    let result_label = u8::try_from(field(&binding["result_label"])?)?;
+                    let intent_label = named_id(binding, "intent_label")?;
+                    let request_label = named_id(binding, "request_label")?;
+                    let result_label = named_id(binding, "result_label")?;
                     let intent = one(frames.values().filter(|f| {
                         f.direction(control, effect_owner) && f.logical_label == intent_label
                     }))?;
@@ -169,8 +165,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("file termination differs".into());
         }
     }
-    let role = |name: &str| field(&compiled["roles"][name]);
-    let notice = u8::try_from(field(&compiled["labels"]["Notice"])?)?;
+    let notice = named_id(&compiled["labels"], "Notice")?;
     let mut notices = BTreeSet::new();
     for (source, target, kind, agent) in [
         ("DEV_CLOSE", "DEV_FILE", "compile_result", "DEVELOPER"),
@@ -186,8 +181,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         ),
         ("DEPLOYER", "TEST_FILE", "deployment_complete", "DEPLOYER"),
     ] {
-        let source = role(source)?;
-        let target = role(target)?;
+        let source = journal.role(source)?;
+        let target = journal.role(target)?;
         let (&id, frame) = one(frames
             .iter()
             .filter(|(_, f)| f.direction(source, target) && f.logical_label == notice))?;
@@ -239,12 +234,12 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
             .as_array()
             .ok_or("operation bindings")?;
         let first = one(bindings.iter().filter(|b| b["agent"] == "DEVELOPER"))?;
-        let file = field(&first["file"])?;
-        let control = field(&first["close"])?;
-        let resource = field(&first["resource"])?;
-        let owner = field(&first["effect_owner"])?;
-        let request = field(&first["request_label"])?;
-        let response = field(&first["result_label"])?;
+        let file = u64::from(named_id(first, "file")?);
+        let control = u64::from(named_id(first, "close")?);
+        let resource = u64::from(named_id(first, "resource")?);
+        let owner = u64::from(named_id(first, "effect_owner")?);
+        let request = u64::from(named_id(first, "request_label")?);
+        let response = u64::from(named_id(first, "result_label")?);
         fs::create_dir(output)?;
         let mut results = Vec::new();
         for kind in [
