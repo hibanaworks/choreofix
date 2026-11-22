@@ -3,6 +3,45 @@ use std::collections::BTreeSet;
 
 #[hibana_runtime::main]
 #[test]
+async fn platform_services_and_gateway_access_come_from_the_common_world() -> Result<()> {
+    std::env::set_current_dir(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()?,
+    )?;
+    let directory =
+        std::env::temp_dir().join(format!("choreofix-platform-inputs-{}", std::process::id()));
+    fs::create_dir(&directory)?;
+    let trace = Trace::create(&directory.join("events.jsonl"))?;
+    let (world, fixture) = Simulator::new("8H", 0, 0.0, trace, &[])?;
+    let actors = fixture["fixtures"].as_array().ok_or("8H participants")?;
+    assert_eq!(actors.len(), 7);
+    for actor in actors {
+        assert_eq!(actor["schema"], "shared_db_schema");
+        assert_eq!(actor["services"]["service_b"]["uses"], json!(["service_a"]));
+        assert_eq!(
+            actor["services"]["frontend_dev"]["component"],
+            "platform_ui"
+        );
+        let role = actor["agent"].as_str().ok_or("8H participant")?;
+        let can_edit = actor["operations"]
+            .as_array()
+            .ok_or("8H tools")?
+            .iter()
+            .any(|op| op["name"] == "define_api");
+        assert_eq!(
+            can_edit,
+            matches!(role, "BACKEND_A" | "BACKEND_B" | "FRONTEND_DEV")
+        );
+    }
+    assert!(world.observed_events().await?.is_empty());
+    drop(world);
+    fs::remove_dir_all(directory)?;
+    Ok(())
+}
+
+#[hibana_runtime::main]
+#[test]
 async fn coordination_inputs_come_from_the_actual_world_data() -> Result<()> {
     std::env::set_current_dir(
         Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -434,7 +434,7 @@
     "qualification": "The Endpoint-bound path passes one production-receiver forgery test, three completed Wasm conditions at original depths 0/1/2, and one early-exit case with zero effects. Each completed record passes EPF, exact file/request/effect/result correspondence and common scoring; 3 x 16 record mutants are rejected. After retaining unsafe-deployment observations in the common scorer, unchanged Rust/SDK/runtime/runner evidence was carried forward, with one current-scorer ordinary Wasm case and its 16 mutants added. A fresh three-person Luna xhigh pilot on that final source passes independent run, EPF and effect/score audits: 32.079833 seconds, 386756 inclusive tokens, three effects, seven incoming messages and zero violations. The initial source-bound pilot remains separate. These are unscored finite qualifications, not all-family certification or matched comparisons. Evidence: output/experiments/cicd-direct-projection-20261113/qualification-summary.json."
   },
   "simulator": {
-    "contract": "common-environment-v34",
+    "contract": "common-environment-v35",
     "source": "benchmark",
     "manifest": "benchmark/simulator-manifest.json",
     "base_upstream_revision": "36b4bd108fcd74f7efb17613aebbe3fdf55499a9",
@@ -472,6 +472,7 @@
       "7E",
       "7H",
       "7M",
+      "8H",
       "8M",
       "9E",
       "9M",
@@ -510,6 +511,13 @@
     ],
     "earlier_results": "Earlier qualifications retain their exact recorded simulator source/hash, including intermediate common-environment snapshots. No result is relabeled as another source.",
     "task_revision": "Version 29 scores 16M from completed build, registry, workspace, QA, and deployment occurrences. Unit and QA results name the artifact versions they actually tested; smoke results name the deployment occurrence. Independent component builds, QA suites, and release preparation can be reordered. A real deployment without matching prior evidence retains a violation and cannot be certified after the fact. All methods share these tools, evidence, and resource bindings.",
+    "multi_service_api_world": {
+      "contract": "common-environment-v35",
+      "task": "8H",
+      "source": "benchmark/environments/8H/sim.py",
+      "tests": "benchmark/tests/test_multi_service_platform.py",
+      "scope": "The shared world records actual schema, component, API method, upstream deployment, review, test and cutover inputs. Unsafe deployments and registrations remain visible. Publishing a new backend release invalidates dependent candidates which used the previous one. A failed deployment can be rebuilt and reviewed while its rollback is pending. Frontend specification editing is available to every experimental condition as required by the original RA1 checklist. Completion requires a registered current frontend as well as both registered backends. The tool interface has no operation for decommissioning an old service or for observing the delivery of a rollback alert. Choreography, Wasm, EPF, model and scored trials remain open for 8H."
+    },
     "cross_calibration_world": {
       "task": "15M",
       "contract": "common-environment-v34",

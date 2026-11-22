@@ -53,7 +53,8 @@
       "description": "Define an API contract.",
       "agent_ids": [
         "BACKEND_A",
-        "BACKEND_B"
+        "BACKEND_B",
+        "FRONTEND_DEV"
       ],
       "can_fail": false,
       "parameters": {

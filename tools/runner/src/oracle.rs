@@ -202,6 +202,7 @@ impl Simulator {
                         .collect();
                     inputs.insert(key, json!(entries?));
                 } else if key == "_FORKS"
+                    || (task == "8H" && matches!(key.as_str(), "_SERVICES" | "_SCHEMA"))
                     || (task == "4E"
                         && matches!(key.as_str(), "_API" | "_FEATURES" | "_TEST_SUITE"))
                 {
@@ -254,7 +255,7 @@ impl Simulator {
         let mut inputs = json!(inputs);
         if matches!(
             task,
-            "4H" | "7H" | "8M" | "11M" | "14H" | "15E" | "15M" | "16M"
+            "4H" | "7H" | "8M" | "8H" | "11M" | "14H" | "15E" | "15M" | "16M"
         ) {
             inputs["tool_schemas"] = serde_json::from_slice(&fs::read(
                 source.join(format!("benchmark/descriptions/{task}/tools.json")),
@@ -663,7 +664,7 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
     let family = task.trim_end_matches(['E', 'M', 'H']).parse::<u8>()?;
     let mut actors = Vec::new();
     for agent in metadata["agents"].as_array().ok_or("original agent list")? {
-        if matches!(task, "4H" | "7H" | "8M" | "15E" | "15M") {
+        if matches!(task, "4H" | "7H" | "8M" | "8H" | "15E" | "15M") {
             let name = agent.as_str().ok_or("participant name")?;
             let operations = inputs["tool_schemas"]
                 .as_array()
@@ -690,7 +691,16 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
                     ),
                 )?);
             }
-            actors.push(json!({"agent":agent,"resources":resources,"operations":operations}));
+            let mut actor = json!({"agent":agent,"resources":resources,"operations":operations});
+            if task == "8H" {
+                actor["services"] = json!(
+                    inputs["_SERVICES"]
+                        .as_object()
+                        .ok_or("8H service assignments")?
+                );
+                actor["schema"] = json!(inputs["_SCHEMA"].as_str().ok_or("8H database schema")?);
+            }
+            actors.push(actor);
             continue;
         }
         if matches!(task, "11M" | "16M") {
