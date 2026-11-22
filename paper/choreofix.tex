@@ -581,9 +581,21 @@ a failed test could be retried after an API edit, and replacing A's registered
 release invalidated B's old build. B's developer could leave the shell after
 rebuilding: the tester still ran the suite on the new revision. All six B test
 effects used the same test environment as A. The nineteen scripted Wasm runs
-recorded 196 shared effects and 100,188 EPF observations. B and frontend release
-and live-agent completion remain open for this task.
+recorded 196 shared effects and 100,188 EPF observations.
 See \path{analysis/8h-dependent-tests.json}.
+
+On a subsequent executable, staging a new A release left B free to build
+against the A release still serving requests. Once DevOps registered the new
+A, B's old candidate could no longer be deployed or registered. DevOps could
+still deploy and register the rebuilt B after its developer, reviewer and
+tester had left their shells. A separate trial injected a failed B deployment
+and completed one rollback against its receipt. Across nineteen scripted Wasm
+trials, EPF checked 105,435 observations and the common simulator recorded
+204 effects with zero violations. We matched four B deployments, three
+registrations and one rollback to the corresponding Endpoint receives and
+shell replies. Sixteen further B requests produced no release effect.
+Frontend release, failure notifications and full-task live qualification
+remain open. See \path{analysis/8h-backend-releases.json}.
 
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid

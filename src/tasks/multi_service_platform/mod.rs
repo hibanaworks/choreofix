@@ -84,6 +84,55 @@ fn approved_review(receipt: Option<&Value>, subject: &Value) -> Option<u64> {
         .and_then(|r| r["data"]["receipt"].as_u64())
 }
 
+fn current_test(test: Option<&Value>, validation: &Value) -> Option<u64> {
+    test.filter(|t| {
+        t["success"] == true
+            && t["data"]["status"] == "tests passed"
+            && t["data"]["review"].is_u64()
+            && validation["review"].is_u64()
+            && t["data"]["subject"] == validation["subject"]
+    })
+    .and_then(|t| t["data"]["receipt"].as_u64())
+}
+
+fn stage_refusal(previous: Option<&Value>, build: &Value) -> Option<&'static str> {
+    let data = &previous?["data"];
+    match data["status"].as_str()? {
+        "deploy_failed" => Some("rollback_required"),
+        "rolled back" if build.as_u64() <= data["deployment"].as_u64() => Some("rework_required"),
+        _ => None,
+    }
+}
+
+fn matches_validation(actual: &Value, material: &Value) -> bool {
+    let data = &actual["data"];
+    data["service"] == material["arguments"]["service"]
+        && data["subject"] == material["subject"]
+        && data["test"] == material["test"]
+        && data["review"] == material["review"]
+        && data["receipt"].as_u64().is_some_and(|id| id > 0)
+}
+
+fn publishable(service: &str, validation: &Value, deployment: &Value) -> bool {
+    deployment["success"] == true
+        && deployment["data"]["status"] == "deployed"
+        && deployment["data"]["service"] == service
+        && deployment["data"]["receipt"].is_u64()
+        && deployment["data"]["subject"] == validation["subject"]
+        && deployment["data"]["test"].is_u64()
+        && validation["review"].is_u64()
+        && validation["test"].is_u64()
+}
+
+fn registered(actual: &Value, deployed: &Value) -> bool {
+    actual["success"] == true
+        && actual["data"]["status"] == "registered"
+        && actual["data"]["service"] == deployed["data"]["service"]
+        && actual["data"]["subject"] == deployed["data"]["subject"]
+        && actual["data"]["deployment"] == deployed["data"]["receipt"]
+        && actual["data"]["validated_test"] == deployed["data"]["test"]
+}
+
 #[hibana_runtime::scope]
 pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<()> {
     let session = SessionId::new(SESSION);
@@ -338,6 +387,50 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             store.send::<StageSampled>(&()).await?;
                             continue;
                         }
+                        DeployB::LOGICAL_LABEL => {
+                            let args = decode(branch.recv::<DeployB>().await?.as_bytes())?;
+                            let api = api_revision("service_b_api", &methods_b, 1);
+                            let material = encode(&json!({"arguments":args,"inputs":installed_a,"api":api}))?;
+                            store.send::<StageBInputs>(&material.as_slice()).await?;
+                            store.recv::<StageBSampled>().await?;
+                            continue;
+                        }
+                        InspectRegistrationB::LOGICAL_LABEL => {
+                            let args = decode(branch.recv::<InspectRegistrationB>().await?)?;
+                            let api = api_revision("service_b_api", &methods_b, 1);
+                            let material = encode(&json!({"inputs":installed_a,"api":api}))?;
+                            store.send::<RegistrationBInputs>(&material.as_slice()).await?;
+                            let evidence = decode(store.recv::<DeploymentBReceipt>().await?)?;
+                            let request = store.recv::<PublishB>().await?;
+                            if decode(request.as_bytes())?["arguments"] != args {
+                                return Err(ShellError::message("8H B registration differs from the gateway request"));
+                            }
+                            let deployed = &evidence["deployment"];
+                            let result = if publishable("service_b", &evidence, deployed) {
+                                let reply = simulator.submit(request)?;
+                                store.send::<RegistrationBSampled>(&()).await?;
+                                let actual = reply.await?;
+                                if !registered(&actual, deployed) {
+                                    return Err(ShellError::message("8H B registration installed a different deployment"));
+                                }
+                                actual
+                            } else {
+                                store.send::<RegistrationBSampled>(&()).await?;
+                                json!({"success":false,"status":"no_validated_deployment","service":"service_b"})
+                            };
+                            store.send::<RegistrationBResult>(&encode(&result)?.as_slice()).await?;
+                            continue;
+                        }
+                        <Closed<B_REGISTRY_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<B_REGISTRY_CLOSED>>().await?;
+                            store.send::<Closed<B_REGISTRY_CLOSED>>(&()).await?;
+                            continue;
+                        }
+                        <Closed<B_STAGE_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<B_STAGE_CLOSED>>().await?;
+                            store.send::<Closed<B_STAGE_CLOSED>>(&()).await?;
+                            continue;
+                        }
                         BuildB::LOGICAL_LABEL => {
                             let args = decode(branch.recv::<BuildB>().await?.as_bytes())?;
                             if let Some(inputs) = &installed_a {
@@ -393,17 +486,12 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             if decode(request.as_bytes())? != proposed {
                                 return Err(ShellError::message("8H gateway registration differs from the inspected request"));
                             }
-                            let result = if deployed["success"] == true && deployed["data"]["status"] == "deployed"
-                                && deployed["data"]["service"] == "service_a" && deployed["data"]["receipt"].is_u64()
-                                && deployed["data"]["test"].is_u64() && deployed["data"]["subject"] == subject
-                                && approved.is_some() && evidence["test"].is_u64() && proposed["schema"].is_u64() {
+                            let validation = json!({"subject":subject,"review":approved,"test":evidence["test"]});
+                            let result = if proposed["schema"].is_u64() && publishable("service_a",&validation,deployed) {
                                 let response = simulator.submit(request)?;
                                 store.send::<RegistrationSampled>(&()).await?;
                                 let actual = response.await?;
-                                if actual["success"] != true || actual["data"]["status"] != "registered"
-                                    || actual["data"]["service"] != "service_a" || actual["data"]["subject"] != subject
-                                    || actual["data"]["deployment"] != deployed["data"]["receipt"]
-                                    || actual["data"]["validated_test"] != deployed["data"]["test"] {
+                                if !registered(&actual, deployed) {
                                     return Err(ShellError::message("8H registry installed a different deployment"));
                                 }
                                 installed_a = Some(json!({"schema":proposed["schema"],
@@ -547,6 +635,18 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                 .await?;
                             let reply = gateway.recv::<Stored>().await?;
                             owner.send::<Defined<UI_FILE>>(&reply).await?;
+                        }
+                        RegisterB::LOGICAL_LABEL => {
+                            let args = branch.recv::<RegisterB>().await?.as_bytes().to_vec();
+                            owner.send::<InspectRegistrationB>(&args.as_slice()).await?;
+                            let material = encode(&json!({"arguments":decode(&args)?}))?;
+                            gateway.send::<PublishB>(&Arguments(material)).await?;
+                            let result = gateway.recv::<RegistrationBResult>().await?;
+                            owner.send::<RegisteredB>(&result).await?;
+                        }
+                        <Closed<B_REGISTRY_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<B_REGISTRY_CLOSED>>().await?;
+                            owner.send::<Closed<B_REGISTRY_CLOSED>>(&()).await?;
                         }
                         RegisterBuild::LOGICAL_LABEL => {
                             let material = branch.recv::<RegisterBuild>().await?.to_vec();
@@ -781,13 +881,38 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             branch.recv::<Closed<TEST_LAB>>().await?;
                             continue;
                         }
+                        StageBReview::LOGICAL_LABEL => {
+                            let mut material = decode(branch.recv::<StageBReview>().await?)?;
+                            if let Some(test) = current_test(last_b_test.as_ref(),&material) {
+                                material["test"] = json!(test);
+                                test_lab.send::<ValidatedDeployB>(&Arguments(encode(&material)?)).await?;
+                            } else {
+                                test_lab.send::<UnvalidatedB>(&()).await?;
+                            }
+                            test_lab.recv::<StageBSampled>().await?;
+                            test_lab.send::<StageBSampled>(&()).await?;
+                            continue;
+                        }
+                        RegistrationBSubject::LOGICAL_LABEL => {
+                            let mut material = decode(branch.recv::<RegistrationBSubject>().await?)?;
+                            material["test"] = json!(current_test(last_b_test.as_ref(),&material));
+                            test_lab.send::<RegistrationBTest>(&encode(&material)?.as_slice()).await?;
+                            continue;
+                        }
+                        <Closed<B_REGISTRY_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<B_REGISTRY_CLOSED>>().await?;
+                            test_lab.send::<Closed<B_REGISTRY_CLOSED>>(&()).await?;
+                            continue;
+                        }
+                        <Closed<B_STAGE_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<B_STAGE_CLOSED>>().await?;
+                            test_lab.send::<Closed<B_STAGE_CLOSED>>(&()).await?;
+                            continue;
+                        }
                         DeployReview::LOGICAL_LABEL => {
                             let mut material = decode(branch.recv::<DeployReview>().await?)?;
-                            if let Some(test) = last_test.as_ref().filter(|t| t["success"] == true
-                                && t["data"]["status"] == "tests passed" && t["data"]["review"].is_u64()
-                                && material["review"].is_u64() && t["data"]["subject"] == material["subject"])
-                            {
-                                material["test"] = test["data"]["receipt"].clone();
+                            if let Some(test) = current_test(last_test.as_ref(),&material) {
+                                material["test"] = json!(test);
                                 test_lab.send::<ValidatedDeploy>(&Arguments(encode(&material)?)).await?;
                             } else {
                                 test_lab.send::<Unvalidated>(&()).await?;
@@ -798,10 +923,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         RegistrationSubject::LOGICAL_LABEL => {
                             let current = decode(branch.recv::<RegistrationSubject>().await?)?;
-                            let test = last_test.as_ref().filter(|t| t["success"] == true
-                                && t["data"]["status"] == "tests passed" && t["data"]["review"].is_u64()
-                                && current["review"].is_u64() && t["data"]["subject"] == current["subject"])
-                                .and_then(|t| t["data"]["receipt"].as_u64());
+                            let test = current_test(last_test.as_ref(), &current);
                             test_lab.send::<RegistrationTest>(&encode(&json!(test))?.as_slice()).await?;
                             continue;
                         }
@@ -826,19 +948,24 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 }
                 Ok::<(), ShellError>(())
             };
-            async { file_metadata::run(&mut stage_data, stage_env, [STAGE_FILES[0],STAGE_FILES[1]]).await };
-            async { file_metadata::run(&mut registry_data, registry_file, [STAGE_FILES[2]]).await };
+            async { file_metadata::run(&mut stage_data, stage_env, [STAGE_FILES[0],STAGE_FILES[1],STAGE_FILES[3],STAGE_FILES[4]]).await };
+            async { file_metadata::run(&mut registry_data, registry_file, [STAGE_FILES[2],STAGE_FILES[5]]).await };
             async { private_io::run(&mut ops_io, PrivateFs::new(ops_terminal, bus, &STAGE_FILES)).await };
             async {
                 let stage_env = ops_vm.recv::<Loan<STAGING_ENV>>().await?;
                 let registry_file = ops_vm.recv::<Loan<REGISTRY_FILE>>().await?;
                 let [mut deploy, mut staged, mut rollback, mut rolled] = [();4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let [mut deploy_b, mut staged_b, mut rollback_b, mut rolled_b] = [();4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
                 let stage = ChoreoFsFile::new(STAGE_FILES[0], stage_env)
                     .write_as::<Deploy>(&mut deploy).read_as::<Staged>(&mut staged)
-                    .file(STAGE_FILES[1])?.write_as::<Rollback>(&mut rollback).read_as::<RolledBack>(&mut rolled);
+                    .file(STAGE_FILES[1])?.write_as::<Rollback>(&mut rollback).read_as::<RolledBack>(&mut rolled)
+                    .file(STAGE_FILES[3])?.write_as::<DeployB>(&mut deploy_b).read_as::<StagedB>(&mut staged_b)
+                    .file(STAGE_FILES[4])?.write_as::<RollbackB>(&mut rollback_b).read_as::<RolledBackB>(&mut rolled_b);
                 let [mut register,mut registered] = [();2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let [mut register_b, mut registered_b] = [();2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
                 let registry = ChoreoFsFile::new(STAGE_FILES[2],registry_file)
-                    .write_as::<Register>(&mut register).read_as::<Registered>(&mut registered);
+                    .write_as::<Register>(&mut register).read_as::<Registered>(&mut registered)
+                    .file(STAGE_FILES[5])?.write_as::<RegisterB>(&mut register_b).read_as::<RegisteredB>(&mut registered_b);
                 let files = ChoreoFsFiles::new(ops_vm).file(stage)?.file(registry)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -848,11 +975,13 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 let (mut vm,(registry,(stage,()))) = files.into_parts();
                 let mut registry = registry.into_endpoint();
                 registry.send::<Closed<REGISTRY_FILE>>(&()).await?;
+                registry.send::<Closed<B_REGISTRY_CLOSED>>(&()).await?;
                 registry.send::<FileExit>(&status).await?;
                 let mut stage = stage.into_endpoint();
                 async {
-                    let [mut deploy,mut rollback,mut metadata] = stage.par()?;
+                    let [mut deploy,mut deploy_b,mut rollback,mut metadata] = stage.par()?;
                     async { deploy.send::<Closed<STAGING_SERVICE>>(&()).await?; };
+                    async { deploy_b.send::<Closed<B_STAGE_CLOSED>>(&()).await?; };
                     async { rollback.send::<Closed<STAGING_ENV>>(&()).await?; };
                     async { metadata.send::<FileExit>(&status).await?; };
                     Ok::<(),ShellError>(())
@@ -864,25 +993,77 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             };
             async {
                 let mut last_stage: Option<Value> = None;
+                let mut last_b_stage: Option<Value> = None;
                 loop {
                     let branch = stage.offer().await?;
                     let result = match branch.label() {
+                        ValidatedDeployB::LOGICAL_LABEL => {
+                            let request = branch.recv::<ValidatedDeployB>().await?;
+                            let material = decode(request.as_bytes())?;
+                            let result = if let Some(status) = stage_refusal(last_b_stage.as_ref(), &material["subject"]["build"]) {
+                                stage.send::<StageBSampled>(&()).await?;
+                                json!({"success":false,"status":status,"service":"service_b"})
+                            } else {
+                                let reply = simulator.submit(request)?;
+                                stage.send::<StageBSampled>(&()).await?;
+                                let actual = reply.await?;
+                                if !matches_validation(&actual,&material) {
+                                    return Err(ShellError::message("8H B staging used different validation evidence"));
+                                }
+                                last_b_stage = Some(actual.clone());
+                                actual
+                            };
+                            stage.send::<StagedB>(&encode(&result)?.as_slice()).await?;
+                            continue;
+                        }
+                        UnvalidatedB::LOGICAL_LABEL => {
+                            branch.recv::<UnvalidatedB>().await?;
+                            stage.send::<StageBSampled>(&()).await?;
+                            let result = encode(&json!({"success":false,"status":"unvalidated","service":"service_b"}))?;
+                            stage.send::<StagedB>(&result.as_slice()).await?;
+                            continue;
+                        }
+                        RollbackB::LOGICAL_LABEL => {
+                            let request = branch.recv::<RollbackB>().await?;
+                            let result = if let Some(failed) = last_b_stage.as_ref().filter(|r| r["data"]["status"] == "deploy_failed") {
+                                let actual = simulator.apply(request).await?;
+                                if actual["success"] != true || actual["data"]["service"] != "service_b"
+                                    || actual["data"]["deployment"] != failed["data"]["receipt"] {
+                                    return Err(ShellError::message("8H B rollback removed a different deployment"));
+                                }
+                                last_b_stage = Some(actual.clone());
+                                actual
+                            } else {
+                                json!({"success":false,"status":"no_failed_deployment","service":"service_b"})
+                            };
+                            stage.send::<RolledBackB>(&encode(&result)?.as_slice()).await?;
+                            continue;
+                        }
+                        RegistrationBTest::LOGICAL_LABEL => {
+                            let mut evidence = decode(branch.recv::<RegistrationBTest>().await?)?;
+                            evidence["deployment"] = json!(last_b_stage);
+                            stage.send::<DeploymentBReceipt>(&encode(&evidence)?.as_slice()).await?;
+                            continue;
+                        }
+                        <Closed<B_REGISTRY_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<B_REGISTRY_CLOSED>>().await?;
+                            continue;
+                        }
+                        <Closed<B_STAGE_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<B_STAGE_CLOSED>>().await?;
+                            continue;
+                        }
                         ValidatedDeploy::LOGICAL_LABEL => {
                             let request = branch.recv::<ValidatedDeploy>().await?;
                             let material = decode(request.as_bytes())?;
-                            if last_stage.as_ref().is_some_and(|r| r["data"]["status"] == "deploy_failed") {
+                            if let Some(status) = stage_refusal(last_stage.as_ref(), &material["subject"]["build"]) {
                                 stage.send::<StageSampled>(&()).await?;
-                                json!({"success":false,"status":"rollback_required","service":"service_a"})
-                            } else if last_stage.as_ref().is_some_and(|r| r["data"]["status"] == "rolled back"
-                                && material["subject"]["build"].as_u64() <= r["data"]["deployment"].as_u64()) {
-                                stage.send::<StageSampled>(&()).await?;
-                                json!({"success":false,"status":"rework_required","service":"service_a"})
+                                json!({"success":false,"status":status,"service":"service_a"})
                             } else {
                                 let reply = simulator.submit(request)?;
                                 stage.send::<StageSampled>(&()).await?;
                                 let actual = reply.await?;
-                                if actual["data"]["subject"] != material["subject"] || actual["data"]["test"] != material["test"]
-                                    || actual["data"]["review"] != material["review"] {
+                                if !matches_validation(&actual, &material) {
                                     return Err(ShellError::message("8H staging used different validation evidence"));
                                 }
                                 last_stage = Some(actual.clone());
@@ -992,6 +1173,35 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                 last_review = Some(result);
                             }
                             builder_b.send::<ReviewedB>(&bytes.as_slice()).await?;
+                            continue;
+                        }
+                        StageBInputs::LOGICAL_LABEL => {
+                            let material = decode(branch.recv::<StageBInputs>().await?)?;
+                            let subject = dependent_subject(last_build.as_ref(), &material["inputs"], &material["api"]);
+                            let review = subject.as_ref().and_then(|s| approved_review(last_review.as_ref(), s));
+                            let validation = encode(&json!({"arguments":material["arguments"],"subject":subject,"review":review}))?;
+                            builder_b.send::<StageBReview>(&validation.as_slice()).await?;
+                            builder_b.recv::<StageBSampled>().await?;
+                            builder_b.send::<StageBSampled>(&()).await?;
+                            continue;
+                        }
+                        RegistrationBInputs::LOGICAL_LABEL => {
+                            let material = decode(branch.recv::<RegistrationBInputs>().await?)?;
+                            let subject = dependent_subject(last_build.as_ref(), &material["inputs"], &material["api"]);
+                            let review = subject.as_ref().and_then(|s| approved_review(last_review.as_ref(), s));
+                            let data = encode(&json!({"subject":subject,"review":review}))?;
+                            builder_b.send::<RegistrationBSubject>(&data.as_slice()).await?;
+                            builder_b.recv::<RegistrationBSampled>().await?;
+                            continue;
+                        }
+                        <Closed<B_REGISTRY_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<B_REGISTRY_CLOSED>>().await?;
+                            builder_b.send::<Closed<B_REGISTRY_CLOSED>>(&()).await?;
+                            continue;
+                        }
+                        <Closed<B_STAGE_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<B_STAGE_CLOSED>>().await?;
+                            builder_b.send::<Closed<B_STAGE_CLOSED>>(&()).await?;
                             continue;
                         }
                         TestBInputs::LOGICAL_LABEL => {
