@@ -54,19 +54,12 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     within: Range<usize>,
                     owned: Option<u64>|
      -> Result<(u64, &journal::Frame)> {
-        let from_role = role(from)?;
-        let to_role = role(to)?;
-        let (id, frame) = history
-            .take_receive(&mut used, &within, |f| {
-                f.direction(from_role, to_role)
-                    && f.logical_label == label
-                    && owned
-                        .is_none_or(|role| f.payload.endpoint_role().map(u64::from) == Some(role))
-            })
-            .ok_or_else(|| {
-                format!("missing survey receive {from} -> {to} label {label} in {within:?}")
-            })?;
-        Ok((id, frame))
+        history.take_receive(
+            (role(from)?, role(to)?, &[u64::from(label)]),
+            owned,
+            within,
+            &mut used,
+        )
     };
 
     let metadata: Value = serde_json::from_str(include_str!(

@@ -136,15 +136,12 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let from_id = role(from)?;
         let to_id = role(to)?;
         effect_edges.insert((from_id, to_id, operation_label));
-        let (_, frame) = history
-            .take_receive(&mut used_frames, &within, |f| {
-                f.direction(from_id, to_id) && u64::from(f.logical_label) == operation_label
-            })
-            .ok_or_else(|| {
-                format!(
-                    "no unused 14H receive for {from} -> {to} label {operation_label} in {within:?}"
-                )
-            })?;
+        let (_, frame) = history.take_receive(
+            (from_id, to_id, &[operation_label]),
+            None,
+            within,
+            &mut used_frames,
+        )?;
         Ok(frame)
     };
     let mut sample_units = BTreeSet::new();

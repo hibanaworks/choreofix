@@ -1059,126 +1059,127 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
 }
 pub fn check_mutants(path: &Path, output: &Path) -> Result<(Value, Value)> {
     let evidence = crate::journal::Evidence::open(path)?;
-    let baseline = evidence.audit("13M")?;
-    let (rows, artifact) = (evidence.rows, evidence.projection);
-    let dynamic = &baseline["dynamic_protocol"];
-    let effect = rows
-        .iter()
-        .position(|r| {
-            r["direction"] == "runtime"
-                && r["message"]["type"] == "execute"
-                && r["message"]["arguments"]["sample"] == "final_validation"
-        })
-        .ok_or("actual final effect")?;
-    let id = rows[effect]["message"]["id"].clone();
-    let ended = rows
-        .iter()
-        .position(|r| r["direction"] == "domain_end" && r["message"]["id"] == id)
-        .ok_or("actual final result")?;
-    let score = rows
-        .iter()
-        .position(|r| r["message"]["type"] == "score")
-        .ok_or("world score")?;
-    let contract = crate::projection::contracts(&artifact["compiled"])?;
-    let final_wires = contract
-        .iter()
-        .filter(|(_, h)| h.label == artifact["compiled"]["labels"]["SpecRequest"])
-        .map(|(wire, _)| *wire)
-        .collect::<BTreeSet<_>>();
-    let final_frame = rows
-        .iter()
-        .position(|r| {
-            r["message"]["type"] == "protocol_frame"
-                && r["message"]["frame_label"]
-                    .as_u64()
-                    .is_some_and(|w| final_wires.contains(&(w as u16)))
-                && serde_json::from_value::<Vec<u8>>(r["message"]["payload"].clone())
-                    .ok()
-                    .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-                    .is_some_and(|p| p["arguments"]["sample"] == "final_validation")
-        })
-        .ok_or("actual final resource request")?;
-    let mut reports = Vec::new();
-    for name in [
-        "changed_final_target",
-        "negative_final_result",
-        "stale_final_inputs",
-        "foreign_approval",
-        "missing_resource_request",
-        "missing_actual_trial",
-        "forged_world_receipt",
-        "missing_world_score",
-        "missing_qc_file_request",
-    ] {
-        let mut changed = rows.clone();
-        match name {
-            "changed_final_target" => {
-                changed[effect]["message"]["arguments"]["sample"] = json!("synthesized_compound")
+    evidence.audit_with("13M", |journal, baseline| {
+        let rows = &evidence.rows;
+        let artifact = journal.projection;
+        let effect = rows
+            .iter()
+            .position(|r| {
+                r["direction"] == "runtime"
+                    && r["message"]["type"] == "execute"
+                    && r["message"]["arguments"]["sample"] == "final_validation"
+            })
+            .ok_or("actual final effect")?;
+        let id = rows[effect]["message"]["id"].clone();
+        let ended = rows
+            .iter()
+            .position(|r| r["direction"] == "domain_end" && r["message"]["id"] == id)
+            .ok_or("actual final result")?;
+        let score = rows
+            .iter()
+            .position(|r| r["message"]["type"] == "score")
+            .ok_or("world score")?;
+        let contract = crate::projection::contracts(&artifact["compiled"])?;
+        let final_wires = contract
+            .iter()
+            .filter(|(_, h)| h.label == artifact["compiled"]["labels"]["SpecRequest"])
+            .map(|(wire, _)| *wire)
+            .collect::<BTreeSet<_>>();
+        let final_frame = rows
+            .iter()
+            .position(|r| {
+                r["message"]["type"] == "protocol_frame"
+                    && r["message"]["frame_label"]
+                        .as_u64()
+                        .is_some_and(|w| final_wires.contains(&(w as u16)))
+                    && serde_json::from_value::<Vec<u8>>(r["message"]["payload"].clone())
+                        .ok()
+                        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+                        .is_some_and(|p| p["arguments"]["sample"] == "final_validation")
+            })
+            .ok_or("actual final resource request")?;
+        let mut reports = Vec::new();
+        for name in [
+            "changed_final_target",
+            "negative_final_result",
+            "stale_final_inputs",
+            "foreign_approval",
+            "missing_resource_request",
+            "missing_actual_trial",
+            "forged_world_receipt",
+            "missing_world_score",
+            "missing_qc_file_request",
+        ] {
+            let mut changed = rows.clone();
+            match name {
+                "changed_final_target" => {
+                    changed[effect]["message"]["arguments"]["sample"] = json!("synthesized_compound")
+                }
+                "negative_final_result" => {
+                    changed[ended]["message"]["result"]["success"] = json!(false)
+                }
+                "stale_final_inputs" => {
+                    changed[ended]["message"]["result"]["data"]["inputs"]["bioassay"] = json!(999)
+                }
+                "foreign_approval" => {
+                    let mut packet: Value =
+                        serde_json::from_slice(&serde_json::from_value::<Vec<u8>>(
+                            changed[final_frame]["message"]["payload"].clone(),
+                        )?)?;
+                    packet["quality"]["chemist_qc"]["data"]["artifact_id"] = json!(999);
+                    changed[final_frame]["message"]["payload"] = json!(serde_json::to_vec(&packet)?);
+                }
+                "missing_resource_request" => {
+                    changed.remove(final_frame);
+                }
+                "missing_actual_trial" => {
+                    let at = changed
+                        .iter()
+                        .position(|r| {
+                            r["direction"] == "domain_end" && r["message"]["tool"] == "run_bioassay"
+                        })
+                        .ok_or("actual trial result")?;
+                    changed.remove(at);
+                }
+                "forged_world_receipt" => {
+                    let event = changed[score]["message"]["events"]
+                        .as_array_mut()
+                        .ok_or("world events")?
+                        .iter_mut()
+                        .find(|e| e["args"]["sample"] == "final_validation")
+                        .ok_or("scored final")?;
+                    event["result"]["inputs"]["purification_qc"] = json!(999);
+                }
+                "missing_world_score" => {
+                    changed.remove(score);
+                }
+                "missing_qc_file_request" => {
+                    let wires = contract
+                        .iter()
+                        .filter(|(_, h)| h.label == artifact["compiled"]["labels"]["FileQcChemist"])
+                        .map(|(wire, _)| *wire)
+                        .collect::<BTreeSet<_>>();
+                    let at = changed
+                        .iter()
+                        .rposition(|r| {
+                            r["message"]["type"] == "protocol_frame"
+                                && r["message"]["frame_label"]
+                                    .as_u64()
+                                    .is_some_and(|w| wires.contains(&(w as u16)))
+                        })
+                        .ok_or("QC request occurrence")?;
+                    changed.remove(at);
+                }
+                _ => unreachable!(),
             }
-            "negative_final_result" => {
-                changed[ended]["message"]["result"]["success"] = json!(false)
-            }
-            "stale_final_inputs" => {
-                changed[ended]["message"]["result"]["data"]["inputs"]["bioassay"] = json!(999)
-            }
-            "foreign_approval" => {
-                let mut packet: Value =
-                    serde_json::from_slice(&serde_json::from_value::<Vec<u8>>(
-                        changed[final_frame]["message"]["payload"].clone(),
-                    )?)?;
-                packet["quality"]["chemist_qc"]["data"]["artifact_id"] = json!(999);
-                changed[final_frame]["message"]["payload"] = json!(serde_json::to_vec(&packet)?);
-            }
-            "missing_resource_request" => {
-                changed.remove(final_frame);
-            }
-            "missing_actual_trial" => {
-                let at = changed
-                    .iter()
-                    .position(|r| {
-                        r["direction"] == "domain_end" && r["message"]["tool"] == "run_bioassay"
-                    })
-                    .ok_or("actual trial result")?;
-                changed.remove(at);
-            }
-            "forged_world_receipt" => {
-                let event = changed[score]["message"]["events"]
-                    .as_array_mut()
-                    .ok_or("world events")?
-                    .iter_mut()
-                    .find(|e| e["args"]["sample"] == "final_validation")
-                    .ok_or("scored final")?;
-                event["result"]["inputs"]["purification_qc"] = json!(999);
-            }
-            "missing_world_score" => {
-                changed.remove(score);
-            }
-            "missing_qc_file_request" => {
-                let wires = contract
-                    .iter()
-                    .filter(|(_, h)| h.label == artifact["compiled"]["labels"]["FileQcChemist"])
-                    .map(|(wire, _)| *wire)
-                    .collect::<BTreeSet<_>>();
-                let at = changed
-                    .iter()
-                    .rposition(|r| {
-                        r["message"]["type"] == "protocol_frame"
-                            && r["message"]["frame_label"]
-                                .as_u64()
-                                .is_some_and(|w| wires.contains(&(w as u16)))
-                    })
-                    .ok_or("QC request occurrence")?;
-                changed.remove(at);
-            }
-            _ => unreachable!(),
+            let error = journal.check_changed_rows(&changed)
+                .err()
+                .ok_or_else(|| format!("QC auditor accepted {name}"))?;
+            reports.push(json!({"name":name,"rejected":true,"error":error.to_string()}));
         }
-        let error = crate::journal::check_effects(&changed, &artifact, dynamic)
-            .err()
-            .ok_or_else(|| format!("QC auditor accepted {name}"))?;
-        reports.push(json!({"name":name,"rejected":true,"error":error.to_string()}));
-    }
-    let report = json!({"status":"passed","task":"13M","record_counterexamples":reports,"original_events_sha256":evidence.events_hash,
-  "dynamic_capture_checked_once":true,"runtime_attacks":false,"model_calls":0,"scored_runs":0});
-    crate::evidence::save(output, &report)?;
-    Ok((baseline, report))
+        let report = json!({"status":"passed","task":"13M","record_counterexamples":reports,"original_events_sha256":evidence.events_hash,
+      "dynamic_capture_checked_once":true,"runtime_attacks":false,"model_calls":0,"scored_runs":0});
+        crate::evidence::save(output, &report)?;
+        Ok((baseline, report))
+    })
 }

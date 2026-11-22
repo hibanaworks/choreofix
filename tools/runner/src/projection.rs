@@ -263,6 +263,7 @@ pub fn load(events: &Path) -> Result<(Value, String)> {
 
 /// Associate each transport acceptance with its compiled wire contract.
 /// This checks static membership, not dynamic branch or iteration eligibility.
+#[cfg(test)]
 pub(crate) fn frames(artifact: &Value, rows: &[Value]) -> Result<BTreeMap<u64, WireContract>> {
     Ok(frame_contracts(artifact, rows)?.by_frame)
 }

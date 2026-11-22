@@ -415,25 +415,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if effects
         .last()
         .is_none_or(|last| last["tool"] != "run_integration_tests" || last["success"] != true)
-        || frames.iter().any(|(id, frame)| {
-            [
-                "MigrateSchema",
-                "DefineApi",
-                "ImplementBackend",
-                "ImplementFrontend",
-                "ReviewBackend",
-                "ReviewFrontend",
-                "RunIntegration",
-                "NeedSchema",
-                "RepairDecision",
-            ]
-            .iter()
-            .filter_map(|name| label(name).ok())
-            .any(|entry| u64::from(frame.logical_label) == entry)
-                && !used.contains(id)
-        })
     {
-        return Err("missing terminal result or an unconsumed effect or decision request".into());
+        return Err("missing successful terminal integration result".into());
     }
 
     let mut transfers = Vec::new();
@@ -459,6 +442,21 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
         transfers.push(json!({"resource":resource,"acquired":out,"returned":back}));
     }
+    // The UI may retain its previous inputs during repair. Check each delivered
+    // update against the backend approval that existed when it was sent.
+    let ui_inputs = crate::projection::named_id(&compiled["labels"], "UiInputs")?;
+    let approval = crate::projection::named_id(&compiled["labels"], "BackendApproval")?;
+    let frontend = role("FRONTEND_SERVICE")?;
+    let mut forwarded = BTreeSet::new();
+    for (id, frame) in journal.edge(frontend, role("FRONTEND_FILE")?, ui_inputs) {
+        journal::ReceiptTime::ReceivedBefore(frame.sent).check(
+            journal.edge(role("REVIEW_SERVICE")?, frontend, approval),
+            &mut forwarded,
+            &frame.value()?,
+        )?;
+        used.insert(*id);
+    }
+    journal.check_application_data(|id, _| used.contains(&id))?;
     Ok(json!({
         "status":"passed","task":"8M","depth":fixture["depth"],"domain_calls":effects.len(),
         "effects":effects,"early_migration_requests":early_requests,"resource_transfers":transfers,

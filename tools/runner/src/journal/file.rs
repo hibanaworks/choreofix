@@ -401,7 +401,7 @@ mod tests {
     #[test]
     fn next_receipt_uses_commit_position_and_consumes_each_frame_once() {
         let observed = |label, commit| {
-            let mut item = frame(&[]);
+            let mut item = frame(b"null");
             item.logical_label = label;
             item.received = commit;
             item
@@ -422,15 +422,44 @@ mod tests {
             ]),
         };
         let mut used = Default::default();
+        let edge = (0, 0, &[7_u64][..]);
         let label = |f: &Frame| f.logical_label == 7;
-        assert!(journal.take_receive(&mut used, &(0..4), label).is_none());
+        assert!(journal.take_receive(edge, None, 0..4, &mut used).is_err());
         assert_eq!(
-            journal.take_receive(&mut used, &(4..10), label).unwrap().0,
+            journal
+                .take_receive(edge, None, 4..10, &mut used)
+                .unwrap()
+                .0,
             8
         );
-        assert!(journal.take_receive(&mut used, &(4..9), label).is_none());
+        assert!(journal.take_receive(edge, None, 4..9, &mut used).is_err());
         // The selector requiring uniqueness in the entire journal still sees two.
-        assert!(journal.take_only(&mut used, label).is_err());
+        use crate::journal::ReceiptTime::ReceivedBefore;
+        assert!(
+            ReceivedBefore(5)
+                .check_only(journal.edge(0, 0, 7), &mut used, &Value::Null)
+                .is_err()
+        );
+        assert!(
+            ReceivedBefore(3)
+                .check_only(journal.edge(0, 0, 6), &mut used, &Value::Null)
+                .is_err()
+        );
+        assert!(
+            ReceivedBefore(4)
+                .check_only(journal.edge(0, 0, 6), &mut used, &Value::Null)
+                .is_ok()
+        );
+        assert!(
+            ReceivedBefore(4)
+                .check_only(journal.edge(0, 0, 6), &mut used, &Value::Null)
+                .is_err()
+        );
+        assert!(
+            journal
+                .take_receive(edge, Some(5), 4..10, &mut used)
+                .is_err()
+        );
         let mut unmatched = used.clone();
         assert_eq!(
             crate::journal::take_unmatched(&journal.frames, &mut unmatched, label)
@@ -440,10 +469,13 @@ mod tests {
         );
         assert!(crate::journal::take_unmatched(&journal.frames, &mut unmatched, label).is_err());
         assert_eq!(
-            journal.take_receive(&mut used, &(4..10), label).unwrap().0,
+            journal
+                .take_receive(edge, None, 4..10, &mut used)
+                .unwrap()
+                .0,
             2
         );
-        assert!(journal.take_receive(&mut used, &(0..10), label).is_none());
+        assert!(journal.take_receive(edge, None, 0..10, &mut used).is_err());
     }
 
     #[test]

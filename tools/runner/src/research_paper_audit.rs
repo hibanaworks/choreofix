@@ -50,19 +50,12 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     within: Range<usize>,
                     resource: Option<u64>|
      -> Result<(u64, &journal::Frame)> {
-        let from_role = role(from)?;
-        let to_role = role(to)?;
-        let (id, frame) = history
-            .take_receive(&mut used, &within, |f| {
-                f.direction(from_role, to_role)
-                    && u64::from(f.logical_label) == message
-                    && resource
-                        .is_none_or(|role| f.payload.endpoint_role().map(u64::from) == Some(role))
-            })
-            .ok_or_else(|| {
-                format!("missing unused paper receive {from} -> {to} label {message} in {within:?}")
-            })?;
-        Ok((id, frame))
+        history.take_receive(
+            (role(from)?, role(to)?, &[message]),
+            resource,
+            within,
+            &mut used,
+        )
     };
     let mut calls = history.calls.iter().collect::<Vec<_>>();
     calls.sort_by_key(|(_, call)| call.emitted);

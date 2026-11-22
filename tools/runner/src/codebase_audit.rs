@@ -392,81 +392,80 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
         .as_str()
         .filter(|task| matches!(*task, "1E" | "1M" | "1H"))
         .ok_or("expected a codebase projection")?;
-    let audit = evidence.audit(task)?;
-    let (rows, projection) = (evidence.rows, evidence.projection);
-    let dynamic = &audit["dynamic_protocol"];
-    fs::create_dir(output)?;
-    save(&output.join("audit.json"), &audit)?;
-    let journal = crate::journal::read(&rows, &projection, dynamic)?;
-    let verify = crate::journal::effect_checker(&projection, dynamic)?;
-    let mut rejected = journal.receipt_mutants(&verify)?;
-    let resolver_ids = projection["compiled"]["participants"]
-        .as_object()
-        .ok_or("participants")?
-        .values()
-        .filter_map(|p| p["resolver"].as_u64())
-        .collect::<BTreeSet<_>>();
-    for kind in [
-        "wrong_effect_arguments",
-        "wrong_effect_result",
-        "false_score",
-        "wrong_test_decision",
-    ] {
-        let mut changed = rows.clone();
-        let mut changed_at = None;
-        for (index, row) in changed.iter_mut().enumerate() {
-            let runtime_record = row["direction"] == "runtime";
-            let message = &mut row["message"];
-            match kind {
-                "wrong_effect_arguments" if runtime_record && message["type"] == "execute" => {
-                    message["arguments"] = json!({"feature_name":"unadmitted_feature"});
-                    changed_at = Some(index);
-                }
-                "wrong_effect_result" if message["type"] == "simulator_result" => {
-                    message["result"]["data"] = json!({"forged":true});
-                    changed_at = Some(index);
-                }
-                "false_score" if message["type"] == "score" => {
-                    message["complete"] =
-                        json!(!message["complete"].as_bool().ok_or("original score")?);
-                    changed_at = Some(index);
-                }
-                "wrong_test_decision" if message["type"] == "protocol_capture" => {
-                    if let Some(record) = message["records"]
-                        .as_array_mut()
-                        .ok_or("capture records")?
-                        .iter_mut()
-                        .find(|r| {
-                            r[1] == hibana::runtime::tap::RESOLVER_AUDIT
-                                && r[4]
-                                    .as_u64()
-                                    .is_some_and(|v| resolver_ids.contains(&(v & 65535)))
-                        })
-                    {
-                        record[2] = json!(record[2].as_u64().ok_or("decision result")? ^ 1);
+    evidence.audit_with(task, |journal, audit| {
+        let rows = &evidence.rows;
+        let projection = journal.projection;
+        fs::create_dir(output)?;
+        save(&output.join("audit.json"), &audit)?;
+        let mut rejected = journal.receipt_mutants()?;
+        let resolver_ids = projection["compiled"]["participants"]
+            .as_object()
+            .ok_or("participants")?
+            .values()
+            .filter_map(|p| p["resolver"].as_u64())
+            .collect::<BTreeSet<_>>();
+        for kind in [
+            "wrong_effect_arguments",
+            "wrong_effect_result",
+            "false_score",
+            "wrong_test_decision",
+        ] {
+            let mut changed = rows.clone();
+            let mut changed_at = None;
+            for (index, row) in changed.iter_mut().enumerate() {
+                let runtime_record = row["direction"] == "runtime";
+                let message = &mut row["message"];
+                match kind {
+                    "wrong_effect_arguments" if runtime_record && message["type"] == "execute" => {
+                        message["arguments"] = json!({"feature_name":"unadmitted_feature"});
                         changed_at = Some(index);
                     }
+                    "wrong_effect_result" if message["type"] == "simulator_result" => {
+                        message["result"]["data"] = json!({"forged":true});
+                        changed_at = Some(index);
+                    }
+                    "false_score" if message["type"] == "score" => {
+                        message["complete"] =
+                            json!(!message["complete"].as_bool().ok_or("original score")?);
+                        changed_at = Some(index);
+                    }
+                    "wrong_test_decision" if message["type"] == "protocol_capture" => {
+                        if let Some(record) = message["records"]
+                            .as_array_mut()
+                            .ok_or("capture records")?
+                            .iter_mut()
+                            .find(|r| {
+                                r[1] == hibana::runtime::tap::RESOLVER_AUDIT
+                                    && r[4]
+                                        .as_u64()
+                                        .is_some_and(|v| resolver_ids.contains(&(v & 65535)))
+                            })
+                        {
+                            record[2] = json!(record[2].as_u64().ok_or("decision result")? ^ 1);
+                            changed_at = Some(index);
+                        }
+                    }
+                    _ => {}
                 }
-                _ => {}
+                if changed_at.is_some() {
+                    break;
+                }
             }
-            if changed_at.is_some() {
-                break;
-            }
+            let Some(index) = changed_at else {
+                if kind == "wrong_test_decision" && projection["compiled"]["task"] != "1H" {
+                    continue;
+                }
+                return Err(format!("no input for record mutation {kind}").into());
+            };
+            let error = journal.check_changed_rows(&changed)
+                .err()
+                .ok_or_else(|| format!("accepted record mutation {kind}"))?;
+            rejected
+                .push(json!({"kind":kind,"record":index,"rejected":true,"error":error.to_string()}));
         }
-        let Some(index) = changed_at else {
-            if kind == "wrong_test_decision" && projection["compiled"]["task"] != "1H" {
-                continue;
-            }
-            return Err(format!("no input for record mutation {kind}").into());
-        };
-        let error = verify(&changed)
-            .err()
-            .ok_or_else(|| format!("accepted record mutation {kind}"))?;
-        rejected
-            .push(json!({"kind":kind,"record":index,"rejected":true,"error":error.to_string()}));
-    }
-    let result =
-        json!({"status":"passed","record_mutations_rejected":rejected.len(),"mutations":rejected});
-    save(&output.join("summary.json"), &result)?;
-    Ok(result)
+        let result =
+            json!({"status":"passed","record_mutations_rejected":rejected.len(),"mutations":rejected});
+        save(&output.join("summary.json"), &result)?;
+        Ok(result)
+    })
 }

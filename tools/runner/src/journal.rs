@@ -163,6 +163,16 @@ impl ReceiptTime {
         Self::consume(self.select(frames)?, used, value)
     }
 
+    /// A single-use edge must have exactly one occurrence in the entire run.
+    pub(crate) fn check_only<'a>(
+        self,
+        frames: impl Iterator<Item = (&'a u64, &'a Frame<'a>)>,
+        used: &mut BTreeSet<u64>,
+        value: &Value,
+    ) -> Result<&'a Frame<'a>> {
+        self.check(std::iter::once(one(frames)?), used, value)
+    }
+
     /// For repeated calls sharing an edge, pair the remaining occurrences in order.
     pub(crate) fn check_remaining<'a>(
         self,
@@ -271,6 +281,15 @@ impl Evidence {
     }
 
     pub(crate) fn audit(&self, task: &str) -> Result<Value> {
+        self.audit_with(task, |_, report| Ok(report))
+    }
+
+    /// Keep the checked capture and its bound frames available to offline diagnostics.
+    pub(crate) fn audit_with<T>(
+        &self,
+        task: &str,
+        finish: impl FnOnce(&Journal, Value) -> Result<T>,
+    ) -> Result<T> {
         if self.projection["compiled"]["task"] != task
             || self
                 .rows
@@ -282,12 +301,12 @@ impl Evidence {
         }
         let (execution, labels) = crate::projection::audit(&self.projection, &self.rows)?;
         let (metadata, check) = crate::audit::task_audit(task)?;
-        let mut report =
-            read_task(&self.rows, &self.projection, &execution, metadata, labels)?.check(check)?;
+        let journal = read_task(&self.rows, &self.projection, &execution, metadata, labels)?;
+        let mut report = journal.check(check)?;
         report["source_events_sha256"] = json!(self.events_hash);
         report["compiled_projection_sha256"] = json!(self.projection_hash);
         report["runtime_binary_sha256"] = self.projection["runtime_binary_sha256"].clone();
-        Ok(report)
+        finish(&journal, report)
     }
 
     /// Choose mutation targets from the captured application traffic, independently
@@ -297,20 +316,20 @@ impl Evidence {
         task: &str,
         output: &Path,
     ) -> Result<(Value, usize)> {
-        let baseline = self.audit(task)?;
-        let execution = &baseline["dynamic_protocol"];
-        let journal = read(&self.rows, &self.projection, execution)?;
-        let verify = effect_checker(&self.projection, execution)?;
-        let checked = journal.receipt_mutants(verify)?;
-        fs::create_dir(output)?;
-        crate::evidence::save(
-            &output.join("result.json"),
-            &json!({
-                "status": "passed", "task": task, "source_events_sha256": self.events_hash,
-                "application_frames": journal.application_data().count(), "rejected": checked.len(), "verdicts": checked,
-            }),
-        )?;
-        Ok((baseline, checked.len()))
+        self.audit_with(task, |journal, baseline| {
+            let checked = journal.receipt_mutants()?;
+            fs::create_dir(output)?;
+            crate::evidence::save(
+                &output.join("result.json"),
+                &json!({
+                    "status": "passed", "task": task, "source_events_sha256": self.events_hash,
+                    "application_frames": journal.application_data().count(),
+                    "payloads_checked": checked.iter().filter(|v| v["kind"] == "coherent_payload_change").count(),
+                    "rejected": checked.len(), "verdicts": checked,
+                }),
+            )?;
+            Ok((baseline, checked.len()))
+        })
     }
 }
 
@@ -412,6 +431,14 @@ impl<'a> Journal<'a> {
         Ok(report)
     }
 
+    /// Rebind changed transport and effect observations to the baseline EPF witness.
+    pub(crate) fn check_changed_rows(&self, rows: &[Value]) -> Result<Value> {
+        let task = self.fixture()["task"].as_str().ok_or("compiled task")?;
+        let (metadata, check) = crate::audit::task_audit(task)?;
+        let frames = crate::projection::bind(self.projection, rows, &self.contracts)?;
+        read_task(rows, self.projection, self.execution, metadata, frames)?.check(check)
+    }
+
     fn shell_edges(&self) -> BTreeSet<(u64, u64)> {
         use crate::projection::ProjectedPayload::Wire;
         self.contracts
@@ -453,12 +480,13 @@ impl<'a> Journal<'a> {
             .filter(|(_, f)| f.payload.endpoint_role().is_none())
     }
 
-    /// Exercise every captured application payload, including binary control data.
-    /// The task matcher cannot remove a frame from this assignment.
-    pub(crate) fn receipt_mutants(
-        &self,
-        verify: impl Fn(&[Value]) -> Result<Value>,
-    ) -> Result<Vec<Value>> {
+    /// All captured application frames must occur exactly once. Exercise value
+    /// correspondence on the receipt domain, selected independently of the matcher.
+    pub(crate) fn receipt_mutants(&self) -> Result<Vec<Value>> {
+        let verify = |rows: &[Value]| self.check_changed_rows(rows);
+        let pipeline_labels = (self.fixture()["task"] == "16M")
+            .then(|| crate::cicd_pipeline_audit::receipt_labels(self))
+            .transpose()?;
         // 10M retries any ineligible shell name. Changing one such name to
         // another can preserve the entire outcome; change eligibility instead.
         let mut repair_choices = if self.fixture()["task"] == "10M" {
@@ -469,10 +497,32 @@ impl<'a> Journal<'a> {
         let mut frames = self.application_data().peekable();
         let first = *frames.peek().ok_or("no application frames to mutate")?.0;
         let mut verdicts = Vec::new();
+        let mut changed = self.rows.to_vec();
         for (&id, frame) in frames {
-            let is_target = |row: &Value| {
-                row["message"]["type"] == "protocol_frame" && row["message"]["frame_id"] == id
+            let mut reject = |kind: &str, rows: &[Value]| -> Result<()> {
+                let error = verify(rows)
+                    .err()
+                    .ok_or_else(|| format!("accepted {kind} for frame {id}"))?;
+                verdicts.push(
+                    json!({"frame_id":id,"kind":kind,"rejected":true,"error":error.to_string()}),
+                );
+                Ok(())
             };
+
+            // The verified journal records the row of this frame's sole transport acceptance.
+            let original = changed.remove(frame.sent);
+            reject("missing_frame", &changed)?;
+            changed.insert(frame.sent, original);
+            changed.push(changed[frame.sent].clone());
+            reject("duplicate_frame", &changed)?;
+            changed.pop();
+
+            if pipeline_labels
+                .as_ref()
+                .is_some_and(|labels| !labels.contains(&frame.logical_label))
+            {
+                continue;
+            }
             let altered = if let Some(bytes) = repair_choices.remove(&id) {
                 bytes
             } else {
@@ -501,31 +551,10 @@ impl<'a> Journal<'a> {
                     }
                 }
             };
-            for kind in [
-                "missing_frame",
-                "coherent_payload_change",
-                "duplicate_frame",
-            ] {
-                let mut changed = self.rows.to_vec();
-                match kind {
-                    "missing_frame" => changed.retain(|row| !is_target(row)),
-                    "coherent_payload_change" => {
-                        for row in changed.iter_mut().filter(|row| is_target(row)) {
-                            row["message"]["payload"] = json!(altered);
-                        }
-                    }
-                    "duplicate_frame" => {
-                        changed.extend(self.rows.iter().filter(|row| is_target(row)).cloned())
-                    }
-                    _ => unreachable!(),
-                }
-                let error = verify(&changed)
-                    .err()
-                    .ok_or_else(|| format!("accepted {kind} for frame {id}"))?;
-                verdicts.push(
-                    json!({"frame_id":id,"kind":kind,"rejected":true,"error":error.to_string()}),
-                );
-            }
+            let slot = &mut changed[frame.sent]["message"]["payload"];
+            let original = std::mem::replace(slot, json!(altered));
+            reject("coherent_payload_change", &changed)?;
+            changed[frame.sent]["message"]["payload"] = original;
         }
         verdicts.extend(header_mutants(self.rows, first, verify)?);
         Ok(verdicts)
@@ -558,33 +587,22 @@ impl<'a> Journal<'a> {
             .filter(move |(_, f)| f.direction(from, to) && f.logical_label == label)
     }
 
-    /// A uniquely identified receipt in the entire journal cannot be reused.
-    pub(crate) fn take_only(
-        &self,
-        used: &mut BTreeSet<u64>,
-        matches: impl Fn(&Frame) -> bool,
-    ) -> Result<(u64, &Frame<'a>)> {
-        let (&id, frame) = one(self.frames.iter().filter(|(_, f)| matches(f)))?;
-        if !used.insert(id) {
-            return Err(format!("receive {id} already matched another effect").into());
-        }
-        Ok((id, frame))
-    }
-
     /// Take the first qualifying EPF receive commit in this journal interval.
     pub(crate) fn take_receive(
         &self,
+        (from, to, labels): (u64, u64, &[u64]),
+        resource: Option<u64>,
+        interval: std::ops::Range<usize>,
         used: &mut BTreeSet<u64>,
-        interval: &std::ops::Range<usize>,
-        matches: impl Fn(&Frame) -> bool,
-    ) -> Option<(u64, &Frame<'a>)> {
-        let (&id, frame) = self
-            .frames
-            .iter()
-            .filter(|(id, f)| !used.contains(*id) && interval.contains(&f.received) && matches(f))
-            .min_by_key(|(_, f)| f.received)?;
+    ) -> Result<(u64, &Frame<'a>)> {
+        let (&id, frame) = self.frames.iter().filter(|(id, f)| {
+            f.direction(from, to) && labels.contains(&u64::from(f.logical_label))
+                && interval.contains(&f.received) && !used.contains(*id)
+                && resource.is_none_or(|r| f.payload.endpoint_role().map(u64::from) == Some(r))
+        }).min_by_key(|(_, f)| f.received)
+          .ok_or_else(|| format!("missing unused receive {from}->{to} labels {labels:?} resource {resource:?} in {interval:?}"))?;
         used.insert(id);
-        Some((id, frame))
+        Ok((id, frame))
     }
 
     pub(crate) fn issued_calls(&self) -> Vec<&Call<'a>> {
@@ -642,26 +660,14 @@ impl<'a> Journal<'a> {
     }
 }
 
-/// Task-specific effect checks receive only a journal whose common evidence passed.
+#[cfg(test)]
 pub(crate) fn check_effects(rows: &[Value], artifact: &Value, dynamic: &Value) -> Result<Value> {
-    effect_checker(artifact, dynamic)?(rows)
-}
-
-/// Only the journal rows vary in a record-mutation batch. The frozen source and
-/// original EPF witness are shared; every changed physical frame is rebound.
-pub(crate) fn effect_checker<'a>(
-    artifact: &'a Value,
-    dynamic: &'a Value,
-) -> Result<impl Fn(&[Value]) -> Result<Value> + 'a> {
     let task = artifact["compiled"]["task"]
         .as_str()
         .ok_or("compiled task")?;
     let (metadata, check) = crate::audit::task_audit(task)?;
-    let contracts = crate::projection::contracts(&artifact["compiled"])?;
-    Ok(move |rows: &[Value]| {
-        let frames = crate::projection::bind(artifact, rows, &contracts)?;
-        read_task(rows, artifact, dynamic, metadata, frames)?.check(check)
-    })
+    let frames = crate::projection::frame_contracts(artifact, rows)?;
+    read_task(rows, artifact, dynamic, metadata, frames)?.check(check)
 }
 
 /// A completed trial must associate each physical frame with one EPF-checked

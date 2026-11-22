@@ -4,6 +4,17 @@ use crate::{evidence::Result, journal::one};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, ops::Range};
 
+/// The pipeline projection exports names for its physical requests and replies.
+pub(crate) fn receipt_labels(journal: &Journal) -> Result<BTreeSet<u8>> {
+    let labels = &journal.projection["compiled"]["labels"];
+    labels
+        .as_object()
+        .ok_or("pipeline receipt labels")?
+        .keys()
+        .map(|name| crate::projection::named_id(labels, name))
+        .collect()
+}
+
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let artifact = journal.projection;
@@ -122,6 +133,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         effects.push(json!({"agent":agent,"tool":tool,"arguments":arguments,
                             "request_frames":requests,"reply_frames":replies}));
     }
+    let receipts = receipt_labels(journal)?;
+    journal.check_application_data(|id, f| {
+        !receipts.contains(&f.logical_label) || used.contains(&id)
+    })?;
     Ok(json!({
         "status": "passed",
         "task": "16M",

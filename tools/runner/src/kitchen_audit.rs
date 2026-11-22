@@ -1,6 +1,10 @@
 //! Actual file/resource/material receives and effects; EPF owns source execution.
 use crate::evidence::Result;
-use crate::journal::{Journal, ScoreMatches};
+use crate::journal::{
+    Journal,
+    ReceiptTime::{ReceivedBefore, SentAfter},
+    ScoreMatches,
+};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -78,12 +82,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 return Err("kitchen effect differs from the original assignment".into());
             }
             let request_label = name("labels", &request_name)? as u8;
-            let (_, request) = journal.take_only(&mut used, |f| {
-                f.direction(file, service) && f.logical_label == request_label
-            })?;
-            if request.value()? != args || request.received >= call.emitted {
-                return Err("effect before its actual operation-file receive".into());
-            }
+            let request = ReceivedBefore(call.emitted).check_only(
+                journal.edge(file, service, request_label),
+                &mut used,
+                &args,
+            )?;
             let (result_at, result) = call.result;
             let status = match tool {
                 "prepare_base_dish" => "base dish prepared",
@@ -105,12 +108,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let (_, start) = call.started;
             let (_, end) = call.ended;
             let reply_label = name("labels", &reply_name)? as u8;
-            let (_, reply) = journal.take_only(&mut used, |f| {
-                f.direction(service, file) && f.logical_label == reply_label
-            })?;
-            if reply.value()? != *result || reply.sent <= result_at {
-                return Err("operation-file reply differs from actual result".into());
-            }
+            SentAfter(result_at).check_only(
+                journal.edge(service, file, reply_label),
+                &mut used,
+                result,
+            )?;
             if tool == "prepare_base_dish" {
                 for (resource, prefix) in [(oven, "Oven"), (stove, "Stove")] {
                     if letter == "C" && resource == stove {
@@ -118,33 +120,27 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     }
                     let actual_label = name("labels", &format!("{prefix}Request{letter}"))? as u8;
                     let response_label = name("labels", &format!("{prefix}Result{letter}"))? as u8;
-                    let (_, actual) = journal.take_only(&mut used, |f| {
-                        f.direction(resource, actor) && f.logical_label == actual_label
-                    })?;
-                    let (_, response) = journal.take_only(&mut used, |f| {
-                        f.direction(actor, resource) && f.logical_label == response_label
-                    })?;
-                    if actual.value()? != args
-                        || actual.received >= call.emitted
-                        || response.value()? != *result
-                        || response.sent <= result_at
-                    {
-                        return Err("equipment request or reply differs from actual effect".into());
-                    }
+                    ReceivedBefore(call.emitted).check_only(
+                        journal.edge(resource, actor, actual_label),
+                        &mut used,
+                        &args,
+                    )?;
+                    SentAfter(result_at).check_only(
+                        journal.edge(actor, resource, response_label),
+                        &mut used,
+                        result,
+                    )?;
                 }
                 bases.insert(chef, (score_index, end));
                 intervals.push((chef, start, end));
             } else if tool == "prepare_ingredient" {
                 let consumer = name("roles", recipient)?;
                 let ready_label = name("labels", material)? as u8;
-                let (_, ready) = journal.take_only(&mut used, |f| {
-                    f.direction(prep, consumer) && f.logical_label == ready_label
-                })?;
-                if ready.value()? != *result || ready.sent <= result_at {
-                    return Err(
-                        "incoming ingredient differs from its actual completed effect".into(),
-                    );
-                }
+                let ready = SentAfter(result_at).check_only(
+                    journal.edge(prep, consumer, ready_label),
+                    &mut used,
+                    result,
+                )?;
                 ingredients.insert(ingredient, (score_index, end, ready.received));
             } else {
                 combinations.push((

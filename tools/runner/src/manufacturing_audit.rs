@@ -1,6 +1,10 @@
 //! Actual file/resource receives and real effects; source execution belongs to EPF.
 use crate::evidence::Result;
-use crate::journal::{Journal, ScoreMatches};
+use crate::journal::{
+    Journal,
+    ReceiptTime::{ReceivedBefore, SentAfter},
+    ScoreMatches, one,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -72,15 +76,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "MillDoneB",
         ),
     ] {
-        let matches = calls
-            .values()
-            .filter(|call| {
-                call.agent == agent && call.tool == "do_job" && call.arguments["job_id"] == job
-            })
-            .collect::<Vec<_>>();
-        let [call] = matches.as_slice() else {
-            return Err("missing or repeated job effect".into());
-        };
+        let call = one(calls.values().filter(|call| {
+            call.agent == agent && call.tool == "do_job" && call.arguments["job_id"] == job
+        }))?;
         let arguments = json!({"job_id":job});
         let (at, result) = call.result;
         if *call.arguments != arguments
@@ -93,21 +91,15 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let actor = name("roles", agent)?;
         let file = name("roles", file)?;
         let resource = name("roles", machine)?;
-        let request_label = name("labels", request)? as u8;
-        let (_, admitted) = journal.take_only(&mut used, |frame| {
-            frame.direction(file, actor) && frame.logical_label == request_label
-        })?;
-        if admitted.received >= call.emitted || admitted.value()? != arguments {
-            return Err("job effect lacks its unique actual file admission".into());
+        for (source, message) in [(file, request), (resource, resource_request)] {
+            let label = name("labels", message)? as u8;
+            ReceivedBefore(call.emitted).check_only(
+                journal.edge(source, actor, label),
+                &mut used,
+                &arguments,
+            )?;
         }
         file_requests += 1;
-        let resource_label = name("labels", resource_request)? as u8;
-        let (_, received) = journal.take_only(&mut used, |frame| {
-            frame.direction(resource, actor) && frame.logical_label == resource_label
-        })?;
-        if received.received >= call.emitted || received.value()? != arguments {
-            return Err("job resource differs from admitted arguments".into());
-        }
         resource_requests += 1;
         for (target, label) in [
             (resource, resource_reply),
@@ -115,15 +107,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             (supervisor, done),
         ] {
             let label = name("labels", label)? as u8;
-            let (_, frame) = journal.take_only(&mut used, |frame| {
-                frame.direction(actor, target) && frame.logical_label == label
-            })?;
-            if frame.sent <= at || frame.value()? != *result {
-                return Err("job reply or report differs from the actual effect".into());
-            }
-            let received = frame.received;
+            let frame =
+                SentAfter(at).check_only(journal.edge(actor, target, label), &mut used, result)?;
             if target == supervisor {
-                done_receipts.push(received);
+                done_receipts.push(frame.received);
             }
         }
         actual_jobs.push(result["data"].clone());
@@ -134,13 +121,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .expect("checked job identity")
             .to_owned()
     });
-    let reports = calls
+    let call = one(calls
         .values()
-        .filter(|call| call.agent == "SUPERVISOR" && call.tool == "collect_reports")
-        .collect::<Vec<_>>();
-    let [call] = reports.as_slice() else {
-        return Err("missing or repeated report effect".into());
-    };
+        .filter(|call| call.agent == "SUPERVISOR" && call.tool == "collect_reports"))?;
     let (at, result) = call.result;
     if *call.arguments != json!({})
         || result["success"] != true
@@ -172,19 +155,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     let file = name("roles", "SUPERVISOR_FILE")?;
     let request = name("labels", "CollectReports")? as u8;
-    let (_, admitted) = journal.take_only(&mut used, |frame| {
-        frame.direction(file, supervisor) && frame.logical_label == request
-    })?;
-    if admitted.received >= call.emitted || admitted.value()? != json!({}) {
-        return Err("report lacks its actual file request".into());
-    }
+    ReceivedBefore(call.emitted).check_only(
+        journal.edge(file, supervisor, request),
+        &mut used,
+        call.arguments,
+    )?;
     let reply = name("labels", "Reports")? as u8;
-    let (_, delivered) = journal.take_only(&mut used, |frame| {
-        frame.direction(supervisor, file) && frame.logical_label == reply
-    })?;
-    if delivered.sent <= at || delivered.value()? != *result {
-        return Err("report file reply differs from actual effect".into());
-    }
+    SentAfter(at).check_only(journal.edge(supervisor, file, reply), &mut used, result)?;
     for call in calls.values() {
         // The neutral simulator records collect_reports' declared default,
         // whereas its actual accepted request omits that optional argument.

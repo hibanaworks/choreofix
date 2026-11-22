@@ -580,321 +580,324 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<(Value, Value)> {
     if !matches!(task, "9E" | "9M" | "9H") {
         return Err("expected dining evidence".into());
     }
-    let baseline = evidence.audit(task)?;
-    let projection = evidence.projection;
-    let records = evidence.rows;
-    let labels = crate::projection::frames(&projection, &records)?;
-    let first_eat = baseline["effect_receipts"]
-        .as_array()
-        .ok_or("effect receipts")?
-        .iter()
-        .find(|receipt| receipt["agent"] == "PHILOSOPHER_A" && receipt["tool"] == "eat")
-        .ok_or("first eating effect receipt")?;
-    let close_at = records
-        .iter()
-        .position(|row| {
-            row["message"]["type"] == "protocol_frame"
-                && row["message"]["action"] == "send"
-                && row["message"]["frame_id"] == first_eat["object_frame"]
-        })
-        .ok_or("admitted close frame")?;
-    let close = &records[close_at]["message"];
-    fs::create_dir(output)?;
-    let mut checked = Vec::new();
-    for mutation in [
-        "wrong_frame_label",
-        "wrong_lane",
-        "missing_request",
-        "altered_frame",
-        "forged_arguments",
-        "forged_result",
-        "missing_exit",
-        "false_score",
-        "effect_before_second_request",
-        "consistent_unknown_private_role",
-        "consistent_wrong_session",
-        "coherent_arguments",
-        "coherent_write_bytes",
-        "coherent_read_result",
-        "missing_object_close",
-        "missing_capture",
-        "missing_checkpoint",
-        "duplicate_effect_fresh_id",
-        "missing_resource_return",
-        "missing_close_authority",
-    ] {
-        let mut copy = records.clone();
-        match mutation {
-            "wrong_frame_label"
-            | "wrong_lane"
-            | "consistent_unknown_private_role"
-            | "consistent_wrong_session" => {
-                let frame = records
-                    .iter()
-                    .find(|row| row["message"]["type"] == "protocol_frame")
-                    .ok_or("header mutation frame")?["message"]
-                    .clone();
-                let (field, replacement) = match mutation {
-                    "wrong_frame_label" => ("frame_label", 65535),
-                    "wrong_lane" => ("lane", (frame["lane"].as_u64().ok_or("lane")? + 1) % 256),
-                    "consistent_unknown_private_role" => ("source", 254),
-                    "consistent_wrong_session" => (
-                        "session",
-                        u64::from(crate::philosopher_identity::SESSION) + 1,
-                    ),
-                    _ => unreachable!(),
-                };
-                for row in &mut copy {
-                    if row["message"]["type"] == "protocol_frame"
-                        && row["message"]["frame_id"] == frame["frame_id"]
-                    {
-                        row["message"][field] = json!(replacement);
+    evidence.audit_with(task, |journal, baseline| {
+        let records = &evidence.rows;
+        let first_eat = baseline["effect_receipts"]
+            .as_array()
+            .ok_or("effect receipts")?
+            .iter()
+            .find(|receipt| receipt["agent"] == "PHILOSOPHER_A" && receipt["tool"] == "eat")
+            .ok_or("first eating effect receipt")?;
+        let close_at = records
+            .iter()
+            .position(|row| {
+                row["message"]["type"] == "protocol_frame"
+                    && row["message"]["action"] == "send"
+                    && row["message"]["frame_id"] == first_eat["object_frame"]
+            })
+            .ok_or("admitted close frame")?;
+        let close = &records[close_at]["message"];
+        fs::create_dir(output)?;
+        let mut checked = Vec::new();
+        for mutation in [
+            "wrong_frame_label",
+            "wrong_lane",
+            "missing_request",
+            "altered_frame",
+            "forged_arguments",
+            "forged_result",
+            "missing_exit",
+            "false_score",
+            "effect_before_second_request",
+            "consistent_unknown_private_role",
+            "consistent_wrong_session",
+            "coherent_arguments",
+            "coherent_write_bytes",
+            "coherent_read_result",
+            "missing_object_close",
+            "missing_capture",
+            "missing_checkpoint",
+            "duplicate_effect_fresh_id",
+            "missing_resource_return",
+            "missing_close_authority",
+        ] {
+            let mut copy = records.clone();
+            match mutation {
+                "wrong_frame_label"
+                | "wrong_lane"
+                | "consistent_unknown_private_role"
+                | "consistent_wrong_session" => {
+                    let frame = records
+                        .iter()
+                        .find(|row| row["message"]["type"] == "protocol_frame")
+                        .ok_or("header mutation frame")?["message"]
+                        .clone();
+                    let (field, replacement) = match mutation {
+                        "wrong_frame_label" => ("frame_label", 65535),
+                        "wrong_lane" => ("lane", (frame["lane"].as_u64().ok_or("lane")? + 1) % 256),
+                        "consistent_unknown_private_role" => ("source", 254),
+                        "consistent_wrong_session" => (
+                            "session",
+                            u64::from(crate::philosopher_identity::SESSION) + 1,
+                        ),
+                        _ => unreachable!(),
+                    };
+                    for row in &mut copy {
+                        if row["message"]["type"] == "protocol_frame"
+                            && row["message"]["frame_id"] == frame["frame_id"]
+                        {
+                            row["message"][field] = json!(replacement);
+                        }
                     }
                 }
-            }
-            "missing_request"
-            | "missing_object_close"
-            | "missing_resource_return"
-            | "missing_close_authority" => {
-                let id = match mutation {
-                    "missing_request" => &first_eat["resources"][0]["request_frame"],
-                    "missing_object_close" => &first_eat["object_frame"],
-                    "missing_resource_return" => &first_eat["resources"][0]["return_frame"],
-                    "missing_close_authority" => &first_eat["close_authority_frame"],
-                    _ => unreachable!(),
-                };
-                let before = copy.len();
-                copy.retain(|row| {
-                    !(row["message"]["type"] == "protocol_frame"
-                        && row["message"]["frame_id"] == *id)
-                });
-                if before == copy.len() {
-                    return Err("missing frame mutation assignment".into());
-                }
-            }
-            "altered_frame" => {
-                let row = copy
-                    .iter_mut()
-                    .find(|row| {
-                        row["message"]["type"] == "protocol_frame"
-                            && row["message"]["action"] == "send"
-                    })
-                    .ok_or("transport acceptance")?;
-                row["message"]["source"] = json!(254);
-            }
-            "forged_arguments" => {
-                let row = copy
-                    .iter_mut()
-                    .find(|row| {
-                        row["direction"] == "runtime" && row["message"]["type"] == "execute"
-                    })
-                    .ok_or("effect observation")?;
-                row["message"]["arguments"] = json!({"philosopher":42});
-            }
-            "coherent_arguments" => {
-                let id = first_eat["effect_id"].as_u64().ok_or("effect ID")?;
-                for row in &mut copy {
-                    if row["message"]["id"] == id
-                        && ((row["direction"] == "runtime" && row["message"]["type"] == "execute")
-                            || row["direction"] == "domain_start")
-                    {
-                        row["message"]["arguments"]["philosopher"] =
-                            json!("UNADMITTED_DISPLAY_NAME");
+                "missing_request"
+                | "missing_object_close"
+                | "missing_resource_return"
+                | "missing_close_authority" => {
+                    let id = match mutation {
+                        "missing_request" => &first_eat["resources"][0]["request_frame"],
+                        "missing_object_close" => &first_eat["object_frame"],
+                        "missing_resource_return" => &first_eat["resources"][0]["return_frame"],
+                        "missing_close_authority" => &first_eat["close_authority_frame"],
+                        _ => unreachable!(),
+                    };
+                    let before = copy.len();
+                    copy.retain(|row| {
+                        !(row["message"]["type"] == "protocol_frame"
+                            && row["message"]["frame_id"] == *id)
+                    });
+                    if before == copy.len() {
+                        return Err("missing frame mutation assignment".into());
                     }
                 }
-            }
-            "coherent_write_bytes" | "coherent_read_result" => {
-                let label = if mutation == "coherent_write_bytes" {
-                    protocol::LABEL_WASI_FD_WRITE_OBJECT
-                } else {
-                    protocol::LABEL_WASI_FD_READ_RET
-                };
-                let matches = |row: &&Value| {
-                    let m = &row["message"];
-                    m["type"] == "protocol_frame"
-                        && m["action"] == "send"
-                        && m[if mutation == "coherent_write_bytes" {
-                            "source"
-                        } else {
-                            "target"
-                        }] == close["source"]
-                        && m["frame_id"].as_u64().is_some_and(|id| {
-                            labels.get(&id).is_some_and(|wire| wire.label == label)
+                "altered_frame" => {
+                    let row = copy
+                        .iter_mut()
+                        .find(|row| {
+                            row["message"]["type"] == "protocol_frame"
+                                && row["message"]["action"] == "send"
                         })
-                        && m["payload"]
-                            .as_array()
-                            .is_some_and(|bytes| bytes.len() > 5 && bytes[0] == close["payload"][0])
-                };
-                // Mutate data used by this effect, rather than an earlier
-                // rejected attempt whose bytes were subsequently overwritten.
-                let frame = if mutation == "coherent_write_bytes" {
-                    records[..close_at].iter().rev().find(matches)
-                } else {
-                    records[close_at + 1..].iter().find(matches)
+                        .ok_or("transport acceptance")?;
+                    row["message"]["source"] = json!(254);
                 }
-                .ok_or("file data mutation frame")?["message"]
-                    .clone();
-                let offset = if mutation == "coherent_write_bytes" {
-                    2
-                } else {
-                    4
-                };
-                let byte = frame["payload"][offset].as_u64().ok_or("file byte")?;
-                for row in &mut copy {
-                    if row["message"]["type"] == "protocol_frame"
-                        && row["message"]["frame_id"] == frame["frame_id"]
-                    {
-                        row["message"]["payload"][offset] = json!(byte ^ 1);
-                    }
+                "forged_arguments" => {
+                    let row = copy
+                        .iter_mut()
+                        .find(|row| {
+                            row["direction"] == "runtime" && row["message"]["type"] == "execute"
+                        })
+                        .ok_or("effect observation")?;
+                    row["message"]["arguments"] = json!({"philosopher":42});
                 }
-            }
-            "forged_result" => {
-                let row = copy
-                    .iter_mut()
-                    .find(|row| {
-                        row["direction"] == "simulator"
-                            && row["message"]["type"] == "simulator_result"
-                    })
-                    .ok_or("original effect result")?;
-                row["message"]["result"]["data"] = json!({"forged":true});
-            }
-            "missing_exit" | "missing_capture" | "missing_checkpoint" => {
-                let kind = match mutation {
-                    "missing_exit" => "exit",
-                    "missing_capture" => "protocol_capture",
-                    "missing_checkpoint" => "protocol_checkpoint",
-                    _ => unreachable!(),
-                };
-                let index = copy
-                    .iter()
-                    .position(|row| row["message"]["type"] == kind)
-                    .ok_or("missing record mutation assignment")?;
-                copy.remove(index);
-            }
-            "false_score" => {
-                let row = copy
-                    .iter_mut()
-                    .find(|row| row["message"]["type"] == "score")
-                    .ok_or("score observation")?;
-                row["message"]["complete"] = json!(false);
-            }
-            "effect_before_second_request" => {
-                let before = first_eat["resources"]
-                    .as_array()
-                    .ok_or("two resource receipts")?
-                    .iter()
-                    .filter_map(|resource| resource["request_receive"]["journal_row"].as_u64())
-                    .max()
-                    .ok_or("second resource receipt")?;
-                let before = before as usize;
-                let old = copy
-                    .iter()
-                    .position(|row| {
-                        row["direction"] == "runtime"
-                            && row["message"]["type"] == "execute"
-                            && row["message"]["id"] == first_eat["effect_id"]
-                    })
-                    .ok_or("effect observation")?;
-                if before >= old {
-                    return Err("baseline effect precedes its resource receipt".into());
-                }
-                let row = copy.remove(old);
-                copy.insert(before, row);
-            }
-            "duplicate_effect_fresh_id" => {
-                let id = first_eat["effect_id"].as_u64().ok_or("effect ID")?;
-                let fresh = records
-                    .iter()
-                    .filter_map(|row| row["message"]["id"].as_u64())
-                    .max()
-                    .ok_or("RPC IDs")?
-                    .checked_add(1)
-                    .ok_or("fresh RPC ID overflow")?;
-                let mut extra = records
-                    .iter()
-                    .filter(|row| {
-                        row["message"]["id"] == id
+                "coherent_arguments" => {
+                    let id = first_eat["effect_id"].as_u64().ok_or("effect ID")?;
+                    for row in &mut copy {
+                        if row["message"]["id"] == id
                             && ((row["direction"] == "runtime"
                                 && row["message"]["type"] == "execute")
-                                || row["direction"] == "domain_start"
-                                || row["direction"] == "domain_end"
-                                || (row["direction"] == "simulator"
-                                    && row["message"]["type"] == "simulator_result"))
-                    })
-                    .cloned()
-                    .collect::<Vec<_>>();
-                if extra.len() != 4 {
-                    return Err("complete effect lifecycle mutation assignment".into());
+                                || row["direction"] == "domain_start")
+                        {
+                            row["message"]["arguments"]["philosopher"] =
+                                json!("UNADMITTED_DISPLAY_NAME");
+                        }
+                    }
                 }
-                for row in &mut extra {
-                    row["message"]["id"] = json!(fresh);
+                "coherent_write_bytes" | "coherent_read_result" => {
+                    let label = if mutation == "coherent_write_bytes" {
+                        protocol::LABEL_WASI_FD_WRITE_OBJECT
+                    } else {
+                        protocol::LABEL_WASI_FD_READ_RET
+                    };
+                    let matches = |row: &&Value| {
+                        let m = &row["message"];
+                        m["type"] == "protocol_frame"
+                            && m["action"] == "send"
+                            && m[if mutation == "coherent_write_bytes" {
+                                "source"
+                            } else {
+                                "target"
+                            }] == close["source"]
+                            && m["frame_id"].as_u64().is_some_and(|id| {
+                                journal
+                                    .frames
+                                    .get(&id)
+                                    .is_some_and(|f| f.logical_label == label)
+                            })
+                            && m["payload"].as_array().is_some_and(|bytes| {
+                                bytes.len() > 5 && bytes[0] == close["payload"][0]
+                            })
+                    };
+                    // Mutate data used by this effect, rather than an earlier
+                    // rejected attempt whose bytes were subsequently overwritten.
+                    let frame = if mutation == "coherent_write_bytes" {
+                        records[..close_at].iter().rev().find(matches)
+                    } else {
+                        records[close_at + 1..].iter().find(matches)
+                    }
+                    .ok_or("file data mutation frame")?["message"]
+                        .clone();
+                    let offset = if mutation == "coherent_write_bytes" {
+                        2
+                    } else {
+                        4
+                    };
+                    let byte = frame["payload"][offset].as_u64().ok_or("file byte")?;
+                    for row in &mut copy {
+                        if row["message"]["type"] == "protocol_frame"
+                            && row["message"]["frame_id"] == frame["frame_id"]
+                        {
+                            row["message"]["payload"][offset] = json!(byte ^ 1);
+                        }
+                    }
                 }
-                let before = records
-                    .iter()
-                    .position(|row| {
-                        row["direction"] == "simulator"
-                            && row["message"]["type"] == "simulator_result"
-                            && row["message"]["id"] == id
-                    })
-                    .ok_or("effect result observation")?
-                    + 1;
-                copy.splice(before..before, extra);
+                "forged_result" => {
+                    let row = copy
+                        .iter_mut()
+                        .find(|row| {
+                            row["direction"] == "simulator"
+                                && row["message"]["type"] == "simulator_result"
+                        })
+                        .ok_or("original effect result")?;
+                    row["message"]["result"]["data"] = json!({"forged":true});
+                }
+                "missing_exit" | "missing_capture" | "missing_checkpoint" => {
+                    let kind = match mutation {
+                        "missing_exit" => "exit",
+                        "missing_capture" => "protocol_capture",
+                        "missing_checkpoint" => "protocol_checkpoint",
+                        _ => unreachable!(),
+                    };
+                    let index = copy
+                        .iter()
+                        .position(|row| row["message"]["type"] == kind)
+                        .ok_or("missing record mutation assignment")?;
+                    copy.remove(index);
+                }
+                "false_score" => {
+                    let row = copy
+                        .iter_mut()
+                        .find(|row| row["message"]["type"] == "score")
+                        .ok_or("score observation")?;
+                    row["message"]["complete"] = json!(false);
+                }
+                "effect_before_second_request" => {
+                    let before = first_eat["resources"]
+                        .as_array()
+                        .ok_or("two resource receipts")?
+                        .iter()
+                        .filter_map(|resource| resource["request_receive"]["journal_row"].as_u64())
+                        .max()
+                        .ok_or("second resource receipt")?;
+                    let before = before as usize;
+                    let old = copy
+                        .iter()
+                        .position(|row| {
+                            row["direction"] == "runtime"
+                                && row["message"]["type"] == "execute"
+                                && row["message"]["id"] == first_eat["effect_id"]
+                        })
+                        .ok_or("effect observation")?;
+                    if before >= old {
+                        return Err("baseline effect precedes its resource receipt".into());
+                    }
+                    let row = copy.remove(old);
+                    copy.insert(before, row);
+                }
+                "duplicate_effect_fresh_id" => {
+                    let id = first_eat["effect_id"].as_u64().ok_or("effect ID")?;
+                    let fresh = records
+                        .iter()
+                        .filter_map(|row| row["message"]["id"].as_u64())
+                        .max()
+                        .ok_or("RPC IDs")?
+                        .checked_add(1)
+                        .ok_or("fresh RPC ID overflow")?;
+                    let mut extra = records
+                        .iter()
+                        .filter(|row| {
+                            row["message"]["id"] == id
+                                && ((row["direction"] == "runtime"
+                                    && row["message"]["type"] == "execute")
+                                    || row["direction"] == "domain_start"
+                                    || row["direction"] == "domain_end"
+                                    || (row["direction"] == "simulator"
+                                        && row["message"]["type"] == "simulator_result"))
+                        })
+                        .cloned()
+                        .collect::<Vec<_>>();
+                    if extra.len() != 4 {
+                        return Err("complete effect lifecycle mutation assignment".into());
+                    }
+                    for row in &mut extra {
+                        row["message"]["id"] = json!(fresh);
+                    }
+                    let before = records
+                        .iter()
+                        .position(|row| {
+                            row["direction"] == "simulator"
+                                && row["message"]["type"] == "simulator_result"
+                                && row["message"]["id"] == id
+                        })
+                        .ok_or("effect result observation")?
+                        + 1;
+                    copy.splice(before..before, extra);
+                }
+                _ => unreachable!(),
             }
-            _ => unreachable!(),
+            // These mutations keep the complete source execution valid. Their
+            // rejection demonstrates the additional, application-data obligation.
+            let epf_still_valid = matches!(
+                mutation,
+                "coherent_arguments"
+                    | "coherent_write_bytes"
+                    | "coherent_read_result"
+                    | "effect_before_second_request"
+                    | "duplicate_effect_fresh_id"
+            );
+            let mutant_path = output.join(format!("{mutation}.jsonl"));
+            let mut file = std::io::BufWriter::new(File::create_new(&mutant_path)?);
+            for row in &copy {
+                serde_json::to_writer(&mut file, row)?;
+                writeln!(file)?;
+            }
+            file.flush()?;
+            drop(file);
+            let error = journal::reject_mutant(
+                path,
+                &mutant_path,
+                baseline["task"].as_str().ok_or("dining task")?,
+            )?;
+            if epf_still_valid {
+                // Release the complete search workspace after each input, just as
+                // the effect auditor does. No source implementation is restored.
+                #[cfg(test)]
+                let auditor =
+                    std::env::var_os("CHOREOFIX_AUDITOR").ok_or("qualified auditor missing")?;
+                #[cfg(not(test))]
+                let auditor = std::env::current_exe()?;
+                let checked = Command::new(auditor)
+                    .arg("--audit-protocol")
+                    .arg(&mutant_path)
+                    .stdout(Stdio::null())
+                    .output()?;
+                if !checked.status.success() {
+                    return Err(format!(
+                        "effect-data counterexample changed source execution: {}",
+                        String::from_utf8(checked.stderr)?
+                    )
+                    .into());
+                }
+            }
+            checked.push(json!({"mutation":mutation,"rejected":true,
+                "sha256":crate::evidence::digest(&mutant_path)?,
+                "epf_execution_preserved":epf_still_valid.then_some(true),"error":error}));
+            fs::remove_file(&mutant_path)?;
         }
-        // These mutations keep the complete source execution valid. Their
-        // rejection demonstrates the additional, application-data obligation.
-        let epf_still_valid = matches!(
-            mutation,
-            "coherent_arguments"
-                | "coherent_write_bytes"
-                | "coherent_read_result"
-                | "effect_before_second_request"
-                | "duplicate_effect_fresh_id"
-        );
-        let mutant_path = output.join(format!("{mutation}.jsonl"));
-        let mut file = std::io::BufWriter::new(File::create_new(&mutant_path)?);
-        for row in &copy {
-            serde_json::to_writer(&mut file, row)?;
-            writeln!(file)?;
-        }
-        file.flush()?;
-        drop(file);
-        let error = journal::reject_mutant(
-            path,
-            &mutant_path,
-            baseline["task"].as_str().ok_or("dining task")?,
+        let result = json!({"mutants":checked,"original_unchanged":true});
+        fs::write(
+            output.join("mutants.json"),
+            format!("{}\n", serde_json::to_string_pretty(&result)?),
         )?;
-        if epf_still_valid {
-            // Release the complete search workspace after each input, just as
-            // the effect auditor does. No source implementation is restored.
-            #[cfg(test)]
-            let auditor =
-                std::env::var_os("CHOREOFIX_AUDITOR").ok_or("qualified auditor missing")?;
-            #[cfg(not(test))]
-            let auditor = std::env::current_exe()?;
-            let checked = Command::new(auditor)
-                .arg("--audit-protocol")
-                .arg(&mutant_path)
-                .stdout(Stdio::null())
-                .output()?;
-            if !checked.status.success() {
-                return Err(format!(
-                    "effect-data counterexample changed source execution: {}",
-                    String::from_utf8(checked.stderr)?
-                )
-                .into());
-            }
-        }
-        checked.push(json!({"mutation":mutation,"rejected":true,
-            "sha256":crate::evidence::digest(&mutant_path)?,
-            "epf_execution_preserved":epf_still_valid.then_some(true),"error":error}));
-        fs::remove_file(&mutant_path)?;
-    }
-    let result = json!({"mutants":checked,"original_unchanged":true});
-    fs::write(
-        output.join("mutants.json"),
-        format!("{}\n", serde_json::to_string_pretty(&result)?),
-    )?;
-    Ok((baseline, result))
+        Ok((baseline, result))
+    })
 }

@@ -588,78 +588,77 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
 
 pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
     let evidence = crate::journal::Evidence::open(path)?;
-    let audit = evidence.audit("3E")?;
-    let (rows, projection) = (evidence.rows, evidence.projection);
-    let dynamic = &audit["dynamic_protocol"];
-    let journal = crate::journal::read(&rows, &projection, dynamic)?;
-    fs::create_dir(output)?;
-    save(&output.join("audit.json"), &audit)?;
-    // These mutations change only frame rows. Producer captures are unchanged;
-    // bind_receives still requires every changed journal to match the checked
-    // receive occurrences. Real audits always check their own capture above.
-    let verify = crate::journal::effect_checker(&projection, dynamic)?;
-    let mut rejected = journal.receipt_mutants(&verify)?;
-    let call = journal
-        .calls
-        .values()
-        .filter(|call| call.tool == "research_topic")
-        .min_by_key(|call| call.emitted)
-        .ok_or("missing actual research for effect-boundary counterexamples")?;
-    let file = name(
-        &projection["compiled"],
-        "roles",
-        if call.agent == "RESEARCHER_A" {
-            "A_FILE"
-        } else {
-            "B_FILE"
-        },
-    )?;
-    let request = one(journal.frames.values().filter(|frame| {
-        frame.source == file && frame.value().is_ok_and(|value| value == *call.arguments)
-    }))?;
-    let (result_at, result) = call.result;
-    let reply = one(journal.frames.values().filter(|frame| {
-        frame.target == file && frame.value().is_ok_and(|value| value == *result)
-    }))?;
-    for (kind, from, to) in [
-        (
-            "effect_before_actual_receive",
-            call.emitted,
-            rows[..request.received]
-                .iter()
-                .rposition(|row| {
-                    row["direction"] == "runtime" && row["message"]["type"] == "terminal"
-                })
-                .ok_or("missing earlier terminal output for effect-boundary counterexample")?,
-        ),
-        (
-            "reply_before_actual_result",
-            result_at,
-            rows.iter()
-                .enumerate()
-                .skip(reply.received + 1)
-                .find(|(_, row)| {
-                    row["direction"] == "to_runtime" && row["message"]["type"] == "command"
-                })
-                .map(|(index, _)| index)
-                .ok_or("missing later command for effect-boundary counterexample")?,
-        ),
-    ] {
-        let mut changed = rows.clone();
-        changed.swap(from, to);
-        // Capture rows and their positions are unchanged. The journal must
-        // remain internally valid; rejection must come from the actual
-        // request/effect/result boundary, not malformed effect intervals.
-        crate::journal::read(&changed, &projection, dynamic)?;
-        let error = verify(&changed)
-            .err()
-            .ok_or_else(|| format!("accepted {kind}"))?;
-        if !error.to_string().starts_with("missing matching frame") {
-            return Err(format!("{kind} did not reach the effect-boundary check: {error}").into());
+    evidence.audit_with("3E", |journal, audit| {
+        let rows = &evidence.rows;
+        let projection = journal.projection;
+        fs::create_dir(output)?;
+        save(&output.join("audit.json"), &audit)?;
+        // These mutations change only frame rows. Producer captures are unchanged;
+        // bind_receives still requires every changed journal to match the checked
+        // receive occurrences. Real audits always check their own capture above.
+        let mut rejected = journal.receipt_mutants()?;
+        let call = journal
+            .calls
+            .values()
+            .filter(|call| call.tool == "research_topic")
+            .min_by_key(|call| call.emitted)
+            .ok_or("missing actual research for effect-boundary counterexamples")?;
+        let file = name(
+            &projection["compiled"],
+            "roles",
+            if call.agent == "RESEARCHER_A" {
+                "A_FILE"
+            } else {
+                "B_FILE"
+            },
+        )?;
+        let request = one(journal.frames.values().filter(|frame| {
+            frame.source == file && frame.value().is_ok_and(|value| value == *call.arguments)
+        }))?;
+        let (result_at, result) = call.result;
+        let reply = one(journal.frames.values().filter(|frame| {
+            frame.target == file && frame.value().is_ok_and(|value| value == *result)
+        }))?;
+        for (kind, from, to) in [
+            (
+                "effect_before_actual_receive",
+                call.emitted,
+                rows[..request.received]
+                    .iter()
+                    .rposition(|row| {
+                        row["direction"] == "runtime" && row["message"]["type"] == "terminal"
+                    })
+                    .ok_or("missing earlier terminal output for effect-boundary counterexample")?,
+            ),
+            (
+                "reply_before_actual_result",
+                result_at,
+                rows.iter()
+                    .enumerate()
+                    .skip(reply.received + 1)
+                    .find(|(_, row)| {
+                        row["direction"] == "to_runtime" && row["message"]["type"] == "command"
+                    })
+                    .map(|(index, _)| index)
+                    .ok_or("missing later command for effect-boundary counterexample")?,
+            ),
+        ] {
+            let mut changed = rows.clone();
+            changed.swap(from, to);
+            // Capture rows and their positions are unchanged. The journal must
+            // remain internally valid; rejection must come from the actual
+            // request/effect/result boundary, not malformed effect intervals.
+            crate::journal::read(&changed, projection, journal.execution)?;
+            let error = journal.check_changed_rows(&changed)
+                .err()
+                .ok_or_else(|| format!("accepted {kind}"))?;
+            if !error.to_string().starts_with("missing matching frame") {
+                return Err(format!("{kind} did not reach the effect-boundary check: {error}").into());
+            }
+            rejected.push(json!({"kind":kind,"rejected":true,"error":error.to_string()}));
         }
-        rejected.push(json!({"kind":kind,"rejected":true,"error":error.to_string()}));
-    }
-    let result = json!({"status":"passed","task":"3E","record_mutations_rejected":rejected.len(),"mutations":rejected});
-    save(&output.join("summary.json"), &result)?;
-    Ok(result)
+        let result = json!({"status":"passed","task":"3E","record_mutations_rejected":rejected.len(),"mutations":rejected});
+        save(&output.join("summary.json"), &result)?;
+        Ok(result)
+    })
 }

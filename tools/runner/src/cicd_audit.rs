@@ -34,7 +34,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         return Err("operation binding population differs".into());
     }
     let mut assigned = BTreeSet::new();
-    let mut used_calls = BTreeSet::new();
     let mut results = BTreeMap::new();
     let mut accepted = 0;
     let mut rejected = 0;
@@ -110,13 +109,12 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         return Err("accepted close fd or reply differs".into());
                     }
                     let arguments: Value = serde_json::from_slice(&contents.bytes)?;
-                    let (&call_id, call) = one(journal
+                    let call = one(journal
                         .calls
-                        .iter()
-                        .filter(|(_, c)| c.agent == agent && c.tool == tool))?;
+                        .values()
+                        .filter(|c| c.agent == agent && c.tool == tool))?;
                     let (result_at, result) = call.result;
-                    if !used_calls.insert(call_id)
-                        || arguments != original["arguments"]
+                    if arguments != original["arguments"]
                         || arguments != *call.arguments
                         || result["success"] != true
                         || call.emitted <= request_at
@@ -213,7 +211,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
     }
     if accepted != 3
-        || used_calls.len() != journal.calls.len()
         || returns != 3
         || frames
             .values()
@@ -235,170 +232,171 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
 
 pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
     let evidence = crate::journal::Evidence::open(path)?;
-    evidence.audit("16E")?;
-    let (rows, artifact) = (evidence.rows, evidence.projection);
-    let bindings = artifact["compiled"]["operation_files"]
-        .as_array()
-        .ok_or("operation bindings")?;
-    let first = one(bindings.iter().filter(|b| b["agent"] == "DEVELOPER"))?;
-    let file = field(&first["file"])?;
-    let control = field(&first["close"])?;
-    let resource = field(&first["resource"])?;
-    let owner = field(&first["effect_owner"])?;
-    let request = field(&first["request_label"])?;
-    let response = field(&first["result_label"])?;
-    let labels = crate::projection::frames(&artifact, &rows)?;
-    fs::create_dir(output)?;
-    let mut results = Vec::new();
-    for kind in [
-        "missing_loan",
-        "wrong_loan_resource",
-        "missing_request",
-        "forged_request",
-        "missing_reply",
-        "forged_reply",
-        "missing_return",
-        "missing_notification",
-        "forged_notification",
-        "missing_close",
-        "forged_arguments",
-        "forged_original_result",
-        "missing_exit",
-        "false_score",
-        "wrong_frame_label",
-        "wrong_lane",
-    ] {
-        let mut copy = rows.clone();
-        match kind {
-            "forged_arguments" => {
-                let row = copy
-                    .iter_mut()
-                    .find(|r| r["message"]["type"] == "execute")
-                    .ok_or("effect mutation target")?;
-                row["message"]["arguments"] = json!({"component":"forged"});
-            }
-            "forged_original_result" => {
-                let row = copy
-                    .iter_mut()
-                    .find(|r| r["message"]["type"] == "simulator_result")
-                    .ok_or("result mutation target")?;
-                row["message"]["result"]["data"] = json!({"forged":true});
-            }
-            "missing_exit" => {
-                let at = copy
-                    .iter()
-                    .position(|r| r["message"]["type"] == "exit")
-                    .ok_or("exit mutation target")?;
-                copy.remove(at);
-            }
-            "false_score" => {
-                let row = copy
-                    .iter_mut()
-                    .find(|r| r["message"]["type"] == "score")
-                    .ok_or("score mutation target")?;
-                row["message"]["complete"] = json!(false);
-            }
-            _ => {
-                let target = copy
-                    .iter()
-                    .rev()
-                    .find(|row| {
-                        let m = &row["message"];
-                        if m["type"] != "protocol_frame" {
-                            return false;
-                        }
-                        let logical = m["frame_id"]
-                            .as_u64()
-                            .and_then(|id| labels.get(&id))
-                            .map(|wire| u64::from(wire.label));
-                        match kind {
-                            "missing_loan" | "wrong_loan_resource" => {
-                                m["source"] == owner
-                                    && m["target"] == control
-                                    && m["payload"][0] == resource
+    evidence.audit_with("16E", |journal, _| {
+        let rows = &evidence.rows;
+        let artifact = journal.projection;
+        let bindings = artifact["compiled"]["operation_files"]
+            .as_array()
+            .ok_or("operation bindings")?;
+        let first = one(bindings.iter().filter(|b| b["agent"] == "DEVELOPER"))?;
+        let file = field(&first["file"])?;
+        let control = field(&first["close"])?;
+        let resource = field(&first["resource"])?;
+        let owner = field(&first["effect_owner"])?;
+        let request = field(&first["request_label"])?;
+        let response = field(&first["result_label"])?;
+        fs::create_dir(output)?;
+        let mut results = Vec::new();
+        for kind in [
+            "missing_loan",
+            "wrong_loan_resource",
+            "missing_request",
+            "forged_request",
+            "missing_reply",
+            "forged_reply",
+            "missing_return",
+            "missing_notification",
+            "forged_notification",
+            "missing_close",
+            "forged_arguments",
+            "forged_original_result",
+            "missing_exit",
+            "false_score",
+            "wrong_frame_label",
+            "wrong_lane",
+        ] {
+            let mut copy = rows.clone();
+            match kind {
+                "forged_arguments" => {
+                    let row = copy
+                        .iter_mut()
+                        .find(|r| r["message"]["type"] == "execute")
+                        .ok_or("effect mutation target")?;
+                    row["message"]["arguments"] = json!({"component":"forged"});
+                }
+                "forged_original_result" => {
+                    let row = copy
+                        .iter_mut()
+                        .find(|r| r["message"]["type"] == "simulator_result")
+                        .ok_or("result mutation target")?;
+                    row["message"]["result"]["data"] = json!({"forged":true});
+                }
+                "missing_exit" => {
+                    let at = copy
+                        .iter()
+                        .position(|r| r["message"]["type"] == "exit")
+                        .ok_or("exit mutation target")?;
+                    copy.remove(at);
+                }
+                "false_score" => {
+                    let row = copy
+                        .iter_mut()
+                        .find(|r| r["message"]["type"] == "score")
+                        .ok_or("score mutation target")?;
+                    row["message"]["complete"] = json!(false);
+                }
+                _ => {
+                    let target = copy
+                        .iter()
+                        .rev()
+                        .find(|row| {
+                            let m = &row["message"];
+                            if m["type"] != "protocol_frame" {
+                                return false;
                             }
-                            "missing_request" | "forged_request" => {
-                                m["source"] == resource
-                                    && m["target"] == owner
-                                    && logical == Some(request)
+                            let logical = m["frame_id"]
+                                .as_u64()
+                                .and_then(|id| journal.frames.get(&id))
+                                .map(|wire| u64::from(wire.logical_label));
+                            match kind {
+                                "missing_loan" | "wrong_loan_resource" => {
+                                    m["source"] == owner
+                                        && m["target"] == control
+                                        && m["payload"][0] == resource
+                                }
+                                "missing_request" | "forged_request" => {
+                                    m["source"] == resource
+                                        && m["target"] == owner
+                                        && logical == Some(request)
+                                }
+                                "missing_reply" | "forged_reply" => {
+                                    m["source"] == owner
+                                        && m["target"] == resource
+                                        && logical == Some(response)
+                                }
+                                "missing_return" => {
+                                    m["source"] == control
+                                        && m["target"] == owner
+                                        && m["payload"][0] == resource
+                                }
+                                "missing_notification" | "forged_notification" => {
+                                    m["source"] == control
+                                        && m["target"] == artifact["compiled"]["roles"]["TEST_FILE"]
+                                }
+                                "missing_close" => {
+                                    m["source"] == file
+                                        && m["target"] == control
+                                        && m["payload"] == json!([4])
+                                }
+                                "wrong_frame_label" | "wrong_lane" => true,
+                                _ => false,
                             }
-                            "missing_reply" | "forged_reply" => {
-                                m["source"] == owner
-                                    && m["target"] == resource
-                                    && logical == Some(response)
+                        })
+                        .ok_or("frame mutation target")?["message"]["frame_id"]
+                        .clone();
+                    let matches = |r: &Value| {
+                        r["message"]["type"] == "protocol_frame" && r["message"]["frame_id"] == target
+                    };
+                    if kind.starts_with("missing_") {
+                        copy.retain(|r| !matches(r));
+                    } else {
+                        for row in copy.iter_mut().filter(|r| matches(r)) {
+                            match kind {
+                                "wrong_frame_label" => row["message"]["frame_label"] = json!(65535),
+                                "wrong_lane" => row["message"]["lane"] = json!(255),
+                                "wrong_loan_resource" => {
+                                    row["message"]["payload"][0] =
+                                        artifact["compiled"]["roles"]["DEPLOY_ENV"].clone()
+                                }
+                                "forged_request" => {
+                                    row["message"]["payload"] =
+                                        json!(serde_json::to_vec(&json!({"component":"forged"}))?)
+                                }
+                                "forged_reply" => {
+                                    row["message"]["payload"] = json!(serde_json::to_vec(
+                                        &json!({"success":true,"data":"forged"})
+                                    )?)
+                                }
+                                "forged_notification" => {
+                                    row["message"]["payload"] = json!(serde_json::to_vec(
+                                        &json!({"kind":"build_complete","result":{"success":true,"data":"forged"}})
+                                    )?)
+                                }
+                                _ => return Err("unknown record mutation".into()),
                             }
-                            "missing_return" => {
-                                m["source"] == control
-                                    && m["target"] == owner
-                                    && m["payload"][0] == resource
-                            }
-                            "missing_notification" | "forged_notification" => {
-                                m["source"] == control
-                                    && m["target"] == artifact["compiled"]["roles"]["TEST_FILE"]
-                            }
-                            "missing_close" => {
-                                m["source"] == file
-                                    && m["target"] == control
-                                    && m["payload"] == json!([4])
-                            }
-                            "wrong_frame_label" | "wrong_lane" => true,
-                            _ => false,
-                        }
-                    })
-                    .ok_or("frame mutation target")?["message"]["frame_id"]
-                    .clone();
-                let matches = |r: &Value| {
-                    r["message"]["type"] == "protocol_frame" && r["message"]["frame_id"] == target
-                };
-                if kind.starts_with("missing_") {
-                    copy.retain(|r| !matches(r));
-                } else {
-                    for row in copy.iter_mut().filter(|r| matches(r)) {
-                        match kind {
-                            "wrong_frame_label" => row["message"]["frame_label"] = json!(65535),
-                            "wrong_lane" => row["message"]["lane"] = json!(255),
-                            "wrong_loan_resource" => {
-                                row["message"]["payload"][0] =
-                                    artifact["compiled"]["roles"]["DEPLOY_ENV"].clone()
-                            }
-                            "forged_request" => {
-                                row["message"]["payload"] =
-                                    json!(serde_json::to_vec(&json!({"component":"forged"}))?)
-                            }
-                            "forged_reply" => {
-                                row["message"]["payload"] = json!(serde_json::to_vec(
-                                    &json!({"success":true,"data":"forged"})
-                                )?)
-                            }
-                            "forged_notification" => {
-                                row["message"]["payload"] = json!(serde_json::to_vec(
-                                    &json!({"kind":"build_complete","result":{"success":true,"data":"forged"}})
-                                )?)
-                            }
-                            _ => return Err("unknown record mutation".into()),
                         }
                     }
                 }
             }
+            let mutant = output.join(format!("{kind}.jsonl"));
+            use std::io::Write;
+            let mut stream = std::io::BufWriter::new(fs::File::create_new(&mutant)?);
+            for row in &copy {
+                serde_json::to_writer(&mut stream, row)?;
+                writeln!(stream)?;
+            }
+            stream.flush()?;
+            drop(stream);
+            let error = journal::reject_mutant(path, &mutant, "16E")?;
+            let hash = digest(&mutant)?;
+            fs::remove_file(&mutant)?;
+            results.push(json!({"kind":kind,"status":"rejected","sha256":hash,"error":error}));
         }
-        let mutant = output.join(format!("{kind}.jsonl"));
-        use std::io::Write;
-        let mut stream = std::io::BufWriter::new(fs::File::create_new(&mutant)?);
-        for row in &copy {
-            serde_json::to_writer(&mut stream, row)?;
-            writeln!(stream)?;
-        }
-        stream.flush()?;
-        drop(stream);
-        let error = journal::reject_mutant(path, &mutant, "16E")?;
-        let hash = digest(&mutant)?;
-        fs::remove_file(&mutant)?;
-        results.push(json!({"kind":kind,"status":"rejected","sha256":hash,"error":error}));
-    }
-    let result = json!({"control":"passed","mutants":results});
-    fs::write(
-        output.join("summary.json"),
-        serde_json::to_vec_pretty(&result)?,
-    )?;
-    Ok(result)
+        let result = json!({"control":"passed","mutants":results});
+        fs::write(
+            output.join("summary.json"),
+            serde_json::to_vec_pretty(&result)?,
+        )?;
+        Ok(result)
+    })
 }

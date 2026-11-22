@@ -29,13 +29,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let from = role(source)?;
         let to = role(target)?;
         checked_edges.extend(labels.iter().map(|&label| (from, to, label)));
-        let (_, frame) = history
-            .take_receive(&mut consumed, &within, |f| {
-                f.direction(from, to) && labels.contains(&u64::from(f.logical_label))
-            })
-            .ok_or_else(|| {
-                format!("no unused committed {source} -> {target} {labels:?} in {within:?}")
-            })?;
+        let (_, frame) = history.take_receive((from, to, labels), None, within, &mut consumed)?;
         Ok(frame)
     };
     let mut decisions = BTreeMap::new();

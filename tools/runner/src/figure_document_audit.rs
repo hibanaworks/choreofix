@@ -22,11 +22,8 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut take = |(from, to, label): Edge, range: Range<usize>, value: &Value| -> Result<Value> {
         let (source, target) = (role(from)?, role(to)?);
         let label_id = compiled["labels"][label].as_u64().ok_or("7M message")?;
-        let (id, frame) = history
-            .take_receive(&mut used, &range, |f| {
-                f.direction(source, target) && u64::from(f.logical_label) == label_id
-            })
-            .ok_or_else(|| format!("missing committed 7M frame {from}/{to}/{label}"))?;
+        let (id, frame) =
+            history.take_receive((source, target, &[label_id]), None, range, &mut used)?;
         if &frame.value()? != value {
             return Err(format!("7M frame data differs at {from}/{to}/{label}").into());
         }

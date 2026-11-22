@@ -726,75 +726,76 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
     // Establish the complete baseline once. Mutations retain this checked
     // source execution and independently challenge effect/argument matching.
     let evidence = crate::journal::Evidence::open(path)?;
-    let baseline = evidence.audit("10M")?;
-    let (rows, artifact) = (evidence.rows, evidence.projection);
-    let dynamic = &baseline["dynamic_protocol"];
-    let journal = crate::journal::read(&rows, &artifact, dynamic)?;
-    let verify = crate::journal::effect_checker(&artifact, dynamic)?;
-    let mut checked = journal.receipt_mutants(&verify)?;
-    let compiled = &artifact["compiled"];
-    let role = |name| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
-    let label = |name| crate::projection::named_id(&compiled["labels"], name);
-    let (compiler, integrator) = (role("COMPILER")?, role("INTEGRATOR")?);
-    let (&aggregate, frame) = journal
-        .edge(role("TEST_SERVICE")?, compiler, label("AllForCompiler")?)
-        .min_by_key(|(_, frame)| frame.sent)
-        .ok_or("test receipt aggregate")?;
-    let mut swapped = frame.value()?;
-    let tests = swapped
-        .as_array_mut()
-        .filter(|items| items.len() >= 2)
-        .ok_or("two tests in aggregate")?;
-    tests.swap(0, 1);
-    let mut candidates: Vec<_> = journal
-        .edge(compiler, integrator, label("RepairCandidate")?)
-        .collect();
-    candidates.sort_by_key(|(_, frame)| frame.sent);
-    let [(_, previous), (current, _), ..] = candidates.as_slice() else {
-        return Err("two actual reconsiderations are required by this qualification".into());
-    };
-    let (&choice, chosen) = journal
-        .edge(role("INTEGRATOR_FILE")?, integrator, label("ChooseRepair")?)
-        .filter(|(_, frame)| {
-            matches!(
-                frame.bytes.as_slice(),
-                b"module_a\n" | b"module_b\n" | b"module_c\n"
-            )
-        })
-        .min_by_key(|(_, frame)| frame.sent)
-        .ok_or("scripted shell repair choice")?;
-    let other = if chosen.bytes == b"module_a\n" {
-        b"module_b\n"
-    } else {
-        b"module_a\n"
-    };
-    for (kind, id, bytes) in [
-        (
-            "swapped_actual_test_receipts",
-            aggregate,
-            serde_json::to_vec(&swapped)?,
-        ),
-        (
-            "previous_candidate_reused",
-            **current,
-            previous.bytes.clone(),
-        ),
-        ("substituted_shell_repair_choice", choice, other.to_vec()),
-    ] {
-        let mut changed = rows.clone();
-        for row in &mut changed {
-            if row["message"]["type"] == "protocol_frame" && row["message"]["frame_id"] == id {
-                row["message"]["payload"] = json!(bytes);
+    evidence.audit_with("10M", |journal, baseline| {
+        let rows = &evidence.rows;
+        let artifact = journal.projection;
+        let mut checked = journal.receipt_mutants()?;
+        let compiled = &artifact["compiled"];
+        let role = |name| crate::projection::named_id(&compiled["roles"], name).map(u64::from);
+        let label = |name| crate::projection::named_id(&compiled["labels"], name);
+        let (compiler, integrator) = (role("COMPILER")?, role("INTEGRATOR")?);
+        let (&aggregate, frame) = journal
+            .edge(role("TEST_SERVICE")?, compiler, label("AllForCompiler")?)
+            .min_by_key(|(_, frame)| frame.sent)
+            .ok_or("test receipt aggregate")?;
+        let mut swapped = frame.value()?;
+        let tests = swapped
+            .as_array_mut()
+            .filter(|items| items.len() >= 2)
+            .ok_or("two tests in aggregate")?;
+        tests.swap(0, 1);
+        let mut candidates: Vec<_> = journal
+            .edge(compiler, integrator, label("RepairCandidate")?)
+            .collect();
+        candidates.sort_by_key(|(_, frame)| frame.sent);
+        let [(_, previous), (current, _), ..] = candidates.as_slice() else {
+            return Err("two actual reconsiderations are required by this qualification".into());
+        };
+        let (&choice, chosen) = journal
+            .edge(role("INTEGRATOR_FILE")?, integrator, label("ChooseRepair")?)
+            .filter(|(_, frame)| {
+                matches!(
+                    frame.bytes.as_slice(),
+                    b"module_a\n" | b"module_b\n" | b"module_c\n"
+                )
+            })
+            .min_by_key(|(_, frame)| frame.sent)
+            .ok_or("scripted shell repair choice")?;
+        let other = if chosen.bytes == b"module_a\n" {
+            b"module_b\n"
+        } else {
+            b"module_a\n"
+        };
+        for (kind, id, bytes) in [
+            (
+                "swapped_actual_test_receipts",
+                aggregate,
+                serde_json::to_vec(&swapped)?,
+            ),
+            (
+                "previous_candidate_reused",
+                **current,
+                previous.bytes.clone(),
+            ),
+            ("substituted_shell_repair_choice", choice, other.to_vec()),
+        ] {
+            let mut changed = rows.clone();
+            for row in &mut changed {
+                if row["message"]["type"] == "protocol_frame" && row["message"]["frame_id"] == id {
+                    row["message"]["payload"] = json!(bytes);
+                }
             }
+            let error = journal
+                .check_changed_rows(&changed)
+                .err()
+                .ok_or_else(|| format!("accepted {kind}"))?;
+            checked
+                .push(json!({"kind":kind,"frame_id":id,"rejected":true,"error":error.to_string()}));
         }
-        let error = verify(&changed)
-            .err()
-            .ok_or_else(|| format!("accepted {kind}"))?;
-        checked.push(json!({"kind":kind,"frame_id":id,"rejected":true,"error":error.to_string()}));
-    }
-    fs::create_dir(output)?;
-    let result = json!({"status":"passed","baseline":baseline,"checked":checked,
+        fs::create_dir(output)?;
+        let result = json!({"status":"passed","baseline":baseline,"checked":checked,
         "scope":"immutable record mutations, not runtime attacks"});
-    save(&output.join("report.json"), &result)?;
-    Ok(result)
+        save(&output.join("report.json"), &result)?;
+        Ok(result)
+    })
 }

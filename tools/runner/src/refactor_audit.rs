@@ -413,108 +413,111 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
 #[cfg(test)]
 pub fn check_mutants(path: &Path, output: &Path) -> Result<(Value, Value)> {
     let evidence = crate::journal::Evidence::open(path)?;
-    let baseline = evidence.audit("4M")?;
-    let (rows, artifact) = (evidence.rows, evidence.projection);
-    let dynamic = &baseline["dynamic_protocol"];
-    let effect = rows
-        .iter()
-        .position(|r| {
-            r["direction"] == "runtime"
-                && r["message"]["type"] == "execute"
-                && r["message"]["tool"] == "merge_code"
-        })
-        .ok_or("missing publication counterexample input")?;
-    let id = rows[effect]["message"]["id"].clone();
-    let end = rows
-        .iter()
-        .position(|r| r["direction"] == "domain_end" && r["message"]["id"] == id)
-        .ok_or("missing effect result")?;
-    let score = rows
-        .iter()
-        .position(|r| r["message"]["type"] == "score")
-        .ok_or("missing actual score")?;
-    let publication_label = artifact["compiled"]["labels"]["PublicationA"].clone();
-    let contracts = crate::projection::contracts(&artifact["compiled"])?;
-    let publication_wire = one(contracts
-        .iter()
-        .filter(|(_, header)| header.label == publication_label))?
-    .0;
-    let publication = rows
-        .iter()
-        .position(|r| {
-            r["message"]["type"] == "protocol_frame"
-                && r["message"]["frame_label"] == *publication_wire
-        })
-        .ok_or("missing publication frame")?;
-    let mut reports = Vec::new();
-    for name in [
-        "changed_effect_target",
-        "changed_effect_result",
-        "negative_effect_result",
-        "missing_publication_request",
-        "substituted_publication_arguments",
-        "stale_publication_review",
-        "missing_actual_review",
-        "forged_publication_score",
-        "missing_common_score",
-    ] {
-        let mut changed = rows.clone();
-        match name {
-            "changed_effect_target" => {
-                changed[effect]["message"]["arguments"]["branch"] = json!("other")
-            }
-            "changed_effect_result" => {
-                changed[end]["message"]["result"]["data"]["candidate_sha256"] = json!("old")
-            }
-            "negative_effect_result" => changed[end]["message"]["result"]["success"] = json!(false),
-            "missing_publication_request" => {
-                changed.remove(publication);
-            }
-            "substituted_publication_arguments" | "stale_publication_review" => {
-                let bytes: Vec<u8> =
-                    serde_json::from_value(changed[publication]["message"]["payload"].clone())?;
-                let mut value: Value = serde_json::from_slice(&bytes)?;
-                if name == "substituted_publication_arguments" {
-                    value["arguments"]["branch"] = json!("module_b");
-                } else {
-                    value["review"]["data"]["candidate_sha256"] = json!("old");
+    evidence.audit_with("4M", |journal, baseline| {
+        let rows = &evidence.rows;
+        let artifact = journal.projection;
+        let effect = rows
+            .iter()
+            .position(|r| {
+                r["direction"] == "runtime"
+                    && r["message"]["type"] == "execute"
+                    && r["message"]["tool"] == "merge_code"
+            })
+            .ok_or("missing publication counterexample input")?;
+        let id = rows[effect]["message"]["id"].clone();
+        let end = rows
+            .iter()
+            .position(|r| r["direction"] == "domain_end" && r["message"]["id"] == id)
+            .ok_or("missing effect result")?;
+        let score = rows
+            .iter()
+            .position(|r| r["message"]["type"] == "score")
+            .ok_or("missing actual score")?;
+        let publication_label = artifact["compiled"]["labels"]["PublicationA"].clone();
+        let contracts = crate::projection::contracts(&artifact["compiled"])?;
+        let publication_wire = one(contracts
+            .iter()
+            .filter(|(_, header)| header.label == publication_label))?
+        .0;
+        let publication = rows
+            .iter()
+            .position(|r| {
+                r["message"]["type"] == "protocol_frame"
+                    && r["message"]["frame_label"] == *publication_wire
+            })
+            .ok_or("missing publication frame")?;
+        let mut reports = Vec::new();
+        for name in [
+            "changed_effect_target",
+            "changed_effect_result",
+            "negative_effect_result",
+            "missing_publication_request",
+            "substituted_publication_arguments",
+            "stale_publication_review",
+            "missing_actual_review",
+            "forged_publication_score",
+            "missing_common_score",
+        ] {
+            let mut changed = rows.clone();
+            match name {
+                "changed_effect_target" => {
+                    changed[effect]["message"]["arguments"]["branch"] = json!("other")
                 }
-                changed[publication]["message"]["payload"] = json!(serde_json::to_vec(&value)?);
+                "changed_effect_result" => {
+                    changed[end]["message"]["result"]["data"]["candidate_sha256"] = json!("old")
+                }
+                "negative_effect_result" => {
+                    changed[end]["message"]["result"]["success"] = json!(false)
+                }
+                "missing_publication_request" => {
+                    changed.remove(publication);
+                }
+                "substituted_publication_arguments" | "stale_publication_review" => {
+                    let bytes: Vec<u8> =
+                        serde_json::from_value(changed[publication]["message"]["payload"].clone())?;
+                    let mut value: Value = serde_json::from_slice(&bytes)?;
+                    if name == "substituted_publication_arguments" {
+                        value["arguments"]["branch"] = json!("module_b");
+                    } else {
+                        value["review"]["data"]["candidate_sha256"] = json!("old");
+                    }
+                    changed[publication]["message"]["payload"] = json!(serde_json::to_vec(&value)?);
+                }
+                "missing_actual_review" => {
+                    let at = changed
+                        .iter()
+                        .position(|r| {
+                            r["direction"] == "domain_end" && r["message"]["tool"] == "code_review"
+                        })
+                        .ok_or("review result")?;
+                    changed.remove(at);
+                }
+                "forged_publication_score" => {
+                    let events = changed[score]["message"]["events"]
+                        .as_array_mut()
+                        .ok_or("score events")?;
+                    let event = events
+                        .iter_mut()
+                        .find(|e| e["tool"] == "merge_code")
+                        .ok_or("scored publication")?;
+                    event["result"]["candidate_sha256"] = json!("old");
+                }
+                "missing_common_score" => {
+                    changed.remove(score);
+                }
+                _ => unreachable!(),
             }
-            "missing_actual_review" => {
-                let at = changed
-                    .iter()
-                    .position(|r| {
-                        r["direction"] == "domain_end" && r["message"]["tool"] == "code_review"
-                    })
-                    .ok_or("review result")?;
-                changed.remove(at);
+            match journal.check_changed_rows(&changed) {
+                Ok(_) => return Err(format!("refactor auditor accepted {name}").into()),
+                Err(error) => {
+                    reports.push(json!({"name":name,"rejected":true,"error":error.to_string()}))
+                }
             }
-            "forged_publication_score" => {
-                let events = changed[score]["message"]["events"]
-                    .as_array_mut()
-                    .ok_or("score events")?;
-                let event = events
-                    .iter_mut()
-                    .find(|e| e["tool"] == "merge_code")
-                    .ok_or("scored publication")?;
-                event["result"]["candidate_sha256"] = json!("old");
-            }
-            "missing_common_score" => {
-                changed.remove(score);
-            }
-            _ => unreachable!(),
         }
-        match crate::journal::check_effects(&changed, &artifact, dynamic) {
-            Ok(_) => return Err(format!("refactor auditor accepted {name}").into()),
-            Err(error) => {
-                reports.push(json!({"name":name,"rejected":true,"error":error.to_string()}))
-            }
-        }
-    }
-    let report = json!({"task":"4M","status":"passed","record_counterexamples":reports,
+        let report = json!({"task":"4M","status":"passed","record_counterexamples":reports,
         "original_events_sha256":evidence.events_hash,"dynamic_capture_checked_once":true,
         "runtime_attacks":false,"model_calls":0,"scored_runs":0});
-    crate::evidence::save(output, &report)?;
-    Ok((baseline, report))
+        crate::evidence::save(output, &report)?;
+        Ok((baseline, report))
+    })
 }
