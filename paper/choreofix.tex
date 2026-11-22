@@ -539,6 +539,18 @@ requests produced no staging effect. EPF checked 67,951 observations across
 complete registration or release of the dependent services.
 See \path{analysis/8h-service-staging.json}.
 
+On an executable that also exposed registration through the shared API gateway,
+DevOps registered a GET revision, B changed the API, and DevOps subsequently
+registered the rebuilt and tested POST revision. In another run B changed the
+API during deployment of the GET revision. Deployment succeeded, but attempting
+to register that stale revision produced no registry effect. The same shell
+later registered the POST revision. Across 18 scripted Wasm runs we matched nine
+registrations to the gateway receives, deployment and test receipts, simulator
+effects and shell replies. Twelve other registration requests produced no
+registry effect. The runs contained 160 shared effects and 79,315 EPF observations.
+The dependent backend and frontend releases remain outside these trials.
+See \path{analysis/8h-service-registration.json}.
+
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid
 retry in the same session. Both arms must expose the same admissible orders,

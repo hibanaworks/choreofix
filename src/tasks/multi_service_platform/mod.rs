@@ -52,7 +52,8 @@ programs!(database: DATABASE, migrator: MIGRATOR, a_file: A_FILE, builder: BUILD
           review_service: REVIEW_SERVICE, candidate_feed: CANDIDATE_FEED, api_feed: API_FEED,
           review_request: REVIEW_REQUEST, request_data: REQUEST_DATA,
           test_env: TEST_ENV, test_vm: TEST_VM, test_io: TEST_IO, test_data: TEST_DATA, test_lab: TEST_LAB, test_inbox: TEST_INBOX, inbox_data: INBOX_DATA, review_feed: REVIEW_FEED,
-          staging_env: STAGING_ENV, ops_vm: OPS_VM, ops_io: OPS_IO, stage_data: STAGE_DATA, staging_service: STAGING_SERVICE);
+          staging_env: STAGING_ENV, ops_vm: OPS_VM, ops_io: OPS_IO, stage_data: STAGE_DATA, staging_service: STAGING_SERVICE,
+          registry_file: REGISTRY_FILE, registry_data: REGISTRY_DATA);
 
 fn service_a_subject(build: &Value, methods: &[Option<String>; 3]) -> Option<Value> {
     let build = build.as_u64()?;
@@ -137,6 +138,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             (session, TEST_INBOX),
             (session, REVIEW_FEED),
             (session, STAGING_ENV),
+            (session, REGISTRY_FILE),
         ],
     );
     let (bus, simulator) = connection.split();
@@ -176,6 +178,8 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             let review_feed = rv.enter(session, &programs.review_feed)?;
             let test_inbox = rv.enter(session, &programs.test_inbox)?;
             let mut stage_data = rv.enter(session, &programs.stage_data)?;
+            let mut registry_data = rv.enter(session, &programs.registry_data)?;
+            let registry_file = rv.enter(session, &programs.registry_file)?;
             let stage_env = rv.enter(session, &programs.staging_env)?;
             let mut ops_vm = rv.enter(session, &programs.ops_vm)?;
             let mut ops_io = rv.enter(session, &programs.ops_io)?;
@@ -229,6 +233,16 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             let data = encode(&json!({"arguments":decode(request.as_bytes())?, "build":build}))?;
                             builder.send::<DeployBuild>(&data.as_slice()).await?;
                             builder.recv::<StageSampled>().await?;
+                        }
+                        Register::LOGICAL_LABEL => {
+                            let args = decode(branch.recv::<Register>().await?.as_bytes())?;
+                            let material = encode(&json!({"arguments":args,"build":build}))?;
+                            builder.send::<RegisterBuild>(&material.as_slice()).await?;
+                            builder.recv::<RegistrationSampled>().await?;
+                        }
+                        <Closed<REGISTRY_FILE>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<REGISTRY_FILE>>().await?;
+                            builder.send::<Closed<REGISTRY_FILE>>(&()).await?;
                         }
                         <Closed<STAGING_SERVICE>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<STAGING_SERVICE>>().await?;
@@ -336,6 +350,45 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             store.send::<DeployReview>(&data.as_slice()).await?;
                             store.recv::<StageSampled>().await?;
                             store.send::<StageSampled>(&()).await?;
+                            continue;
+                        }
+                        InspectRegistration::LOGICAL_LABEL => {
+                            let proposed = decode(branch.recv::<InspectRegistration>().await?)?;
+                            let subject = service_a_subject(&proposed["build"], &methods);
+                            let approved = subject.as_ref().and_then(|s| approved_review(last_review.as_ref(), s));
+                            let subject = subject.unwrap_or(Value::Null);
+                            let check = encode(&json!({"subject":subject,"review":approved}))?;
+                            store.send::<RegistrationSubject>(&check.as_slice()).await?;
+                            let evidence = decode(store.recv::<DeploymentReceipt>().await?)?;
+                            let deployed = &evidence["deployment"];
+                            let request = store.recv::<Publish>().await?;
+                            if decode(request.as_bytes())? != proposed {
+                                return Err(ShellError::message("8H gateway registration differs from the inspected request"));
+                            }
+                            let result = if deployed["success"] == true && deployed["data"]["status"] == "deployed"
+                                && deployed["data"]["service"] == "service_a" && deployed["data"]["receipt"].is_u64()
+                                && deployed["data"]["test"].is_u64() && deployed["data"]["subject"] == subject
+                                && approved.is_some() && evidence["test"].is_u64() {
+                                let response = simulator.submit(request)?;
+                                store.send::<RegistrationSampled>(&()).await?;
+                                let actual = response.await?;
+                                if actual["success"] != true || actual["data"]["status"] != "registered"
+                                    || actual["data"]["service"] != "service_a" || actual["data"]["subject"] != subject
+                                    || actual["data"]["deployment"] != deployed["data"]["receipt"]
+                                    || actual["data"]["validated_test"] != deployed["data"]["test"] {
+                                    return Err(ShellError::message("8H registry installed a different deployment"));
+                                }
+                                actual
+                            } else {
+                                store.send::<RegistrationSampled>(&()).await?;
+                                json!({"success":false,"status":"no_validated_deployment","service":"service_a"})
+                            };
+                            store.send::<RegistrationResult>(&encode(&result)?.as_slice()).await?;
+                            continue;
+                        }
+                        <Closed<REGISTRY_FILE>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<REGISTRY_FILE>>().await?;
+                            store.send::<Closed<REGISTRY_FILE>>(&()).await?;
                             continue;
                         }
                         <Closed<STAGING_SERVICE>>::LOGICAL_LABEL => {
@@ -459,6 +512,17 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             let reply = gateway.recv::<Stored>().await?;
                             owner.send::<Defined<UI_FILE>>(&reply).await?;
                         }
+                        RegisterBuild::LOGICAL_LABEL => {
+                            let material = branch.recv::<RegisterBuild>().await?.to_vec();
+                            owner.send::<InspectRegistration>(&material.as_slice()).await?;
+                            gateway.send::<Publish>(&Arguments(material)).await?;
+                            let result = gateway.recv::<RegistrationResult>().await?;
+                            owner.send::<Registered>(&result).await?;
+                        }
+                        <Closed<REGISTRY_FILE>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<REGISTRY_FILE>>().await?;
+                            owner.send::<Closed<REGISTRY_FILE>>(&()).await?;
+                        }
                         A_CLOSED => {
                             branch.recv::<Closed<A_CLOSED>>().await?;
                         }
@@ -470,6 +534,10 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         <Closed<GATEWAY_OWNER>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<GATEWAY_OWNER>>().await?;
+                            gateway.send::<Closed<API_STORE>>(&()).await?;
+                        }
+                        <Closed<REGISTRY_DATA>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<REGISTRY_DATA>>().await?;
                             break;
                         }
                         label => {
@@ -479,7 +547,6 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                     }
                 }
-                gateway.send::<Closed<API_STORE>>(&()).await?;
                 owner.send::<Loan<API_GATEWAY>>(gateway).await?;
                 Ok::<(), ShellError>(())
             };
@@ -657,6 +724,20 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             test_lab.send::<StageSampled>(&()).await?;
                             continue;
                         }
+                        RegistrationSubject::LOGICAL_LABEL => {
+                            let current = decode(branch.recv::<RegistrationSubject>().await?)?;
+                            let test = last_test.as_ref().filter(|t| t["success"] == true
+                                && t["data"]["status"] == "tests passed" && t["data"]["review"].is_u64()
+                                && current["review"].is_u64() && t["data"]["subject"] == current["subject"])
+                                .and_then(|t| t["data"]["receipt"].as_u64());
+                            test_lab.send::<RegistrationTest>(&encode(&json!(test))?.as_slice()).await?;
+                            continue;
+                        }
+                        <Closed<REGISTRY_FILE>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<REGISTRY_FILE>>().await?;
+                            test_lab.send::<Closed<REGISTRY_FILE>>(&()).await?;
+                            continue;
+                        }
                         <Closed<STAGING_SERVICE>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<STAGING_SERVICE>>().await?;
                             test_lab.send::<Closed<STAGING_SERVICE>>(&()).await?;
@@ -673,21 +754,29 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 }
                 Ok::<(), ShellError>(())
             };
-            async { file_metadata::run(&mut stage_data, stage_env, STAGE_FILES).await };
+            async { file_metadata::run(&mut stage_data, stage_env, [STAGE_FILES[0],STAGE_FILES[1]]).await };
+            async { file_metadata::run(&mut registry_data, registry_file, [STAGE_FILES[2]]).await };
             async { private_io::run(&mut ops_io, PrivateFs::new(ops_terminal, bus, &STAGE_FILES)).await };
             async {
                 let stage_env = ops_vm.recv::<Loan<STAGING_ENV>>().await?;
+                let registry_file = ops_vm.recv::<Loan<REGISTRY_FILE>>().await?;
                 let [mut deploy, mut staged, mut rollback, mut rolled] = [();4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
                 let stage = ChoreoFsFile::new(STAGE_FILES[0], stage_env)
                     .write_as::<Deploy>(&mut deploy).read_as::<Staged>(&mut staged)
                     .file(STAGE_FILES[1])?.write_as::<Rollback>(&mut rollback).read_as::<RolledBack>(&mut rolled);
-                let files = ChoreoFsFiles::new(ops_vm).file(stage)?;
+                let [mut register,mut registered] = [();2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let registry = ChoreoFsFile::new(STAGE_FILES[2],registry_file)
+                    .write_as::<Register>(&mut register).read_as::<Registered>(&mut registered);
+                let files = ChoreoFsFiles::new(ops_vm).file(stage)?.file(registry)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
                 let guest = storage.init(wash, GuestMemory::new(&mut memory), files)?;
                 let (exit,files) = guest.run().await?;
                 let status = exit.status() as i32;
-                let (mut vm,(stage,())) = files.into_parts();
+                let (mut vm,(registry,(stage,()))) = files.into_parts();
+                let mut registry = registry.into_endpoint();
+                registry.send::<Closed<REGISTRY_FILE>>(&()).await?;
+                registry.send::<FileExit>(&status).await?;
                 let mut stage = stage.into_endpoint();
                 async {
                     let [mut deploy,mut rollback,mut metadata] = stage.par()?;
@@ -697,6 +786,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                     Ok::<(),ShellError>(())
                 }.await?;
                 vm.send::<Exit>(&status).await?;
+                vm.send::<Loan<REGISTRY_FILE>>(registry).await?;
                 vm.send::<Loan<STAGING_ENV>>(stage).await?;
                 Ok::<(),ShellError>(())
             };
@@ -745,6 +835,16 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                 json!({"success":false,"status":"no_failed_deployment","service":"service_a"})
                             };
                             stage.send::<RolledBack>(&encode(&result)?.as_slice()).await?;
+                            continue;
+                        }
+                        RegistrationTest::LOGICAL_LABEL => {
+                            let test = decode(branch.recv::<RegistrationTest>().await?)?;
+                            let evidence = encode(&json!({"deployment":last_stage,"test":test}))?;
+                            stage.send::<DeploymentReceipt>(&evidence.as_slice()).await?;
+                            continue;
+                        }
+                        <Closed<REGISTRY_FILE>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<REGISTRY_FILE>>().await?;
                             continue;
                         }
                         <Closed<STAGING_SERVICE>>::LOGICAL_LABEL => {
@@ -804,6 +904,8 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                     Ok(())
                 }
                 .await?;
+                let _registry = a_data.recv::<Loan<REGISTRY_FILE>>().await?;
+                a_data.send::<Closed<REGISTRY_DATA>>(&()).await?;
                 Ok::<(), ShellError>(())
             };
             async {

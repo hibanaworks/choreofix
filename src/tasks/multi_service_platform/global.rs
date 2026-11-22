@@ -61,6 +61,8 @@ pub(super) const OPS_VM: u8 = 39;
 pub(super) const OPS_IO: u8 = 40;
 pub(super) const STAGE_DATA: u8 = 41;
 pub(super) const STAGING_SERVICE: u8 = 42;
+pub(super) const REGISTRY_FILE: u8 = 43;
+pub(super) const REGISTRY_DATA: u8 = 44;
 
 fn valid_subject(s: &serde_json::Value) -> bool {
     s.as_object().is_some_and(|o| o.len() == 2)
@@ -89,6 +91,25 @@ impl<const ROLE: u8> WirePayload for Arguments<ROLE> {
     fn validate_payload(input: Payload<'_>) -> Result<(), CodecError> {
         let value: serde_json::Value =
             serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
+        if matches!(ROLE, REGISTRY_FILE | API_GATEWAY) {
+            let args = if ROLE == API_GATEWAY {
+                &value["arguments"]
+            } else {
+                &value
+            };
+            let valid = args.as_object().is_some_and(|m| m.len() == 1)
+                && args["service_name"] == "service_a"
+                && (ROLE == REGISTRY_FILE
+                    || (value.as_object().is_some_and(|m| m.len() == 2)
+                        && value
+                            .get("build")
+                            .is_some_and(|b| b.is_null() || b.as_u64().is_some_and(|id| id > 0))));
+            return if valid {
+                Ok(())
+            } else {
+                Err(CodecError::Malformed)
+            };
+        }
         if matches!(ROLE, STAGING_ENV | STAGING_SERVICE) {
             let args = if ROLE == STAGING_SERVICE {
                 &value["arguments"]
@@ -200,6 +221,22 @@ impl SimulatorOperation for Arguments<STAGING_SERVICE> {
 impl SimulatorOperation for Arguments<OPS_VM> {
     const RPC: (&'static str, &'static str) = ("DEV_OPS", "rollback_service");
 }
+
+impl SimulatorOperation for Arguments<API_GATEWAY> {
+    const RPC: (&'static str, &'static str) = ("DEV_OPS", "register_service");
+    const ARGUMENT_FIELD: Option<&'static str> = Some("arguments");
+}
+
+pub(super) type Register = g::Msg<73, Arguments<REGISTRY_FILE>>;
+pub(super) type RegisterBuild<'a> = g::Msg<74, &'a [u8]>;
+pub(super) type Publish = g::Msg<75, Arguments<API_GATEWAY>>;
+pub(super) type RegistrationSubject<'a> = g::Msg<76, &'a [u8]>;
+pub(super) type RegistrationTest<'a> = g::Msg<77, &'a [u8]>;
+pub(super) type DeploymentReceipt<'a> = g::Msg<78, &'a [u8]>;
+pub(super) type RegistrationSampled = g::Msg<79, ()>;
+pub(super) type RegistrationResult<'a> = g::Msg<80, &'a [u8]>;
+pub(super) type Registered<'a> = g::Msg<81, &'a [u8]>;
+pub(super) type InspectRegistration<'a> = g::Msg<82, &'a [u8]>;
 
 pub(super) type Deploy = g::Msg<64, Arguments<STAGING_ENV>>;
 pub(super) type DeployBuild<'a> = g::Msg<65, &'a [u8]>;
@@ -327,9 +364,10 @@ pub(super) const A_FILES: [ChoreoFsObject<'static>; 3] = [
     operation(b"service/define_api", 6),
 ];
 pub(super) const EDIT_FILES: [ChoreoFsObject<'static>; 1] = [operation(b"service/define_api", 4)];
-pub(super) const STAGE_FILES: [ChoreoFsObject<'static>; 2] = [
+pub(super) const STAGE_FILES: [ChoreoFsObject<'static>; 3] = [
     operation(b"service/deploy_service/service_a", 4),
     operation(b"service/rollback_service/service_a", 5),
+    operation(b"service/register_service/service_a", 6),
 ];
 
 pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 2] = [
@@ -559,6 +597,58 @@ pub(super) fn global() -> impl Projectable {
         g::send::<STAGING_ENV, STAGING_SERVICE, Rollback>(),
         g::send::<STAGING_SERVICE, STAGING_ENV, RolledBack>(),
     );
+    let register = g::seq(
+        g::send::<REGISTRY_FILE, BUILDER_A, Register>(),
+        g::seq(
+            g::send::<BUILDER_A, GATEWAY_OWNER, RegisterBuild>(),
+            g::seq(
+                g::send::<GATEWAY_OWNER, API_STORE, InspectRegistration>(),
+                g::seq(
+                    g::send::<API_STORE, TEST_LAB, RegistrationSubject>(),
+                    g::seq(
+                        g::send::<TEST_LAB, STAGING_SERVICE, RegistrationTest>(),
+                        g::seq(
+                            g::seq(
+                                g::send::<STAGING_SERVICE, API_STORE, DeploymentReceipt>(),
+                                g::send::<API_GATEWAY, API_STORE, Publish>(),
+                            ),
+                            g::par(
+                                g::send::<API_STORE, BUILDER_A, RegistrationSampled>(),
+                                g::seq(
+                                    g::send::<API_STORE, API_GATEWAY, RegistrationResult>(),
+                                    g::send::<GATEWAY_OWNER, REGISTRY_FILE, Registered>(),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    );
+    let register_end = g::seq(
+        g::send::<REGISTRY_FILE, BUILDER_A, Closed<REGISTRY_FILE>>(),
+        g::seq(
+            g::send::<BUILDER_A, GATEWAY_OWNER, Closed<REGISTRY_FILE>>(),
+            g::seq(
+                g::send::<GATEWAY_OWNER, API_STORE, Closed<REGISTRY_FILE>>(),
+                g::seq(
+                    g::send::<API_STORE, TEST_LAB, Closed<REGISTRY_FILE>>(),
+                    g::send::<TEST_LAB, STAGING_SERVICE, Closed<REGISTRY_FILE>>(),
+                ),
+            ),
+        ),
+    );
+    let registry_exit = g::send::<REGISTRY_FILE, REGISTRY_DATA, FileExit>();
+    let registry = g::par(
+        g::route(g::seq(register.roll(), register_end), register_end),
+        g::route(
+            g::seq(
+                file_metadata::<REGISTRY_FILE, REGISTRY_DATA>().roll(),
+                registry_exit,
+            ),
+            registry_exit,
+        ),
+    );
     let stage_end = g::seq(
         g::send::<STAGING_ENV, BUILDER_A, Closed<STAGING_SERVICE>>(),
         g::seq(
@@ -628,7 +718,13 @@ pub(super) fn global() -> impl Projectable {
         g::seq(
             g::par(
                 g::par(
-                    g::par(grants, g::send::<STAGE_DATA, OPS_VM, Loan<STAGING_ENV>>()),
+                    g::par(
+                        grants,
+                        g::seq(
+                            g::send::<STAGE_DATA, OPS_VM, Loan<STAGING_ENV>>(),
+                            g::send::<REGISTRY_DATA, OPS_VM, Loan<REGISTRY_FILE>>(),
+                        ),
+                    ),
                     g::seq(
                         g::send::<REVIEW_DATA, REVIEW_VM, Loan<REVIEW_FILE>>(),
                         g::send::<REQUEST_DATA, REVIEW_VM, Loan<REVIEW_REQUEST>>(),
@@ -645,7 +741,10 @@ pub(super) fn global() -> impl Projectable {
             g::seq(
                 g::par(
                     g::par(
-                        g::par(edits, g::par(staging, g::par(tester, inbox))),
+                        g::par(
+                            edits,
+                            g::par(g::par(staging, registry), g::par(tester, inbox)),
+                        ),
                         g::par(review_io, g::par(request_io, reviews)),
                     ),
                     g::seq(
@@ -669,7 +768,13 @@ pub(super) fn global() -> impl Projectable {
                     ),
                 ),
                 g::par(
-                    g::send::<GATEWAY_OWNER, API_STORE, Loan<API_GATEWAY>>(),
+                    g::seq(
+                        g::send::<OPS_VM, A_DATA, Loan<REGISTRY_FILE>>(),
+                        g::seq(
+                            g::send::<A_DATA, GATEWAY_OWNER, Closed<REGISTRY_DATA>>(),
+                            g::send::<GATEWAY_OWNER, API_STORE, Loan<API_GATEWAY>>(),
+                        ),
+                    ),
                     g::seq(
                         g::par(
                             g::send::<REVIEW_VM, REQUEST_DATA, Loan<REVIEW_REQUEST>>(),
