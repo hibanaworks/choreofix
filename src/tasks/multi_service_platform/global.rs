@@ -63,16 +63,27 @@ pub(super) const STAGING_SERVICE: u8 = 42;
 pub(super) const REGISTRY_FILE: u8 = 43;
 pub(super) const REGISTRY_DATA: u8 = 44;
 pub(super) const BUILDER_B: u8 = 45;
-pub(super) const REVIEW_B: u8 = 46;
+pub(super) const DEPENDENT_REVIEW: u8 = 46;
+pub(super) const BUILDER_UI: u8 = 47;
 
-fn valid_subject(s: &serde_json::Value, api: &str) -> bool {
-    s.as_object().is_some_and(|o| o.len() == 2)
-        && s["build"].as_u64().is_some_and(|id| id > 0)
-        && s["api"].as_object().is_some_and(|o| o.len() == 2)
-        && s["api"]["endpoint"] == api
-        && s["api"]["method"]
-            .as_str()
-            .is_some_and(|m| !m.trim().is_empty())
+fn valid_subject(subject: &serde_json::Value, api: Option<&str>) -> bool {
+    let Some(fields) = subject.as_object() else {
+        return false;
+    };
+    if !subject["build"].as_u64().is_some_and(|id| id > 0) {
+        return false;
+    }
+    match api {
+        None => fields.len() == 1,
+        Some(endpoint) => {
+            fields.len() == 2
+                && subject["api"].as_object().is_some_and(|v| v.len() == 2)
+                && subject["api"]["endpoint"] == endpoint
+                && subject["api"]["method"]
+                    .as_str()
+                    .is_some_and(|s| !s.trim().is_empty())
+        }
+    }
 }
 
 pub(super) struct Arguments<const ROLE: u8, const SERVICE: u8 = A_FILE>(pub(super) Vec<u8>);
@@ -90,6 +101,7 @@ impl<const ROLE: u8, const SERVICE: u8> WirePayload for Arguments<ROLE, SERVICE>
     const SCHEMA_ID: u32 = match SERVICE {
         A_FILE => 0xac08_4800,
         B_FILE => 0xac08_4b00,
+        UI_FILE => 0xac08_4c00,
         _ => panic!("unknown 8H service"),
     } | ROLE as u32;
     type Decoded<'a> = ReceivedPayload<'a, Self>;
@@ -97,8 +109,9 @@ impl<const ROLE: u8, const SERVICE: u8> WirePayload for Arguments<ROLE, SERVICE>
         let value: serde_json::Value =
             serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
         let (service, api) = match SERVICE {
-            A_FILE => ("service_a", "service_a_api"),
-            B_FILE => ("service_b", "service_b_api"),
+            A_FILE => ("service_a", Some("service_a_api")),
+            B_FILE => ("service_b", Some("service_b_api")),
+            UI_FILE => ("frontend_dev", None),
             _ => return Err(CodecError::Malformed),
         };
         if matches!(ROLE, REGISTRY_FILE | API_GATEWAY) {
@@ -159,12 +172,15 @@ impl<const ROLE: u8, const SERVICE: u8> WirePayload for Arguments<ROLE, SERVICE>
             } else {
                 &value
             };
-            let (key, expected, api) = match (testing, SERVICE) {
-                (true, A_FILE) => ("suite", "service_a_integration", "service_a_api"),
-                (false, A_FILE) => ("pr_id", "service_a", "service_a_api"),
-                (true, B_FILE) => ("suite", "service_b_integration", "service_b_api"),
-                (false, B_FILE) => ("pr_id", "service_b", "service_b_api"),
-                _ => return Err(CodecError::Malformed),
+            let (key, expected) = if testing {
+                let suite = match SERVICE {
+                    A_FILE => "service_a_integration",
+                    B_FILE => "service_b_integration",
+                    _ => return Err(CodecError::Malformed),
+                };
+                ("suite", suite)
+            } else {
+                ("pr_id", service)
             };
             let fields = args.as_object().ok_or(CodecError::Malformed)?;
             let valid = args[key] == expected
@@ -193,13 +209,25 @@ impl<const ROLE: u8, const SERVICE: u8> WirePayload for Arguments<ROLE, SERVICE>
                 Err(CodecError::Malformed)
             };
         }
-        if ROLE == BUILDER_B {
+        if matches!(ROLE, BUILDER_B | BUILDER_UI) {
+            let frontend = ROLE == BUILDER_UI;
+            let component = if frontend {
+                "platform_ui"
+            } else {
+                "service_b_order_proc"
+            };
             let inputs = &value["inputs"];
             if value.as_object().is_some_and(|v| v.len() == 2)
                 && value["arguments"].as_object().is_some_and(|v| v.len() == 1)
-                && value["arguments"]["component"] == "service_b_order_proc"
+                && value["arguments"]["component"] == component
                 && inputs.as_object().is_some_and(|v| v.len() == 2)
-                && inputs["releases"].as_object().is_some_and(|v| v.len() == 1)
+                && inputs["releases"]
+                    .as_object()
+                    .is_some_and(|v| v.len() == if frontend { 2 } else { 1 })
+                && (!frontend
+                    || inputs["releases"]["service_b"]
+                        .as_u64()
+                        .is_some_and(|id| id > 0))
                 && [&inputs["schema"], &inputs["releases"]["service_a"]]
                     .iter()
                     .all(|v| v.as_u64().is_some_and(|id| id > 0))
@@ -212,6 +240,7 @@ impl<const ROLE: u8, const SERVICE: u8> WirePayload for Arguments<ROLE, SERVICE>
             DATABASE => ("migration_name", "shared_db_schema"),
             A_FILE => ("component", "service_a_user_mgmt"),
             B_FILE => ("component", "service_b_order_proc"),
+            UI_FILE => ("component", "platform_ui"),
             OPS_VM => ("service", service),
             _ => return Err(CodecError::Malformed),
         };
@@ -237,6 +266,11 @@ impl SimulatorOperation for Arguments<A_FILE> {
 }
 impl SimulatorOperation for Arguments<BUILDER_B> {
     const RPC: (&'static str, &'static str) = ("BACKEND_B", "implement_backend");
+    const ARGUMENT_FIELD: Option<&'static str> = Some("arguments");
+}
+
+impl SimulatorOperation for Arguments<BUILDER_UI> {
+    const RPC: (&'static str, &'static str) = ("FRONTEND_DEV", "implement_frontend");
     const ARGUMENT_FIELD: Option<&'static str> = Some("arguments");
 }
 
@@ -313,6 +347,22 @@ pub(super) type RegistrationBResult<'a> = g::Msg<118, &'a [u8]>;
 pub(super) type RegisteredB<'a> = g::Msg<119, &'a [u8]>;
 pub(super) const B_STAGE_CLOSED: u8 = 120;
 pub(super) const B_REGISTRY_CLOSED: u8 = 121;
+pub(super) type BuildUi = g::Msg<122, Arguments<UI_FILE>>;
+pub(super) type VersionedUi = g::Msg<123, Arguments<BUILDER_UI>>;
+pub(super) type MissingUiInputs = g::Msg<124, ()>;
+pub(super) type BuildUiSampled = g::Msg<125, ()>;
+pub(super) type BuiltUi<'a> = g::Msg<126, &'a [u8]>;
+pub(super) type ReviewUi = g::Msg<127, Arguments<REVIEW_REQUEST, UI_FILE>>;
+pub(super) type ReviewUiInputs<'a> = g::Msg<128, &'a [u8]>;
+pub(super) type ReviewUiSubject = g::Msg<129, Arguments<REVIEW_SERVICE, UI_FILE>>;
+pub(super) type ReviewUiUnavailable<'a> = g::Msg<130, &'a [u8]>;
+pub(super) type ReviewUiSampled = g::Msg<131, ()>;
+pub(super) type ReviewedUi<'a> = g::Msg<132, &'a [u8]>;
+pub(super) type ReviewUiRecord<'a> = g::Msg<133, &'a [u8]>;
+pub(super) const UI_BUILD_CLOSED: u8 = 135;
+pub(super) const UI_REVIEW_CLOSED: u8 = 136;
+pub(super) type ReviewFileClosed = g::Msg<137, ()>;
+pub(super) type UiRegistryReturned = g::Msg<134, ()>;
 
 pub(super) type Deploy = g::Msg<64, Arguments<STAGING_ENV>>;
 pub(super) type DeployBuild<'a> = g::Msg<65, &'a [u8]>;
@@ -439,9 +489,14 @@ pub(super) const A_FILES: [ChoreoFsObject<'static>; 3] = [
     ),
     operation(b"service/define_api", 6),
 ];
-pub(super) const EDIT_FILES: [ChoreoFsObject<'static>; 1] = [operation(b"service/define_api", 4)];
-pub(super) const B_FILES: [ChoreoFsObject<'static>; 2] =
-    [EDIT_FILES[0], operation(b"service/implement_backend", 5)];
+pub(super) const UI_FILES: [ChoreoFsObject<'static>; 2] = [
+    operation(b"service/define_api", 4),
+    operation(b"service/implement_frontend", 5),
+];
+pub(super) const B_FILES: [ChoreoFsObject<'static>; 2] = [
+    operation(b"service/define_api", 4),
+    operation(b"service/implement_backend", 5),
+];
 pub(super) const STAGE_FILES: [ChoreoFsObject<'static>; 6] = [
     operation(b"service/deploy_service/service_a", 4),
     operation(b"service/rollback_service/service_a", 5),
@@ -462,7 +517,7 @@ pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 3] = [
     ),
     operation(b"service/run_integration_tests/service_b", 6),
 ];
-pub(super) const REVIEW_FILES: [ChoreoFsObject<'static>; 4] = [
+pub(super) const REVIEW_FILES: [ChoreoFsObject<'static>; 5] = [
     ChoreoFsObject::readable(
         b"service/candidate/service_a",
         ObjectId(4),
@@ -479,6 +534,7 @@ pub(super) const REVIEW_FILES: [ChoreoFsObject<'static>; 4] = [
     ),
     operation(b"service/code_review/service_a", 6),
     operation(b"service/code_review/service_b", 7),
+    operation(b"service/code_review/frontend_dev", 8),
 ];
 
 fn editor_io<const FILE: u8, const DATA: u8, const VM: u8, const IO: u8, const END: u8>()
@@ -894,21 +950,38 @@ pub(super) fn global() -> impl Projectable {
         g::send::<B_FILE, API_STORE, Closed<BUILDER_B>>(),
         g::send::<API_STORE, BUILDER_B, Closed<BUILDER_B>>(),
     );
+    let build_ui = g::seq(
+        g::send::<UI_FILE, API_STORE, BuildUi>(),
+        g::seq(
+            g::route(
+                g::send::<API_STORE, BUILDER_UI, VersionedUi>(),
+                g::send::<API_STORE, BUILDER_UI, MissingUiInputs>(),
+            ),
+            g::par(
+                g::send::<BUILDER_UI, API_STORE, BuildUiSampled>(),
+                g::send::<BUILDER_UI, UI_FILE, BuiltUi>(),
+            ),
+        ),
+    );
+    let end_ui = g::seq(
+        g::send::<UI_FILE, API_STORE, Closed<UI_BUILD_CLOSED>>(),
+        g::send::<API_STORE, BUILDER_UI, Closed<UI_BUILD_CLOSED>>(),
+    );
     let review_b = g::seq(
         g::send::<REVIEW_REQUEST, API_STORE, ReviewB>(),
         g::seq(
             g::send::<API_STORE, BUILDER_B, ReviewBInputs>(),
             g::seq(
                 g::route(
-                    g::send::<BUILDER_B, REVIEW_B, ReviewBSubject>(),
-                    g::send::<BUILDER_B, REVIEW_B, ReviewBUnavailable>(),
+                    g::send::<BUILDER_B, DEPENDENT_REVIEW, ReviewBSubject>(),
+                    g::send::<BUILDER_B, DEPENDENT_REVIEW, ReviewBUnavailable>(),
                 ),
                 g::seq(
-                    g::send::<REVIEW_B, BUILDER_B, ReviewBSampled>(),
+                    g::send::<DEPENDENT_REVIEW, BUILDER_B, ReviewBSampled>(),
                     g::par(
                         g::send::<BUILDER_B, API_STORE, ReviewBSampled>(),
                         g::seq(
-                            g::send::<REVIEW_B, BUILDER_B, ReviewBRecord>(),
+                            g::send::<DEPENDENT_REVIEW, BUILDER_B, ReviewBRecord>(),
                             g::send::<BUILDER_B, REVIEW_REQUEST, ReviewedB>(),
                         ),
                     ),
@@ -916,14 +989,49 @@ pub(super) fn global() -> impl Projectable {
             ),
         ),
     );
-    let end_review_b = g::seq(
-        g::send::<REVIEW_REQUEST, API_STORE, Closed<REVIEW_B>>(),
+    let review_ui = g::seq(
+        g::send::<REVIEW_REQUEST, API_STORE, ReviewUi>(),
         g::seq(
-            g::send::<API_STORE, BUILDER_B, Closed<REVIEW_B>>(),
-            g::send::<BUILDER_B, REVIEW_B, Closed<REVIEW_B>>(),
+            g::send::<API_STORE, BUILDER_UI, ReviewUiInputs>(),
+            g::seq(
+                g::route(
+                    g::send::<BUILDER_UI, DEPENDENT_REVIEW, ReviewUiSubject>(),
+                    g::send::<BUILDER_UI, DEPENDENT_REVIEW, ReviewUiUnavailable>(),
+                ),
+                g::seq(
+                    g::send::<DEPENDENT_REVIEW, BUILDER_UI, ReviewUiSampled>(),
+                    g::par(
+                        g::send::<BUILDER_UI, API_STORE, ReviewUiSampled>(),
+                        g::seq(
+                            g::send::<DEPENDENT_REVIEW, BUILDER_UI, ReviewUiRecord>(),
+                            g::send::<BUILDER_UI, REVIEW_REQUEST, ReviewedUi>(),
+                        ),
+                    ),
+                ),
+            ),
         ),
     );
-    let b_reviews = g::route(g::seq(review_b.roll(), end_review_b), end_review_b);
+    let end_review_b = g::seq(
+        g::send::<REVIEW_REQUEST, API_STORE, Closed<DEPENDENT_REVIEW>>(),
+        g::seq(
+            g::send::<API_STORE, BUILDER_B, Closed<DEPENDENT_REVIEW>>(),
+            g::send::<BUILDER_B, DEPENDENT_REVIEW, Closed<DEPENDENT_REVIEW>>(),
+        ),
+    );
+    let end_review_ui = g::seq(
+        g::send::<REVIEW_REQUEST, API_STORE, Closed<UI_REVIEW_CLOSED>>(),
+        g::seq(
+            g::send::<API_STORE, BUILDER_UI, Closed<UI_REVIEW_CLOSED>>(),
+            g::send::<BUILDER_UI, DEPENDENT_REVIEW, Closed<UI_REVIEW_CLOSED>>(),
+        ),
+    );
+    let dependent_reviews = g::seq(
+        g::par(
+            g::route(g::seq(review_b.roll(), end_review_b), end_review_b),
+            g::route(g::seq(review_ui.roll(), end_review_ui), end_review_ui),
+        ),
+        g::send::<REVIEW_REQUEST, DEPENDENT_REVIEW, ReviewFileClosed>(),
+    );
     let guests = g::par(
         g::par(
             g::par(
@@ -943,7 +1051,10 @@ pub(super) fn global() -> impl Projectable {
                 editor_io::<B_FILE, B_DATA, B_VM, B_IO, B_CLOSED>(),
                 g::route(g::seq(build_b.roll(), end_b), end_b),
             ),
-            editor_io::<UI_FILE, UI_DATA, UI_VM, UI_IO, UI_CLOSED>(),
+            g::par(
+                editor_io::<UI_FILE, UI_DATA, UI_VM, UI_IO, UI_CLOSED>(),
+                g::route(g::seq(build_ui.roll(), end_ui), end_ui),
+            ),
         ),
     );
     let grants = g::par(
@@ -992,7 +1103,10 @@ pub(super) fn global() -> impl Projectable {
                             edits,
                             g::par(g::par(staging, registry), g::par(tester, inbox)),
                         ),
-                        g::par(review_io, g::par(request_io, g::par(reviews, b_reviews))),
+                        g::par(
+                            review_io,
+                            g::par(request_io, g::par(reviews, dependent_reviews)),
+                        ),
                     ),
                     g::seq(
                         g::par(guests, prepare),
@@ -1021,7 +1135,10 @@ pub(super) fn global() -> impl Projectable {
                             g::send::<A_DATA, GATEWAY_OWNER, Closed<REGISTRY_DATA>>(),
                             g::seq(
                                 g::send::<GATEWAY_OWNER, API_STORE, Loan<API_GATEWAY>>(),
-                                g::send::<API_STORE, BUILDER_B, Closed<API_STORE>>(),
+                                g::par(
+                                    g::send::<API_STORE, BUILDER_B, Closed<API_STORE>>(),
+                                    g::send::<API_STORE, BUILDER_UI, UiRegistryReturned>(),
+                                ),
                             ),
                         ),
                     ),

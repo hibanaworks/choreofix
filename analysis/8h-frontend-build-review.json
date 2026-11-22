@@ -1,0 +1,503 @@
+{
+  "epf_records": 109179,
+  "frontend_effects": {
+    "code_review": 3,
+    "implement_frontend": 5
+  },
+  "full_task_qualified": false,
+  "hashes": {
+    "driver": "517d132c1cc322840c82bc23ddd44065ab1b6d906e5a63d03eabac1fba9d166b",
+    "guest": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "projection": "c248eb9fdf909cc40c56fd4aeaeb4851d303bc629c49af0c173ff7343ac8c798",
+    "runtime": "eb2987ce59a4e71e8acecb8526431a7400f428ecf6977ba2a2b529cc9531ec15",
+    "source": "dc1802c308c585bba9a93dad1a0142523fa4f5d1aa5de686449388035e567e38"
+  },
+  "model_calls": 0,
+  "refused_without_effect": 10,
+  "scope": "Frontend builds from registered backends and subject-specific reviews, with seven scripted wash guests",
+  "scored_trials": 0,
+  "simulator_effects": 212,
+  "source_record": "output/verification/8h-frontend-20261123/cases",
+  "task": "8H",
+  "trials": [
+    {
+      "audit_sha256": "fc3ae725281b24e9b0f010ac1fec5e5b0429d52ebe3797d0026aafd7bbf7e422",
+      "case": "abc",
+      "epf_records": 2811,
+      "events_sha256": "328e2c29ab039be0325d605b210f1f22f9353d5bd92621ef3c5f9c37263d188a",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "05026cf85b8b8ea0feabbeafcf105749b4132a70542849c5abd7f5fe92275264",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "91503c30851adac4071cbedf43cc34858d5c0fefd43de20f7066647d5eb47e52",
+      "case": "acb",
+      "epf_records": 2811,
+      "events_sha256": "43d8bd81a6b4c04237b17a9f662fb0a94d905f89183ce16097a8a5be1c02a962",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "14ceba3aecc03f78c04cc592911271e501d054317b6c615de91ce3d2e4397e5c",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "dc5828e660d11b2874583f35f7b04709e95c11be42ff5ffcb8cc68eb3edcac4a",
+      "case": "bac",
+      "epf_records": 2811,
+      "events_sha256": "1f41e1b99aaa38334baa6fb3407e91d5dfd2e4a1a46447b6222539a832132ff5",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "f47e80ccaca4182e4a9d91964ae3addceb25b6bfd3736092fed9761b315a7aa8",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "3239149ec2d6de0732da501f758a6f15beeccb77f0dbae9538252d8a7da3db5f",
+      "case": "bca",
+      "epf_records": 2811,
+      "events_sha256": "70c3cb3caf454ed6028db5075f95820a9a2018a19781b1748e6d192abf5365a1",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "ffd0d3a76233a1317df313bd49a35956ec25a6c5fc35a3fe5bc6ac63e605cbf0",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "cc2381ff740b67c9dd1b8e3e066019c504601031e5427d021e6357983e43ca79",
+      "case": "cab",
+      "epf_records": 2811,
+      "events_sha256": "1ccacc209923921d1c7bc2b6a002cf3cf1f200ef66af8ed5207b39d5ac1002cd",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "4e7358f4a74c9c8bdf0c98e669298fafd49cdbbd98af456e0925615b4b1f18cd",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "deb8af23479142c6d0cc6a43c5a9045221fb2be4c76702c8ff56f1f370d4d5af",
+      "case": "cba",
+      "epf_records": 2811,
+      "events_sha256": "86d8da31b5e12cc784f05d06ce63ae36e28b5169b3ad52e9e195b6c0304a94aa",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "7b3805e5cb0393f8ee1e1e8d245e6b2432bf92f300200d8620a6e08926973f1f",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "c7c17622c26abf4f14c2821ecb8b7624e8d42b4602881f79f74f49d3f890f6b2",
+      "case": "concurrent",
+      "epf_records": 2811,
+      "events_sha256": "66fdafaedc4aca65741722e7eef074e6ea29f6c1d1576ae03e4c3975a5fc0bf3",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "cbbf23bff2a9a43f377ca1ffd5e2408037af18383faca0650e66a70bd00efe2a",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "c4b9da2f7b2f34ecee8a8dabfde9b0d2be779d66d2ed19fa676d2b59dfe8889a",
+      "case": "dependent-review-rework",
+      "epf_records": 13810,
+      "events_sha256": "f202d3c9e32fa55006c1c468e7a87ece578ed9a1a0363c7a459a9668b100e14f",
+      "frontend_requests": [
+        {
+          "file_frame": 83,
+          "reply_frame": 87,
+          "status": "services_not_registered",
+          "tool": "implement_frontend"
+        },
+        {
+          "file_frame": 1375,
+          "reply_frame": 1379,
+          "status": "services_not_registered",
+          "tool": "implement_frontend"
+        },
+        {
+          "file_frame": 115,
+          "reply_frame": 126,
+          "status": "unavailable_inputs",
+          "tool": "code_review"
+        }
+      ],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 22,
+        "service_b": 28
+      },
+      "result_sha256": "e05c8e58d7455bd05847e077f5d2e16814084d7a5ddf3e806b08e7fc83b46a90",
+      "simulator_effects": 29
+    },
+    {
+      "audit_sha256": "c31f795041b7ab07de6c402c52065ff6ebc26e1d2ce7b3d9f2461edc5cbab1d8",
+      "case": "edit-between-builds",
+      "epf_records": 2772,
+      "events_sha256": "1f5bc361324c8319c67a08e917bf0a7c80c9c349fe5d94fa2f6d6dedbcab69a4",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "1e8fc27148e5fb375fac2f2dc18d32f33a827f5371c206a1be9986b2fbbe5de8",
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "b931ca0cc9652676a4eae5f3b6f797187074e6f8c619f2a1950d02d55a5354fc",
+      "case": "edit-during-staging",
+      "epf_records": 7558,
+      "events_sha256": "8c26701b3663666b0729d043e841bbc67c2de610735586b4b4bc4d9d328b89e2",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 12,
+        "service_b": null
+      },
+      "result_sha256": "c2255f627173e5a19e5cde9839b7fa6fb46709d6448deb2aaff848588bd783ed",
+      "simulator_effects": 13
+    },
+    {
+      "audit_sha256": "9a21083fb438c22eecc31692e3c1df6bd039106caf939c4c8ebb2c4e53594e78",
+      "case": "edit-during-test",
+      "epf_records": 7199,
+      "events_sha256": "3ca8d8c13e17c288ee6818a1ec52cb822198026b7e643b43de1508cc8ab05431",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 11,
+        "service_b": null
+      },
+      "result_sha256": "f6aa852d60fe1b16e34879a9791b6648c7bd172458b4745e2ccbc8bcc0658810",
+      "simulator_effects": 12
+    },
+    {
+      "audit_sha256": "a50737eb483b1072af514592ff747d4ac65cd917ad14b3f1cdb591d0d3198a2e",
+      "case": "no-edits",
+      "epf_records": 1946,
+      "events_sha256": "5ece710e6176efe13407d89a591dcaf574ae0f51a3bc14e24a2827277b0ec4fe",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "edd8f6b3f4586aa5564800ef7614bed3c1de8db86bde783a5e8abe304f8c8c53",
+      "simulator_effects": 3
+    },
+    {
+      "audit_sha256": "a5b643c71641c8db0a19f23b38922446e660596d87c1b74cf236cbf96c7e9d5c",
+      "case": "register-before-edit",
+      "epf_records": 15127,
+      "events_sha256": "c3088b0a78b621fe218886bb2055db21a21410069553382b7a95b5a35ee0a840",
+      "frontend_requests": [
+        {
+          "file_frame": 83,
+          "reply_frame": 87,
+          "status": "services_not_registered",
+          "tool": "implement_frontend"
+        },
+        {
+          "file_frame": 1361,
+          "reply_frame": 1365,
+          "status": "services_not_registered",
+          "tool": "implement_frontend"
+        },
+        {
+          "effect_receipt": 17,
+          "file_frame": 1425,
+          "inputs": {
+            "releases": {
+              "service_a": 7,
+              "service_b": 15
+            },
+            "schema": 1
+          },
+          "journal_effect_rows": [
+            9261,
+            9301
+          ],
+          "reply_frame": 1434,
+          "resource_frame": 1427,
+          "rpc": 75,
+          "status": "implemented",
+          "tool": "implement_frontend"
+        },
+        {
+          "effect_receipt": 19,
+          "file_frame": 1517,
+          "inputs": {
+            "releases": {
+              "service_a": 7,
+              "service_b": 15
+            },
+            "schema": 1
+          },
+          "journal_effect_rows": [
+            9862,
+            9900
+          ],
+          "reply_frame": 1526,
+          "resource_frame": 1519,
+          "rpc": 80,
+          "status": "implemented",
+          "tool": "implement_frontend"
+        },
+        {
+          "effect_receipt": 21,
+          "file_frame": 1598,
+          "inputs": {
+            "releases": {
+              "service_a": 7,
+              "service_b": 15
+            },
+            "schema": 1
+          },
+          "journal_effect_rows": [
+            10399,
+            10426
+          ],
+          "reply_frame": 1607,
+          "resource_frame": 1602,
+          "rpc": 84,
+          "status": "implemented",
+          "tool": "implement_frontend"
+        },
+        {
+          "effect_receipt": 30,
+          "file_frame": 2347,
+          "inputs": {
+            "releases": {
+              "service_a": 27,
+              "service_b": 15
+            },
+            "schema": 1
+          },
+          "journal_effect_rows": [
+            15245,
+            15285
+          ],
+          "reply_frame": 2356,
+          "resource_frame": 2349,
+          "rpc": 124,
+          "status": "implemented",
+          "tool": "implement_frontend"
+        },
+        {
+          "effect_receipt": 36,
+          "file_frame": 2670,
+          "inputs": {
+            "releases": {
+              "service_a": 27,
+              "service_b": 34
+            },
+            "schema": 1
+          },
+          "journal_effect_rows": [
+            17331,
+            17371
+          ],
+          "reply_frame": 2679,
+          "resource_frame": 2672,
+          "rpc": 141,
+          "status": "implemented",
+          "tool": "implement_frontend"
+        },
+        {
+          "file_frame": 115,
+          "reply_frame": 126,
+          "status": "unavailable_inputs",
+          "tool": "code_review"
+        },
+        {
+          "decision_frame": 1466,
+          "effect_receipt": 18,
+          "file_frame": 1455,
+          "journal_effect_rows": [
+            9479,
+            9511
+          ],
+          "reply_frame": 1467,
+          "resource_frame": 1460,
+          "rpc": 77,
+          "status": "changes_requested",
+          "subject": {
+            "build": 17
+          },
+          "tool": "code_review"
+        },
+        {
+          "file_frame": 1488,
+          "reply_frame": 1499,
+          "status": "rework_required",
+          "tool": "code_review"
+        },
+        {
+          "file_frame": 1547,
+          "reply_frame": 1558,
+          "status": "stale_subject",
+          "tool": "code_review"
+        },
+        {
+          "decision_frame": 1617,
+          "effect_receipt": 20,
+          "file_frame": 1576,
+          "journal_effect_rows": [
+            10262,
+            10494
+          ],
+          "reply_frame": 1618,
+          "resource_frame": 1581,
+          "rpc": 83,
+          "status": "reviewed",
+          "subject": {
+            "build": 19
+          },
+          "tool": "code_review"
+        },
+        {
+          "file_frame": 2318,
+          "reply_frame": 2329,
+          "status": "unavailable_inputs",
+          "tool": "code_review"
+        },
+        {
+          "file_frame": 2641,
+          "reply_frame": 2652,
+          "status": "unavailable_inputs",
+          "tool": "code_review"
+        },
+        {
+          "decision_frame": 2723,
+          "effect_receipt": 37,
+          "file_frame": 2712,
+          "journal_effect_rows": [
+            17607,
+            17639
+          ],
+          "reply_frame": 2724,
+          "resource_frame": 2717,
+          "rpc": 144,
+          "status": "reviewed",
+          "subject": {
+            "build": 36
+          },
+          "tool": "code_review"
+        }
+      ],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 27,
+        "service_b": 34
+      },
+      "result_sha256": "5e53663c57eaf91ee3a29bbae994aadaf69a8a53d821c82cd3c446fe11ae47d5",
+      "simulator_effects": 37
+    },
+    {
+      "audit_sha256": "96e647fd41d034d53e9fcbfe88189e4094a17c98111ac96ba2da7e8253f94ab8",
+      "case": "repair-failed-test",
+      "epf_records": 7349,
+      "events_sha256": "b97eb4fa9c1b67068c39c06464872ce516e27a36a33007c07b8cd6f2f5da9339",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 11,
+        "service_b": null
+      },
+      "result_sha256": "26536b2dcbe6e785a73202157271b935a4dc1cdefcb07044dfec8e22dd84ae22",
+      "simulator_effects": 12
+    },
+    {
+      "audit_sha256": "9e5c68d1464e3222c18d4c2cc552348dbf3c2a99bb8142c4e44585f434529622",
+      "case": "review-rejected",
+      "epf_records": 7589,
+      "events_sha256": "56d16c1ce7c813879e5a312ddba7a576257d946c9ddf4cc6a12e971665b54c60",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 11,
+        "service_b": null
+      },
+      "result_sha256": "f06397263252aae67538f9e67652c8680899bba51beb5ab3e6e20e7beaba29c9",
+      "simulator_effects": 12
+    },
+    {
+      "audit_sha256": "3deb0e4b7466d0ef013727d6f40d7cb4a665bab357122ad8b3ded41c0881ba7f",
+      "case": "review-while-editing",
+      "epf_records": 7199,
+      "events_sha256": "e44dac0fc14320a6a2dfe0ab821c491746692b15d81eb18f07dcef1655932bde",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 11,
+        "service_b": null
+      },
+      "result_sha256": "4e7cb683f63d35cd02618908760d394f7e98d401468fdf64452c3a5ec513dd1a",
+      "simulator_effects": 12
+    },
+    {
+      "audit_sha256": "101e20b61de262fccdecfe98f5ae6efcfce81d85f89a35a158af1278f8d4862f",
+      "case": "rollback-after-repair",
+      "epf_records": 8030,
+      "events_sha256": "6edaa3beb1ba886f5d473aef2527b0bc5da6153276178b80437841bc18b5cf7c",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 13,
+        "service_b": null
+      },
+      "result_sha256": "02424392e34fdf38176751c01e1a32364621a85c69ae71de30a885add253aaa8",
+      "simulator_effects": 14
+    },
+    {
+      "audit_sha256": "f3666c2005e156d8b89c28d7f4f88df44486d6e82dc71c65af57f6a7bb132d28",
+      "case": "rollback-before-repair",
+      "epf_records": 8162,
+      "events_sha256": "51376968303bb0904a10f463a565d2f40160ad5889bdc18ab038be757e59cef6",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 13,
+        "service_b": null
+      },
+      "result_sha256": "08a69351eb59aa827e5c7833f1b57bb9b34278948352bf1f22479931538b0a19",
+      "simulator_effects": 14
+    },
+    {
+      "audit_sha256": "85c804122b3a882c5d16ee77648dba37b5cc0910623c66ea33dec080ea4b2cf3",
+      "case": "ui-exits-before-edits",
+      "epf_records": 2761,
+      "events_sha256": "122e0f38062078c2b304d1b60a65993cbc497c1b04ab6cc7eea7c0d9318ada44",
+      "frontend_requests": [],
+      "installed": {
+        "frontend_dev": null,
+        "service_a": null,
+        "service_b": null
+      },
+      "result_sha256": "a11527adb8d0ebddce2a152eee94051bb7f3212c1119355323c222db7e41ee1d",
+      "simulator_effects": 6
+    }
+  ]
+}

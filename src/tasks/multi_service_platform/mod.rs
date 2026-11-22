@@ -52,7 +52,7 @@ programs!(database: DATABASE, migrator: MIGRATOR, a_file: A_FILE, builder: BUILD
           review_request: REVIEW_REQUEST, request_data: REQUEST_DATA,
           test_env: TEST_ENV, test_vm: TEST_VM, test_io: TEST_IO, test_data: TEST_DATA, test_lab: TEST_LAB, test_inbox: TEST_INBOX, inbox_data: INBOX_DATA,
           staging_env: STAGING_ENV, ops_vm: OPS_VM, ops_io: OPS_IO, stage_data: STAGE_DATA, staging_service: STAGING_SERVICE,
-          registry_file: REGISTRY_FILE, registry_data: REGISTRY_DATA, builder_b: BUILDER_B, review_b: REVIEW_B);
+          registry_file: REGISTRY_FILE, registry_data: REGISTRY_DATA, builder_b: BUILDER_B, dependent_review: DEPENDENT_REVIEW, builder_ui: BUILDER_UI);
 
 fn api_revision(endpoint: &str, methods: &[Option<String>; 3], author: usize) -> Option<Value> {
     let method = methods[author].as_ref()?;
@@ -72,6 +72,23 @@ fn service_a_subject(build: &Value, methods: &[Option<String>; 3]) -> Option<Val
 fn dependent_subject(build: Option<&Value>, inputs: &Value, api: &Value) -> Option<Value> {
     let build = build.filter(|b| b["inputs"] == *inputs && !api.is_null())?;
     Some(json!({"build":build["receipt"], "api":api}))
+}
+
+fn frontend_inputs(installed_a: Option<&Value>, installed_b: Option<u64>) -> Option<Value> {
+    let a = installed_a?;
+    Some(
+        json!({"schema":a["schema"],"releases":{"service_a":a["releases"]["service_a"],"service_b":installed_b?}}),
+    )
+}
+
+fn build_matches(actual: &Value, material: &Value, service: &str) -> bool {
+    let data = &actual["data"];
+    actual["success"] == true
+        && data["status"] == "implemented"
+        && data["receipt"].as_u64().is_some_and(|id| id > 0)
+        && data["inputs"] == material["inputs"]
+        && data["component"] == material["arguments"]["component"]
+        && data["service"] == service
 }
 
 fn approved_review(receipt: Option<&Value>, subject: &Value) -> Option<u64> {
@@ -201,7 +218,8 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             let mut migrator = rv.enter(session, &programs.migrator)?;
             let a_file = rv.enter(session, &programs.a_file)?;
             let mut builder_b = rv.enter(session, &programs.builder_b)?;
-            let mut review_b = rv.enter(session, &programs.review_b)?;
+            let mut reviewer = rv.enter(session, &programs.dependent_review)?;
+            let mut builder_ui = rv.enter(session, &programs.builder_ui)?;
             let mut builder = rv.enter(session, &programs.builder)?;
             let mut db_vm = rv.enter(session, &programs.db_vm)?;
             let mut db_io = rv.enter(session, &programs.db_io)?;
@@ -348,6 +366,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 let mut feed = store.recv::<Loan<API_FEED>>().await?;
                 store.send::<Loan<API_GATEWAY>>(gateway).await?;
                 let mut installed_a = None;
+                let mut installed_b = None;
                 let mut last_review: Option<Value> = None;
                 let mut methods: [Option<String>; 3] = [None, None, None];
                 let mut methods_b: [Option<String>; 3] = [None, None, None];
@@ -413,6 +432,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                 if !registered(&actual, deployed) {
                                     return Err(ShellError::message("8H B registration installed a different deployment"));
                                 }
+                                installed_b = actual["data"]["deployment"].as_u64();
                                 actual
                             } else {
                                 store.send::<RegistrationBSampled>(&()).await?;
@@ -429,6 +449,35 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         <Closed<B_STAGE_CLOSED>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<B_STAGE_CLOSED>>().await?;
                             store.send::<Closed<B_STAGE_CLOSED>>(&()).await?;
+                            continue;
+                        }
+                        BuildUi::LOGICAL_LABEL => {
+                            let args = decode(branch.recv::<BuildUi>().await?.as_bytes())?;
+                            if let Some(inputs) = frontend_inputs(installed_a.as_ref(), installed_b) {
+                                let data = encode(&json!({"arguments":args,"inputs":inputs}))?;
+                                store.send::<VersionedUi>(&Arguments(data)).await?;
+                            } else {
+                                store.send::<MissingUiInputs>(&()).await?;
+                            }
+                            store.recv::<BuildUiSampled>().await?;
+                            continue;
+                        }
+                        <Closed<UI_BUILD_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<UI_BUILD_CLOSED>>().await?;
+                            store.send::<Closed<UI_BUILD_CLOSED>>(&()).await?;
+                            continue;
+                        }
+                        <Closed<UI_REVIEW_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<UI_REVIEW_CLOSED>>().await?;
+                            store.send::<Closed<UI_REVIEW_CLOSED>>(&()).await?;
+                            continue;
+                        }
+                        ReviewUi::LOGICAL_LABEL => {
+                            let request = decode(branch.recv::<ReviewUi>().await?.as_bytes())?;
+                            let inputs = frontend_inputs(installed_a.as_ref(), installed_b);
+                            let material = encode(&json!({"request":request,"inputs":inputs}))?;
+                            store.send::<ReviewUiInputs>(&material.as_slice()).await?;
+                            store.recv::<ReviewUiSampled>().await?;
                             continue;
                         }
                         BuildB::LOGICAL_LABEL => {
@@ -468,9 +517,9 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             store.recv::<ReviewBSampled>().await?;
                             continue;
                         }
-                        <Closed<REVIEW_B>>::LOGICAL_LABEL => {
-                            branch.recv::<Closed<REVIEW_B>>().await?;
-                            store.send::<Closed<REVIEW_B>>(&()).await?;
+                        <Closed<DEPENDENT_REVIEW>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<DEPENDENT_REVIEW>>().await?;
+                            store.send::<Closed<DEPENDENT_REVIEW>>(&()).await?;
                             continue;
                         }
                         InspectRegistration::LOGICAL_LABEL => {
@@ -568,7 +617,12 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         <Loan<API_GATEWAY>>::LOGICAL_LABEL => {
                             let _gateway = branch.recv::<Loan<API_GATEWAY>>().await?;
-                            store.send::<Closed<API_STORE>>(&()).await?;
+                            async {
+                                let [mut backend, mut frontend] = store.par()?;
+                                async { backend.send::<Closed<API_STORE>>(&()).await?; };
+                                async { frontend.send::<UiRegistryReturned>(&()).await?; };
+                                Ok::<(),ShellError>(())
+                            }.await?;
                             break;
                         }
                         <Closed<API_STORE>>::LOGICAL_LABEL => {
@@ -732,7 +786,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 file_metadata::run(&mut review_data, review_file, [REVIEW_FILES[0], REVIEW_FILES[1]]).await
             };
             async {
-                file_metadata::run(&mut request_data, review_request, [REVIEW_FILES[2], REVIEW_FILES[3]]).await?;
+                file_metadata::run(&mut request_data, review_request, [REVIEW_FILES[2], REVIEW_FILES[3], REVIEW_FILES[4]]).await?;
                 async {
                     let [mut reviewer, mut tester, mut ops] = request_data.par()?;
                     async { let _request = reviewer.recv::<Loan<REVIEW_REQUEST>>().await?; };
@@ -754,7 +808,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 let file = review_vm.recv::<Loan<REVIEW_FILE>>().await?;
                 let review_request = review_vm.recv::<Loan<REVIEW_REQUEST>>().await?;
                 let [mut candidate, mut edits, mut request, mut result] = [(); 4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
-                let [mut b_request, mut b_result] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let [mut b_request, mut b_result, mut ui_request, mut ui_result] = [(); 4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
                 let inbox = ChoreoFsFile::new(REVIEW_FILES[0], file)
                     .read_as::<Candidate>(&mut candidate)
                     .file(REVIEW_FILES[1])?
@@ -762,7 +816,8 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 let review = ChoreoFsFile::new(REVIEW_FILES[2], review_request)
                     .write_as::<Review>(&mut request)
                     .read_as::<Reviewed>(&mut result)
-                    .file(REVIEW_FILES[3])?.write_as::<ReviewB>(&mut b_request).read_as::<ReviewedB>(&mut b_result);
+                    .file(REVIEW_FILES[3])?.write_as::<ReviewB>(&mut b_request).read_as::<ReviewedB>(&mut b_result)
+                    .file(REVIEW_FILES[4])?.write_as::<ReviewUi>(&mut ui_request).read_as::<ReviewedUi>(&mut ui_result);
                 let files = ChoreoFsFiles::new(review_vm).file(inbox)?.file(review)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -772,7 +827,9 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 let (mut vm, (review, (inbox, ()))) = files.into_parts();
                 let mut request = review.into_endpoint();
                 request.send::<Closed<REVIEW_SERVICE>>(&()).await?;
-                request.send::<Closed<REVIEW_B>>(&()).await?;
+                request.send::<Closed<DEPENDENT_REVIEW>>(&()).await?;
+                request.send::<Closed<UI_REVIEW_CLOSED>>(&()).await?;
+                request.send::<ReviewFileClosed>(&()).await?;
                 request.send::<FileExit>(&status).await?;
                 inbox.into_endpoint().send::<FileExit>(&status).await?;
                 vm.send::<Exit>(&status).await?;
@@ -1131,11 +1188,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             let reply = simulator.submit(request)?;
                             builder_b.send::<BuildBSampled>(&()).await?;
                             let actual = reply.await?;
-                            if actual["success"] != true || actual["data"]["status"] != "implemented"
-                                || actual["data"]["receipt"].as_u64().is_none_or(|id| id == 0)
-                                || actual["data"]["inputs"] != material["inputs"]
-                                || actual["data"]["component"] != material["arguments"]["component"]
-                                || actual["data"]["service"] != "service_b" {
+                            if !build_matches(&actual,&material,"service_b") {
                                 return Err(ShellError::message("8H backend B built against a different release"));
                             }
                             last_build = Some(actual["data"].clone());
@@ -1227,9 +1280,9 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             builder_b.send::<Closed<TEST_ENV>>(&()).await?;
                             continue;
                         }
-                        <Closed<REVIEW_B>>::LOGICAL_LABEL => {
-                            branch.recv::<Closed<REVIEW_B>>().await?;
-                            builder_b.send::<Closed<REVIEW_B>>(&()).await?;
+                        <Closed<DEPENDENT_REVIEW>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<DEPENDENT_REVIEW>>().await?;
+                            builder_b.send::<Closed<DEPENDENT_REVIEW>>(&()).await?;
                             continue;
                         }
                         <Closed<BUILDER_B>>::LOGICAL_LABEL => {
@@ -1247,14 +1300,103 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 Ok::<(),ShellError>(())
             };
             async {
+                let mut last_build: Option<Value> = None;
+                let mut last_review: Option<Value> = None;
                 loop {
-                    let branch = review_b.offer().await?;
+                    let branch = builder_ui.offer().await?;
                     let result = match branch.label() {
+                        VersionedUi::LOGICAL_LABEL => {
+                            let request = branch.recv::<VersionedUi>().await?;
+                            let material = decode(request.as_bytes())?;
+                            let reply = simulator.submit(request)?;
+                            builder_ui.send::<BuildUiSampled>(&()).await?;
+                            let actual = reply.await?;
+                            if !build_matches(&actual,&material,"frontend_dev") {
+                                return Err(ShellError::message("8H frontend built against different registered releases"));
+                            }
+                            last_build = Some(actual["data"].clone());
+                            actual
+                        }
+                        MissingUiInputs::LOGICAL_LABEL => {
+                            branch.recv::<MissingUiInputs>().await?;
+                            builder_ui.send::<BuildUiSampled>(&()).await?;
+                            json!({"success":false,"status":"services_not_registered","service":"frontend_dev"})
+                        }
+                        ReviewUiInputs::LOGICAL_LABEL => {
+                            let material = decode(branch.recv::<ReviewUiInputs>().await?)?;
+                            let subject = last_build.as_ref().filter(|b| b["inputs"] == material["inputs"])
+                                .map(|b| json!({"build":b["receipt"]}));
+                            match subject {
+                                None => builder_ui.send::<ReviewUiUnavailable>(&b"unavailable_inputs".as_slice()).await?,
+                                Some(s) if material["request"].get("subject").is_some_and(|p| *p != s) =>
+                                    builder_ui.send::<ReviewUiUnavailable>(&b"stale_subject".as_slice()).await?,
+                                Some(s) if last_review.as_ref().is_some_and(|r| r["data"]["status"]=="changes_requested" && r["data"]["subject"]==s) =>
+                                    builder_ui.send::<ReviewUiUnavailable>(&b"rework_required".as_slice()).await?,
+                                Some(s) => {
+                                    let data = encode(&json!({"arguments":{"pr_id":"frontend_dev"},"subject":s}))?;
+                                    builder_ui.send::<ReviewUiSubject>(&Arguments(data)).await?;
+                                }
+                            }
+                            builder_ui.recv::<ReviewUiSampled>().await?;
+                            builder_ui.send::<ReviewUiSampled>(&()).await?;
+                            continue;
+                        }
+                        ReviewUiRecord::LOGICAL_LABEL => {
+                            let bytes = branch.recv::<ReviewUiRecord>().await?.to_vec();
+                            let actual = decode(&bytes)?;
+                            if actual["data"]["receipt"].is_u64() { last_review=Some(actual); }
+                            builder_ui.send::<ReviewedUi>(&bytes.as_slice()).await?;
+                            continue;
+                        }
+                        <Closed<UI_BUILD_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<UI_BUILD_CLOSED>>().await?;
+                            continue;
+                        }
+                        <Closed<UI_REVIEW_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<UI_REVIEW_CLOSED>>().await?;
+                            builder_ui.send::<Closed<UI_REVIEW_CLOSED>>(&()).await?;
+                            continue;
+                        }
+                        UiRegistryReturned::LOGICAL_LABEL => {
+                            branch.recv::<UiRegistryReturned>().await?;
+                            break;
+                        }
+                        label => return Err(ShellError::message(format!("unexpected 8H frontend build operation {label}"))),
+                    };
+                    builder_ui.send::<BuiltUi>(&encode(&result)?.as_slice()).await?;
+                }
+                Ok::<(),ShellError>(())
+            };
+            async {
+                loop {
+                    let branch = reviewer.offer().await?;
+                    let result = match branch.label() {
+                        ReviewUiSubject::LOGICAL_LABEL => {
+                            let request = branch.recv::<ReviewUiSubject>().await?;
+                            let subject = decode(request.as_bytes())?["subject"].take();
+                            let response = simulator.submit(request)?;
+                            reviewer.send::<ReviewUiSampled>(&()).await?;
+                            let actual = response.await?;
+                            if actual["data"]["subject"] != subject || actual["data"]["service"] != "frontend_dev"
+                                || actual["data"]["pr_id"] != "frontend_dev" || actual["data"]["receipt"].as_u64().is_none_or(|id| id == 0) {
+                                return Err(ShellError::message("8H frontend review used a different build"));
+                            }
+                            reviewer.send::<ReviewUiRecord>(&encode(&actual)?.as_slice()).await?;
+                            continue;
+                        }
+                        ReviewUiUnavailable::LOGICAL_LABEL => {
+                            let reason = std::str::from_utf8(branch.recv::<ReviewUiUnavailable>().await?)
+                                .map_err(|_| ShellError::message("invalid frontend review reason"))?.to_owned();
+                            reviewer.send::<ReviewUiSampled>(&()).await?;
+                            let result = encode(&json!({"success":false,"status":reason,"service":"frontend_dev"}))?;
+                            reviewer.send::<ReviewUiRecord>(&result.as_slice()).await?;
+                            continue;
+                        }
                         ReviewBSubject::LOGICAL_LABEL => {
                             let request = branch.recv::<ReviewBSubject>().await?;
                             let subject = decode(request.as_bytes())?["subject"].take();
                             let response = simulator.submit(request)?;
-                            review_b.send::<ReviewBSampled>(&()).await?;
+                            reviewer.send::<ReviewBSampled>(&()).await?;
                             let actual = response.await?;
                             if actual["data"]["subject"] != subject || actual["data"]["service"] != "service_b"
                                 || actual["data"]["pr_id"] != "service_b" || actual["data"]["receipt"].as_u64().is_none_or(|id| id == 0) {
@@ -1265,26 +1407,34 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         ReviewBUnavailable::LOGICAL_LABEL => {
                             let reason = std::str::from_utf8(branch.recv::<ReviewBUnavailable>().await?)
                                 .map_err(|_| ShellError::message("invalid 8H backend B review result"))?.to_owned();
-                            review_b.send::<ReviewBSampled>(&()).await?;
+                            reviewer.send::<ReviewBSampled>(&()).await?;
                             json!({"success":false,"status":reason,"service":"service_b"})
                         }
-                        <Closed<REVIEW_B>>::LOGICAL_LABEL => {
-                            branch.recv::<Closed<REVIEW_B>>().await?;
+                        <Closed<DEPENDENT_REVIEW>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<DEPENDENT_REVIEW>>().await?;
+                            continue;
+                        }
+                        <Closed<UI_REVIEW_CLOSED>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<UI_REVIEW_CLOSED>>().await?;
+                            continue;
+                        }
+                        ReviewFileClosed::LOGICAL_LABEL => {
+                            branch.recv::<ReviewFileClosed>().await?;
                             break;
                         }
-                        label => return Err(ShellError::message(format!("unexpected 8H backend B review {label}"))),
+                        label => return Err(ShellError::message(format!("unexpected 8H dependent service review {label}"))),
                     };
-                    review_b.send::<ReviewBRecord>(&encode(&result)?.as_slice()).await?;
+                    reviewer.send::<ReviewBRecord>(&encode(&result)?.as_slice()).await?;
                 }
                 Ok::<(), ShellError>(())
             };
             async { file_metadata::run(&mut b_data, b_file, B_FILES).await };
-            async { file_metadata::run(&mut ui_data, ui_file, EDIT_FILES).await };
+            async { file_metadata::run(&mut ui_data, ui_file, UI_FILES).await };
             async {
                 private_io::run(&mut b_io, PrivateFs::new(b_terminal, bus, &B_FILES)).await
             };
             async {
-                private_io::run(&mut ui_io, PrivateFs::new(ui_terminal, bus, &EDIT_FILES)).await
+                private_io::run(&mut ui_io, PrivateFs::new(ui_terminal, bus, &UI_FILES)).await
             };
             async {
                 let file = b_vm.recv::<Loan<B_FILE>>().await?;
@@ -1312,9 +1462,11 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             async {
                 let file = ui_vm.recv::<Loan<UI_FILE>>().await?;
                 let [mut request, mut reply] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
-                let edit = ChoreoFsFile::new(EDIT_FILES[0], file)
+                let [mut build,mut built] = [();2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let edit = ChoreoFsFile::new(UI_FILES[0], file)
                     .write_as::<Edit<UI_FILE>>(&mut request)
-                    .read_as::<Defined<UI_FILE>>(&mut reply);
+                    .read_as::<Defined<UI_FILE>>(&mut reply)
+                    .file(UI_FILES[1])?.write_as::<BuildUi>(&mut build).read_as::<BuiltUi>(&mut built);
                 let files = ChoreoFsFiles::new(ui_vm).file(edit)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -1324,6 +1476,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 let (mut ui_vm, (edit, ())) = files.into_parts();
                 let mut file = edit.into_endpoint();
                 file.send::<Closed<UI_CLOSED>>(&()).await?;
+                file.send::<Closed<UI_BUILD_CLOSED>>(&()).await?;
                 file.send::<FileExit>(&status).await?;
                 ui_vm.send::<Exit>(&status).await?;
                 ui_vm.send::<Loan<UI_FILE>>(file).await?;
@@ -1415,5 +1568,6 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
         result
     };
     let result = hibana_runtime::race(trial, io.run(bus)).await;
-    io.finish(bus, result, Some("service_a_staging")).await
+    io.finish(bus, result, Some("backend_releases_and_frontend_review"))
+        .await
 }
