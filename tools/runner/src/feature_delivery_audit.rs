@@ -1,14 +1,10 @@
 //! Actual file requests, material receipts, effects and replies; EPF checks execution.
 use crate::{
-    evidence::{Result, save},
-    journal::{Call, Frame, Journal, ScoreMatches, one, take_json_frame},
+    evidence::Result,
+    journal::{Call, Journal, ScoreMatches, one, take_json_frame},
 };
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fs,
-    path::Path,
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 fn target<'a>(call: &Call<'a>) -> Result<&'a str> {
     let key = match call.tool {
@@ -30,19 +26,23 @@ fn feature(call: &Call) -> Result<usize> {
         _ => Err("unassigned development target".into()),
     }
 }
-fn receipt(value: &Value) -> Result<u64> {
+pub(super) fn receipt(value: &Value) -> Result<u64> {
     value["data"]["artifact_id"]
         .as_str()
         .and_then(|s| s.strip_prefix("development:"))
         .and_then(|s| s.parse().ok())
         .ok_or_else(|| "actual effect receipt".into())
 }
-fn material<'a>(calls: &'a BTreeMap<u64, Call<'a>>, tool: &str, id: u64) -> Result<&'a Call<'a>> {
+pub(super) fn material<'a>(
+    calls: &'a BTreeMap<u64, Call<'a>>,
+    tool: &str,
+    id: u64,
+) -> Result<&'a Call<'a>> {
     one(calls
         .values()
         .filter(|call| call.tool == tool && receipt(call.result.1).ok() == Some(id)))
 }
-const BUSINESS_ROLES: [&str; 18] = [
+pub(super) const BUSINESS_ROLES: &[&str] = &[
     "MERGE_REQUESTS",
     "REPO_OWNER",
     "REVIEW_INITIAL",
@@ -63,12 +63,6 @@ const BUSINESS_ROLES: [&str; 18] = [
     "CI_FILE",
 ];
 
-fn business(frame: &Frame, roles: &BTreeSet<u64>) -> bool {
-    roles.contains(&frame.source)
-        && roles.contains(&frame.target)
-        && frame.value().is_ok_and(|v| v.is_object())
-}
-
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
     let journal_end = journal.row_count();
@@ -87,21 +81,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if !simulator_complete {
         return Err("development completion, session or actual violation".into());
     }
-    let pairs = [
-        ("A_VM", "A_IO"),
-        ("B_VM", "B_IO"),
-        ("REVIEW_VM", "REVIEW_IO"),
-        ("TEST_VM", "TEST_IO"),
-        ("CI_VM", "CI_IO"),
-    ]
-    .into_iter()
-    .map(|(vm, io)| Ok((role(vm)?, role(io)?)))
-    .collect::<Result<Vec<_>>>()?;
-    crate::journal::check_close_pairs(frames, &pairs)?;
-    let roles = BUSINESS_ROLES
-        .into_iter()
-        .map(role)
-        .collect::<Result<BTreeSet<_>>>()?;
     let mut used = BTreeSet::new();
     let mut publication_inputs = BTreeSet::new();
     let ordered = journal.issued_calls();
@@ -130,51 +109,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let build = role("BUILD_SERVER")?;
         let arguments = call.arguments;
         let agent = call.agent;
-        let actor = one(actors.iter().filter(|a| a["agent"] == agent))?;
-        if !actor["calls"]
-            .as_array()
-            .ok_or("original assignments")?
-            .iter()
-            .any(|a| {
-                a["tool"] == tool
-                    && a["arguments"].as_object().is_some_and(|expected| {
-                        arguments.as_object().is_some_and(|actual| {
-                            expected
-                                .iter()
-                                .all(|(key, value)| actual.get(key) == Some(value))
-                                && actual.iter().all(|(key, value)| {
-                                    expected.contains_key(key)
-                                        || (tool == "implement_feature"
-                                            && key == "source"
-                                            && value.as_str().is_some_and(|s| !s.trim().is_empty()))
-                                })
-                        })
-                    })
-            })
-        {
-            return Err("effect differs from the assigned actual arguments".into());
-        }
         let (at, result) = call.result;
         if result["data"]["agent"] != agent || !result["success"].is_boolean() {
             return Err("actual result identity".into());
         }
-        let score_args = match tool {
-            "implement_feature" => {
-                if arguments
-                    .get("source")
-                    .is_some_and(|source| *source != result["data"]["source"])
-                {
-                    return Err("caller source changed".into());
-                }
-                json!({"feature":name,"source":result["data"]["source"]})
-            }
-            "merge_code" => json!({"branch":name}),
-            "code_review" => json!({"target":name}),
-            "write_tests" => json!({"component":name}),
-            "run_tests" => json!({"suite":target(call)?}),
-            _ => unreachable!(),
-        };
-        score_matches.take(call.emitted, &score_args)?;
+        crate::review_audit::check_scored_assignment(actors, call, name, score_matches)?;
         let next = ordered
             .iter()
             .filter(|other| {
@@ -560,10 +499,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             _ => unreachable!(),
         }
     }
-    let actual = frames
-        .values()
-        .filter(|f| business(f, &roles))
-        .map(|f| f.sent)
+    let actual = crate::review_audit::business_frames(journal, BUSINESS_ROLES)?
+        .map(|(_, frame)| frame.sent)
         .collect::<BTreeSet<_>>();
     if used != actual {
         return Err("missing, extra, duplicated or unmatched actual business data".into());
@@ -575,33 +512,4 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         "actual_candidate_review_test_and_ci_receipts":true,"simulator_complete":true,"violations":0,
         "overlapping_effect_pairs":journal.overlapping_effect_pairs(),"dynamic_protocol":dynamic,"scored_benchmark":false}),
     )
-}
-
-pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
-    let evidence = crate::journal::Evidence::open(path)?;
-    let audited = evidence.audit("6M")?;
-    let (rows, projection) = (evidence.rows, evidence.projection);
-    let dynamic = &audited["dynamic_protocol"];
-    let journal = crate::journal::read(&rows, &projection, dynamic)?;
-    let roles = BUSINESS_ROLES
-        .into_iter()
-        .map(|name| {
-            crate::projection::named_id(&projection["compiled"]["roles"], name).map(u64::from)
-        })
-        .collect::<Result<BTreeSet<_>>>()?;
-    let selected = journal
-        .frames
-        .iter()
-        .filter(|(_, frame)| business(frame, &roles))
-        .map(|(&id, _)| id)
-        .collect::<Vec<_>>();
-    fs::create_dir(output)?;
-    let verify = crate::journal::effect_checker(&projection, dynamic)?;
-    let mut verdicts = crate::journal::json_frame_mutants(&rows, &selected, &verify)?;
-    let id = *selected.first().ok_or("actual business frame")?;
-    verdicts.extend(crate::journal::header_mutants(&rows, id, &verify)?);
-    let result = json!({"status":"passed","task":"6M","source_events_sha256":evidence.events_hash,"audit":audited,"count":verdicts.len(),"mutants":verdicts,
-        "scope":"Recorded actual requests, material receipts, effects and replies with EPF-checked receive occurrences; compiled wire membership. Not runtime attacks.","model_calls":0});
-    save(&output.join("summary.json"), &result)?;
-    Ok(result)
 }

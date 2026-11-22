@@ -384,7 +384,8 @@ async fn actual_wasi_initial_orders_and_integrated_ci() -> Result<()> {
             );
         }
         let mutations = if index == 0 {
-            crate::feature_delivery_audit::check_mutants(
+            crate::review_audit::check_mutants(
+                "6M",
                 &output.join("events.jsonl"),
                 &output.join("record-mutations"),
             )?
@@ -692,7 +693,8 @@ async fn actual_wasi_review_rejection_and_ci_repair() -> Result<()> {
             failed_recovery_reviews >= failures.len(),
             "required recovery rejection was not exercised: {events:?}"
         );
-        let mutations = crate::feature_delivery_audit::check_mutants(
+        let mutations = crate::review_audit::check_mutants(
+            "6M",
             &output.join("events.jsonl"),
             &output.join("record-mutations"),
         )?;

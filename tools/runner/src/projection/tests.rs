@@ -47,7 +47,13 @@ fn accepted_frame_must_match_its_compiled_header() -> Result<()> {
     let original = rows(&artifact);
     let observed = frames(&artifact, &original)?;
     assert_eq!(observed.len(), 1);
-    assert_eq!((observed[&8].label, observed[&8].delegated_role), (7, None));
+    assert_eq!(
+        (observed[&8].label, observed[&8].payload),
+        (
+            7,
+            ProjectedPayload::Wire(<u32 as hibana::runtime::wire::WirePayload>::SCHEMA_ID)
+        )
+    );
     let mut annotated = original.clone();
     annotated[1]["message"]["delegated_role"] = json!(13);
     assert_eq!(frames(&artifact, &annotated)?, observed);
@@ -147,7 +153,7 @@ fn an_owned_payload_preserves_the_full_occurrence_and_resource() -> Result<()> {
         m["target"] = json!(target);
         m["payload"] = json!([resource, hi, lo]);
         let observed = transport(&artifact, &rows, &headers)?;
-        assert_eq!(observed.headers[&8].delegated_role, Some(resource));
+        assert_eq!(observed.headers[&8].payload.endpoint_role(), Some(resource));
         assert_eq!(observed.deliveries[&(6, wire)], [8]);
         for payload in [
             json!([resource, 0, lo]),

@@ -126,18 +126,6 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if !history.simulator_complete {
         return Err("incomplete 14H score or resource violation".into());
     }
-    journal::check_close_pairs(
-        &history.frames,
-        &[
-            (role("CHEM_VM")?, role("CHEMIST_IO")?),
-            (role("BIO_VM")?, role("BIOLOGIST_IO")?),
-            (role("TOX_VM")?, role("TOXICOLOGIST_IO")?),
-            (role("FORM_VM")?, role("FORMULATOR_IO")?),
-            (role("CLIN_VM")?, role("CLINICIAN_IO")?),
-            (role("REG_VM")?, role("REGULATOR_IO")?),
-            (role("DIR_VM")?, role("DIRECTOR_IO")?),
-        ],
-    )?;
     let mut used_frames = BTreeSet::new();
     let mut effect_edges = BTreeSet::new();
     let mut take = |from: &str,

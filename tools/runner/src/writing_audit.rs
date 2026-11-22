@@ -105,7 +105,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         u64::from(h.source) == service
                             && u64::from(h.target) == role
                             && h.label == request_label
-                            && h.delegated_role.is_none()
+                            && h.payload.endpoint_role().is_none()
                     });
                     sections.push((primary, service));
                 }
@@ -249,7 +249,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         business.insert(compiled["editor"].as_u64().ok_or("editor role")?);
     }
     for (id, frame) in &journal.frames {
-        if frame.delegated_role.is_none()
+        if frame.payload.endpoint_role().is_none()
             && business.contains(&frame.source)
             && business.contains(&frame.target)
             && !used.contains(id)
@@ -269,7 +269,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .values()
             .filter(|frame| {
                 frame
-                    .delegated_role
+                    .payload
+                    .endpoint_role()
                     .is_some_and(|role| resource["role"] == role)
                     && frame.target == resource["service"]
             })

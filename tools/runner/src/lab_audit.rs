@@ -62,11 +62,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "incomplete laboratory world, extra effects or a physical resource violation".into(),
         );
     }
-    let pairs = ["CHEM", "BIO", "ANALYST"]
-        .map(|p| Ok((role(&format!("{p}_VM"))?, role(&format!("{p}_IO"))?)))
-        .into_iter()
-        .collect::<Result<Vec<_>>>()?;
-    journal::check_close_pairs(frames, &pairs)?;
     let raw = result(calls, ("CHEMIST", "run_analysis", "raw_materials"))?;
     let cells = result(calls, ("BIOLOGIST", "run_separation", "cell_cultures"))?;
     let purified = result(

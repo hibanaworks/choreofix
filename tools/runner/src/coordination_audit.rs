@@ -398,7 +398,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .filter(|f| {
                 f.target == store
                     && f.logical_label == 10
-                    && f.delegated_role.map(u64::from) == Some(resource)
+                    && f.payload.endpoint_role().map(u64::from) == Some(resource)
             })
             .count();
         if returned != count {

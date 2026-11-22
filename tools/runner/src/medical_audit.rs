@@ -395,7 +395,7 @@ pub fn check_mutants(task: &str, path: &Path, output: &Path) -> Result<Value> {
         .frames
         .iter()
         .filter_map(|(id, frame)| {
-            (frame.delegated_role.is_none()
+            (frame.payload.endpoint_role().is_none()
                 && (business(frame)
                     || task == "5E"
                         && labels

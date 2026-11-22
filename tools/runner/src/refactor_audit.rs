@@ -105,11 +105,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "incomplete/foreign refactor run, extra effects or common-world violation".into(),
         );
     }
-    let pairs = ["ARCH", "A", "B", "REVIEW", "TEST"]
-        .map(|n| Ok((role(&format!("{n}_VM"))?, role(&format!("{n}_IO"))?)))
-        .into_iter()
-        .collect::<Result<Vec<_>>>()?;
-    journal::check_close_pairs(frames, &pairs)?;
     let mut used = BTreeSet::new();
     for (suffix, module) in [("A", "module_a"), ("B", "module_b")] {
         let candidate_label = label(&format!("Candidate{suffix}"))?;
@@ -407,7 +402,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let to = frame.target;
         if business_roles.contains(&from)
             && business_roles.contains(&to)
-            && frame.delegated_role.is_none()
+            && frame.payload.endpoint_role().is_none()
             && ![label("ReviewExit")?, label("TestExit")?, label("RepoExit")?]
                 .contains(&u64::from(frame.logical_label))
             && !used.contains(&frame.sent)

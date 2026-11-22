@@ -100,7 +100,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         journal::one(frames.values().filter(|f| {
             f.direction(vm, owner)
                 && f.logical_label == 10
-                && f.delegated_role.map(u64::from) == Some(file)
+                && f.payload.endpoint_role().map(u64::from) == Some(file)
         }))?;
         returned.insert(file);
 
@@ -192,12 +192,12 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let loan = journal::one(frames.values().filter(|f| {
                 f.direction(resource_owner, controller)
                     && f.logical_label == 10
-                    && f.delegated_role.map(u64::from) == Some(resource)
+                    && f.payload.endpoint_role().map(u64::from) == Some(resource)
             }))?;
             let returned_loan = journal::one(frames.values().filter(|f| {
                 f.direction(controller, resource_owner)
                     && f.logical_label == 10
-                    && f.delegated_role.map(u64::from) == Some(resource)
+                    && f.payload.endpoint_role().map(u64::from) == Some(resource)
             }))?;
             if loan.received >= call.emitted || returned_loan.received <= reply.received {
                 return Err("resource loan or return did not bracket its effect and reply".into());
@@ -308,7 +308,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         journal::one(frames.values().filter(|f| {
             f.direction(vm, owner)
                 && f.logical_label == 10
-                && f.delegated_role.map(u64::from) == Some(file)
+                && f.payload.endpoint_role().map(u64::from) == Some(file)
         }))?;
     }
     let events = journal.scored_events;

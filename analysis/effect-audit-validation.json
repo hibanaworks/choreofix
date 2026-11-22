@@ -1,4 +1,79 @@
 {
+  "projected_wasi_and_review_effect_audit": {
+    "runner_src_tree": "ba413a4156483a14d4a300e371561aa67e74d74c",
+    "compared_to": "7946340d27957c08560301e77d0b00a90bc1f981",
+    "verifier_sha256": "dd189e5ea8e7abe122bdc60a0eecc16ed7b921243f3ef435899ea4e3280642dd",
+    "build_inputs": "See shared_resource_audit.build_inputs. The build used stable Rust, the locked runner manifest and the four listed dependency revisions, with dev debug information and incremental compilation disabled.",
+    "evidence_directory": "output/verification/typed-wasi-review-audit-20261122",
+    "scope": "All 34 task checkers consume the same typed WASI fd-close validation. Its identifying evidence is the logical label and ordinary payload schema of the compiled operation paired with the physical frame. Opposite logical endpoint directions pair requests with replies in receive-commit order. Each pair must report the same descriptor. The 6E/M/H checkers share the benchmark assignment, submitted source and common-score argument matching. Task-specific resource and effect attribution remains part of the trusted checker.",
+    "saved_record_replay": {
+      "command": "choreofix-experiments --audit TASK EVENTS for every cases[] entry after validating its events_sha256 and projection_sha256",
+      "comparison": "effect_occurrence_audit.full_replay.reports_sha256_by_task. For 6H only the identified verifier_binary_sha256 field is adjusted to the reference verifier digest before comparison.",
+      "cases": 40,
+      "effects": 718,
+      "reports_byte_identical": 39,
+      "observed_6H_report_sha256": "d787b7d13acf794a358d26318171db6b91efe04e265ff5912b29e9eff5349860",
+      "reports_manifest_sha256": "099834a25ac6ae45391849d7981ce57c886a0542aa7dc006e73d01c6def53ddd"
+    },
+    "review_record_mutations": {
+      "rejected_by_task": {
+        "6E": 140,
+        "6M": 518,
+        "6H": 506
+      },
+      "total_rejected": 1164,
+      "comparison": "The ordered (mutation kind, frame ID) pairs and source journal digest equalled the saved mutation report for each of 6E, 6M and 6H.",
+      "scope": "Each of the three production mutation commands validated the original run with EPF, then checked missing, duplicate, substituted business frames and changed wire headers against that same interpretation.",
+      "inventory_sha256": "ad244b686e32fed7398f85f3aa89a7bbb96f54c6e3c59f228c84cd201b416af1"
+    },
+    "end_to_end_controls": [
+      {
+        "task": "11M",
+        "frame_id": 47,
+        "original_sha256": "e38c578edecb4217d2ee1c249b989653bc9d11abfa0a25f7372fe30d61391756",
+        "changed_sha256": "492ffc412dcf52bba391223d6c8854250eb5315bd292bd2c29a3360758bb91ff",
+        "change": "For every protocol_frame observation of the identified successful FdClosedRet, increment the descriptor byte modulo 256. Keep the errno and the request unchanged.",
+        "commands": [
+          "--audit-protocol EVENTS",
+          "--audit TASK EVENTS"
+        ],
+        "wire_frames": 1970,
+        "protocol_status": "passed_protocol_audit",
+        "effect_rejection": "Error: \"WASI close request/result data mismatch\""
+      },
+      {
+        "task": "6E",
+        "rpc": 10,
+        "original_sha256": "4c6bb242850813eae50e6ab8a356889583c353139dc559869f2d96a20deacbac",
+        "changed_sha256": "73466f9996d30f503f3320a569c8799bd7dcdf52634014dbb0cfcf8921f3fe41",
+        "change": "In both the runtime execute and domain_start for this implementation RPC, add source=\"replacement supplied to the simulator\". Keep the actual returned source, simulator score and Endpoint frames unchanged.",
+        "commands": [
+          "--audit-protocol EVENTS",
+          "--audit TASK EVENTS"
+        ],
+        "wire_frames": 1185,
+        "protocol_status": "passed_protocol_audit",
+        "effect_rejection": "Error: \"implementation changed the submitted source\""
+      }
+    ],
+    "runner_validation": {
+      "fmt": true,
+      "clippy_all_targets_deny_warnings": true,
+      "unit_tests_passed": 64,
+      "ignored_in_unit_test_invocation": 144,
+      "test_scope": "The working tree also contained an unrelated edit inside the ignored 11M Wasm test. That test was not executed and is excluded from the recorded source tree and production verifier."
+    },
+    "tracked_lines": {
+      "task_audit_files": 34,
+      "task_audit_before": 16520,
+      "task_audit_after": 16216,
+      "task_boundary_test_lines": 15091,
+      "all_tools_rust_after": 46036
+    },
+    "new_model_calls": 0,
+    "new_task_qualifications": 0,
+    "new_scored_trials": 0
+  },
   "checked_call_and_clinical_receipts": {
     "runner_src_tree": "c59460c9943a08c89285214c66473a2ff082e839",
     "comparison_source": "ae495a07b9ace2a6ddac419622ce957f4a929193",

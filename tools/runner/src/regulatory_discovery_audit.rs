@@ -19,16 +19,6 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if !history.simulator_complete {
         return Err("incomplete regulatory score or resource violation".into());
     }
-    journal::check_close_pairs(
-        &history.frames,
-        &[
-            (role("CHEM_VM")?, role("CHEM_IO")?),
-            (role("BIO_VM")?, role("BIO_IO")?),
-            (role("TOX_VM")?, role("TOX_IO")?),
-            (role("LEAD_VM")?, role("LEAD_IO")?),
-            (role("REG_VM")?, role("REG_IO")?),
-        ],
-    )?;
 
     let mut consumed = BTreeSet::new();
     let mut checked_edges = BTreeSet::new();

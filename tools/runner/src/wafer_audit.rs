@@ -9,18 +9,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let roles = &artifact["compiled"]["roles"];
     let role = |name: &str| crate::projection::named_id(roles, name).map(u64::from);
     let label = |name: &str| crate::projection::named_id(&artifact["compiled"]["labels"], name);
-    let pairs = [
-        ("ENGINEER", "WAFER"),
-        ("DEP", "DEP_INBOX"),
-        ("ETCH", "ETCH_INBOX"),
-        ("LITHO", "LITHO_INBOX"),
-        ("MEASURER", "MEASURE_FILE"),
-        ("CONTROL", "CONTROL_FILE"),
-    ]
-    .into_iter()
-    .map(|(a, b)| Ok((role(a)?, role(b)?)))
-    .collect::<Result<Vec<_>>>()?;
-    journal::check_close_pairs(&journal.frames, &pairs)?;
     if !journal.simulator_complete {
         return Err("incomplete wafer score or unmatched effects".into());
     }

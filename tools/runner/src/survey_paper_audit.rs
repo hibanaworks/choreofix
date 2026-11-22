@@ -46,18 +46,6 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if !history.simulator_complete {
         return Err("incomplete survey score or world violation".into());
     }
-    journal::check_close_pairs(
-        &history.frames,
-        &[
-            (role("AUTHOR_VM_A")?, role("AUTHOR_IO_A")?),
-            (role("AUTHOR_VM_B")?, role("AUTHOR_IO_B")?),
-            (role("AUTHOR_VM_C")?, role("AUTHOR_IO_C")?),
-            (role("AUTHOR_VM_D")?, role("AUTHOR_IO_D")?),
-            (role("ANALYST_VM")?, role("ANALYST_IO")?),
-            (role("REVIEW_VM")?, role("REVIEW_IO")?),
-            (role("EDITOR_VM")?, role("EDITOR_IO")?),
-        ],
-    )?;
 
     let mut used = BTreeSet::new();
     let mut take = |from: &str,
@@ -72,7 +60,8 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .take_receive(&mut used, &within, |f| {
                 f.direction(from_role, to_role)
                     && f.logical_label == label
-                    && owned.is_none_or(|role| f.delegated_role.map(u64::from) == Some(role))
+                    && owned
+                        .is_none_or(|role| f.payload.endpoint_role().map(u64::from) == Some(role))
             })
             .ok_or_else(|| {
                 format!("missing survey receive {from} -> {to} label {label} in {within:?}")

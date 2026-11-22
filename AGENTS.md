@@ -74,8 +74,10 @@ index when the simulator uses that index to identify a particular artifact.
 Use EPF to validate the local rows of every exported role program. The runner
 checks the complete set of roles against the same frozen source and matches the
 physical frame journal to that source. Reuse these matches throughout a trial.
-Derive a frame's logical roles, label and delegated resource from its matched
-compiled operation. If a business result determines a resolver decision, use
+Derive a frame's logical roles, label and payload schema or delegated resource
+from its matched compiled operation. Check standard WASI close requests and
+replies in the journal reader using both label and schema. A task may reuse a
+WASI label for its own data. If a business result determines a resolver decision, use
 the runtime capture that EPF checked and match it to that result's occurrence.
 Do not repeat EPF's operation-to-operation ordering or delegation-envelope
 checks in effect auditors. Check the actual request/effect/result boundary,

@@ -152,7 +152,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     one(frames.values().filter(|f| {
                         f.direction(control, effect_owner)
                             && f.logical_label == 10
-                            && f.delegated_role.map(u64::from) == Some(resource)
+                            && f.payload.endpoint_role().map(u64::from) == Some(resource)
                     }))?;
                     // EPF checks the transfer and receive occurrence. A send
                     // accepting the return does not imply its peer has received

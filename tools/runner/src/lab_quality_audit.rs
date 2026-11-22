@@ -277,16 +277,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if !simulator_complete {
         return Err("incomplete QC world or physical resource violation".into());
     }
-    let pairs = [
-        ("CHEM_VM", "CHEMIST_IO"),
-        ("BIO_VM", "BIOLOGIST_IO"),
-        ("ANALYST_VM", "ANALYST_IO"),
-        ("QC_VM", "QC_IO"),
-    ]
-    .into_iter()
-    .map(|(vm, io)| Ok((role(vm)?, role(io)?)))
-    .collect::<Result<Vec<_>>>()?;
-    journal::check_close_pairs(frames, &pairs)?;
     let mut used = BTreeSet::new();
     let ordered = journal.issued_calls();
     for call in ordered {

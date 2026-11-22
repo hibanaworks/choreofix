@@ -19,25 +19,94 @@ impl Call<'_> {
     }
 }
 
+/// Match the review family's assigned inputs and actual output to the common scorer.
+pub(super) fn check_scored_assignment(
+    actors: &[Value],
+    call: &Call,
+    feature: &str,
+    scores: &mut ScoreMatches,
+) -> Result<()> {
+    let actor = one(actors.iter().filter(|actor| actor["agent"] == call.agent))?;
+    let actual = call.arguments.as_object().ok_or("effect argument object")?;
+    let assignments = actor["calls"].as_array().ok_or("original assignments")?;
+    if !assignments.iter().any(|assignment| {
+        assignment["tool"] == call.tool
+            && assignment["arguments"].as_object().is_some_and(|expected| {
+                expected
+                    .iter()
+                    .all(|(key, value)| actual.get(key) == Some(value))
+                    && actual.iter().all(|(key, value)| {
+                        expected.contains_key(key)
+                            || match (call.tool, key.as_str()) {
+                                ("implement_feature", "source") => {
+                                    value.as_str().is_some_and(|text| !text.trim().is_empty())
+                                }
+                                ("deploy_service", "environment") => value == "staging",
+                                _ => false,
+                            }
+                    })
+            })
+    }) {
+        return Err(format!(
+            "{} {} differs from its original assignment",
+            call.agent, call.tool
+        )
+        .into());
+    }
+    let scored = match call.tool {
+        "implement_feature" => {
+            let source = &call.result.1["data"]["source"];
+            if actual
+                .get("source")
+                .is_some_and(|supplied| supplied != source)
+            {
+                return Err("implementation changed the submitted source".into());
+            }
+            json!({"feature":feature,"source":source})
+        }
+        "merge_code" => json!({"branch":feature}),
+        "code_review" => json!({"target":feature}),
+        "write_tests" => json!({"component":feature}),
+        "run_tests" => json!({"suite":call.arguments["suite"].as_str().ok_or("test suite")?}),
+        "deploy_service" | "validate_staging" | "rollback_service" => json!({"service":feature}),
+        _ => return Err("unrecognized review-family score operation".into()),
+    };
+    scores.take(call.emitted, &scored)?;
+    Ok(())
+}
+
 fn role(projection: &Value, name: &str) -> Result<u64> {
     crate::projection::named_id(&projection["compiled"]["roles"], name).map(u64::from)
 }
 
-fn business_roles(projection: &Value) -> Result<BTreeSet<u64>> {
-    [
-        "REPO",
-        "REVIEW_A",
-        "REVIEW_B",
-        "REVIEW_OWNER_A",
-        "REVIEW_OWNER_B",
-        "A_FILE",
-        "B_FILE",
-        "A_REVIEW_FILE",
-        "B_REVIEW_FILE",
-    ]
-    .into_iter()
-    .map(|name| role(projection, name))
-    .collect()
+const BUSINESS_ROLES: &[&str] = &[
+    "REPO",
+    "REVIEW_A",
+    "REVIEW_B",
+    "REVIEW_OWNER_A",
+    "REVIEW_OWNER_B",
+    "A_FILE",
+    "B_FILE",
+    "A_REVIEW_FILE",
+    "B_REVIEW_FILE",
+];
+
+/// All JSON-object frames on the review family's declared business endpoints.
+/// The effect audit must consume exactly this set. Record mutations challenge the same population.
+pub(super) fn business_frames<'a>(
+    journal: &'a Journal,
+    names: &[&str],
+) -> Result<impl Iterator<Item = (u64, &'a crate::journal::Frame<'a>)>> {
+    let roles = names
+        .iter()
+        .map(|name| role(journal.projection, name))
+        .collect::<Result<BTreeSet<_>>>()?;
+    Ok(journal.frames.iter().filter_map(move |(&id, f)| {
+        (roles.contains(&f.source)
+            && roles.contains(&f.target)
+            && f.value().is_ok_and(|v| v.is_object()))
+        .then_some((id, f))
+    }))
 }
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
@@ -56,38 +125,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         simulator_complete,
         ..
     } = journal;
-    for call in calls.values() {
-        let actor = actors
-            .iter()
-            .find(|a| a["agent"] == call.agent)
-            .ok_or("unknown effect actor")?;
-        if !actor["calls"]
-            .as_array()
-            .ok_or("original assignments")?
-            .iter()
-            .any(|a| {
-                a["tool"] == call.tool
-                    && a["arguments"].as_object().is_some_and(|expected| {
-                        let Some(actual) = call.arguments.as_object() else {
-                            return false;
-                        };
-                        expected
-                            .iter()
-                            .all(|(key, value)| actual.get(key) == Some(value))
-                            && actual.iter().all(|(key, value)| {
-                                expected.contains_key(key)
-                                    || (call.tool == "implement_feature"
-                                        && key == "source"
-                                        && value
-                                            .as_str()
-                                            .is_some_and(|text| !text.trim().is_empty()))
-                            })
-                    })
-            })
-        {
-            return Err("effect differs from original assignment".into());
-        }
-    }
     let depth = fixture["depth"].as_u64().ok_or("depth")? as usize;
     let overrides = fixture["failure_overrides"]
         .as_array()
@@ -108,27 +145,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         return Err("original completion or call count".into());
     }
     for call in calls.values() {
-        let (_, result) = call.result;
-        let target = call.target()?;
-        let args = match call.tool {
-            "implement_feature" => json!({"feature":target,"source":result["data"]["source"]}),
-            "code_review" => json!({"target":target}),
-            "merge_code" => json!({"branch":target}),
-            _ => unreachable!(),
-        };
-        if call.tool == "implement_feature"
-            && call
-                .arguments
-                .get("source")
-                .is_some_and(|source| *source != result["data"]["source"])
-        {
-            return Err("implementation changed actual caller source".into());
-        }
-        score_matches.take(call.emitted, &args)?;
+        check_scored_assignment(actors, call, call.target()?, score_matches)?;
     }
 
     let repo = role(projection, "REPO")?;
-    let business = business_roles(projection)?;
     let mut checked_json = BTreeSet::new();
     let repository_calls = calls
         .values()
@@ -297,14 +317,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             _ => unreachable!(),
         }
     }
-    let actual_json = frames
-        .values()
-        .filter(|f| {
-            business.contains(&f.source)
-                && business.contains(&f.target)
-                && serde_json::from_slice::<Value>(&f.bytes).is_ok_and(|v| v.is_object())
-        })
-        .map(|f| f.sent)
+    let actual_json = business_frames(journal, BUSINESS_ROLES)?
+        .map(|(_, frame)| frame.sent)
         .collect::<BTreeSet<_>>();
     if actual_json != checked_json {
         return Err("missing, duplicate or extra actual business data".into());
@@ -328,29 +342,35 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     )
 }
 
-pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
+pub fn check_mutants(task: &str, path: &Path, output: &Path) -> Result<Value> {
+    let names = match task {
+        "6E" => BUSINESS_ROLES,
+        "6M" => crate::feature_delivery_audit::BUSINESS_ROLES,
+        "6H" => crate::staged_integration_audit::BUSINESS_ROLES,
+        _ => return Err("expected a review-family trial".into()),
+    };
     let evidence = crate::journal::Evidence::open(path)?;
-    let audited = evidence.audit("6E")?;
-    let (rows, projection) = (evidence.rows, evidence.projection);
-    let dynamic = &audited["dynamic_protocol"];
-    let journal = crate::journal::read(&rows, &projection, dynamic)?;
-    let business = business_roles(&projection)?;
-    let selected = journal
-        .frames
-        .iter()
-        .filter(|(_, f)| {
-            business.contains(&f.source)
-                && business.contains(&f.target)
-                && serde_json::from_slice::<Value>(&f.bytes).is_ok_and(|v| v.is_object())
-        })
-        .map(|(&id, _)| id)
+    let audit = evidence.audit(task)?;
+    let dynamic = &audit["dynamic_protocol"];
+    let journal = crate::journal::read(&evidence.rows, &evidence.projection, dynamic)?;
+    let ids = business_frames(&journal, names)?
+        .map(|(id, _)| id)
         .collect::<Vec<_>>();
+    let first = *ids.first().ok_or("no review-family business frames")?;
+    let verify = crate::journal::effect_checker(&evidence.projection, dynamic)?;
+    let mut mutants = crate::journal::json_frame_mutants(&evidence.rows, &ids, &verify)?;
+    mutants.extend(crate::journal::header_mutants(
+        &evidence.rows,
+        first,
+        &verify,
+    )?);
+    let mut result = json!({"status":"passed","task":task,"source_events_sha256":evidence.events_hash,
+        "audit":audit,"count":mutants.len(),"mutants":mutants,"model_calls":0,
+        "scope":"Recorded business inputs, replies and wire headers checked against the original EPF interpretation."});
+    if let Some(digest) = result["audit"].get("verifier_binary_sha256").cloned() {
+        result["verifier_binary_sha256"] = digest;
+    }
     fs::create_dir(output)?;
-    let verify = crate::journal::effect_checker(&projection, dynamic)?;
-    let mut verdicts = crate::journal::json_frame_mutants(&rows, &selected, &verify)?;
-    let id = *selected.first().ok_or("business frame")?;
-    verdicts.extend(crate::journal::header_mutants(&rows, id, &verify)?);
-    let result = json!({"status":"passed","task":"6E","source_events_sha256":evidence.events_hash,"audit":audited,"count":verdicts.len(),"mutants":verdicts,"scope":"Saved-record typed file, admission, actual request/result, feedback and reply mutations with checked receive occurrences; static wire-header membership. Does not repeat EPF replay or certify runtime attacks.","model_calls":0});
     save(&output.join("summary.json"), &result)?;
     Ok(result)
 }

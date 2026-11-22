@@ -170,7 +170,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let initial = journal::one(journal.frames.values().filter(|frame| {
                 frame.direction(owner, vm)
                     && frame.logical_label == 10
-                    && frame.delegated_role == Some(view as u8)
+                    && frame.payload.endpoint_role() == Some(view as u8)
             }))?;
             if initial.bytes.len() != 3 {
                 return Err("file view was not transferred as an actual Endpoint".into());
@@ -191,7 +191,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 let (&id, _) = journal::one(journal.frames.iter().filter(|(_, frame)| {
                     frame.direction(owner, view)
                         && frame.logical_label == 165
-                        && frame.delegated_role.map(u64::from) == Some(controller)
+                        && frame.payload.endpoint_role().map(u64::from) == Some(controller)
                 }))?;
                 if journal.frames[&id].receipt["receive_commit"]["actor"] != vm {
                     return Err("close authority was not received by the actual guest".into());

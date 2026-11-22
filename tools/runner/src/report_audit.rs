@@ -600,7 +600,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         role("REVIEW_B")?,
     ];
     for (id, frame) in frames {
-        if frame.delegated_role.is_none()
+        if frame.payload.endpoint_role().is_none()
             && business.contains(&frame.source)
             && business.contains(&frame.target)
             && !used.contains(id)

@@ -24,12 +24,58 @@ pub(crate) fn exchanges<'a>(
             (true, true) => return Err("file observation matches both request and reply".into()),
         }
     }
+    pair(requests, replies)
+}
+
+fn pair<'a>(
+    mut requests: Vec<ObservedFrame<'a>>,
+    mut replies: Vec<ObservedFrame<'a>>,
+) -> Result<std::iter::Zip<Observations<'a>, Observations<'a>>> {
     if requests.len() != replies.len() {
         return Err("unpaired file requests and replies".into());
     }
     requests.sort_by_key(|(_, f)| f.received);
     replies.sort_by_key(|(_, f)| f.received);
     Ok(requests.into_iter().zip(replies))
+}
+
+/// The frozen source identifies ordinary WASI close exchanges by label and payload schema.
+/// Business messages may reuse the label. An unmatched reply must also open an edge here.
+pub(super) fn check_closes(frames: &BTreeMap<u64, Frame>) -> Result<()> {
+    use crate::projection::ProjectedPayload::Wire;
+    use hibana::runtime::wire::WirePayload;
+    use protocol::{FdCloseReq, FdClosedRet, LABEL_WASI_FD_CLOSE, LABEL_WASI_FD_CLOSE_RET};
+
+    let mut edges = BTreeMap::<_, (Vec<_>, Vec<_>)>::new();
+    for (&id, frame) in frames {
+        match (frame.logical_label, frame.payload) {
+            (LABEL_WASI_FD_CLOSE, Wire(FdCloseReq::SCHEMA_ID)) => {
+                frame.validate::<FdCloseReq>()?;
+                edges
+                    .entry((frame.source, frame.target))
+                    .or_default()
+                    .0
+                    .push((id, frame));
+            }
+            (LABEL_WASI_FD_CLOSE_RET, Wire(FdClosedRet::SCHEMA_ID)) => {
+                frame.validate::<FdClosedRet>()?;
+                edges
+                    .entry((frame.target, frame.source))
+                    .or_default()
+                    .1
+                    .push((id, frame));
+            }
+            _ => {}
+        }
+    }
+    for (requests, replies) in edges.into_values() {
+        for ((_, request), (_, reply)) in pair(requests, replies)? {
+            if request.bytes[0] != reply.bytes[0] {
+                return Err("WASI close request/result data mismatch".into());
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Include open, write and close on the metadata edge alongside the file's
@@ -201,7 +247,7 @@ mod tests {
             logical_label: 0,
             source: 0,
             target: 0,
-            delegated_role: None,
+            payload: crate::projection::ProjectedPayload::Wire(0),
             bytes: bytes.to_vec(),
             sent: 0,
             first_poll: 0,

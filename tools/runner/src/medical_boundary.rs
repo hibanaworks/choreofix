@@ -35,7 +35,7 @@ fn an_equal_payload_cannot_replace_the_nearest_resource_request_or_reply() -> Re
                 logical_label: 1,
                 source: 0,
                 target: 1,
-                delegated_role: None,
+                payload: crate::projection::ProjectedPayload::Wire(0),
                 bytes: value.to_string().into_bytes(),
                 sent: at,
                 first_poll: at,

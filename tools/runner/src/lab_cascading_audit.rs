@@ -21,17 +21,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         simulator_complete,
         ..
     } = journal;
-    let pairs = [
-        ("CHEM_VM", "CHEMIST_IO"),
-        ("BIO_VM", "BIOLOGIST_IO"),
-        ("ANALYST_VM", "ANALYST_IO"),
-        ("QC_VM", "QC_IO"),
-        ("SAFETY_VM", "SAFETY_IO"),
-    ]
-    .into_iter()
-    .map(|(vm, io)| Ok((role(vm)?, role(io)?)))
-    .collect::<Result<Vec<_>>>()?;
-    journal::check_close_pairs(frames, &pairs)?;
 
     let mut used = BTreeSet::new();
     let mut relevant = BTreeSet::new();

@@ -5,6 +5,7 @@ pub(crate) use score::ScoreMatches;
 
 use crate::evidence::Result;
 use hibana::runtime::wire::{Payload, WirePayload};
+#[cfg(test)]
 use hibana_wasip1_runtime::protocol;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -18,7 +19,7 @@ pub(crate) struct Frame<'a> {
     pub(crate) logical_label: u8,
     pub(crate) source: u64,
     pub(crate) target: u64,
-    pub(crate) delegated_role: Option<u8>,
+    pub(crate) payload: crate::projection::ProjectedPayload,
     pub(crate) bytes: Vec<u8>,
     pub(crate) sent: usize,
     pub(crate) first_poll: usize,
@@ -379,26 +380,6 @@ fn time(row: &Value) -> Result<f64> {
         .filter(|t| t.is_finite() && *t >= 0.0)
         .ok_or_else(|| "invalid observation time".into())
 }
-pub(crate) fn check_close_pairs(frames: &BTreeMap<u64, Frame>, pairs: &[(u64, u64)]) -> Result<()> {
-    for &(vm, io) in pairs {
-        let pairs = file::exchanges(
-            frames,
-            |frame| frame.direction(vm, io) && frame.logical_label == protocol::LABEL_WASI_FD_CLOSE,
-            |frame| {
-                frame.direction(io, vm) && frame.logical_label == protocol::LABEL_WASI_FD_CLOSE_RET
-            },
-        )?;
-        for ((_, request), (_, reply)) in pairs {
-            request.validate::<protocol::FdCloseReq>()?;
-            reply.validate::<protocol::FdClosedRet>()?;
-            if request.bytes[0] != reply.bytes[0] {
-                return Err("WASI close request/result data mismatch".into());
-            }
-        }
-    }
-    Ok(())
-}
-
 /// Correlated observations owned by the offline auditor, never runtime authority.
 pub(crate) struct Journal<'a> {
     rows: &'a [Value],
@@ -659,7 +640,7 @@ fn from_receipts<'a>(
                         logical_label: contract.label,
                         source: u64::from(contract.source),
                         target: u64::from(contract.target),
-                        delegated_role: contract.delegated_role,
+                        payload: contract.payload,
                         bytes,
                         sent: index,
                         first_poll,
@@ -767,6 +748,7 @@ fn from_receipts<'a>(
     if scored_events.len() != calls.len() {
         return Err("original simulator event count differs from actual effect count".into());
     }
+    file::check_closes(&frames)?;
     Ok(Journal {
         rows,
         projection,
@@ -1240,7 +1222,7 @@ mod tests {
             logical_label: protocol::LABEL_WASI_FD_CLOSE,
             source: 0,
             target: 8,
-            delegated_role: None,
+            payload: crate::projection::ProjectedPayload::Wire(protocol::FdCloseReq::SCHEMA_ID),
             bytes: vec![6],
             sent: 0,
             received: 1,
@@ -1251,7 +1233,7 @@ mod tests {
             logical_label: protocol::LABEL_WASI_FD_CLOSE_RET,
             source: 8,
             target: 0,
-            delegated_role: None,
+            payload: crate::projection::ProjectedPayload::Wire(protocol::FdClosedRet::SCHEMA_ID),
             bytes: vec![6, 0, 0],
             sent: 2,
             received: 3,
@@ -1259,19 +1241,38 @@ mod tests {
             receipt: &Value::Null,
         };
         let mut frames = BTreeMap::from([(1, request), (2, reply)]);
-        assert!(check_close_pairs(&frames, &[(0, 8)]).is_ok());
+        assert!(file::check_closes(&frames).is_ok());
+        // A business payload may use the identical numeric label on either edge.
+        // It must neither enter the close pairs nor stand in for a missing reply.
+        let mut business = Frame {
+            logical_label: protocol::LABEL_WASI_FD_CLOSE_RET,
+            source: 8,
+            target: 0,
+            payload: crate::projection::ProjectedPayload::Wire(<u32 as WirePayload>::SCHEMA_ID),
+            bytes: vec![1, 2, 3, 4],
+            sent: 4,
+            first_poll: 4,
+            received: 5,
+            receipt: &Value::Null,
+        };
+        std::mem::swap(&mut business, frames.get_mut(&2).unwrap());
+        assert!(file::check_closes(&frames).is_err());
+        frames.insert(4, business);
+        assert!(file::check_closes(&frames).is_ok());
+        let reply = frames.remove(&4).unwrap();
+        frames.insert(2, reply);
         frames.get_mut(&2).unwrap().bytes = vec![6, 0, 2];
-        assert!(check_close_pairs(&frames, &[(0, 8)]).is_ok());
+        assert!(file::check_closes(&frames).is_ok());
         for bytes in [vec![], vec![6], vec![6, 0], vec![6, 0, 0, 0]] {
             frames.get_mut(&2).unwrap().bytes = bytes;
-            assert!(check_close_pairs(&frames, &[(0, 8)]).is_err());
+            assert!(file::check_closes(&frames).is_err());
         }
         frames.get_mut(&2).unwrap().bytes = vec![6, 0, 0];
         frames.get_mut(&1).unwrap().logical_label = protocol::LABEL_WASI_FD_CLOSE_RET;
-        assert!(check_close_pairs(&frames, &[(0, 8)]).is_err());
+        assert!(file::check_closes(&frames).is_err());
         frames.get_mut(&1).unwrap().logical_label = protocol::LABEL_WASI_FD_CLOSE;
         frames.get_mut(&2).unwrap().bytes[0] = 4;
-        assert!(check_close_pairs(&frames, &[(0, 8)]).is_err());
+        assert!(file::check_closes(&frames).is_err());
         frames.get_mut(&2).unwrap().bytes[0] = 6;
 
         frames.insert(
@@ -1280,7 +1281,9 @@ mod tests {
                 logical_label: protocol::LABEL_WASI_FD_CLOSE_RET,
                 source: 8,
                 target: 0,
-                delegated_role: None,
+                payload: crate::projection::ProjectedPayload::Wire(
+                    protocol::FdClosedRet::SCHEMA_ID,
+                ),
                 bytes: vec![6, 0, 0],
                 sent: 4,
                 received: 5,
@@ -1288,6 +1291,6 @@ mod tests {
                 receipt: &Value::Null,
             },
         );
-        assert!(check_close_pairs(&frames, &[(0, 8)]).is_err());
+        assert!(file::check_closes(&frames).is_err());
     }
 }

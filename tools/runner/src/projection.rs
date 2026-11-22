@@ -24,12 +24,27 @@ pub(crate) fn named_id(names: &Value, name: &str) -> Result<u8> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ProjectedPayload {
+    Wire(u32),
+    Endpoint(u8),
+}
+
+impl ProjectedPayload {
+    pub(crate) fn endpoint_role(self) -> Option<u8> {
+        match self {
+            Self::Wire(_) => None,
+            Self::Endpoint(role) => Some(role),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct WireContract {
     lane: u8,
     pub(crate) source: u8,
     pub(crate) target: u8,
     pub(crate) label: u8,
-    pub(crate) delegated_role: Option<u8>,
+    pub(crate) payload: ProjectedPayload,
 }
 
 /// All exported views must describe the same source. EPF checks each actor's
@@ -125,8 +140,12 @@ impl Projection {
         for row in snapshot.iter().filter(|r| r.id() == tap::PROJECTED_SOURCE) {
             let [source, target, lane, label] = row.arg0().to_be_bytes();
             required.extend([source, target]);
-            let delegated_role = (row.causal_key() >> 8 == 1).then_some(row.arg1() as u8);
-            if let Some(resource) = delegated_role {
+            let payload = match row.causal_key() >> 8 {
+                0 => ProjectedPayload::Wire(row.arg1()),
+                1 => ProjectedPayload::Endpoint(u8::try_from(row.arg1())?),
+                _ => return Err("unknown projected payload kind".into()),
+            };
+            if let ProjectedPayload::Endpoint(resource) = payload {
                 required.insert(resource);
                 resources.insert(resource);
             }
@@ -143,7 +162,7 @@ impl Projection {
                         source,
                         target,
                         label,
-                        delegated_role,
+                        payload,
                     },
                 );
             }
@@ -325,7 +344,7 @@ fn transport(
                         );
                     }
                 }
-                if let Some(role) = header.delegated_role {
+                if let Some(role) = header.payload.endpoint_role() {
                     let [high, low] = wire.to_be_bytes();
                     if message["payload"] != json!([role, high, low]) {
                         return Err(

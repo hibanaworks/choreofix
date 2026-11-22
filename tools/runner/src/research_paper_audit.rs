@@ -40,16 +40,6 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if !history.simulator_complete {
         return Err("incomplete paper score or resource violation".into());
     }
-    journal::check_close_pairs(
-        &history.frames,
-        &[
-            (role("AUTHOR_A_VM")?, role("AUTHOR_A_IO")?),
-            (role("AUTHOR_B_VM")?, role("AUTHOR_B_IO")?),
-            (role("AUTHOR_C_VM")?, role("AUTHOR_C_IO")?),
-            (role("FACT_VM")?, role("FACT_IO")?),
-            (role("EDITOR_VM")?, role("EDITOR_IO")?),
-        ],
-    )?;
     let metadata: Value = serde_json::from_str(include_str!(
         "../../../benchmark/descriptions/3M/metadata.json"
     ))?;
@@ -66,7 +56,8 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .take_receive(&mut used, &within, |f| {
                 f.direction(from_role, to_role)
                     && u64::from(f.logical_label) == message
-                    && resource.is_none_or(|role| f.delegated_role.map(u64::from) == Some(role))
+                    && resource
+                        .is_none_or(|role| f.payload.endpoint_role().map(u64::from) == Some(role))
             })
             .ok_or_else(|| {
                 format!("missing unused paper receive {from} -> {to} label {message} in {within:?}")

@@ -638,7 +638,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .filter(|(_, f)| f.direction(compiler, integrator) && f.logical_label == frozen_label)
             .collect::<Vec<_>>();
         if candidates.len() != 1
-            || candidates[0].1.delegated_role.map(u64::from) != Some(role(resource)?)
+            || candidates[0].1.payload.endpoint_role().map(u64::from) != Some(role(resource)?)
             || candidates[0].1.sent <= finish.received
             || candidates[0].1.received >= links[0].emitted
         {

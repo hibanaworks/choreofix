@@ -81,15 +81,6 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if history.calls.len() != 13 || !history.simulator_complete {
         return Err("discovery history has missing effects or resource violations".into());
     }
-    journal::check_close_pairs(
-        &history.frames,
-        &[
-            (role("CHEM_VM")?, role("CHEM_IO")?),
-            (role("BIO_VM")?, role("BIO_IO")?),
-            (role("TOX_VM")?, role("TOX_IO")?),
-            (role("LEAD_VM")?, role("LEAD_IO")?),
-        ],
-    )?;
     let receive = |from: &str, to: &str, message: &str| -> Result<&journal::Frame> {
         let (from, to, label) = (role(from)?, role(to)?, label(message)?);
         one(history

@@ -16,16 +16,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if !journal.simulator_complete {
         return Err("incomplete full-stack score or resource violation".into());
     }
-    let pairs = ["DB", "BACKEND", "FRONTEND", "REVIEW", "TEST"]
-        .map(|prefix| {
-            Ok((
-                role(&format!("{prefix}_VM"))?,
-                role(&format!("{prefix}_IO"))?,
-            ))
-        })
-        .into_iter()
-        .collect::<Result<Vec<_>>>()?;
-    journal::check_close_pairs(frames, &pairs)?;
 
     let mut used = BTreeSet::new();
     let mut take = |(from, to, message): (&str, &str, &str),
@@ -456,7 +446,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let (role_id, owner, holder) = (role(resource)?, role(owner)?, role(holder)?);
         let belongs = |frame: &journal::Frame| {
             u64::from(frame.logical_label) == loan
-                && frame.delegated_role.map(u64::from) == Some(role_id)
+                && frame.payload.endpoint_role().map(u64::from) == Some(role_id)
         };
         let (&out, outgoing) = one(frames
             .iter()

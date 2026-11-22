@@ -133,7 +133,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         u64::from(header.source) == service
                             && u64::from(header.target) == role
                             && u64::from(header.label) == request_label
-                            && header.delegated_role.is_none()
+                            && header.payload.endpoint_role().is_none()
                     });
                     sources.push((primary, service));
                 }
@@ -176,7 +176,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     u64::from(h.source) == service
                         && u64::from(h.target) == role
                         && u64::from(h.label) == request_label
-                        && h.delegated_role.is_none()
+                        && h.payload.endpoint_role().is_none()
                 });
                 owners.push((primary, service, inbox));
             }
@@ -400,7 +400,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
     }
     for (id, frame) in &journal.frames {
-        if frame.delegated_role.is_none()
+        if frame.payload.endpoint_role().is_none()
             && business.contains(&frame.source)
             && business.contains(&frame.target)
             && !used.contains(id)
@@ -415,7 +415,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .frames
             .values()
             .filter(|f| {
-                f.target == binding["service"] && f.delegated_role.map(u64::from) == Some(role)
+                f.target == binding["service"]
+                    && f.payload.endpoint_role().map(u64::from) == Some(role)
             })
             .count();
         if Some(&count) != expected_returns.get(&role) {
