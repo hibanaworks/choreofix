@@ -562,6 +562,18 @@ effects and shell replies. EPF checked 81,977 observations across 163 shared
 effects. Release of service B and the frontend remains open.
 See \path{analysis/8h-dependent-builds.json}.
 
+The reviewer could also name a service B build and API revision. In one
+run the frontend completed a conflicting edit while a review of B's PUT
+revision was in progress. That review returned the PUT revision, and the next
+request encountered the conflict. In a separate run B changed PUT to PATCH
+after the reviewer requested changes and obtained a new decision. Replacing
+A's registered release invalidated B's old build for review. The reviewer
+could approve B's rebuilt revision after B had exited its shell. Across 19
+scripted Wasm runs we matched five B review effects and fifteen requests that
+produced no review effect to their committed receives and replies. The common
+simulator recorded 190 shared effects and EPF checked 95,460 observations.
+See \path{analysis/8h-dependent-reviews.json}.
+
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid
 retry in the same session. Both arms must expose the same admissible orders,

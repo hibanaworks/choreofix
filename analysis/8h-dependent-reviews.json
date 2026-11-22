@@ -1,0 +1,477 @@
+{
+  "changes_requested": 1,
+  "epf_records": 95460,
+  "full_task_qualified": false,
+  "hashes": {
+    "driver": "5aed60aa336b8720f460e4e0c1cbd90a934d0913d8fee8cc39387bb3f5cec2f2",
+    "guest": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "projection": "9b38b1f0681960c820b8d6bc8d9251c2676f834a118658b7b985084fdbc40dc1",
+    "runtime": "150ad3c5650df5610c7e771a8e6e7f628712e18b551b19712b15879ee7e6b18f",
+    "source": "91b06c6630f67c1027e9882ae60a5d3d15f49a7d541de96aa3dc457764ede514"
+  },
+  "model_calls": 0,
+  "record_root": "output/verification/8h-dependent-review-20261123/cases",
+  "refused_without_review_effect": 15,
+  "scope": "Review of service B under A release replacement, concurrent API editing and requested rework",
+  "scored_trials": 0,
+  "service_b_reviews": 5,
+  "simulator_effects": 190,
+  "task": "8H",
+  "trials": [
+    {
+      "audit_sha256": "b55dd1fd6e336dbcae859dbd7336194ed8aa2397b94ff1dc75ced777d33f859e",
+      "case": "abc",
+      "epf_observations": 2702,
+      "events_sha256": "48a1c7b38b214214b6b09cd93bb044a4f127fe061992e7cf0dd16757cf19aa7a",
+      "result_sha256": "9d0dfd1da89c9c8b504ad5efc397861fa04860207adc0bc4808b67bf6ba78f5e",
+      "review_requests": [],
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "6d08bd6e0c1b443141cbf72a95ada6e3e1d820d188adc51d48ad9981e274967c",
+      "case": "acb",
+      "epf_observations": 2702,
+      "events_sha256": "2a1f535f00a4b242a1e37a7f91e4bfb2ca95ad7068d025632d5ddb40ceb290d2",
+      "result_sha256": "436104da304b5a544bd6c3f1e9b0a2c518db2ed8abbcb8eddc2a891a3769d500",
+      "review_requests": [],
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "e6b13f86173d4eca253d69d48128bbebc7e462e910f95b879329ff508034a679",
+      "case": "bac",
+      "epf_observations": 2702,
+      "events_sha256": "6356786d8227b737c7816101989c519303ff8969f3583ca25f6883f68e2ee621",
+      "result_sha256": "59b579eb598351236ae116052ee310a9883b0fa81783801ed007d0ff266efe0b",
+      "review_requests": [],
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "4640935a0e59ae3302c2e0122a093751f37f61c827392f5cfb9ab3f825e9db7c",
+      "case": "bca",
+      "epf_observations": 2702,
+      "events_sha256": "577fb4e70e2ff75d7ea1cc82108c65e95916bf4245c333d988d8f472365f0c9c",
+      "result_sha256": "1b6418bbbe788118b59e57503b6bc92a75d1a3e835abdc9386a4a193d96429bd",
+      "review_requests": [],
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "90cf89adeb56d9a82f1643f9c3522d62900f5e38d30e401989515e7d9b4380ec",
+      "case": "cab",
+      "epf_observations": 2702,
+      "events_sha256": "4adf89f81e97b0f44ba8f4ecf8c0dfe67136edacd0dc2a539399d51a41a414a7",
+      "result_sha256": "3b83de78bf932ca183ce4d5f71b232941da9822fb6e273be68f1774a7c7df918",
+      "review_requests": [],
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "0a0f7c9d6df512f18471f703f4270b17318d5a87efdebd53b8ef287a608326fd",
+      "case": "cba",
+      "epf_observations": 2702,
+      "events_sha256": "94d2dcd48713b73f486350749f702a23a96801cc773fa62d35b5290f416166b6",
+      "result_sha256": "02d1927aa4fe8906cddd5e30c0c5b6338c6decbcbbe08cef557ac3c3dc0452ee",
+      "review_requests": [],
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "81057787070a8948cda803dcc7ef8aea6f539299f4d7c5c81b64f052c694044d",
+      "case": "concurrent",
+      "epf_observations": 2702,
+      "events_sha256": "9cbe1b1146537167da903a5cceb9f74726e1eaa41049a3de3b86cc07dadd9cba",
+      "result_sha256": "6bed5fcb492c9316ec26ace4a3c943e0d2f658ed92e06a4a26e07ba2070e3604",
+      "review_requests": [],
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "0a30e8c3420c98cf9129d05dd1159f6506ab3425b63bf2d240c2f2290db26751",
+      "case": "dependent-review-rework",
+      "epf_observations": 9458,
+      "events_sha256": "579a1adcd0f09d82b35e23546ec6e81f32c34bf2ba2819ea98e2bae2f4ce7b50",
+      "result_sha256": "997af638c20d6318623848ffc04fea239978615c445ebe0ddab65920d2fbcf54",
+      "review_requests": [
+        {
+          "committed_frames": [
+            383,
+            385,
+            388,
+            390
+          ],
+          "outcome": "unavailable_inputs"
+        },
+        {
+          "build_inputs": {
+            "releases": {
+              "service_a": 7
+            },
+            "schema": 1
+          },
+          "committed_frames": [
+            840,
+            842,
+            847,
+            851
+          ],
+          "decision_receipt": 10,
+          "effect_rows": [
+            5499,
+            5507
+          ],
+          "outcome": "changes_requested",
+          "rpc": 47,
+          "subject": {
+            "api": {
+              "endpoint": "service_b_api",
+              "method": "PUT"
+            },
+            "build": 9
+          }
+        },
+        {
+          "committed_frames": [
+            872,
+            874,
+            877,
+            879
+          ],
+          "outcome": "rework_required"
+        },
+        {
+          "build_inputs": {
+            "releases": {
+              "service_a": 7
+            },
+            "schema": 1
+          },
+          "committed_frames": [
+            947,
+            949,
+            954,
+            958
+          ],
+          "decision_receipt": 12,
+          "effect_rows": [
+            6202,
+            6209
+          ],
+          "outcome": "reviewed",
+          "rpc": 53,
+          "subject": {
+            "api": {
+              "endpoint": "service_b_api",
+              "method": "PATCH"
+            },
+            "build": 9
+          }
+        },
+        {
+          "committed_frames": [
+            1573,
+            1575,
+            1578,
+            1580
+          ],
+          "outcome": "unavailable_inputs"
+        },
+        {
+          "committed_frames": [
+            1643,
+            1645,
+            1648,
+            1650
+          ],
+          "outcome": "stale_subject"
+        },
+        {
+          "build_inputs": {
+            "releases": {
+              "service_a": 18
+            },
+            "schema": 1
+          },
+          "committed_frames": [
+            1671,
+            1675,
+            1678,
+            1682
+          ],
+          "decision_receipt": 22,
+          "effect_rows": [
+            10870,
+            10889
+          ],
+          "outcome": "reviewed",
+          "rpc": 94,
+          "subject": {
+            "api": {
+              "endpoint": "service_b_api",
+              "method": "PATCH"
+            },
+            "build": 21
+          }
+        }
+      ],
+      "simulator_effects": 22
+    },
+    {
+      "audit_sha256": "26872fc66e0c68220e57e83174540fffec160d8065c1ff25b3eccfdf2246876b",
+      "case": "edit-between-builds",
+      "epf_observations": 2663,
+      "events_sha256": "a1a7813d378f4a1017163335f8dd1b6659bbf0fbbc7ebb6599210574b90ab6bf",
+      "result_sha256": "e3d63c16cee6bcfe9006e55887574cd35e66a31adf19c9a302d1ef78273aa87e",
+      "review_requests": [],
+      "simulator_effects": 6
+    },
+    {
+      "audit_sha256": "8aaec661d2c80c3a959220965d20db1c73709900402c4d8976fc50ad8f1f6006",
+      "case": "edit-during-staging",
+      "epf_observations": 7170,
+      "events_sha256": "38659109d25eb1bb8b647f8d1256fe5bfa0eec5744e41c8da92877e3d6d2de35",
+      "result_sha256": "6251cbaf0bda895f4d2fbeab564d2b8d91060301529c98c6d27519669bdd9956",
+      "review_requests": [
+        {
+          "committed_frames": [
+            383,
+            385,
+            388,
+            390
+          ],
+          "outcome": "unavailable_inputs"
+        }
+      ],
+      "simulator_effects": 13
+    },
+    {
+      "audit_sha256": "88c4bdda4ae17bffbc6fcc41a96504a56c96e3c5cc89831baa712875d9cef8e2",
+      "case": "edit-during-test",
+      "epf_observations": 6811,
+      "events_sha256": "6183d8932fbb3d0c9fe4702db1c93b9e1784542aa109c274155b8dc8b801b125",
+      "result_sha256": "ff38610423faa8681993e58c1058f6553f4a3e3d36b1d1d054704dde55e0c988",
+      "review_requests": [
+        {
+          "committed_frames": [
+            383,
+            385,
+            388,
+            390
+          ],
+          "outcome": "unavailable_inputs"
+        }
+      ],
+      "simulator_effects": 12
+    },
+    {
+      "audit_sha256": "92fc0576fdcc7595207bb93f4cbdf2ce5f0b5a251eb4ed584480f6cce5a87831",
+      "case": "no-edits",
+      "epf_observations": 1837,
+      "events_sha256": "6cb4c400145fc1bac51fefcdcbeeee6006db3937531baf7f6e461bd31d781771",
+      "result_sha256": "34b8c20952d16f26e93bac133ad6c94a64706aa4e1ca4f8bc99726b0554fe332",
+      "review_requests": [],
+      "simulator_effects": 3
+    },
+    {
+      "audit_sha256": "6807e2573106ba89ffe60eac45c1ec43faf96bb36eee625dd30f50db65cd6cde",
+      "case": "register-before-edit",
+      "epf_observations": 9571,
+      "events_sha256": "7027a63e2d27188131fcef98daf9e0b993f5c6631063fe199f146fecb7720507",
+      "result_sha256": "d10cb89f91d2719eb9d63c0c3c31304f4ac34409e85100de1d92709609a88d36",
+      "review_requests": [
+        {
+          "committed_frames": [
+            383,
+            385,
+            388,
+            390
+          ],
+          "outcome": "unavailable_inputs"
+        },
+        {
+          "build_inputs": {
+            "releases": {
+              "service_a": 7
+            },
+            "schema": 1
+          },
+          "committed_frames": [
+            840,
+            842,
+            847,
+            888
+          ],
+          "decision_receipt": 10,
+          "effect_rows": [
+            5499,
+            5748
+          ],
+          "outcome": "reviewed",
+          "rpc": 47,
+          "subject": {
+            "api": {
+              "endpoint": "service_b_api",
+              "method": "PUT"
+            },
+            "build": 9
+          }
+        },
+        {
+          "committed_frames": [
+            925,
+            927,
+            930,
+            932
+          ],
+          "outcome": "unavailable_inputs"
+        },
+        {
+          "committed_frames": [
+            1594,
+            1596,
+            1599,
+            1601
+          ],
+          "outcome": "unavailable_inputs"
+        },
+        {
+          "committed_frames": [
+            1664,
+            1666,
+            1669,
+            1671
+          ],
+          "outcome": "stale_subject"
+        },
+        {
+          "build_inputs": {
+            "releases": {
+              "service_a": 18
+            },
+            "schema": 1
+          },
+          "committed_frames": [
+            1692,
+            1694,
+            1697,
+            1703
+          ],
+          "decision_receipt": 22,
+          "effect_rows": [
+            10993,
+            11025
+          ],
+          "outcome": "reviewed",
+          "rpc": 95,
+          "subject": {
+            "api": {
+              "endpoint": "service_b_api",
+              "method": "PUT"
+            },
+            "build": 21
+          }
+        }
+      ],
+      "simulator_effects": 22
+    },
+    {
+      "audit_sha256": "b0b8ce3d5ebd010226b12d938390d5292a898c1a405e181425da8410f179d1e6",
+      "case": "repair-failed-test",
+      "epf_observations": 6961,
+      "events_sha256": "e19dad6650164c0c6f4d12fd3f3cbbd1d4f67ccddb9b3fad93989f9097c8dc3e",
+      "result_sha256": "2211fc2b2420f6095a50a7f7362f7a426bceaa8f5556e2b643d7e63ac6111349",
+      "review_requests": [
+        {
+          "committed_frames": [
+            383,
+            385,
+            388,
+            390
+          ],
+          "outcome": "unavailable_inputs"
+        }
+      ],
+      "simulator_effects": 12
+    },
+    {
+      "audit_sha256": "3c499fb1457a4bf3de00410df3925a150e545206637362d894dbc97dfe8b1e4e",
+      "case": "review-rejected",
+      "epf_observations": 7199,
+      "events_sha256": "0f0b0f6d5df644d9250f4c9f34c168450ec531488befc7f95bb0447ddf3ada14",
+      "result_sha256": "c3ad7bdbf9ce26b1fa0ed98387e7695a9f1bc58961433dc8c734562f3c7a3984",
+      "review_requests": [
+        {
+          "committed_frames": [
+            383,
+            385,
+            388,
+            390
+          ],
+          "outcome": "unavailable_inputs"
+        }
+      ],
+      "simulator_effects": 12
+    },
+    {
+      "audit_sha256": "6ffcf36321a7aaeebfdc2c6641e18a3e5f6263168e1c0e0cab2b52324159c57f",
+      "case": "review-while-editing",
+      "epf_observations": 6811,
+      "events_sha256": "7aaecc64ae66e1da74a16a1bb31ad00687b622e2c578541ab1b5ea33edc35403",
+      "result_sha256": "913f283bfe4ed6a4577989f8f070da9ec285968d83cecf89be12d0535dc2362a",
+      "review_requests": [
+        {
+          "committed_frames": [
+            383,
+            385,
+            388,
+            390
+          ],
+          "outcome": "unavailable_inputs"
+        }
+      ],
+      "simulator_effects": 12
+    },
+    {
+      "audit_sha256": "b9b24a2dc6237817e452655e5f7de42f4b691028def3be453292033427c5e1a8",
+      "case": "rollback-after-repair",
+      "epf_observations": 7641,
+      "events_sha256": "a04c99d2d8a91a87f717036463a58e30fef47e681dd0efae06ac917314a5b705",
+      "result_sha256": "665faa09cb2a5dc9f50f265ada0c14f8f3fc9b955acd5da365927c5f6d24ded4",
+      "review_requests": [
+        {
+          "committed_frames": [
+            383,
+            385,
+            388,
+            390
+          ],
+          "outcome": "unavailable_inputs"
+        }
+      ],
+      "simulator_effects": 14
+    },
+    {
+      "audit_sha256": "953d046eeb736aaec53112d1fe210381cfdd8ea9edf8560dab5752e57292c160",
+      "case": "rollback-before-repair",
+      "epf_observations": 7772,
+      "events_sha256": "640a339b999d587eb157927b558f6ebaf1a0149a93358b06ae0b6738f093ee5f",
+      "result_sha256": "9f2e9ceb81869d43e3cdb5ea3fa2c35193b04ae9fb71f714271773be7d312d67",
+      "review_requests": [
+        {
+          "committed_frames": [
+            383,
+            385,
+            388,
+            390
+          ],
+          "outcome": "unavailable_inputs"
+        }
+      ],
+      "simulator_effects": 14
+    },
+    {
+      "audit_sha256": "3f4c2c93381b1387d4c1579637d19b83e9b859e18ff0d23e82084956088eb8a0",
+      "case": "ui-exits-before-edits",
+      "epf_observations": 2652,
+      "events_sha256": "0ad3add25838f4cffb0936b2ebc4e5fa637b3298261bc3db5eaf0cc097ca504d",
+      "result_sha256": "b42b01e54994ea621261d80d2e15b8736ee3fbfdd105e2efd17b0ea4cffda491",
+      "review_requests": [],
+      "simulator_effects": 6
+    }
+  ]
+}
