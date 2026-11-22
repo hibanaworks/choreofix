@@ -1,4 +1,105 @@
 {
+  "benchmark_bound_assignments": {
+    "assignment_verifier": "cfe8f1dcdbfabb3b9b736d25fea5616149b96a53",
+    "unit_wire_verifier": "e59677e5aaaa81da35595eb80d4861a09c8340f0",
+    "final_runner_src_tree": "b1c61c552ac0e0fa66f6641a501349e2e4c733fd",
+    "verifier_sha256": "ef2ab110d3e6fd07aaf8895dc8385a2d174c0168e90dea5a3c49e950ead1c360",
+    "archive": "output/verification/benchmark-assignment-audit-20261122",
+    "compiler": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "build": "cargo +stable build --locked --manifest-path tools/runner/Cargo.toml --config profile.dev.package.hibana-epf.opt-level=3 --config profile.dev.package.choreofix-experiments.opt-level=2, CARGO_PROFILE_DEV_DEBUG=0, CARGO_INCREMENTAL=0",
+    "inputs": "The 40 events and projection hashes in cases. Dependency revisions match compact_effect_verdicts.dependencies.",
+    "full_assignment_replay": {
+      "cases": 40,
+      "effects": 718,
+      "capture_records": 615711,
+      "score_incomplete": [
+        "13H",
+        "4H",
+        "8E"
+      ],
+      "comparison": "All complete task reports matched the preceding compact reports after removing only verifier_binary_sha256.",
+      "normalized_sha256": "86e6595c5e16c4f336ce65f2c6f567a3023aeb35aa0f3cecfbd6a40f63e4dea2"
+    },
+    "final_wire_check": {
+      "cases": 40,
+      "frames": 113138,
+      "unit_frames": 108,
+      "all_affected_tasks": [
+        "14E",
+        "14H",
+        "14M",
+        "16M",
+        "3M",
+        "4M",
+        "8E",
+        "9E",
+        "9H",
+        "9M"
+      ],
+      "full_effect_replay_cases": 37,
+      "carried_full_execution": [
+        "10M",
+        "1H",
+        "7H"
+      ],
+      "method": "Loaded each original projection and checked its hash and journal hash, then ran projection::contracts and projection::bind from the final verifier. Replayed every task with a unit frame and 27 other journals end to end. The three remaining journals contain no unit frames. Their previous full EPF and effect verdicts are preserved.",
+      "wire_probe_sha256": "f1d160e45a1aff26d65c01fd879c40b47f4a957ede9deb124073f641379b8032"
+    },
+    "mutations": {
+      "4H": 335,
+      "16E": 68,
+      "4E": 116,
+      "3E": 191,
+      "8E": 179,
+      "7E": 173
+    },
+    "additional_changes_with_valid_epf": {
+      "4E": {
+        "journal_sha256": "60f941b8f9e159a2e38fbd92c90f42cd41449b60b39f34d19aa7e47f67ed3506",
+        "protocol": {
+          "status": "passed_protocol_audit",
+          "wire_frames": 486
+        },
+        "effect_error": "Error: \"effect receipt 278 differs from the recorded value\""
+      },
+      "4H": {
+        "journal_sha256": "f99f9781411cd6de403123fb71e4f75495c263a541cfd9285d4bb19ad4fbe3cd",
+        "protocol": {
+          "status": "passed_protocol_audit",
+          "wire_frames": 1142
+        },
+        "effect_error": "Error: \"tool schemas differ from the common task\""
+      }
+    },
+    "saved_model_bundles": {
+      "11M": {
+        "status": "passed",
+        "events_sha256": "92497a32e9238bd1b3df93417767297f41805f1a7e0d27042198abe4ab52a2ba"
+      },
+      "8E": {
+        "status": "passed",
+        "events_sha256": "6140faed0c4c2fbf63a0436dcfee12947b3560a957f5d95c9be6da9da75592e9"
+      }
+    },
+    "historical_bundle_limit": "8M live-depth0-v26 passed the event-journal audit. The full-bundle verifier rejected its saved prompt when rendering the frozen inputs with the current prompt implementation.",
+    "checks": {
+      "runner_unit_passed": 69,
+      "ignored_integration_tests": 144,
+      "rustfmt": "passed",
+      "clippy_all_targets": "passed, -D warnings",
+      "local_test_context": "Pre-existing edits to ignored 11M integration coverage in oracle/tests.rs were present. They are outside the verifier build."
+    },
+    "task_checker_lines": {
+      "files": 34,
+      "before": 14684,
+      "after": 14595,
+      "before_cleanup": 19993,
+      "boundary_test_files": 34
+    },
+    "new_model_trials": 0,
+    "new_scored_comparisons": 0,
+    "new_qualifications": 0
+  },
   "compact_effect_verdicts": {
     "runner_commit": "beba55aad15deff8435a09fd0f12fd0f78956eec",
     "runner_src_tree": "1ffee885153a89b5a243b3f07bd83e8e57e2664d",
