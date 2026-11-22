@@ -479,13 +479,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             _ => unreachable!(),
         }
     }
-    let actual = crate::review_audit::business_frames(journal)?
-        .into_iter()
-        .map(|(_, frame)| frame.sent)
-        .collect::<BTreeSet<_>>();
-    if used != actual {
-        return Err("missing, extra, duplicated or unmatched actual business data".into());
-    }
+    crate::review_audit::check_business_frames(journal, used)?;
     Ok(
         json!({"status":"passed","task":"6M","kind":"completed_actual_wasi_feature_delivery_trace",
         "depth":fixture["depth"],"domain_calls":calls.len(),"carrier_frames":frames.len(),"guest_exits":actors.len(),

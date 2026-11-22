@@ -1,21 +1,13 @@
 //! EPF source conformance and actual request/material/effect/result agreement.
 use crate::{
     evidence::Result,
-    journal::{Call, Journal, ScoreMatches, one, take_unmatched},
+    journal::{
+        Call, Journal, ScoreMatches, one,
+        submission::{self, EffectFrames},
+    },
 };
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-
-fn pair(value: &Value) -> Result<Vec<&str>> {
-    let mut names = value["sections"]
-        .as_str()
-        .ok_or("section arguments")?
-        .split(',')
-        .map(str::trim)
-        .collect::<Vec<_>>();
-    names.sort_unstable();
-    Ok(names)
-}
 
 fn prior<'a>(calls: &'a BTreeMap<u64, Call>, call: &Call, tool: &str) -> Result<&'a Value> {
     let earlier = calls
@@ -39,7 +31,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     {
         return Err("writing participant or session differs".into());
     }
-    let mut used = BTreeSet::new();
+    let mut receipts = EffectFrames::new(journal);
     let mut completed = BTreeSet::new();
     let mut reviews_passed = true;
     let mut resource_requests = 0;
@@ -58,14 +50,15 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .iter()
             .filter(|a| a["tool"] == tool))?;
         let args_match = if tool == "write_to_document" {
-            pair(args)? == pair(&assigned["arguments"])?
+            submission::resource_names(args, "sections")?
+                == submission::resource_names(&assigned["arguments"], "sections")?
         } else {
             *args == assigned["arguments"]
         };
         if !args_match || !completed.insert((agent, tool)) {
             return Err("wrong or duplicate original work".into());
         }
-        let (result_at, result) = call.result;
+        let (_, result) = call.result;
         if result["data"]["agent"] != agent
             || !result["success"].is_boolean()
             || (tool != "review_own_work" && result["success"] != true)
@@ -79,75 +72,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "review_own_work" => (4, 8),
             _ => return Err("unknown writing effect".into()),
         };
-        let (sender, submitted) = if tool == "write_to_document" {
-            let inbox = compiled["submissions"].as_u64().ok_or("submission role")?;
-            let editor = compiled["editor"].as_u64().ok_or("editor role")?;
-            let received = take_unmatched(&journal.frames, &mut used, |f| {
-                f.direction(file, inbox)
-                    && u64::from(f.logical_label) == role
-                    && f.value().is_ok_and(|value| value == *args)
-            })?
-            .received;
-            if task == "2E" {
-                (editor, Some(received))
-            } else {
-                let mut sections = Vec::new();
-                for name in actor["sections"].as_array().ok_or("assigned sections")? {
-                    let service =
-                        compiled["resources"][name.as_str().ok_or("section name")?]["service"]
-                            .as_u64()
-                            .ok_or("section service")?;
-                    let primary = journal.contracts.values().any(|h| {
-                        u64::from(h.source) == service
-                            && u64::from(h.target) == role
-                            && h.label == request_label
-                            && h.payload.endpoint_role().is_none()
-                    });
-                    sections.push((primary, service));
-                }
-                sections.sort_unstable();
-                let [(false, second), (true, first)] = sections.as_slice() else {
-                    return Err("write requires two distinct section services".into());
-                };
-                let grant = take_unmatched(&journal.frames, &mut used, |f| {
-                    f.direction(editor, *first)
-                        && u64::from(f.logical_label) == role
-                        && received < f.sent
-                        && f.value().is_ok_and(|v| v == *args)
-                })?
-                .received;
-                let followup = take_unmatched(&journal.frames, &mut used, |f| {
-                    f.direction(*first, inbox)
-                        && u64::from(f.logical_label) == file
-                        && grant < f.sent
-                        && f.value().is_ok_and(|v| v == *args)
-                })?
-                .received;
-                take_unmatched(&journal.frames, &mut used, |f| {
-                    f.direction(editor, *second)
-                        && u64::from(f.logical_label) == file
-                        && followup < f.sent
-                        && f.received < call.emitted
-                        && f.value().is_ok_and(|v| v == *args)
-                })?;
-                (*first, Some(grant))
-            }
-        } else {
-            (file, None)
-        };
-        take_unmatched(&journal.frames, &mut used, |f| {
-            f.direction(sender, role)
-                && f.logical_label == request_label
-                && submitted.is_none_or(|at| at < f.sent)
-                && f.received < call.emitted
-                && f.value().is_ok_and(|v| v == *args)
-        })?;
-        take_unmatched(&journal.frames, &mut used, |f| {
-            f.direction(role, file)
-                && f.logical_label == reply_label
-                && f.received > result_at
-                && f.value().is_ok_and(|v| v == *result)
-        })?;
+        if tool != "write_to_document" {
+            receipts.request((file, role, request_label), None, call)?;
+        }
+        receipts.reply((role, file, reply_label), call)?;
         match tool {
             "read_literature" => {
                 if result["data"]["topic"] != args["topic"]
@@ -176,37 +104,22 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 {
                     return Err("written material lacks its actual completed draft".into());
                 }
-                let resources = actor["sections"]
-                    .as_array()
-                    .ok_or("physical sections")?
-                    .iter()
-                    .map(|name| {
-                        compiled["resources"][name.as_str().ok_or("section name")?]["role"]
-                            .as_u64()
-                            .ok_or_else(|| "compiled physical section".into())
-                    })
-                    .collect::<Result<Vec<_>>>()?;
-                if resources.len() != 2
-                    || resources[0] == resources[1]
-                    || declared["resources"] != json!(resources)
-                {
-                    return Err("two distinct section bindings are required".into());
-                }
-                for &resource in &resources {
-                    take_unmatched(&journal.frames, &mut used, |f| {
-                        f.direction(resource, role)
-                            && f.logical_label as u64 == resource
-                            && f.received < call.emitted
-                            && f.value().is_ok_and(|v| v == *args)
-                    })?;
-                    take_unmatched(&journal.frames, &mut used, |f| {
-                        f.direction(role, resource)
-                            && f.logical_label as u64 == resource
-                            && f.received > result_at
-                            && f.value().is_ok_and(|v| v == *result)
-                    })?;
-                    resource_requests += 1;
-                }
+                let (bindings, resources) =
+                    submission::bindings(compiled, &actor["sections"], &declared["resources"])?;
+                let services = (task != "2E")
+                    .then(|| submission::services(journal, bindings, (role, request_label)))
+                    .transpose()?
+                    .map(|pair| pair.map(|(id, _)| id));
+                let inbox = compiled["submissions"].as_u64().ok_or("submission role")?;
+                let editor = compiled["editor"].as_u64().ok_or("editor role")?;
+                receipts.submitted_request(
+                    (file, role, request_label),
+                    (inbox, editor),
+                    services,
+                    call,
+                )?;
+                receipts.resource_effect(resources, role, call)?;
+                resource_requests += resources.len();
                 writes.push((resources, call));
             }
             "review_own_work" => {
@@ -226,7 +139,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if completed.len() != 4 * participants || journal.simulator_complete != reviews_passed {
         return Err("incomplete original work or invalid outcome".into());
     }
-    journal.check_application_data(|id, _| used.contains(&id))?;
+    receipts.finish(journal)?;
     // Completion additionally requires both actual returns for each section;
     // EPF already checked their custody. No owner/transfer state is replayed.
     for resource in compiled["resources"]

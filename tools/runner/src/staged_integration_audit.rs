@@ -677,13 +677,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             _ => unreachable!(),
         }
     }
-    let actual = crate::review_audit::business_frames(journal)?
-        .into_iter()
-        .map(|(_, frame)| frame.sent)
-        .collect::<BTreeSet<_>>();
-    if used != actual {
-        return Err("unmatched, reused, missing or extra business effect data".into());
-    }
+    crate::review_audit::check_business_frames(journal, used)?;
     Ok(
         json!({"verifier_binary_sha256":digest(&std::env::current_exe()?)?,"status":"passed","task":"6H","depth":fixture["depth"],"domain_calls":calls.len(),
         "carrier_frames":frames.len(),"guest_exits":actors.len(),"direct_file_requests_and_replies":true,

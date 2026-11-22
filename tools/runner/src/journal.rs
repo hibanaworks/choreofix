@@ -1,6 +1,7 @@
 //! Immutable transport and effect observations, shared by task auditors.
 pub(crate) mod file;
 mod score;
+pub(crate) mod submission;
 pub(crate) use score::ScoreMatches;
 
 use crate::evidence::Result;

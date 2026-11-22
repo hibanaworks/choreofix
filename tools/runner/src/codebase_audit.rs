@@ -2,7 +2,10 @@
 //! Observations are consumed once; no holder, phase or workflow is replayed.
 use crate::{
     evidence::{Result, save},
-    journal::{Call, Journal, ScoreMatches, one, take_unmatched},
+    journal::{
+        Call, Journal, ScoreMatches, one,
+        submission::{self, EffectFrames},
+    },
 };
 use serde_json::{Value, json};
 use std::{
@@ -10,17 +13,6 @@ use std::{
     fs,
     path::Path,
 };
-
-fn pair(value: &Value) -> Result<Vec<&str>> {
-    let mut names = value["modules"]
-        .as_str()
-        .ok_or("module arguments")?
-        .split(',')
-        .map(str::trim)
-        .collect::<Vec<_>>();
-    names.sort_unstable();
-    Ok(names)
-}
 
 fn prior<'a>(calls: &'a BTreeMap<u64, Call>, call: &Call, tool: &str) -> Result<&'a Value> {
     let earlier = calls
@@ -45,16 +37,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     {
         return Err("codebase participant or session differs".into());
     }
-    // This immutable index only narrows observation searches. Keep every
-    // occurrence and all original matching/uniqueness checks below; it owns
-    // neither protocol progress nor resource permissions.
-    let mut frames_by_contract = BTreeMap::<_, Vec<_>>::new();
-    for (id, frame) in &journal.frames {
-        let key = (frame.source, frame.target, u64::from(frame.logical_label));
-        frames_by_contract.entry(key).or_default().push((id, frame));
-    }
-    let frames_for = |key| frames_by_contract.get(&key).into_iter().flatten().copied();
-    let mut used = BTreeSet::new();
+    let mut receipts = EffectFrames::new(journal);
     let mut seen = BTreeSet::new();
     let mut latest_tests = BTreeMap::new();
     let mut commits = Vec::new();
@@ -89,7 +72,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .iter()
             .filter(|a| a["tool"] == tool))?;
         let args_match = if tool == "commit_changes" {
-            pair(args)? == pair(&assigned["arguments"])?
+            submission::resource_names(args, "modules")?
+                == submission::resource_names(&assigned["arguments"], "modules")?
         } else {
             *args == assigned["arguments"]
         };
@@ -112,127 +96,38 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "run_local_tests" => (4, 8),
             _ => return Err("unknown effect".into()),
         };
-        if matches!(task, "1E" | "1M") && tool == "commit_changes" {
+        let (bindings, resources) =
+            submission::bindings(compiled, &actor["modules"], &declared["resources"])?;
+        if tool != "commit_changes" {
+            receipts.request((file, role, request_label), None, call)?;
+        } else if task == "1H" {
+            let [(first, primary), (_, secondary)] =
+                submission::services(journal, bindings, (role, request_label))?;
+            let inbox = |binding: &Value| {
+                binding["requests"]
+                    .as_u64()
+                    .ok_or("module request endpoint")
+            };
+            let submitted = receipts.request((file, inbox(primary)?, role), None, call)?;
+            receipts.request((first, inbox(secondary)?, file), Some(submitted), call)?;
+            receipts.request((first, role, request_label), Some(submitted), call)?;
+        } else {
             let inbox = compiled["submissions"]
                 .as_u64()
                 .ok_or("repository requests")?;
-            let repository = compiled["repository"].as_u64().ok_or("repository")?;
-            let submission = take_unmatched(frames_for((file, inbox, role)), &mut used, |f| {
-                f.value().is_ok_and(|v| v == *args)
-            })?
-            .received;
-            let (sender, dispatched) = if task == "1M" {
-                let bindings = actor["modules"].as_array().ok_or("assigned modules")?;
-                let mut sources = Vec::new();
-                for module in bindings {
-                    let service =
-                        compiled["resources"][module.as_str().ok_or("module name")?]["service"]
-                            .as_u64()
-                            .ok_or("module service")?;
-                    let primary = journal.contracts.values().any(|header| {
-                        u64::from(header.source) == service
-                            && u64::from(header.target) == role
-                            && u64::from(header.label) == request_label
-                            && header.payload.endpoint_role().is_none()
-                    });
-                    sources.push((primary, service));
-                }
-                sources.sort_unstable();
-                let [(false, second), (true, first)] = sources.as_slice() else {
-                    return Err("commit needs a primary and a secondary module".into());
-                };
-                let grant =
-                    take_unmatched(frames_for((repository, *first, role)), &mut used, |f| {
-                        submission < f.sent && f.value().is_ok_and(|v| v == *args)
-                    })?
-                    .received;
-                let followup = take_unmatched(frames_for((*first, inbox, file)), &mut used, |f| {
-                    grant < f.sent && f.value().is_ok_and(|v| v == *args)
-                })?
-                .received;
-                take_unmatched(frames_for((repository, *second, file)), &mut used, |f| {
-                    followup < f.sent
-                        && f.received < call.emitted
-                        && f.value().is_ok_and(|v| v == *args)
-                })?;
-                (*first, grant)
-            } else {
-                (repository, submission)
-            };
-            take_unmatched(frames_for((sender, role, request_label)), &mut used, |f| {
-                dispatched < f.sent
-                    && f.received < call.emitted
-                    && f.value().is_ok_and(|v| v == *args)
-            })?;
-        } else if task == "1H" && tool == "commit_changes" {
-            let mut owners = Vec::new();
-            for module in actor["modules"].as_array().ok_or("assigned modules")? {
-                let binding = &compiled["resources"][module.as_str().ok_or("module")?];
-                let service = binding["service"].as_u64().ok_or("module service")?;
-                let inbox = binding["requests"]
-                    .as_u64()
-                    .ok_or("module request endpoint")?;
-                let primary = journal.contracts.values().any(|h| {
-                    u64::from(h.source) == service
-                        && u64::from(h.target) == role
-                        && u64::from(h.label) == request_label
-                        && h.payload.endpoint_role().is_none()
-                });
-                owners.push((primary, service, inbox));
-            }
-            owners.sort_unstable();
-            let [(false, _, second_inbox), (true, first, first_inbox)] = owners.as_slice() else {
-                return Err("missing primary or secondary module for this commit".into());
-            };
-            let submission =
-                take_unmatched(frames_for((file, *first_inbox, role)), &mut used, |f| {
-                    f.received < call.emitted && f.value().is_ok_and(|v| v == *args)
-                })?
-                .received;
-            take_unmatched(frames_for((*first, *second_inbox, file)), &mut used, |f| {
-                submission < f.sent
-                    && f.received < call.emitted
-                    && f.value().is_ok_and(|v| v == *args)
-            })?;
-            take_unmatched(frames_for((*first, role, request_label)), &mut used, |f| {
-                submission < f.sent
-                    && f.received < call.emitted
-                    && f.value().is_ok_and(|v| v == *args)
-            })?;
-        } else {
-            take_unmatched(frames_for((file, role, request_label)), &mut used, |f| {
-                f.direction(file, role)
-                    && u64::from(f.logical_label) == request_label
-                    && f.received < call.emitted
-                    && f.value().is_ok_and(|v| v == *args)
-            })?;
+            let repo = compiled["repository"].as_u64().ok_or("repository")?;
+            let services = (task == "1M")
+                .then(|| submission::services(journal, bindings, (role, request_label)))
+                .transpose()?
+                .map(|pair| pair.map(|(id, _)| id));
+            receipts.submitted_request(
+                (file, role, request_label),
+                (inbox, repo),
+                services,
+                call,
+            )?;
         }
-        let reply = take_unmatched(
-            frames_for((role, file, reply_label as u64)),
-            &mut used,
-            |f| {
-                f.direction(role, file)
-                    && f.logical_label == reply_label
-                    && f.received > result_at
-                    && f.value().is_ok_and(|v| v == *result)
-            },
-        )?;
-        let resources = actor["modules"]
-            .as_array()
-            .ok_or("physical modules")?
-            .iter()
-            .map(|name| {
-                compiled["resources"][name.as_str().ok_or("module name")?]["role"]
-                    .as_u64()
-                    .ok_or_else(|| "compiled module role".into())
-            })
-            .collect::<Result<Vec<_>>>()?;
-        if resources.len() != 2
-            || resources[0] == resources[1]
-            || declared["resources"] != json!(resources)
-        {
-            return Err("two actual module bindings required".into());
-        }
+        let reply_at = receipts.reply((role, file, reply_label), call)?;
         match tool {
             "design_feature" => {
                 if result["data"]["feature"] != args["feature_name"]
@@ -276,19 +171,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 {
                     return Err("commit lacks its actual implementation".into());
                 }
-                for &resource in &resources {
-                    take_unmatched(frames_for((resource, role, resource)), &mut used, |f| {
-                        f.direction(resource, role)
-                            && f.logical_label as u64 == resource
-                            && f.received < call.emitted
-                            && f.value().is_ok_and(|v| v == *args)
-                    })?;
-                    take_unmatched(frames_for((role, resource, resource)), &mut used, |f| {
-                        f.direction(role, resource)
-                            && f.logical_label as u64 == resource
-                            && f.received > result_at
-                            && f.value().is_ok_and(|v| v == *result)
-                    })?;
+                receipts.resource_effect(resources, role, call)?;
+                for resource in resources {
                     *expected_returns.entry(resource).or_default() += 1;
                 }
                 commits.push((resources, call));
@@ -308,11 +192,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         .ok_or("compiled test resolver")?;
                     let mut matched = 0;
                     for (id, &(at, actor, check, decision)) in decisions.iter().enumerate() {
-                        if actor == role
-                            && check == resolver
-                            && result_at < at
-                            && at < reply.received
-                        {
+                        if actor == role && check == resolver && result_at < at && at < reply_at {
                             if decision != u8::from(result["success"] != true)
                                 || !used_decisions.insert(id)
                             {
@@ -357,13 +237,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 let binding = &compiled["resources"][module.as_str().ok_or("module")?];
                 let service = binding["service"].as_u64().ok_or("module service")?;
                 let inbox = binding["requests"].as_u64().ok_or("module requests")?;
-                take_unmatched(frames_for((file, inbox, service)), &mut used, |f| {
+                receipts.take((file, inbox, service), |f| {
                     f.sent > last_test && f.bytes == [0; 4]
                 })?;
             }
         }
     }
-    journal.check_application_data(|id, _| used.contains(&id))?;
+    receipts.finish(journal)?;
     let mut returned = 0;
     for (name, binding) in compiled["resources"].as_object().ok_or("resources")? {
         let role = binding["role"].as_u64().ok_or("resource role")?;

@@ -399,7 +399,7 @@ mod tests {
     }
 
     #[test]
-    fn next_receipt_uses_commit_position_and_consumes_each_frame_once() {
+    fn next_receipt_uses_commit_position_and_consumes_each_frame_once() -> Result<()> {
         let observed = |label, commit| {
             let mut item = frame(b"null");
             item.logical_label = label;
@@ -421,6 +421,19 @@ mod tests {
                 (1, observed(6, 3)),
             ]),
         };
+        // An old answer already in transit is not a reply to a later effect.
+        let mut submissions = crate::journal::submission::EffectFrames::new(&journal);
+        let call = crate::journal::Call {
+            agent: "author",
+            tool: "write",
+            emitted: 0,
+            started: (0, 0.0),
+            ended: (1, 1.0),
+            result: (2, &Value::Null),
+            arguments: &Value::Null,
+        };
+        assert!(submissions.reply((0, 0, 6), &call).is_err());
+        assert_eq!(submissions.take((0, 0, 6), |_| true)?.received, 3);
         let mut used = Default::default();
         let edge = (0, 0, &[7_u64][..]);
         let label = |f: &Frame| f.logical_label == 7;
@@ -476,6 +489,7 @@ mod tests {
             2
         );
         assert!(journal.take_receive(edge, None, 0..10, &mut used).is_err());
+        Ok(())
     }
 
     #[test]

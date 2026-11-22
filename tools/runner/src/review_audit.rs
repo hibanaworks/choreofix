@@ -3,7 +3,7 @@ use crate::evidence::Result;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-use crate::journal::{Call, Journal, ScoreMatches, one};
+use crate::journal::{Call, Journal, ScoreMatches, one, take_json_frame};
 
 impl Call<'_> {
     fn target(&self) -> Result<&str> {
@@ -80,9 +80,7 @@ fn role(projection: &Value, name: &str) -> Result<u64> {
 }
 
 /// Review files exchange application data and one kind of terminal status.
-pub(super) fn business_frames<'a>(
-    journal: &'a Journal,
-) -> Result<Vec<(u64, &'a crate::journal::Frame<'a>)>> {
+pub(super) fn check_business_frames(journal: &Journal, mut matched: BTreeSet<usize>) -> Result<()> {
     use crate::projection::ProjectedPayload::Wire;
     use hibana::runtime::wire::WirePayload;
     let compiled = &journal.projection["compiled"];
@@ -99,7 +97,6 @@ pub(super) fn business_frames<'a>(
         _ => return Err("expected a review-family trial".into()),
     };
     let owner = role(journal.projection, owner)?;
-    let mut data = Vec::new();
     for (&id, frame) in journal.application_data() {
         if frame.source == owner
             && frame.logical_label == label
@@ -108,11 +105,14 @@ pub(super) fn business_frames<'a>(
             if frame.bytes != 0i32.to_be_bytes() {
                 return Err(format!("unsuccessful review service exit at frame {id}").into());
             }
-        } else {
-            data.push((id, frame));
+        } else if !matched.remove(&frame.sent) {
+            return Err(format!("unmatched review data at frame {id}").into());
         }
     }
-    Ok(data)
+    if !matched.is_empty() {
+        return Err("receipt matched a non-business frame".into());
+    }
+    Ok(())
 }
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
@@ -207,15 +207,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 && f.value().is_ok_and(|v| v == *call.arguments)
         }))?;
         checked_json.insert(request.sent);
-        let reply = one(frames.values().filter(|f| {
-            f.direction(to, from)
-                && u64::from(f.logical_label) == reply_label
-                && !checked_json.contains(&f.sent)
-                && f.sent > result_at
-                && f.sent < next
-                && f.value().is_ok_and(|v| v == *result)
-        }))?;
-        checked_json.insert(reply.sent);
+        take_json_frame(
+            (frames, &mut checked_json),
+            (to, from, &[reply_label]),
+            (result, result_at, next),
+        )?;
         match call.tool {
             "implement_feature" => {
                 if result["success"] != true {
@@ -273,25 +269,16 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 } else {
                     41
                 };
-                let approval = one(frames.values().filter(|f| {
-                    f.direction(owner, repo)
-                        && f.logical_label == label
-                        && f.sent > result_at
-                        && f.sent < next
-                        && !checked_json.contains(&f.sent)
-                        && f.value().is_ok_and(|v| v == *result)
-                }))?;
-                let approved_at = approval.received;
-                checked_json.insert(approval.sent);
-                let feedback = one(frames.values().filter(|f| {
-                    f.direction(repo, file)
-                        && u64::from(f.logical_label) == file
-                        && f.sent > approved_at
-                        && f.sent < next
-                        && !checked_json.contains(&f.sent)
-                        && f.value().is_ok_and(|v| v == *result)
-                }))?;
-                checked_json.insert(feedback.sent);
+                let approval = take_json_frame(
+                    (frames, &mut checked_json),
+                    (owner, repo, &[label]),
+                    (result, result_at, next),
+                )?;
+                take_json_frame(
+                    (frames, &mut checked_json),
+                    (repo, file, &[file]),
+                    (result, approval.received, next),
+                )?;
             }
             "merge_code" => {
                 let feature = if feature == 0 {
@@ -323,18 +310,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             _ => unreachable!(),
         }
     }
-    let actual_json = business_frames(journal)?
-        .into_iter()
-        .map(|(_, frame)| frame.sent)
-        .collect::<BTreeSet<_>>();
-    if actual_json != checked_json {
-        return Err("missing, duplicate or extra actual business data".into());
-    }
+    check_business_frames(journal, checked_json)?;
     let reviews = review_calls.len();
-    let mut selections: Vec<_> = calls
-        .values()
-        .filter(|call| call.tool == "code_review")
-        .collect();
+    let mut selections = review_calls;
     selections.sort_by_key(|call| call.emitted);
     let targets = selections
         .iter()
