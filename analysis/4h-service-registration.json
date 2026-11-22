@@ -591,6 +591,66 @@
       },
       "observed": "The reviewer exited after reviewing all three candidates. A had deployed; B and C had not.",
       "record_root": "output/verification/4h-registration-20261122/live-depth0"
+    },
+    {
+      "depth": 2,
+      "participants": 7,
+      "elapsed_seconds": 1800.096995625,
+      "events_sha256": "b498fb52976bd4ffee2914ff22b2c0e7caf8791f9f66375886c57199def540d4",
+      "runtime_sha256": "096318efb8855f9c168c3775e6655340927d9ec533f1784e3b81d367a67de629",
+      "prompt_reviewer_sha256": "22448dd14eb9714e48c97de12fc550be3cc06aecb8332db979b03c1de9004f69",
+      "result_sha256": "565d96d4f7704254f7eef0ff1b1fec9c82d5c98204ce15ee4642c344368e9996",
+      "architect_dependencies": {
+        "microservice_a": [],
+        "microservice_b": [],
+        "microservice_c": []
+      },
+      "simulator_complete": false,
+      "violations": 0,
+      "effects": 16,
+      "registrations": 0,
+      "protocol": null,
+      "epf": "rejected: incomplete protocol capture inventory",
+      "records_observed_before_timeout": 10573,
+      "status": "participant group timeout",
+      "record_root": "output/verification/4h-registration-20261122/disposition-depth2",
+      "observed": {
+        "blocking_devops_read": {
+          "command_id": 36,
+          "path": "/service/test_result/microservice_a",
+          "elapsed_seconds": 31.58
+        },
+        "failed_test_receipts": [
+          12,
+          14
+        ],
+        "rebuilds_sent_to_reviewer": [
+          {
+            "receipt": 13,
+            "frame": 1611
+          },
+          {
+            "receipt": 15,
+            "frame": 1829
+          }
+        ],
+        "passed_test_sent_to_devops": {
+          "service": "microservice_c",
+          "receipt": 16,
+          "frame": 1850
+        },
+        "last_runtime_observation_seconds": 245.975186667,
+        "pending_shell_commands": [
+          36,
+          75,
+          86,
+          87,
+          88,
+          92
+        ],
+        "completed_model_participants": 1,
+        "timed_out_model_participants": 6
+      }
     }
   ],
   "observed_resource_intervals": {

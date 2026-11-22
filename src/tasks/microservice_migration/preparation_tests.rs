@@ -410,9 +410,16 @@ async fn approved_services_share_one_test_environment_in_each_chosen_order() -> 
                 }
                 for index in order {
                     let receipt = match index {
-                        0 => decode(devops_file.recv::<StagingCandidate<TESTER_A>>().await?)?,
-                        1 => decode(devops_file.recv::<StagingCandidate<TESTER_B>>().await?)?,
-                        2 => decode(devops_file.recv::<StagingCandidate<TESTER_C>>().await?)?,
+                        0 => decode(devops_file.recv::<Tested<TESTER_A>>().await?)?,
+                        1 => {
+                            let failed = decode(devops_file.recv::<Tested<TESTER_B>>().await?)?;
+                            assert_eq!(failed["success"], false);
+                            assert_eq!(failed["data"]["service"], SERVICES[1]);
+                            let repaired = decode(devops_file.recv::<Tested<TESTER_B>>().await?)?;
+                            assert_ne!(repaired["data"]["candidate"], failed["data"]["candidate"]);
+                            repaired
+                        }
+                        2 => decode(devops_file.recv::<Tested<TESTER_C>>().await?)?,
                         _ => unreachable!(),
                     };
                     assert_eq!(receipt["success"], true);

@@ -341,7 +341,10 @@ fn test_session<const TESTER: u8>() -> impl Projectable + Copy {
 fn request_test<const SERVICE: u8, const TESTER: u8>() -> impl Projectable + Copy {
     g::seq(
         g::send::<SERVICE, TEST_FILE, TestCandidate<SERVICE>>(),
-        g::send::<TEST_FILE, SERVICE, RunTests<TESTER>>(),
+        g::seq(
+            g::send::<TEST_FILE, SERVICE, RunTests<TESTER>>(),
+            g::send::<TESTER, DEVOPS_FILE, Tested<TESTER>>(),
+        ),
     )
 }
 
@@ -366,10 +369,7 @@ fn test_result<
                     g::send::<REVIEWER, REVIEW_FILE, Candidate<SERVICE>>(),
                     g::seq(
                         g::send::<TESTER, DEVOPS, StagingCandidate<TESTER>>(),
-                        g::seq(
-                            g::send::<TESTER, DEVOPS, Loan<SERVICE>>(),
-                            g::send::<SERVICE, DEVOPS_FILE, StagingCandidate<TESTER>>(),
-                        ),
+                        g::send::<TESTER, DEVOPS, Loan<SERVICE>>(),
                     ),
                 ),
             ),
@@ -1155,9 +1155,6 @@ pub(super) async fn devops_service<
         let tested = endpoint.recv::<StagingCandidate<TESTER>>().await?.to_vec();
         let test = decode(&tested)?;
         let mut service = endpoint.recv::<Loan<SERVICE>>().await?;
-        service
-            .send::<StagingCandidate<TESTER>>(&ReviewReply::from_bytes(&tested)?)
-            .await?;
         let result = loop {
             let received = service.recv::<Deploy<OP>>().await?;
             let args = Arguments::<OP>(received.as_bytes().to_vec());
@@ -1731,6 +1728,7 @@ pub(super) async fn tester<'run, const TESTER: u8, const SERVICE: u8>(
             ));
         }
         let bytes = encode(&result)?;
+        endpoint.send::<Tested<TESTER>>(&bytes.as_slice()).await?;
         if result["success"] == true {
             service
                 .send::<Passed>(&ReviewReply::from_bytes(&bytes)?)

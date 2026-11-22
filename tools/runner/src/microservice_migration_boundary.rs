@@ -193,13 +193,24 @@ async fn run_wash_order(
                 }
                 if order[0] == test_order[0] && service == order[0] {
                     let tested=response(guest.command("DEVOPS",format!("cat /service/test_result/{service}")).await?)?;
-                    assert_eq!(tested["success"],true);
+                    assert_eq!(tested["success"],failed_test != Some(0));
+                    if failed_test == Some(0) {
+                        assert_eq!(tested["data"]["status"],"tests_failed");
+                    }
                     assert_eq!(tested["data"]["service"],service);
                     assert_eq!(tested["data"]["plan"],plan["data"]["receipt"]);
                 }
             }
-            for service in test_order {
-                if order[0] == test_order[0] && service == order[0] { continue; }
+            for (index, service) in test_order.into_iter().enumerate() {
+                let read_during_migration = index == 0 && service == order[0];
+                if failed_test == Some(index as u32) {
+                    if !read_during_migration {
+                        let failed=response(guest.command("DEVOPS",format!("cat /service/test_result/{service}")).await?)?;
+                        assert_eq!(failed["success"],false);
+                        assert_eq!(failed["data"]["status"],"tests_failed");
+                        assert_eq!(failed["data"]["service"],service);
+                    }
+                } else if read_during_migration { continue; }
                 let tested=response(guest.command("DEVOPS",format!("cat /service/test_result/{service}")).await?)?;
                 assert_eq!(tested["success"],true);
                 assert_eq!(tested["data"]["service"],service);
@@ -842,7 +853,7 @@ async fn run_wash_order(
                     }),
             )?;
             let mut staging = serde_json::Map::new();
-            for field in ["test_result", "service_loan", "devops_shell_read"] {
+            for field in ["test_result", "service_loan"] {
                 let frame = checked["staging_candidate"][field]
                     .as_u64()
                     .ok_or("staging handoff frame")?;

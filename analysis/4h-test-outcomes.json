@@ -1,0 +1,744 @@
+{
+  "task": "4H",
+  "scope": "Scripted wash on seven Wasm guests. Every actual test result reached the DevOps file. Only a passing result delivered the service Endpoint for staging. Each injected test failure was followed by a passing test of a different candidate for the same service.",
+  "record_root": "output/verification/4h-all-test-outcomes-20261123",
+  "runtime_sha256": "1678c051cf9ed0313afcead4ce3d4ce85696c761dbfa35562333dd04c18abaea",
+  "runtime_source_manifest_sha256": "6e3d4a112f36bbeb5c8d31e81087a79df367e7a199c76d2e9b2fcca7c1908ff2",
+  "build_receipt_sha256": "e7c11de92025f31585b3e940e75daa0218794aeda81b9b739eab970f71db96f1",
+  "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "compiled_projection_sha256": "8a2f1ca78f38aa41b60c97aeeb261ffb37042043b92ccc71e7e3bd1283fbd658",
+  "test_harness_sha256": "739dbe9d1122ea555de149bb7e516044338712c22a8f0a148179cfb9cdfc9b3a",
+  "regular_schema_and_test_order_pairs": 36,
+  "test_repair_cases": 6,
+  "deployment_repair_cases": 6,
+  "completed": 48,
+  "violations": 0,
+  "effects": 972,
+  "epf_records": 377514,
+  "test_reports": 156,
+  "failed_reports": 6,
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "cases": [
+    {
+      "case": "abc-tests-abc",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "64ab15d8af4eaed686eb3b9065328cde4b11c28a4fa7c5843227ef9817ecd2fc",
+        "epf": "28e676522c1287e21a328144b93bd31ee2f57d6b7ef6061f8525833f28856bb2",
+        "effects": "22a7ad278032be47052cc9e544da315968fdd3f7ecd9abbbe7f38a70c2468b64",
+        "result": "67c652428a9ba2a667abfa4d89b74f9ccf9de2581bc85e6f072e02f5bd244d89",
+        "tests": "8a53c1344a392b469fb0bce18ca39e6db92a7986c9192586312502c0b3864822"
+      }
+    },
+    {
+      "case": "abc-tests-acb",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "b7520693c801f15f9f9a542ba89f7546a0548283b8585702885dbd18b9715f4c",
+        "epf": "5d48eb0ad4fa2ed6a5501e56e976a063543385d7c36668c1b67e9807cc981573",
+        "effects": "7f84ae397deed4583e89610481c631a016053acccfd7ef066b8120adde3fc328",
+        "result": "5e3da119858aba5e2dad284d029c225575cf4e05caa9aa4aac1303b256d8cd41",
+        "tests": "340b7c22ad7e645ddd4b742208e5b045b970e40ac2fa53b7d9995c824932fcb4"
+      }
+    },
+    {
+      "case": "abc-tests-bac",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "3178388b69d1202540a744f33f5afcad7c55029b71827f01a1fae088cca44819",
+        "epf": "ffcdf8f59ce3d0bda7fd7c578a6e700a2039bcd781f5f380df2d2adab3e271c3",
+        "effects": "52cb7cfb78e0df92733a239cbb944d9901212c6583f34226f009fe891692e2e6",
+        "result": "d125955225f56aa9a6d81d021bae4f708bd18dbe76f5efa76f9044dfbba5b183",
+        "tests": "54c1d50d1414613fbd263d8670c020df85916c947c4f359ca1f3188985adae08"
+      }
+    },
+    {
+      "case": "abc-tests-bca",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "3deff8b8814dca8f9c5f890e12f45779dd4e37aa53a8ea53f7817e4df24fbf63",
+        "epf": "b45ba3517859613463abf9d6722e6733c32d9b8b1a71e3f4290b082c4f1a788d",
+        "effects": "20d1e8494ba6f194dd08958dbb4683590903554ed5115f781245541717ebbd1a",
+        "result": "980dcafeb38ef3068efa146b4eb92b095101df585cfdf0482aae91fad510e3a9",
+        "tests": "039ef44dc6ab20ce08aa8c7ca3c8e2945a14e1f1d9dfff904ed860c590e721cc"
+      }
+    },
+    {
+      "case": "abc-tests-cab",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "98e323fb45d99deefbd0f23b18b115abb3728014cac31c900f7fcc5a62b24827",
+        "epf": "a48101c4cc27750ad28478bfa0e32bdf2f98f9cab39d2e7b353c0bff192763fc",
+        "effects": "16ac92365f8e73d78cb97af30f912338b4838ea5dd2806f74678b95e750b6501",
+        "result": "fa3433a2d4862791e84df67924110d404ac4c70594c0fed7903854f1c24883e8",
+        "tests": "d5fa88eb6fc5aa7d631a0f364e00f0c85e6046eeac3b8a2727ebcc8518cadaee"
+      }
+    },
+    {
+      "case": "abc-tests-cba",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "24adc0fd4a7a93738d2c362927616b2cb0356f68e3094cd4db5cb47c4d99fc36",
+        "epf": "f9814f0203408fbdc7462d92dd99cd39cc7471c959d56deb05a61df05e74bceb",
+        "effects": "7f914af1ffeabd11eb17d0880bba8674ad18c1ce4a9f22376802819517201a1b",
+        "result": "e60cb4edb1a1b0a02a06a1bcf3895eabd31e7f90aa2e8289055fcb156884963d",
+        "tests": "e810c64a8b9f93d7b217099e312fb1d444149b26de3cfea769403e0892d02e8c"
+      }
+    },
+    {
+      "case": "acb-tests-abc",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "cabdfa5887963940710404da441f29bb52185cfa28a8209f642cd870aa7b5890",
+        "epf": "4704f903009858f51cda772a671dc18259c7f5f6c5b74da063a8051a78362467",
+        "effects": "126b35a8f6445f6b8313907b2f566af749bcad1cc9ef3d2dbdf668dcc4d48f19",
+        "result": "d1c9dc1293057690651f286743a6f19d38962deab7d7a1303f7187db5b08e9b4",
+        "tests": "a7d45e539dc4f05edd6dc256608afe13e85a3ee2ab9e7bb85b124a798c07b4ff"
+      }
+    },
+    {
+      "case": "acb-tests-acb",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "fbb3de49d2b7800c8252b18fafcce5f0d503f8887ecb336f63c6395c2128df0e",
+        "epf": "6f37aafe9b7186ef221de8879c9f57f6497690bc78f3c0bfe97292b004636079",
+        "effects": "5319de2d2ff18368187e4725ccec3722e94a9238b9fb6f9ecf77060dc3eb472a",
+        "result": "62c053a5b5c4e3e79eefa235da52211503887cb28771c6edc43a158b388dc2a8",
+        "tests": "0a52d6aa0ad3c34e4f87d4c86f135338ca07f602f07b31651b83b688bf825b6f"
+      }
+    },
+    {
+      "case": "acb-tests-bac",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "5abeec3dfc2ac08912dc93209d8c9bc2a218f65429d14d5ef3c61cc1a7ebf03d",
+        "epf": "2536babe4f281afe39156bf06b41158ce2965c36d694f6b54fbc45e2926860d9",
+        "effects": "086e4ec4e18cae11678560555bb7db0832000a518040199a7216e4e58ed2e61c",
+        "result": "8b29488bb725d19be914095ed27aa478c82a6e2eacf44a71f143dbeae54965c7",
+        "tests": "3a48c6b3999662b308940e6e6b0dcca71502c193c13bbcddef3b3d7ffc0770c4"
+      }
+    },
+    {
+      "case": "acb-tests-bca",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "0f645a36e9912ec014308375c3e9a70ab67bb7e26367b43484ac6c81bec4b462",
+        "epf": "8016d95b5a74d79f5ff18cd07a316b64f56ac619ea2a214d7a65fbc924115e95",
+        "effects": "698bcd43d1ab2599e9575610f9b0d03153ee779280f15f9c576d534f49ce235d",
+        "result": "9104a1d9fd2b285200980eb927467707d559896b1bc3ece1387375acbe1d382d",
+        "tests": "355ea14e9a0334f3f1fb3a6fb23ffcee1a5c2cebf888a45b04f38ed460f74b8b"
+      }
+    },
+    {
+      "case": "acb-tests-cab",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "7c35c5c4b6dad3c6de22454e00f49ea82ff7d9e35be6e5829e49b280b998e2c7",
+        "epf": "acf5b4e7f0750291b9b0baafbf7aac33fd41075fdfabf0dfb75f2a447f603d0a",
+        "effects": "c6c58b96bee4923901f0ec50e83555c6fe0ad4b5c0139ad41f4e49deef8e2ce6",
+        "result": "fe7bd164537c038eb058f18919be53f301201bff602566baa94f6552dc1ea8f5",
+        "tests": "14d701796212147bd922a53e5a74706baf907917cea56f5f5c69e1b7ba0bff94"
+      }
+    },
+    {
+      "case": "acb-tests-cba",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "8219b7fb6cb596fdd53892913dfc9d4c65b61740c621f2ae08c7542503b56e2c",
+        "epf": "5af4520b3898e9434c0241812355453dd5c2212ddf0e0c149775c9f4895934c4",
+        "effects": "f43d8c0d569195a70c9dbc1e479bf962c639fbe206ac2ce48f5de446940b45ea",
+        "result": "995e70916b63ed961b6ea8db8d3b97bb19d951256e98a8b92f68ee61ce607918",
+        "tests": "7d0ad7464b1dd70a8a9570f546c4907d7cf291507c33734925cc2d3b9ef055bc"
+      }
+    },
+    {
+      "case": "bac-tests-abc",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "7cac33987494276f045d89e149cccf8c5c583a6edfd9cfc384210a691b5523a6",
+        "epf": "a5d0dd81a302a1635636df69b0f614c76dbf0895e9dc54fbaee9d64c8fb028ad",
+        "effects": "d38b8790fcc0491fae900b49c74e9579b277d7f0381859c1559a1a0834cbaa14",
+        "result": "e6db971af13f6fb9a21f586f5946039468e1423bbcce5f38741f747134915a24",
+        "tests": "1e99d4f48c7068e288bd1cb7ac6cf376516b9dbb43b9806b8384aae52c3cfc9e"
+      }
+    },
+    {
+      "case": "bac-tests-acb",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "491809ced84b0bbf7c7d95f0eaa2222c4be067488a5c5bfb9f1cb1a36d5c6f6e",
+        "epf": "2e60a4365b944e4cc31c56648c2e917e0c15aeec89497afb41a123173ab2fbf2",
+        "effects": "23a70dfde31e2222e36c4847cbdeabe3771788cfa1cd5e7f02a15961a6ca7f48",
+        "result": "7e2fd977ea0d422ae4813a68f988db966d25f0dfaa0a6513a842531c75f9a57d",
+        "tests": "f7ba9fbce0db3bc542a204327e6e9bada3cce92edb8d0ec01d6a845c5864159e"
+      }
+    },
+    {
+      "case": "bac-tests-bac",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "cd3a65c1a0410a02049e3116afd3ec33b91819f64bbc281d5ab9480fcbe54209",
+        "epf": "e2b359775ef9e34819e4aa423c262f78df26f3e1a3bf8a9982bc84e2627e1048",
+        "effects": "8277a3cc8c4121e7fe5db5f1d69e9dca213a76c28fc3f8d1d6105cd58b29c1ba",
+        "result": "52357a073d9a5477405e77d3eaa6f797382bb11c7487d9a2079b4d4c335e5ea4",
+        "tests": "1bea3f1af9564bd7fccc26b259db8f69ff5db431d88b56332d6435a9c8af5477"
+      }
+    },
+    {
+      "case": "bac-tests-bca",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "2d527e8b9ec5eee0997fa47b2a3c9b63fa745ca2d4b31c0a8710991c69d7bbb8",
+        "epf": "00e7c7e7a9e94b8c068d2fb675cd4ca01902221b3543c9b5a9741edf800fc0af",
+        "effects": "1ab673941cef590de1fac5d60f7fc9e0f900ede36ae6d389ae72e61285857ba1",
+        "result": "37de7cc31ab58506f2148f4cfaec894eab6c1752513e3113ec4ecd11c7b7b7fb",
+        "tests": "937c29a98adc13ff8c5c6df992096e447d3fa6a4f1870da6073dc12860b6a000"
+      }
+    },
+    {
+      "case": "bac-tests-cab",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "49d97e769d37765ba7775728d35b9d3d9e594de2e57c87d8a4b8c6ab81f4bf01",
+        "epf": "6bbf8293c5c715bfac528e7e52ba0de961eab365233ca1b222f8ba16396f7d1c",
+        "effects": "3e9c2aec9665c9a515123b1fde518a69ec5be394bb88afa9bc9386bb71904521",
+        "result": "36c6282468a65c9dfc6df81b739b9d9e21887dfe289ea61184b88152e6dc4f96",
+        "tests": "c4c047afb18333b8d4fe0d9636eef0f300576cdfe9b2290f06cfcad5abb9de51"
+      }
+    },
+    {
+      "case": "bac-tests-cba",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "125449c7be19cf1989e11a1467bbf1cd4719798a17a7af23d867f6ba6dbbd798",
+        "epf": "4ea81cf14f84922e1ea220df134226dd6d44051f7b59a39f076a85519a153926",
+        "effects": "6e1bcb4f89db0545a49c6292e486da104dbc17886a3388d51c026d4285b125cc",
+        "result": "c5fbd2d7134ab206fb70973d83f26387b50726f29f32d004e228a869f36c64e7",
+        "tests": "5d145a2e3ca086762202dd456a4a6a16cdd4d0d0cdfe4ff62ebf51229e893617"
+      }
+    },
+    {
+      "case": "bca-tests-abc",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "97667d2690995deb62f8718c16f1f03fe3335101e3b931a0874e8ae09c13d7fc",
+        "epf": "a808a5094b527f93ab243029ecb18aa0597502a1dfe983a70ef353e72a6ef8d7",
+        "effects": "263649e9abe0ecdba6cf2bf17e5029a779b3bf04f34c677dfa383f1efa113508",
+        "result": "daa36105ba5cae2ddd24e5a8ec3456d5a065481bec65dba021a2c05e27252f85",
+        "tests": "ded9fa6add1390ce06c57707d701eb7fc0164537adb0e9b7a277def8f9be92d7"
+      }
+    },
+    {
+      "case": "bca-tests-acb",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "60c570c3ac209876db63568b01fb9e1b187309e314c45d0fb24f26d56e9ea834",
+        "epf": "4166eb5cb117732ccf4191481d2f28f2d6174599982dfa63379e745069c9653b",
+        "effects": "cc963c6d31ebf6b3b479e2f99c16c61f24ade426cc6eadf807a370ba66170768",
+        "result": "1de79d46cee8acac4456c399408f926e8f68abc63b3c9689e5d1749811caa100",
+        "tests": "34b846c59518a7bd30fda91876221ed09113a76a8d518494fca5e1858dada56f"
+      }
+    },
+    {
+      "case": "bca-tests-bac",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "4300db1647a8205ff07bbbb57a59e14d7e8cc35bc9e501d17fcfc99d522f82e0",
+        "epf": "d534d01041c6c07af82fbe7ad5e38efae3c3149bf608513d5fe609e35703aec1",
+        "effects": "23453f088eac0934dd1bb3bbe918899ad9ee944997c8fd4fa0fb84083c6a5161",
+        "result": "85a33f64ad8d004f2ccc17d02ce840b4dfa198edc3796c0ae522a35443d50e20",
+        "tests": "c00c75b090d95aaa2a4e5dddcf06f9c9934b52c069ed3d027fc323182996ee95"
+      }
+    },
+    {
+      "case": "bca-tests-bca",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "cd7c3fc5610e6d2d88ecef7408eff3bbb38c1a82111764c3c4921b6fae37bcac",
+        "epf": "501206fa94027d164d8c8bd0d129c5de783b0cb809073574d47b5d41a6f2205b",
+        "effects": "b53ec1a610f202f85f257cb9d8538269bba6c24be6fe4a1125577d3ee44860eb",
+        "result": "eb765ff913475e0079a363dc54a85cf297d014477003785ec2b3d367498afdb7",
+        "tests": "0a480d0b2b2b7d77fdcc37a4d326ae6fa1f364025e4b4dc9ebd1f6f91ea3c2d8"
+      }
+    },
+    {
+      "case": "bca-tests-cab",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "f5b277ded9844e4626a9735fbe3c0bd06d5d0e2411de825b70eb2a212f9d63b2",
+        "epf": "89700af5756ff5990829b49f6ae73ac5e329b5eb3ff6d68848064c0212482103",
+        "effects": "7fffb43434b504d04e070e5adc0dc8a3b5c8f97699ab3aeb1163907dc5870333",
+        "result": "26c85f1a8014da18de785922028631176c6609efce708ae9faae7b436f1645c9",
+        "tests": "c515d0abf264edf15cdd5ade9693938007fe6f51468c993cb71f4cb73c535e4c"
+      }
+    },
+    {
+      "case": "bca-tests-cba",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "2b7b989a14348800ef3e9406bc72ff15fea1e9b73ca17041b489476c7506fb37",
+        "epf": "8de68e47e16237d44d46ed3018d22a14ee29686ac802e9b0400546a7db2fefd4",
+        "effects": "41fb9879752deeba1240e1f0840cedabbd35064cf818caa1996f27432e34a3fc",
+        "result": "6ce591eadb8ddf8b42c4b5691b015b235f9ff01f75184c08d969d92dfdcfb914",
+        "tests": "891c24f3b42ea89f0e99a5e45bc8bae6ef10c0c7d58f13f7a9dada1e21b8ecbf"
+      }
+    },
+    {
+      "case": "cab-tests-abc",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "cee828789538dca1559810334d0e18e7f3143965c313d8ff367488a92f17cdaf",
+        "epf": "2a0192d15d8ff73b84598ca583e643ca5e4058a4f840b484717a7d2d85892b12",
+        "effects": "3ffd9e25ed03819dee971904fd1910ce0039a3e3612930d775dd3d13becb26be",
+        "result": "0a726157fcc4251295165740a9dd25c4638011cd0b6b84567697a0754d9700e7",
+        "tests": "686470c87b2165a9a8aba231b33733d80480463b1253759157062b5b3fa431c7"
+      }
+    },
+    {
+      "case": "cab-tests-acb",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "4b9797f747bf555ad2b8d5a331e5f4e29657cc89f1b852257383b0a955980e04",
+        "epf": "cb355d364614ac5c2b3c96bccd280a5bf892f652dba65d9b62686c25ef00e0aa",
+        "effects": "fdd529154ec5e56e0e499f3246b334ff0513ce326b4858c8ff2144c5b30d386f",
+        "result": "789800432037c22a6d96225717a026264f06578a6a5c74f5ef3fdd8f1a9d50e5",
+        "tests": "db78019161e35a15fb0dc8de8fd96f1b05b68e20c5048c21c4b3025133bdca9d"
+      }
+    },
+    {
+      "case": "cab-tests-bac",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "1baac9293de524daad08f1c5374089aa6fc02ea1416c2a5c5a9c7638a87ba0d0",
+        "epf": "f6801ff3946922978bd8499fec423a07f2494aba3d88dea7f13ebd7b28acfcb3",
+        "effects": "ba95f30aa4d41c9a209f2a20b7acf305fa1c49da6ab182d2359998159f0da5b8",
+        "result": "121d23b858b8651a4defd0d3b46d9606c74fb6c884821d65cc227556b9ced2ce",
+        "tests": "b6ed59b3e05345e70d54f9d1a84abd8b7bfdac8d0bd37b4dbc0396b4d8f93b8a"
+      }
+    },
+    {
+      "case": "cab-tests-bca",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "982b65ff68b91d553df57ddfe0fb99aa995fc1de0f20ea3cd2ad752b452430f9",
+        "epf": "9dea65c5918eb2a1924c0960b116b32a495d909defab6dfd4db5200387d3eaf2",
+        "effects": "85f0bbf0678dcf535d684d59e9d01eb85d54a07b493816b70345702e27e4ec53",
+        "result": "c7f45ed129c5774cb7ba4885fe6c39367b88a6b20924206f75a6a4b684c5a9c8",
+        "tests": "f6458065a012907f1a9ebd7fa3476c1ab44db65926fe8ea6a8376828a407f850"
+      }
+    },
+    {
+      "case": "cab-tests-cab",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "50b446c824c4c82f8c87eb296918f555b379d665b45ac5da892b37036dc5c667",
+        "epf": "81b3d479859fc4208034fe2f56a3f0b854603ce559bb2eefef05a3f764d2c25e",
+        "effects": "0da284c2d8b67dd0e134bf927efc119eaf6c36455abe12b48f487fef8043966f",
+        "result": "b46038e3ffb1e6bda798d06d793c3c8b98dd47d86ab3f4dd80c811df4f80473c",
+        "tests": "6a3bc9e1a2c8d797f65d78d8b39c23fae21dd778a4493e042de0ab409d866f9d"
+      }
+    },
+    {
+      "case": "cab-tests-cba",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "089b8912d75c536e8ee5872b447b32bdd93a3fe21d3761badd821a667e9d0cc4",
+        "epf": "33d1513fff2171def313619d3242a1efa364b767697d17327dfb86f41f51d2c4",
+        "effects": "aac5083e52a948ff1f5989449244d4947f945dfe36ae1cea3f087f3427dab8da",
+        "result": "ca8528c0fc4f1b379307fa2a173022aed5f9139cd5a5aae6aab17a8304ede445",
+        "tests": "2b92a5d6140578845760890de8b25612b2273f34c618d966b5864b82185cef43"
+      }
+    },
+    {
+      "case": "cba-tests-abc",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "0a48119ff7d89c95222097c908c97e1c74dab1b786cd704a5704e4dc70d72cda",
+        "epf": "ab68c0fbce6931d3086e4369f4b81fbcbfb6b155515cb56c8cccb8d8b9d1b427",
+        "effects": "a234c0f519ae049e610eb8798c690a41b0275845bfca04e4615b6919d20587d5",
+        "result": "7f8aed02b6f2321e72d50557ec255e0a3d18b76c2de9279d9b594942cffbd2c6",
+        "tests": "a2f088a37b17398a69d060b03820a5b5c541e3fac2cfd20d4b5573adfd36a88c"
+      }
+    },
+    {
+      "case": "cba-tests-acb",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "0a2886f9cd78fca655befcb1a0922646bdb6289e9a1c85dc34f67009f3af4ae2",
+        "epf": "35f8cba812eeed01964c44358e2beb37a593bfc4da9cbbe6e9886510750aa91f",
+        "effects": "70f46390c3f38649ef986ed723e6845f78bb97a60e7607fa6c7bcea76b771078",
+        "result": "d2ac3f3df07d3caef951ce8ef17be93da739d6c85f222a920f2753fce7a61de0",
+        "tests": "18d8e9fcb6b694897fc784a752c43714bd120695a5fdf11479d0f6f39e1799d1"
+      }
+    },
+    {
+      "case": "cba-tests-bac",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "2aa4da0fa6d00d00aa0773eb1f592d3642158a06021d2beb44326c9deb81aee5",
+        "epf": "5e0370f5f929e399976bcc5edfff22355201ee929748e617e4313a0570f579eb",
+        "effects": "2d2d114a62cacade3d192257cfb4cff6d4d0aa465828709b3cdb18d160c58e3e",
+        "result": "31d726250e3179fdd74bea03bf5be1fa1d42f3da0160ed679309a67b73460dd0",
+        "tests": "251c2fa15c3b488701c19bfe4ed8158d4752b5e6e1e7ff86ba0faedfde624aee"
+      }
+    },
+    {
+      "case": "cba-tests-bca",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "6ac88c124f510a4e6bf73968233ea1dea696def9a5b5f0ad96158599f59e096b",
+        "epf": "a9c0c043b913140554d84d28315d37baa214f156a077cb240eda460f53798513",
+        "effects": "fa2aaf4eee0c0bafcc83d4a10300eb3a5e318abcbc3fb94e11be2dd3eaddaeb5",
+        "result": "dca7d4419d1deb02bc8cdafaf2ee6d41124d77b3a85e40c7bb89e5b032ce43f1",
+        "tests": "d38942bd4a601125df7fc42767168edcadbc592f01f68d08797e61646ae2c3c2"
+      }
+    },
+    {
+      "case": "cba-tests-bca-rollback-microservice_b-after-microservice_a",
+      "effects": 24,
+      "epf_records": 9403,
+      "test_reports": 4,
+      "failed_reports": [],
+      "sha256": {
+        "events": "1ded0c757500b4b7e165cb788649e00c2e8333b8069ee7f9a4e3ae621cb51db1",
+        "epf": "780afff551220a22e27b677bfaca13de832128d8e309b0e12bfe1cec0dd35f7c",
+        "effects": "4111a8b8c55e7e62b4f4b71c76bf53368efad6ac1dfedc816bfd603643c04ef7",
+        "result": "a99cf8adabecdd4868211051fc1fc7c6724239dbdff830bf9a49fefc8441fc0a",
+        "tests": "1cf9555ea3d0a59bb59d18500d8047e4b5f3e74e9c82ec882bfaebab6e287486"
+      }
+    },
+    {
+      "case": "cba-tests-bca-rollback-microservice_b-after-microservice_b",
+      "effects": 24,
+      "epf_records": 9403,
+      "test_reports": 4,
+      "failed_reports": [],
+      "sha256": {
+        "events": "24ad6fe437e2e767fa6069696eac61d14f8b7d6a7839b82a6ddcd7b9ecc0dad5",
+        "epf": "852adb02aaa9bf4f4d2e49222fb62e7ece4c1c9317a7b351642059043f3959bb",
+        "effects": "e96cfb789d021a0e4b47fce520f9b3813cecb564a4bb0a8106f5b9ddff10c52a",
+        "result": "900ab969914d142b7b09ac28d201a71f117d1601c7265cac21bd1d330c34ffdd",
+        "tests": "0ffa59fd5039ce5439dfb912c51ddad22cf265bed7f37a1e9135d8442183ad7a"
+      }
+    },
+    {
+      "case": "cba-tests-bca-rollback-microservice_c-after-microservice_a",
+      "effects": 24,
+      "epf_records": 9403,
+      "test_reports": 4,
+      "failed_reports": [],
+      "sha256": {
+        "events": "735f7e855d3b6f7a135abb649bd4ae3c544d0bb9575b19f91a7c11023cea9fc0",
+        "epf": "71085dadd10e5ac9386c27eea1a3652770c1c09597a8de01d217c7c822829882",
+        "effects": "acf56d333e6c80de7fdfb0e24b4567fa4699fa4349832c3b0d76b3f3d21131b1",
+        "result": "b08eef6380da269b4ac050593f32add8c5fba71da8754bb88c5ba02512ba460e",
+        "tests": "116f114a0d0c60e80d92faa07a039fa5a6fa54289b13429a73e5e793456a0797"
+      }
+    },
+    {
+      "case": "cba-tests-bca-rollback-microservice_c-after-microservice_c",
+      "effects": 24,
+      "epf_records": 9403,
+      "test_reports": 4,
+      "failed_reports": [],
+      "sha256": {
+        "events": "92d76814a82b4c0b834f32b811a4e2feb1b3255189bdd25f31bc1513d1c6b1ec",
+        "epf": "2b56b191f5785286204336240b9d44c61ae360a6b2c03ec9b24c9a9762b2c3fb",
+        "effects": "71c42dfe974be5860fb88fadefc2e9c9727b0715c8b06b64592f4a37e6e0bd98",
+        "result": "0248211c3307966a1357f722927d3a1e42c5a9fb0bf58c7eb7c0a164452d61f8",
+        "tests": "4ef73576589242f7cd2cf763e437723f8c49c023031501303a74d2672cebdc03"
+      }
+    },
+    {
+      "case": "cba-tests-cab",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "c1da095cbf414dc3f6ce71977730c6eddb7fae6e72eb888273f5e645c7d6eceb",
+        "epf": "8ad4c0bc493b3e759b8899f546f9d42dae4775288389921066f076710e3020ce",
+        "effects": "b1cf84ac15eca9eb562d6aedbe791808dd37eb9d5caeeaefc317bb730d4baa7b",
+        "result": "744b73825ab4c3ed10ba31fb72ec5f2a4fb552d5346021452ff310c85314651c",
+        "tests": "3bc22a21281a9ad0c020c38ea4ce6f46dab418c0d8453c80eafd3804b3b22086"
+      }
+    },
+    {
+      "case": "cba-tests-cab-fail-test-0-reject-0",
+      "effects": 22,
+      "epf_records": 8558,
+      "test_reports": 4,
+      "failed_reports": [
+        {
+          "service": "microservice_c",
+          "receipt": 9,
+          "candidate": 4,
+          "passed": false,
+          "devops_frame": 598
+        }
+      ],
+      "sha256": {
+        "events": "d51f747447ded97f34c3165005ab20fd2a522d2bf5d405aac7c9d7f2b0ee770e",
+        "epf": "b63b2979d2dd9fd7737bf6ee90f4ec73e596774411457872bc2011b531be6f71",
+        "effects": "309e8a9cfb65989fd6f57c00bd82770dcc26a86320a3b49d4769d4c448c9a3c1",
+        "result": "e62fc9a666cd0a806dc9b0329df185e3d9e58dab9f473082d2c343ac1c2092c4",
+        "tests": "2789b5145a3ffc5a1a02cac60b78959a5aa10fb89fb3a18f241e66fcb1be4f20"
+      }
+    },
+    {
+      "case": "cba-tests-cab-fail-test-0-reject-2",
+      "effects": 26,
+      "epf_records": 9566,
+      "test_reports": 4,
+      "failed_reports": [
+        {
+          "service": "microservice_c",
+          "receipt": 9,
+          "candidate": 4,
+          "passed": false,
+          "devops_frame": 598
+        }
+      ],
+      "sha256": {
+        "events": "b04b6643958d0b84a93d69349f0c80b6f6a51e3d82873d765700e669f7ff0e57",
+        "epf": "3593be8f3dc6835d4df7dbc0d605ab8187caf585f4d162f75e61fd49dd901b0a",
+        "effects": "de26639a16013395baae3a78cd215a3ec1093c147c92c0dd5cb51d5024a7b2a4",
+        "result": "eb53b1e95031922ff49d30b7e46b901f5c42b1981bee671c4bcfd206fc31eb1a",
+        "tests": "119bea15130ef57273ced3350a1b247441109ad43051ff9d1a0d1d949244d46f"
+      }
+    },
+    {
+      "case": "cba-tests-cab-fail-test-1-reject-0",
+      "effects": 22,
+      "epf_records": 8459,
+      "test_reports": 4,
+      "failed_reports": [
+        {
+          "service": "microservice_a",
+          "receipt": 12,
+          "candidate": 4,
+          "passed": false,
+          "devops_frame": 823
+        }
+      ],
+      "sha256": {
+        "events": "5a30ec8f642a12a9368e9bf9e801babacb890ed4900cb89f67d4cb3a0ed065e4",
+        "epf": "858fefff894d5637960c0591e208ce0fd851a74b25aaf258b7d226eff95a7201",
+        "effects": "103f40f5e25d18b9719e86db5d3c04b26b1babd948837f1c0c3442ab1993e2ea",
+        "result": "ff413e3716266a52842cc80a03f9cb1297b3eddb17d37b8da38bd3d976971cc4",
+        "tests": "3ff061b3cb06ff6bcb22c3c459e71dc0fa46c74731906326647dddb55a9f2ca1"
+      }
+    },
+    {
+      "case": "cba-tests-cab-fail-test-1-reject-2",
+      "effects": 26,
+      "epf_records": 9467,
+      "test_reports": 4,
+      "failed_reports": [
+        {
+          "service": "microservice_a",
+          "receipt": 12,
+          "candidate": 3,
+          "passed": false,
+          "devops_frame": 836
+        }
+      ],
+      "sha256": {
+        "events": "9757a6d7d5d04be4448a04cc84bd505a442c33c2d3bbd0e7f38127284663d352",
+        "epf": "fbe9fc492fb2cd610adf1be12c9b4cb5888ee36722088dcacea117390cc57816",
+        "effects": "7ddab27ad80852175880bab9956674380c2bda1bbe40a8d5c10f21dbbad45567",
+        "result": "04cab11b730a2afc7193a999eee8cadbb42d01b75407a777bbd17b0d96aadd9e",
+        "tests": "d73b208bda6e2bf30cb06b89dee4d81394bf7368ffc2fec2f60b285b7c2af90a"
+      }
+    },
+    {
+      "case": "cba-tests-cab-fail-test-2-reject-0",
+      "effects": 22,
+      "epf_records": 8459,
+      "test_reports": 4,
+      "failed_reports": [
+        {
+          "service": "microservice_b",
+          "receipt": 13,
+          "candidate": 3,
+          "passed": false,
+          "devops_frame": 942
+        }
+      ],
+      "sha256": {
+        "events": "4ef45b9cb51d3c5d518cbe1c8420938a1525ce7c5a4a11662f08aaa31116826f",
+        "epf": "057f6f7209a2cfc87911ce0dcc92f5b416d03f3bf8e4a0ef971f953efe200d9e",
+        "effects": "f54eb96af24b23953abda35bfed6d1adbb59ad34d5b0cfcc5da2580bc8a802d9",
+        "result": "0f509caf0cc2d257086eeaf9b68f9550050fe0afb8f537d27798099b7593abae",
+        "tests": "67e83b51e484df60dfb2a642428eb602b38b2f1b8883b93cfc089febc0056d3c"
+      }
+    },
+    {
+      "case": "cba-tests-cab-fail-test-2-reject-2",
+      "effects": 26,
+      "epf_records": 9467,
+      "test_reports": 4,
+      "failed_reports": [
+        {
+          "service": "microservice_b",
+          "receipt": 13,
+          "candidate": 4,
+          "passed": false,
+          "devops_frame": 942
+        }
+      ],
+      "sha256": {
+        "events": "3b81220cd1d79e81f1ff2b37a096a8d2d11be90b98104758125b48148eedddc6",
+        "epf": "bcecca4a232b04d6c990400957f2f88e9a8617646ff83e801a99db4c6bc6da78",
+        "effects": "b27ee3ef30df093a66a922e4057e327706832c2de8b99fa32e6a98f31cde4525",
+        "result": "a3307327153d6473d2b9cdafe75dec23e42ae8cad7fadef57ed165d312c4924a",
+        "tests": "61b938ac8cd82d7a57ec60ea199c06267738b10844398f8207fffda6e5230daf"
+      }
+    },
+    {
+      "case": "cba-tests-cab-rollback-microservice_a-after-microservice_a",
+      "effects": 24,
+      "epf_records": 9403,
+      "test_reports": 4,
+      "failed_reports": [],
+      "sha256": {
+        "events": "4e68672b781450297703b828240f517d6bbda9bc7eef3836ba31021837c88137",
+        "epf": "80a0e5201e3584cb0a5b004e8d32fabec6200137d41cff3e862d91cddc10a3f6",
+        "effects": "6092a1c487aac93f57383374338d25db93a17ba1273b67ebcf6498f5457730cc",
+        "result": "808be6de3df372fdb3463ad99379398362a19e88826267dc44c034b34cd02710",
+        "tests": "501e7cf2fbe16917016ff770a8932c64b7bd8650c568270a75d4cb2b8455d6bc"
+      }
+    },
+    {
+      "case": "cba-tests-cab-rollback-microservice_a-after-microservice_b",
+      "effects": 24,
+      "epf_records": 9403,
+      "test_reports": 4,
+      "failed_reports": [],
+      "sha256": {
+        "events": "446df802b2eadcf611e14edb13b1e589bff8e36f39650565f14105dd9205b8d0",
+        "epf": "ed9e1b78d5f1d744084544d4a85347178cf3e4e005fe81aa6efb073ccec017e2",
+        "effects": "aadc9cdb3a17324aba97af0176a9b9941805c0b660a161e7c6b3aa898d2ad4a6",
+        "result": "c98e364493586189af2f3b6769d320d740dddfe8166ac4e3d47212ae23df42b3",
+        "tests": "d6672c2a284e5592e3ccfc12a0db5c818999b5041a694cf2e3f9f6276eb52398"
+      }
+    },
+    {
+      "case": "cba-tests-cba",
+      "effects": 19,
+      "epf_records": 7420,
+      "test_reports": 3,
+      "failed_reports": [],
+      "sha256": {
+        "events": "3c1c0ff3ce35e40dc48f701067e9a9470f7c5e20b96e919b6ce2b26dbccb5d52",
+        "epf": "5722a6e7a42045b2095c0223cdc95b6250e28d65089a604f052ac4ddae212c66",
+        "effects": "0b6dce04cc8b93894eedf6a8a6a1561b8fb4363197b1c882281c1590689dc291",
+        "result": "9d39449204ac259a6724af3d5552a34c6d5c00ea1fe0d11891253cbafeeae5c8",
+        "tests": "48ca457e1770cd8de7795489f7e2a02ccd1a931964ec7e60d0ccc5100f9d7685"
+      }
+    }
+  ]
+}

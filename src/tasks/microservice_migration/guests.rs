@@ -432,11 +432,11 @@ pub(super) async fn devops_guest(
         .write_as::<Migrate<SCHEMA_C>>(&mut request_c)
         .read_as::<Migrated<SCHEMA_C>>(&mut reply_c)
         .file(DEVOPS_FILES[4])?
-        .read_as::<StagingCandidate<TESTER_A>>(&mut tested_a)
+        .read_as::<Tested<TESTER_A>>(&mut tested_a)
         .file(DEVOPS_FILES[5])?
-        .read_as::<StagingCandidate<TESTER_B>>(&mut tested_b)
+        .read_as::<Tested<TESTER_B>>(&mut tested_b)
         .file(DEVOPS_FILES[6])?
-        .read_as::<StagingCandidate<TESTER_C>>(&mut tested_c)
+        .read_as::<Tested<TESTER_C>>(&mut tested_c)
         .file(DEVOPS_FILES[7])?
         .write_as::<Deploy<DEPLOY_A>>(&mut deploy_a)
         .read_as::<Deployment<DEPLOY_A>>(&mut deployed_a)

@@ -375,11 +375,28 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
         let mut entry = json!({"rpc":id,"tool":tool,"service":subject,"receipt":receipt,
             "file_request":request,"effect_request":effect_request,"reply":reply});
+        if tool == "run_tests" {
+            let tester = role(&tester)?;
+            let file = role("DEVOPS_FILE")?;
+            let (delivery, _) = committed(
+                tester,
+                file,
+                role("TEST_VM")?,
+                role("DEVOPS_VM")?,
+                result,
+                Some(completed),
+                None,
+            )?;
+            if u64::from(history.frames[&delivery].logical_label) != tester {
+                return Err("DevOps received the wrong service's test report".into());
+            }
+            reply_edges.insert((tester, file, tool));
+            entry["devops_test_report"] = json!(delivery);
+        }
         if tool == "run_tests" && result["success"] == true {
             let tester = role(&tester)?;
             let service = role(&service)?;
             let devops = role("DEVOPS")?;
-            let file = role("DEVOPS_FILE")?;
             let (candidate, informed) = committed(
                 tester,
                 devops,
@@ -401,15 +418,6 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 .min_by_key(|(_, f)| f.sent)
                 .ok_or("missing tested service transfer")?;
             let granted = transfer.received;
-            let (delivery, _) = committed(
-                service,
-                file,
-                role("DEVOPS_VM")?,
-                role("DEVOPS_VM")?,
-                result,
-                Some(granted),
-                None,
-            )?;
             let owned = history
                 .frames
                 .get(&loan)
@@ -419,15 +427,12 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 || owned["send_actor"] != role("TEST_VM")?
                 || owned["receive_commit"]["actor"] != role("DEVOPS_VM")?
                 || u64::from(history.frames[&candidate].logical_label) != tester
-                || u64::from(history.frames[&delivery].logical_label) != tester
                 || !used.insert(loan)
             {
                 return Err("test result and service transfer to DevOps disagree".into());
             }
             reply_edges.insert((tester, devops, tool));
-            reply_edges.insert((service, file, tool));
-            entry["staging_candidate"] =
-                json!({"test_result":candidate,"service_loan":loan,"devops_shell_read":delivery});
+            entry["staging_candidate"] = json!({"test_result":candidate,"service_loan":loan});
         }
         latest.insert((tool, subject), (completed, result));
         correspondence.push(entry);
