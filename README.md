@@ -115,6 +115,11 @@ share the reconstruction of accepted WASI bytes. A short write updates the
 file by exactly the acknowledged count. For exclusive resources the checker uses
 the journal’s start and finish records to detect simultaneous use even when timestamps
 are equal. Measurements of concurrency count only positive elapsed overlap.
+Use `--check-receipts TASK EVENTS NEW_OUTPUT` to challenge an archived run.
+It verifies the EPF capture once and checks missing and duplicate application frames
+against that witness. It also changes the values of physical receipts. In 16M the
+compiled pipeline identifies the request and reply labels for simulator effects.
+The output gives separate counts for all application frames and for payloads challenged.
 The [audit validation record](analysis/effect-audit-validation.json)
 identifies the replayed trials and the records changed to test rejection.
 

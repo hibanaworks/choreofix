@@ -1,4 +1,168 @@
 {
+  "checked_receipt_journal": {
+    "runner_commit": "69d168e8cad18aef1a4f09b201a9624c3d263bfa",
+    "runner_src_tree": "7566832598c1642167ccc711f3a8c4f4a4b68713",
+    "verifier_sha256": "26c5f1404cce0c31a40a362c70ea3d5fe0a8675fa543fc93e72be2b3fc3fdb0f",
+    "dependencies": {
+      "hibana": "27c7a8f4ad597843761013f6ace8d0a7fcdbe9b1",
+      "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "94ed8a88026f3f1c58e8b35e3766d8b9a83cb334"
+    },
+    "scope": "Offline replay of saved runtime journals. EPF checks the source execution. The common receipt challenger takes its frame population directly from that checked journal, independently of the task's report format. Task-specific physical effect matchers are maintained by the project.",
+    "archive": "output/verification/checked-receipt-journal-20261122",
+    "reference": "clinical_message_inventory and cases[] identify the preceding report hashes, original journal hashes and compiled projection hashes.",
+    "baseline": {
+      "tasks": 40,
+      "simulator_effects": 718,
+      "exact_reports": 39,
+      "verifier_hash_normalized_only": [
+        "6H"
+      ],
+      "report_inventory_sha256": "8e6aa60a146f93c94cf2f2a15ce0a49d9a61b9ff74bafdc7699c141363a58a06",
+      "inventory_encoding": "Tab-separated task, effect count, SHA-256 of unmodified stdout; bytewise sorted by task, LF after every row."
+    },
+    "receipt_challenges": {
+      "method": "For every observed application data frame, remove its accepted transport row and duplicate that row in separate runs against the frozen EPF witness. Substitute the payload of each selected receipt and change two wire headers per trial. In 16M payload challenges cover the exported effect request and reply labels. Presence and uniqueness are checked for every application frame. A full --audit starts with a fresh EPF replay.",
+      "frames": 409,
+      "payload_substitutions": 336,
+      "rejected": 1164,
+      "cases": [
+        {
+          "task": "11E",
+          "effects": 5,
+          "application_frames": 22,
+          "payloads_checked": 22,
+          "rejected": 68,
+          "mutation_report_sha256": "a2a33b645768ebf6091038d13241d3f66237e8e0135701dbdc2a812d22fa846c"
+        },
+        {
+          "task": "12E",
+          "effects": 9,
+          "application_frames": 31,
+          "payloads_checked": 31,
+          "rejected": 95,
+          "mutation_report_sha256": "29ded0ff2e7de320f13d56c8ed046ffef3afe4d7d93df09de75f60d8753d645b"
+        },
+        {
+          "task": "16M",
+          "effects": 26,
+          "application_frames": 134,
+          "payloads_checked": 61,
+          "rejected": 331,
+          "mutation_report_sha256": "4f09d1b1c76d3a38984cfe59062935ba7f34058bb8f5369f12421416cfef761c"
+        },
+        {
+          "task": "11M",
+          "effects": 24,
+          "application_frames": 181,
+          "payloads_checked": 181,
+          "rejected": 545,
+          "mutation_report_sha256": "7abaad1e670aa84ec3ca703bb519d90f243a1fdec6b40aad24e8b9fc66a964b7"
+        },
+        {
+          "task": "8M",
+          "effects": 7,
+          "application_frames": 41,
+          "payloads_checked": 41,
+          "rejected": 125,
+          "mutation_report_sha256": "32be6f6a6c90007496ee12f1150a6054d235a8da1c2494872b82762cdc64d113"
+        }
+      ]
+    },
+    "source_lines": {
+      "task_checker_files": 34,
+      "before_cleanup": 19993,
+      "previous": 15288,
+      "current": 15242,
+      "lines_in_check_mutants": 1264,
+      "runner_src_net_change_including_tests": -7
+    },
+    "new_ai_trials": 0,
+    "new_qualifications": 0,
+    "new_scored_comparisons": 0,
+    "full_stack_forwarding": {
+      "live_journals": [
+        {
+          "events": "output/verification/full-stack-api-20261118/live-depth0-v26/events.jsonl",
+          "events_sha256": "b709ec71a832e6531dc0ae7eadac36b0a1751df87c9e5d25dfc3ce88859e9360",
+          "projection_sha256": "fe1159e731a559e3d5638df300d6f988e89f5a8378400e5ad0065bfd691f62e1",
+          "report_sha256": "0213764cc6d951270d094a138d15e24bad32cc86ce07edf66ad058d661a46aef"
+        },
+        {
+          "events": "output/verification/full-stack-api-20261118/live-depth1-v26/events.jsonl",
+          "events_sha256": "f0bac1c8b91344d9a1e09b8125ebd745553efff2f8e6dfb2d8dcb30b778f329f",
+          "projection_sha256": "fe1159e731a559e3d5638df300d6f988e89f5a8378400e5ad0065bfd691f62e1",
+          "report_sha256": "f797dcce8bf4636472b95b1dae852ed2d1cac8b8dea57a98732fc5dce2c1a6d8"
+        },
+        {
+          "events": "output/verification/full-stack-api-20261118/live-depth2-v26/events.jsonl",
+          "events_sha256": "9e3e5dfb835849e6f990674884fb703c97b9e79532b7445fee8e6d8b9039ffde",
+          "projection_sha256": "fe1159e731a559e3d5638df300d6f988e89f5a8378400e5ad0065bfd691f62e1",
+          "report_sha256": "b4ee7073f2fa27d85ff38a93138f3c2c691c1297819cedec4a65b2f78a9a04aa"
+        }
+      ],
+      "depths": [
+        0,
+        1,
+        2
+      ],
+      "original_trials": "output/verification/full-stack-api-20261118/verified-8M-v26.json",
+      "effects_across_depths": 36,
+      "target": {
+        "task": "8M",
+        "depth": 0,
+        "accepted_frame": 583,
+        "forwarded_frame": 584,
+        "change": "Only in the forwarded approval, substitute revision 5 for revision 4, preserving the JSON field type and encoded length. Keep the approved frame, wire fields, EPF capture and simulator journal unchanged.",
+        "mutated_events_sha256": "9eb936dfeb5168e565f01de54857ecb667f1b0d4c2543e16c8e13d54cb49b321",
+        "epf": "passed",
+        "previous_verifier_sha256": "77566fcc830931544f784004ba2a66a274211fd2da81d85ddc8d64646dd92a7a",
+        "previous_effect_verdict": "passed",
+        "current_effect_error": "effect receipt 583 differs from the recorded value",
+        "epf_report_sha256": "130358763a19dccd78696430333ee469830bbde9a354fd64c40b6adb4ddf1a64",
+        "previous_effect_report_sha256": "be853638b2ee3fc662ddf405d8b0c460f8052cffe6ee6006b93921e1f5528fc3"
+      },
+      "scripted_repair_fixture": {
+        "source_events_sha256": "fe2c721fc5ecd9a0ef98a0dad7c27af02bdc2c4b0f54f6d524351bcfd4dbe89c",
+        "application_frames": 150,
+        "payloads_checked": 150,
+        "rejected": 452
+      }
+    },
+    "task_mutation_suites": {
+      "1E": {
+        "rejected": 122,
+        "report_sha256": "b410459dd5799c0ef2b8efbda872d701df83f32a6a3bac565024ebc9f269a328"
+      },
+      "3E": {
+        "rejected": 193,
+        "report_sha256": "0cbe7fe04e62d4b33e263f1e5b448f110a8580c2d792bb796c5df051aa1da2dd"
+      },
+      "9E": {
+        "rejected": 20,
+        "report_sha256": "cb1bab7617fb0df6e346fb25aa78f3cae2916e74b85bc01aa6ca9a8b9ca0e74e"
+      },
+      "16E": {
+        "rejected": 16,
+        "report_sha256": "567eddfe94314e416333fff4bb6ecec880b315416c447f84cc8b894b24a6d3f8"
+      }
+    },
+    "local_checks": {
+      "qualification_tests_commit": "03b1a1f199d2d32251f455b387016cd46a316d08",
+      "rust": "1.100.0",
+      "fmt": "passed",
+      "clippy_all_targets_deny_warnings": "passed",
+      "runner_tests": {
+        "passed": 65,
+        "failed": 0,
+        "ignored": 144
+      },
+      "ignored_11m_test_source_sha256": "4b35e5ec4a3f369956f7578ac0b13a57707da44f99a307050f635748588365ff",
+      "ignored_11m_source_scope": "The native test executable included a local change in oracle/tests.rs confined to an ignored 11M experiment. The production replay verifier excludes this module.",
+      "integration": "The existing 8M recovery test and 16M build-and-QA recovery case now run the common receipt challenges. Replayed the corresponding saved Wasm records with this verifier. No new guests or model participants were launched."
+    }
+  },
   "clinical_message_inventory": {
     "runner_commit": "14cf59815c152d0ae06860521df78233f5977897",
     "runner_src_tree": "01152c3b4eb223be5e5836ba47464cb5fa3507fa",
