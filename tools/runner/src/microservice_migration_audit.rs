@@ -148,12 +148,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     }
                     && f.value().is_ok_and(|v| v == *payload)
             }))?;
-            let observed = history
-                .frames
-                .get(&frame_id)
-                .ok_or("missing committed 4H frame")?
-                .receipt;
-            if observed["send_actor"] != sender || observed["receive_commit"]["actor"] != holder {
+            if !frame.actors(sender, holder) {
                 return Err("wrong physical actor for 4H request or reply".into());
             }
             used.insert(frame_id);

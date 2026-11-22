@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 
 const CHAPTERS: [&str; 2] = ["CHAPTER_1", "CHAPTER_2"];
 
-fn snapshot(calls: &[&Call], before: usize) -> Result<Value> {
+pub(super) fn snapshot(calls: &[&Call], before: usize, sections: &[&str]) -> Result<Value> {
     let mut completed = calls
         .iter()
         .filter(|call| call.result.0 < before)
@@ -30,7 +30,7 @@ fn snapshot(calls: &[&Call], before: usize) -> Result<Value> {
         let (_, result) = call.result;
         let chapter = call.arguments["section_name"]
             .as_str()
-            .filter(|name| CHAPTERS.contains(name))
+            .filter(|name| sections.contains(name))
             .ok_or("material chapter")?;
         if result["success"] != true
             || !result["data"]["artifact"]["id"].is_string()
@@ -173,7 +173,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     .ok_or("reconsideration lacks its actual review")?;
                 let (_, actual_review) = actual_review.result;
                 if chosen.value()? != json!({"review_id":actual_review["data"]["review_id"]})
-                    || actual_review["data"]["input_snapshot"] != snapshot(&ordered, call.emitted)?
+                    || actual_review["data"]["input_snapshot"]
+                        != snapshot(&ordered, call.emitted, &CHAPTERS)?
                     || !used.insert(*id)
                 {
                     return Err("reconsideration reused or altered its current review".into());
@@ -300,7 +301,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
             "review_sections" => {
                 reviews += 1;
-                let current = snapshot(&ordered, call.emitted)?;
+                let current = snapshot(&ordered, call.emitted, &CHAPTERS)?;
                 if CHAPTERS.iter().any(|name| {
                     !current["sections"][name]["id"].is_string()
                         || !current["references"][name]["id"].is_string()
@@ -332,7 +333,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     .map(str::trim)
                     .collect::<Vec<_>>();
                 chapters.sort_unstable();
-                let current = snapshot(&ordered, call.emitted)?;
+                let current = snapshot(&ordered, call.emitted, &CHAPTERS)?;
                 let mut actual = result["data"]["sections"]
                     .as_array()
                     .ok_or("published chapters")?

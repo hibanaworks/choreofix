@@ -182,35 +182,19 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                                 _ => return Err("unknown operation binding".into()),
                             };
                         let intent_label = label(intent_name)?;
-                        let (&intent_id, intent) = journal::one(frames.iter().filter(|(_, f)| {
-                            f.direction(control, store)
-                                && f.logical_label == intent_label
-                                && f.received > request_at
-                                && f.received < call.emitted
-                        }))?;
-                        let input = intent.value()?;
-                        if name == "TESTER" {
-                            let candidate = candidate_before(call.emitted)?;
-                            if input != arguments {
-                                return Err(
-                                    "test input differs from current actual candidate".into()
-                                );
-                            }
-                            let (&ready_id, ready) = frames
-                                .iter()
-                                .filter(|(_, f)| {
-                                    f.direction(store, file)
-                                        && f.logical_label == ready_label
-                                        && f.value().is_ok_and(|v| v == candidate)
-                                        && f.received < request_at
-                                })
-                                .max_by_key(|(_, f)| f.received)
-                                .ok_or("missing current candidate delivery")?;
-                            if ready.value()? != candidate || !used_frames.insert(ready_id) {
-                                return Err("test candidate delivery differs or is reused".into());
-                            }
-                        } else if input != arguments {
+                        let (&intent_id, intent) =
+                            journal::one(journal.edge(control, store, intent_label).filter(
+                                |(_, f)| f.received > request_at && f.received < call.emitted,
+                            ))?;
+                        if intent.value()? != arguments {
                             return Err("admitted file input differs from intent".into());
+                        }
+                        if name == "TESTER" {
+                            journal::ReceiptTime::ReceivedBefore(request_at).check(
+                                journal.edge(store, file, ready_label),
+                                &mut used_frames,
+                                &candidate_before(call.emitted)?,
+                            )?;
                         }
                         if !used_frames.insert(intent_id) {
                             return Err("reused admitted intent".into());
@@ -219,42 +203,32 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                             let request_label = label(request_name)?;
                             let reply_label = label(reply_name)?;
                             let (&id, resource_request) =
-                                journal::one(frames.iter().filter(|(_, f)| {
-                                    f.direction(resource, store)
-                                        && f.logical_label == request_label
-                                        && f.received > request_at
-                                        && f.received < call.emitted
-                                }))?;
+                                journal::one(journal.edge(resource, store, request_label).filter(
+                                    |(_, f)| f.received > request_at && f.received < call.emitted,
+                                ))?;
                             if resource_request.value()? != arguments
                                 || !used_frames.insert(id)
-                                || journal.frames[&id].receipt["send_actor"] != metadata
-                                || journal.frames[&id].receipt["receive_commit"]["actor"] != store
+                                || !resource_request.actors(metadata, store)
                             {
                                 return Err("actual resource request differs or is reused".into());
                             }
-                            let (&id, response) = journal::one(frames.iter().filter(|(id, f)| {
-                                f.direction(store, resource)
-                                    && f.logical_label == reply_label
-                                    && frames[*id].first_poll > result_at
-                                    && frames[*id].first_poll < reply_at
-                            }))?;
+                            let (&id, response) =
+                                journal::one(journal.edge(store, resource, reply_label).filter(
+                                    |(_, f)| f.first_poll > result_at && f.first_poll < reply_at,
+                                ))?;
                             if response.value()? != *result
                                 || !used_frames.insert(id)
-                                || journal.frames[&id].receipt["send_actor"] != store
-                                || journal.frames[&id].receipt["receive_commit"]["actor"]
-                                    != metadata
+                                || !response.actors(store, metadata)
                             {
                                 return Err("actual resource reply differs or is reused".into());
                             }
                             *resource_receipts.entry(resource).or_default() += 1;
                         }
                         if name == "TESTER" {
-                            let (&id, notice) = journal::one(frames.iter().filter(|(id, f)| {
-                                f.direction(control, file)
-                                    && f.logical_label == ready_label
-                                    && frames[*id].first_poll > result_at
-                                    && frames[*id].first_poll > reply_at
-                            }))?;
+                            let (&id, notice) =
+                                journal::one(journal.edge(control, file, ready_label).filter(
+                                    |(_, f)| f.first_poll > result_at && f.first_poll > reply_at,
+                                ))?;
                             if notice.value()? != *result || !used_frames.insert(id) {
                                 return Err(
                                     "tester received a changed or reused test result".into()
@@ -280,20 +254,12 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                             _ => return Err("invalid implementation choice".into()),
                         };
                         let (&order_id, order_frame) =
-                            journal::one(frames.iter().filter(|(id, f)| {
-                                f.direction(control, store)
-                                    && f.logical_label == order
-                                    && frames[*id].first_poll > request_at
-                                    && frames[*id].first_poll < reply_at
+                            journal::one(journal.edge(control, store, order).filter(|(_, f)| {
+                                f.first_poll > request_at && f.first_poll < reply_at
                             }))?;
-                        let (&contract_id, contract) = frames
-                            .iter()
-                            .filter(|(id, f)| {
-                                f.direction(store, file)
-                                    && f.logical_label == contract_label
-                                    && !used_frames.contains(*id)
-                                    && f.received < request_at
-                            })
+                        let (&contract_id, contract) = journal
+                            .edge(store, file, contract_label)
+                            .filter(|(id, f)| !used_frames.contains(*id) && f.received < request_at)
                             .max_by_key(|(_, f)| f.received)
                             .ok_or("missing actual API contract")?;
                         let actual = contract.value()?;
@@ -307,12 +273,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         let order_received = order_frame.received;
                         let accepted_label = label("AgreementAccepted")?;
                         let (&accepted_id, accepted) =
-                            journal::one(frames.iter().filter(|(_, f)| {
-                                f.direction(store, control)
-                                    && f.logical_label == accepted_label
-                                    && f.received > order_received
-                                    && f.received < reply_at
-                            }))?;
+                            journal::one(journal.edge(store, control, accepted_label).filter(
+                                |(_, f)| f.received > order_received && f.received < reply_at,
+                            ))?;
                         if accepted.value()? != result || !used_frames.insert(accepted_id) {
                             return Err("actual agreement acceptance differs or is reused".into());
                         }
@@ -326,24 +289,24 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                             .filter(|at| *at > request_at)
                             .min();
                         let (&reply_id, actual_reply) =
-                            journal::one(frames.iter().filter(|(id, f)| {
-                                f.direction(control, file)
-                                    && f.logical_label == contract_label
-                                    && frames[*id].first_poll > reply_at
-                                    && next_close_at.is_none_or(|at| frames[*id].first_poll < at)
-                                    && !used_frames.contains(id)
-                            }))?;
+                            journal::one(journal.edge(control, file, contract_label).filter(
+                                |(id, f)| {
+                                    f.first_poll > reply_at
+                                        && next_close_at.is_none_or(|at| f.first_poll < at)
+                                        && !used_frames.contains(id)
+                                },
+                            ))?;
                         if actual_reply.value()? != result || !used_frames.insert(reply_id) {
                             return Err("incoming agreement response differs or is reused".into());
                         }
                         let backend_file = journal.role("BACKEND_OUTCOME_FILE")?;
                         let backend_notice = label("BackendResult")?;
-                        let (&id, notice) = journal::one(frames.iter().filter(|(id, f)| {
-                            f.direction(control, backend_file)
-                                && f.logical_label == backend_notice
-                                && frames[*id].first_poll > request_at
-                                && frames[*id].first_poll < reply_at
-                        }))?;
+                        let (&id, notice) =
+                            journal::one(
+                                journal.edge(control, backend_file, backend_notice).filter(
+                                    |(_, f)| f.first_poll > request_at && f.first_poll < reply_at,
+                                ),
+                            )?;
                         if notice.value()? != result || !used_frames.insert(id) {
                             return Err("backend agreement notice differs or is reused".into());
                         }

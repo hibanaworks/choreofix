@@ -113,22 +113,17 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     let intent_label = named_id(binding, "intent_label")?;
                     let request_label = named_id(binding, "request_label")?;
                     let result_label = named_id(binding, "result_label")?;
-                    let intent = one(frames.values().filter(|f| {
-                        f.direction(control, effect_owner) && f.logical_label == intent_label
-                    }))?;
-                    let resource_request = one(frames.values().filter(|f| {
-                        f.direction(resource, effect_owner) && f.logical_label == request_label
-                    }))?;
-                    let (&response_id, response) = one(frames.iter().filter(|(_, f)| {
-                        f.direction(effect_owner, resource) && f.logical_label == result_label
-                    }))?;
+                    let intent = one(journal.edge(control, effect_owner, intent_label))?.1;
+                    let resource_request =
+                        one(journal.edge(resource, effect_owner, request_label))?.1;
+                    let (_, response) = one(journal.edge(effect_owner, resource, result_label))?;
                     if intent.value()? != arguments
                         || resource_request.value()? != arguments
                         || intent.received <= request_at
                         || intent.received >= call.emitted
                         || resource_request.received >= call.emitted
                         || response.value()? != *result
-                        || frames[&response_id].first_poll <= result_at
+                        || response.first_poll <= result_at
                         || response.received >= reply_at
                     {
                         return Err(
@@ -158,9 +153,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 }
             }
         }
-        let exit = one(frames
-            .values()
-            .filter(|f| f.direction(file, owner) && f.logical_label == 241))?;
+        let exit = one(journal.edge(file, owner, 241))?.1;
         if exit.bytes != [0, 0, 0, 0] {
             return Err("file termination differs".into());
         }

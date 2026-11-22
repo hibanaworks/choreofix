@@ -228,8 +228,7 @@ pub(crate) fn one<T>(items: impl Iterator<Item = T>) -> Result<T> {
     Ok(frame)
 }
 /// Match the physical participant roster to the original benchmark description.
-fn participants<'a>(fixture: &'a Value, description: &str) -> Result<&'a [Value]> {
-    let metadata: Value = serde_json::from_str(description)?;
+fn participants<'a>(fixture: &'a Value, metadata: &Value) -> Result<&'a [Value]> {
     let expected = metadata["agents"]
         .as_array()
         .ok_or("benchmark participants")?;
@@ -428,7 +427,7 @@ pub(crate) struct Journal<'a> {
 impl<'a> Journal<'a> {
     pub(crate) fn check(&self) -> Result<Value> {
         let task = self.fixture()["task"].as_str().ok_or("task identity")?;
-        let (_, task_effects) = crate::audit::task_audit(task)?;
+        let (_, _, task_effects) = crate::audit::task_audit(task)?;
         let mut scores = ScoreMatches::new(self);
         let mut report = task_effects(self, &mut scores)?;
         scores.finish()?;
@@ -726,7 +725,7 @@ pub(crate) fn read<'a>(
     let task = artifact["compiled"]["task"]
         .as_str()
         .ok_or("compiled task")?;
-    let (metadata, _) = crate::audit::task_audit(task)?;
+    let (description, tools, _) = crate::audit::task_audit(task)?;
     let row = rows.first().ok_or("empty evidence journal")?;
     let fixture = &row["message"];
     if row["direction"] != "simulator"
@@ -736,7 +735,9 @@ pub(crate) fn read<'a>(
         return Err("expected the original simulator fixture for the compiled task".into());
     }
     check_session(&artifact["compiled"], dynamic)?;
-    let actors = participants(fixture, metadata)?;
+    let metadata = serde_json::from_str(description)?;
+    let actors = participants(fixture, &metadata)?;
+    crate::audit::check_assignments(task, fixture, &metadata, &serde_json::from_str(tools)?)?;
     from_receipts(rows, (artifact, labels), actors, dynamic)
 }
 
@@ -1206,10 +1207,10 @@ mod tests {
 
     #[test]
     fn participant_roster_accepts_any_order_and_rejects_incomplete_or_substituted_names() {
-        let description = r#"{"agents":["A","B"]}"#;
+        let description = json!({"agents":["A","B"]});
         let fixture = json!({"fixtures":[{"agent":"B"},{"agent":"A"}]});
         assert_eq!(
-            participants(&fixture, description).unwrap()[0]["agent"],
+            participants(&fixture, &description).unwrap()[0]["agent"],
             "B"
         );
         for invalid in [
@@ -1219,9 +1220,9 @@ mod tests {
             json!([{"agent":"A"},{}]),
             json!([{"agent":"A"},{"agent":"B"},{"agent":"C"}]),
         ] {
-            assert!(participants(&json!({"fixtures":invalid}), description).is_err());
+            assert!(participants(&json!({"fixtures":invalid}), &description).is_err());
         }
-        assert!(participants(&fixture, r#"{"agents":["A","A"]}"#).is_err());
+        assert!(participants(&fixture, &json!({"agents":["A","A"]})).is_err());
     }
 
     #[test]

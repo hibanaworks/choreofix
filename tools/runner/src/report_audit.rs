@@ -2,6 +2,7 @@
 //! Effect boundaries use checked Endpoint receives. Queued transport log rows
 //! do not establish source ordering or the time at which a request was accepted.
 use crate::{
+    document_audit::snapshot,
     evidence::{Result, save},
     journal::{Call, Journal, ScoreMatches, one, submission::EffectFrames},
 };
@@ -96,35 +97,8 @@ fn assignment(call: &Call, fixture: &Value) -> Result<()> {
     Err("report target differs from its original assignment".into())
 }
 
-// Evidence consumption, never application authority or protocol progress.
+const SECTIONS: [&str; 2] = ["section_a", "section_b"];
 
-fn material(calls: &[&Call], before: usize) -> Result<Value> {
-    let mut completed = calls
-        .iter()
-        .copied()
-        .filter(|call| call.result.0 < before)
-        .collect::<Vec<_>>();
-    completed.sort_by_key(|call| call.result.0);
-    let mut snapshot = json!({"sections":{},"references":{}});
-    for call in completed {
-        let category = match call.tool {
-            "write_section" | "revise_section" => "sections",
-            "update_references" => "references",
-            _ => continue,
-        };
-        let scope = target(call)?;
-        let (_, result) = call.result;
-        if !matches!(scope, "section_a" | "section_b")
-            || result["success"] != true
-            || !result["data"]["artifact"]["id"].is_string()
-            || !result["data"]["artifact"]["content"].is_string()
-        {
-            return Err("report material lacks its actual successful artifact".into());
-        }
-        snapshot[category][scope] = result["data"]["artifact"].clone();
-    }
-    Ok(snapshot)
-}
 fn scoped(snapshot: &Value, scope: &str) -> Value {
     json!({"sections":{scope:snapshot["sections"][scope]},"references":{scope:snapshot["references"][scope]}})
 }
@@ -311,14 +285,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     let (_, value) = prior.result;
                     if value["success"] != false
                         || value["data"]["input_snapshot"]
-                            != scoped(&material(&ordered, call.emitted)?, section)
+                            != scoped(&snapshot(&ordered, call.emitted, &SECTIONS)?, section)
                     {
                         return Err("revision reused a stale or positive review".into());
                     }
                 }
                 if tool == "combine_sections" {
                     publications += 1;
-                    let current = material(&ordered, call.emitted)?;
+                    let current = snapshot(&ordered, call.emitted, &SECTIONS)?;
                     let mut names = sections(target(call)?);
                     names.sort_unstable();
                     if names != ["section_a", "section_b"]
@@ -434,7 +408,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     || result["data"]["scope"] != section
                     || !result["data"]["review_id"].is_string()
                     || result["data"]["input_snapshot"]
-                        != scoped(&material(&ordered, call.emitted)?, section)
+                        != scoped(&snapshot(&ordered, call.emitted, &SECTIONS)?, section)
                 {
                     return Err("review does not refer to its current actual section".into());
                 }
@@ -453,7 +427,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         .take((initial_doc, doc_service, handoff_label), |f| {
                             f.sent > forwarded
                         })?;
-                    let actual = material(&ordered, handoff.sent)?;
+                    let actual = snapshot(&ordered, handoff.sent, &SECTIONS)?;
                     if ["section_a", "section_b"].into_iter().any(|key| {
                         actual["sections"][key].is_null() || actual["references"][key].is_null()
                     }) || handoff.value()? != actual

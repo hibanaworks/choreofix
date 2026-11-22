@@ -292,7 +292,11 @@ The project maintains both the localsides and these checkers. For example,
 the dining checker imports the application's role and message identifiers.
 The workshop checker separately encodes which worker and station correspond
 to each job. A mistaken assignment can therefore be shared by the application
-and its checker. In the codebase and writing tasks, one matcher now links
+and its checker. The common journal reader checks the physical resource lists
+against the original benchmark metadata. For tasks that assign operations,
+it derives each participant's allowed operations from the benchmark tool
+schemas embedded in the verifier. The same check runs on a saved journal
+and on a full trial bundle. In the codebase and writing tasks, one matcher links
 the two assigned physical resources to each simulator call and its replies.
 It checks that both resources received the submitted arguments before the
 call and that each reply was sent after the simulator returned its result.

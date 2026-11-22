@@ -11,67 +11,85 @@ use std::{
     path::{Component, Path},
 };
 
-fn check_resource_assignments(task: &str, fixture: &Value, metadata: &Value) -> Result<()> {
-    let field = if task.starts_with('9') {
-        "forks"
-    } else if matches!(task, "1E" | "1M" | "1H") {
-        "modules"
-    } else if matches!(task, "2E" | "2M" | "2H") {
-        "sections"
-    } else {
-        "resources"
+/// Check the fixture against the benchmark embedded in this verifier.
+/// Some simulators assign concrete calls, others assign a set of operations.
+pub(crate) fn check_assignments(
+    task: &str,
+    fixture: &Value,
+    metadata: &Value,
+    schemas: &Value,
+) -> Result<()> {
+    let operations = matches!(task, "4H" | "7H" | "8M" | "11M" | "14H" | "15E" | "16M");
+    if (operations || fixture.get("tool_schemas").is_some()) && fixture["tool_schemas"] != *schemas
+    {
+        return Err("tool schemas differ from the common task".into());
+    }
+    // These three tasks choose resources from call arguments at run time.
+    let assigned_resources = matches!(task, "11M" | "14H" | "16M");
+    let field = match task {
+        "9E" | "9M" | "9H" => "forks",
+        "1E" | "1M" | "1H" => "modules",
+        "2E" | "2M" | "2H" => "sections",
+        _ => "resources",
     };
     for actor in fixture["fixtures"].as_array().ok_or("fixture actors")? {
-        let mut actual = actor[field]
-            .as_array()
-            .ok_or("physical resource assignments")?
-            .iter()
-            .map(|v| v.as_str().ok_or("resource name"))
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        let mut expected = if matches!(task, "7H" | "8M" | "15E") {
-            let mut names = BTreeSet::new();
-            for operation in actor["operations"]
+        let agent = actor["agent"].as_str().ok_or("participant")?;
+        let declared = &metadata["agent_resources"][agent];
+        let mut expected = BTreeSet::new();
+        if operations {
+            let assigned = schemas
                 .as_array()
-                .ok_or("original operations")?
+                .ok_or("benchmark tool schemas")?
+                .iter()
+                .map(|entry| &entry["function"])
+                .filter(|tool| {
+                    tool["agent_ids"]
+                        .as_array()
+                        .is_some_and(|ids| ids.contains(&actor["agent"]))
+                })
+                .collect::<Vec<_>>();
+            if (assigned.is_empty() && !(task == "16M" && agent == "BUILD_MASTER"))
+                || actor["operations"] != json!(assigned)
+                || actor.get("calls").is_some()
             {
-                names.extend(crate::oracle::resources_for_call(
-                    metadata,
-                    actor["agent"].as_str().ok_or("participant")?,
-                    (
-                        operation["name"].as_str().ok_or("operation name")?,
-                        &Value::Null,
-                    ),
-                )?);
+                return Err("participant operations differ from the common task".into());
             }
-            names.into_iter().collect::<Vec<_>>()
-        } else if field == "resources" && !matches!(task, "11M" | "14H" | "16M") {
-            // The tools' physical resources are data, not a list of known task IDs.
-            let mut names = Vec::new();
+            if !assigned_resources {
+                for tool in assigned {
+                    expected.extend(crate::oracle::resources_for_call(
+                        metadata,
+                        agent,
+                        (tool["name"].as_str().ok_or("operation name")?, &Value::Null),
+                    )?);
+                }
+            }
+        }
+        if field != "resources" || assigned_resources {
+            for resource in declared.as_array().ok_or("benchmark resource assignment")? {
+                expected.insert(resource.as_str().ok_or("benchmark resource name")?);
+            }
+        } else if !operations {
             for call in actor["calls"].as_array().ok_or("participant assignments")? {
-                names.extend(crate::oracle::resources_for_call(
+                expected.extend(crate::oracle::resources_for_call(
                     metadata,
-                    actor["agent"].as_str().ok_or("participant")?,
+                    agent,
                     (
                         call["tool"].as_str().ok_or("resource tool")?,
                         &call["arguments"],
                     ),
                 )?);
             }
-            names.sort_unstable();
-            names.dedup();
-            names
-        } else {
-            metadata["agent_resources"][actor["agent"].as_str().ok_or("actor")?]
-                .as_array()
-                .ok_or("original participant resources")?
-                .iter()
-                .map(|v| v.as_str().ok_or("resource name"))
-                .collect::<std::result::Result<Vec<_>, _>>()?
-        };
-        actual.sort_unstable();
-        expected.sort_unstable();
-        if actual != expected {
-            return Err("physical resource assignment changed".into());
+        }
+        let actual = actor[field]
+            .as_array()
+            .ok_or("physical resource assignments")?;
+        for resource in actual {
+            if !expected.remove(resource.as_str().ok_or("physical resource name")?) {
+                return Err("unexpected or repeated physical resource".into());
+            }
+        }
+        if !expected.is_empty() {
+            return Err("missing physical resource".into());
         }
     }
     Ok(())
@@ -391,12 +409,13 @@ pub(crate) type EffectCheck =
     fn(&crate::journal::Journal<'_>, &mut crate::journal::ScoreMatches<'_>) -> Result<Value>;
 
 /// Bind each task to the benchmark description embedded in the verifier and its effect checks.
-pub(crate) fn task_audit(task: &str) -> Result<(&'static str, EffectCheck)> {
+pub(crate) fn task_audit(task: &str) -> Result<(&'static str, &'static str, EffectCheck)> {
     macro_rules! tasks {
         ($($id:literal => $module:ident),+ $(,)?) => {
             match task {
                 $($id => Ok((
                     include_str!(concat!("../../../benchmark/descriptions/", $id, "/metadata.json")),
+                    include_str!(concat!("../../../benchmark/descriptions/", $id, "/tools.json")),
                     crate::$module::check,
                 )),)+
                 _ => Err("task has no delegated WASI implementation".into()),
@@ -531,29 +550,13 @@ pub fn run(root: &Path) -> Result<Value> {
     {
         return Err("task identity, depth or participant set differs from original inputs".into());
     }
-    check_resource_assignments(task, fixture, &metadata)?;
-    if matches!(task, "7H" | "8M" | "15E" | "11M" | "14H" | "16M") {
-        let schemas = load(&root.join(format!("source/benchmark/descriptions/{task}/tools.json")))?;
-        if fixture["tool_schemas"] != schemas {
-            return Err("tool schemas differ from the common task".into());
-        }
-        let tools = schemas.as_array().ok_or("tool schemas")?;
-        for actor in fixture["fixtures"].as_array().ok_or("fixture actors")? {
-            let expected = tools
-                .iter()
-                .map(|tool| &tool["function"])
-                .filter(|tool| {
-                    tool["agent_ids"]
-                        .as_array()
-                        .is_some_and(|agents| agents.contains(&actor["agent"]))
-                })
-                .collect::<Vec<_>>();
-            if (expected.is_empty() && !(task == "16M" && actor["agent"] == "BUILD_MASTER"))
-                || actor["operations"] != json!(expected)
-            {
-                return Err("participant operations differ from the common task".into());
-            }
-        }
+    let (description, tools, _) = task_audit(task)?;
+    if metadata != serde_json::from_str::<Value>(description)?
+        || (fixture.get("tool_schemas").is_some()
+            && load(&root.join(format!("source/benchmark/descriptions/{task}/tools.json")))?
+                != serde_json::from_str::<Value>(tools)?)
+    {
+        return Err("frozen benchmark assignments differ from the effect verifier".into());
     }
     if fixture["adapter"] != "rust_upstream_api"
         || fixture["test_delays"] != json!({})
@@ -898,6 +901,38 @@ mod tests {
     }
 
     #[test]
+    fn migration_assignments_bind_operations_and_resources_to_the_common_benchmark() {
+        let (metadata, schemas, _) = task_audit("4H").unwrap();
+        let metadata = serde_json::from_str(metadata).unwrap();
+        let schemas: Value = serde_json::from_str(schemas).unwrap();
+        let operation = schemas
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| &entry["function"])
+            .find(|op| op["name"] == "run_tests")
+            .unwrap();
+        let fixture = json!({"tool_schemas": schemas, "fixtures": [
+            {"agent": "TESTER", "resources": ["TEST_ENV"], "operations": [operation]}
+        ]});
+        let check = |fixture: &Value| check_assignments("4H", fixture, &metadata, &schemas);
+        check(&fixture).unwrap();
+        let mut changed = fixture.clone();
+        changed["fixtures"][0]["resources"] = json!(["STAGING_ENV"]);
+        assert!(check(&changed).is_err());
+        let mut changed = fixture.clone();
+        changed["fixtures"][0]["operations"] = json!([]);
+        assert!(check(&changed).is_err());
+        let mut changed = fixture;
+        changed["tool_schemas"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|entry| entry["function"]["name"] != "run_tests");
+        changed["fixtures"][0]["operations"] = json!([]);
+        assert!(check(&changed).is_err());
+    }
+
+    #[test]
     fn physical_resources_come_from_all_assigned_tools_without_a_task_allowlist() {
         let metadata: Value = serde_json::from_str(include_str!(
             "../../../benchmark/descriptions/5M/metadata.json"
@@ -909,16 +944,16 @@ mod tests {
             {"agent":"RADIOLOGIST","resources":["MRI","CT_SCANNER"],"calls":[
                 {"tool":"perform_imaging"},{"tool":"interpret_imaging"}]}
         ]});
-        check_resource_assignments("5M", &fixture, &metadata).unwrap();
+        check_assignments("5M", &fixture, &metadata, &Value::Null).unwrap();
         let mut missing = fixture.clone();
         missing["fixtures"][1]["resources"] = json!(["CT_SCANNER"]);
-        assert!(check_resource_assignments("5M", &missing, &metadata).is_err());
+        assert!(check_assignments("5M", &missing, &metadata, &Value::Null).is_err());
         let mut replaced = fixture.clone();
         replaced["fixtures"][0]["resources"] = json!(["ICU_BEDS"]);
-        assert!(check_resource_assignments("5M", &replaced, &metadata).is_err());
+        assert!(check_assignments("5M", &replaced, &metadata, &Value::Null).is_err());
         let mut duplicated = fixture;
         duplicated["fixtures"][1]["resources"] = json!(["CT_SCANNER", "MRI", "MRI"]);
-        assert!(check_resource_assignments("5M", &duplicated, &metadata).is_err());
+        assert!(check_assignments("5M", &duplicated, &metadata, &Value::Null).is_err());
     }
 
     #[test]

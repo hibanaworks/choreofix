@@ -81,11 +81,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         {
             return Err("actual API call differs from the original assignment".into());
         }
-        let exit = journal::one(
-            frames
-                .values()
-                .filter(|f| f.direction(file, owner) && f.logical_label == 241),
-        )?;
+        let exit = journal::one(journal.edge(file, owner, 241))?.1;
         if exit.bytes != 0i32.to_be_bytes() {
             return Err("file owner received failed exit".into());
         }
@@ -121,9 +117,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             match (request.logical_label, reply.logical_label) {
                 (label, 165) if label == file_label => {
                     let (&result_id, published) =
-                        journal::one(frames.iter().filter(|(_, f)| {
-                            f.direction(controller, owner) && f.logical_label == 42
-                        }))?;
+                        journal::one(journal.edge(controller, owner, 42))?;
                     if request.bytes != contents.bytes
                         || request.value()? != *call.arguments
                         || request.received >= call.emitted
@@ -131,8 +125,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         || published.value()? != *result
                         || result_at >= published.sent
                         || published.received >= reply.sent
-                        || journal.frames[&result_id].receipt["send_actor"] != controller
-                        || journal.frames[&result_id].receipt["receive_commit"]["actor"] != owner
+                        || !published.actors(controller, owner)
                         || effects
                             .insert(call_id, (request_id, result_id, reply_id))
                             .is_some()
@@ -160,24 +153,16 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         {
             let resource_owner = journal.role(resource_owner)?;
             let resource = journal.role(resource_name)?;
-            let intent = journal::one(frames.values().filter(|f| {
-                f.direction(controller, resource_owner) && f.logical_label == intent_label
-            }))?;
-            let (&request_id, request) = journal::one(frames.iter().filter(|(_, f)| {
-                f.direction(resource, controller) && f.logical_label == request_label
-            }))?;
-            let (&reply_id, reply) = journal::one(frames.iter().filter(|(_, f)| {
-                f.direction(resource, resource_owner) && f.logical_label == reply_label
-            }))?;
+            let intent = journal::one(journal.edge(controller, resource_owner, intent_label))?.1;
+            let request = journal::one(journal.edge(resource, controller, request_label))?.1;
+            let reply = journal::one(journal.edge(resource, resource_owner, reply_label))?.1;
             if intent.value()? != *call.arguments
                 || request.value()? != *call.arguments
                 || request.received >= call.emitted
                 || reply.value()? != *result
                 || reply.sent <= result_at
-                || journal.frames[&request_id].receipt["send_actor"] != resource_owner
-                || journal.frames[&request_id].receipt["receive_commit"]["actor"] != controller
-                || journal.frames[&reply_id].receipt["send_actor"] != controller
-                || journal.frames[&reply_id].receipt["receive_commit"]["actor"] != resource_owner
+                || !request.actors(resource_owner, controller)
+                || !reply.actors(controller, resource_owner)
             {
                 return Err("physical resource request/effect/result differs".into());
             }

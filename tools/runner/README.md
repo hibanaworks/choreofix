@@ -13,6 +13,13 @@ count and the common simulator's completion result. A trial that ends in a
 legitimate task failure can pass the evidence checks with
 `simulator_complete: false`.
 
+Both `--audit TASK EVENTS` and `--audit-run RUN` check the recorded physical
+resource assignments against the benchmark definitions embedded in the verifier.
+For tasks that assign operations, the verifier also checks each participant's
+operation list against the benchmark tool schemas. Changing both the recorded
+schema and its copy in the participant's assignment therefore fails the audit.
+`--audit-run` also checks the run's frozen source, model exchange and receipts.
+
 The 13M direct QC port's `lab_quality_boundary::` entry requires all eight
 actual four-Wasm conditions: both initial subjects, depths 0/1/2, reconsideration
 and a normal-delay overlap case. EPF checked their communication, and the task checker matched the recorded
