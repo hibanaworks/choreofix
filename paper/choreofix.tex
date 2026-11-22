@@ -524,6 +524,21 @@ committed requests, selected builds, simulator results and replies. These
 cases cover testing through the shell. Deployment and registration remain
 outside this measurement. See \path{analysis/8h-integration-tests.json}.
 
+With a seventh wash guest acting as DevOps, we observed both orders of
+recovery from a failed deployment of service A. DevOps could roll back before
+the developer repaired the service, or the developer, reviewer and tester
+could finish a new revision before rollback. In the latter run the shell also
+tried staging the new revision before rollback. The request produced no
+deployment effect, and the same shell successfully staged it after rollback.
+In another run B finished editing the API while the accepted deployment of
+the earlier revision was still running. Across 17 scripted Wasm runs,
+the common simulator recorded 10 deployment attempts and two rollbacks.
+We matched them to the committed requests and shell replies. A further 27
+requests produced no staging effect. EPF checked 67,951 observations across
+139 shared effects. These runs exercise staging of service A. They do not
+complete registration or release of the dependent services.
+See \path{analysis/8h-service-staging.json}.
+
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid
 retry in the same session. Both arms must expose the same admissible orders,

@@ -1,4 +1,4 @@
-//! 8H schema, API edits and revision-specific review and integration tests.
+//! 8H schema, API edits, revision-specific validation and staging.
 use crate::shell::{
     global::{Exit, FileExit, Loan, file_metadata, private_io},
     imp::service::SimulatorOperation,
@@ -56,6 +56,11 @@ pub(super) const TEST_LAB: u8 = 34;
 pub(super) const TEST_INBOX: u8 = 35;
 pub(super) const INBOX_DATA: u8 = 36;
 pub(super) const REVIEW_FEED: u8 = 37;
+pub(super) const STAGING_ENV: u8 = 38;
+pub(super) const OPS_VM: u8 = 39;
+pub(super) const OPS_IO: u8 = 40;
+pub(super) const STAGE_DATA: u8 = 41;
+pub(super) const STAGING_SERVICE: u8 = 42;
 
 fn valid_subject(s: &serde_json::Value) -> bool {
     s.as_object().is_some_and(|o| o.len() == 2)
@@ -84,6 +89,33 @@ impl<const ROLE: u8> WirePayload for Arguments<ROLE> {
     fn validate_payload(input: Payload<'_>) -> Result<(), CodecError> {
         let value: serde_json::Value =
             serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
+        if matches!(ROLE, STAGING_ENV | STAGING_SERVICE) {
+            let args = if ROLE == STAGING_SERVICE {
+                &value["arguments"]
+            } else {
+                &value
+            };
+            let valid = args
+                .as_object()
+                .is_some_and(|fields| fields.keys().all(|k| k == "service" || k == "environment"))
+                && args["service"] == "service_a"
+                && args.get("environment").is_none_or(|e| {
+                    e.as_str().is_some_and(|s| {
+                        s.eq_ignore_ascii_case("staging") || s.eq_ignore_ascii_case("staging_env")
+                    })
+                })
+                && (ROLE == STAGING_ENV
+                    || (value.as_object().is_some_and(|m| m.len() == 4)
+                        && valid_subject(&value["subject"])
+                        && ["review", "test"]
+                            .iter()
+                            .all(|k| value[*k].as_u64().is_some_and(|v| v > 0))));
+            return if valid {
+                Ok(())
+            } else {
+                Err(CodecError::Malformed)
+            };
+        }
         if matches!(ROLE, REVIEW_REQUEST | REVIEW_SERVICE | TEST_ENV | TEST_LAB) {
             let delivered = matches!(ROLE, REVIEW_SERVICE | TEST_LAB);
             let testing = matches!(ROLE, TEST_ENV | TEST_LAB);
@@ -127,6 +159,7 @@ impl<const ROLE: u8> WirePayload for Arguments<ROLE> {
         let (field, target) = match ROLE {
             DATABASE => ("migration_name", "shared_db_schema"),
             A_FILE => ("component", "service_a_user_mgmt"),
+            OPS_VM => ("service", "service_a"),
             _ => return Err(CodecError::Malformed),
         };
         let fields = value.as_object().ok_or(CodecError::Malformed)?;
@@ -159,6 +192,24 @@ impl SimulatorOperation for Arguments<TEST_LAB> {
     const RPC: (&'static str, &'static str) = ("TESTER", "run_integration_tests");
     const ARGUMENT_FIELD: Option<&'static str> = Some("arguments");
 }
+
+impl SimulatorOperation for Arguments<STAGING_SERVICE> {
+    const RPC: (&'static str, &'static str) = ("DEV_OPS", "deploy_service");
+    const ARGUMENT_FIELD: Option<&'static str> = Some("arguments");
+}
+impl SimulatorOperation for Arguments<OPS_VM> {
+    const RPC: (&'static str, &'static str) = ("DEV_OPS", "rollback_service");
+}
+
+pub(super) type Deploy = g::Msg<64, Arguments<STAGING_ENV>>;
+pub(super) type DeployBuild<'a> = g::Msg<65, &'a [u8]>;
+pub(super) type DeployReview<'a> = g::Msg<66, &'a [u8]>;
+pub(super) type ValidatedDeploy = g::Msg<67, Arguments<STAGING_SERVICE>>;
+pub(super) type Unvalidated = g::Msg<68, ()>;
+pub(super) type StageSampled = g::Msg<69, ()>;
+pub(super) type Staged<'a> = g::Msg<70, &'a [u8]>;
+pub(super) type Rollback = g::Msg<71, Arguments<OPS_VM>>;
+pub(super) type RolledBack<'a> = g::Msg<72, &'a [u8]>;
 
 pub(super) type Test = g::Msg<56, Arguments<TEST_ENV>>;
 pub(super) type TestBuild<'a> = g::Msg<57, &'a [u8]>;
@@ -276,6 +327,10 @@ pub(super) const A_FILES: [ChoreoFsObject<'static>; 3] = [
     operation(b"service/define_api", 6),
 ];
 pub(super) const EDIT_FILES: [ChoreoFsObject<'static>; 1] = [operation(b"service/define_api", 4)];
+pub(super) const STAGE_FILES: [ChoreoFsObject<'static>; 2] = [
+    operation(b"service/deploy_service/service_a", 4),
+    operation(b"service/rollback_service/service_a", 5),
+];
 
 pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 2] = [
     operation(b"service/run_integration_tests/service_a", 4),
@@ -475,6 +530,63 @@ pub(super) fn global() -> impl Projectable {
             ),
         ),
     );
+    let deploy = g::seq(
+        g::seq(
+            g::send::<STAGING_ENV, BUILDER_A, Deploy>(),
+            g::send::<BUILDER_A, API_STORE, DeployBuild>(),
+        ),
+        g::seq(
+            g::send::<API_STORE, TEST_LAB, DeployReview>(),
+            g::seq(
+                g::route(
+                    g::send::<TEST_LAB, STAGING_SERVICE, ValidatedDeploy>(),
+                    g::send::<TEST_LAB, STAGING_SERVICE, Unvalidated>(),
+                ),
+                g::par(
+                    g::seq(
+                        g::send::<STAGING_SERVICE, TEST_LAB, StageSampled>(),
+                        g::seq(
+                            g::send::<TEST_LAB, API_STORE, StageSampled>(),
+                            g::send::<API_STORE, BUILDER_A, StageSampled>(),
+                        ),
+                    ),
+                    g::send::<STAGING_SERVICE, STAGING_ENV, Staged>(),
+                ),
+            ),
+        ),
+    );
+    let rollback = g::seq(
+        g::send::<STAGING_ENV, STAGING_SERVICE, Rollback>(),
+        g::send::<STAGING_SERVICE, STAGING_ENV, RolledBack>(),
+    );
+    let stage_end = g::seq(
+        g::send::<STAGING_ENV, BUILDER_A, Closed<STAGING_SERVICE>>(),
+        g::seq(
+            g::send::<BUILDER_A, API_STORE, Closed<STAGING_SERVICE>>(),
+            g::seq(
+                g::send::<API_STORE, TEST_LAB, Closed<STAGING_SERVICE>>(),
+                g::send::<TEST_LAB, STAGING_SERVICE, Closed<STAGING_SERVICE>>(),
+            ),
+        ),
+    );
+    let file_end = g::send::<STAGING_ENV, STAGE_DATA, FileExit>();
+    let rollback_end = g::send::<STAGING_ENV, STAGING_SERVICE, Closed<STAGING_ENV>>();
+    let staging = g::par(
+        g::par(
+            g::route(g::seq(deploy.roll(), stage_end), stage_end),
+            g::route(g::seq(rollback.roll(), rollback_end), rollback_end),
+        ),
+        g::par(
+            g::route(
+                g::seq(file_metadata::<STAGING_ENV, STAGE_DATA>().roll(), file_end),
+                file_end,
+            ),
+            g::seq(
+                private_io::<OPS_VM, OPS_IO>(),
+                g::send::<OPS_VM, OPS_IO, Exit>(),
+            ),
+        ),
+    );
     let guests = g::par(
         g::par(
             g::par(
@@ -516,7 +628,7 @@ pub(super) fn global() -> impl Projectable {
         g::seq(
             g::par(
                 g::par(
-                    grants,
+                    g::par(grants, g::send::<STAGE_DATA, OPS_VM, Loan<STAGING_ENV>>()),
                     g::seq(
                         g::send::<REVIEW_DATA, REVIEW_VM, Loan<REVIEW_FILE>>(),
                         g::send::<REQUEST_DATA, REVIEW_VM, Loan<REVIEW_REQUEST>>(),
@@ -533,7 +645,7 @@ pub(super) fn global() -> impl Projectable {
             g::seq(
                 g::par(
                     g::par(
-                        g::par(edits, g::par(tester, inbox)),
+                        g::par(edits, g::par(staging, g::par(tester, inbox))),
                         g::par(review_io, g::par(request_io, reviews)),
                     ),
                     g::seq(
@@ -561,9 +673,19 @@ pub(super) fn global() -> impl Projectable {
                     g::seq(
                         g::par(
                             g::send::<REVIEW_VM, REQUEST_DATA, Loan<REVIEW_REQUEST>>(),
-                            g::send::<TEST_VM, REQUEST_DATA, Loan<TEST_ENV>>(),
+                            g::par(
+                                g::send::<TEST_VM, REQUEST_DATA, Loan<TEST_ENV>>(),
+                                g::seq(
+                                    g::send::<OPS_VM, STAGING_SERVICE, Loan<STAGING_ENV>>(),
+                                    g::send::<STAGING_SERVICE, REQUEST_DATA, Closed<STAGING_SERVICE>>(
+                                    ),
+                                ),
+                            ),
                         ),
-                        g::send::<REQUEST_DATA, BUILDER_A, Closed<REQUEST_DATA>>(),
+                        g::seq(
+                            g::send::<REQUEST_DATA, BUILDER_A, Closed<REQUEST_DATA>>(),
+                            g::send::<BUILDER_A, TEST_LAB, Closed<REQUEST_DATA>>(),
+                        ),
                     ),
                 ),
             ),

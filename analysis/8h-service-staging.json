@@ -1,0 +1,501 @@
+{
+  "cases": [
+    {
+      "audit": "330597f524d227031e0ac162bdf70373f4f6712a6509b098edc7c0fd976a35a6",
+      "case": "abc",
+      "effects": 6,
+      "epf_records": 2623,
+      "journal": "f1578ab5b9682ec5a9fe33675604da691e95490fc656415a55b8e943b6175148",
+      "result": "874c4c89d5400c9b14d9951910fed5de3b615efa27141118f580f0e75590c98f",
+      "returned_staging_endpoint": 487
+    },
+    {
+      "audit": "459e5338accd79d73df75f02e036b0156b1eb975a3538a0dbf92b316f87c08c0",
+      "case": "acb",
+      "effects": 6,
+      "epf_records": 2623,
+      "journal": "b2a986bcbb47cda188c513a9e656d9b6d44b55963a2e09936f63ccc02071ae36",
+      "result": "cf2e34520778b251450a9701212e4e5ca8214ab806c40b1540162b505f94424d",
+      "returned_staging_endpoint": 487
+    },
+    {
+      "audit": "446db4542884495d98cdae7631fdde260fdd3c47ce19092126b4db08b8a520b9",
+      "case": "bac",
+      "effects": 6,
+      "epf_records": 2623,
+      "journal": "f9693e7427d0f000e4cdb091d985f195ffd8b550fffdb097c9b794e16144a79e",
+      "result": "18a4fde0c479df162c652d4b475864333eacaea3d574d8aa5ae216901c7a3b71",
+      "returned_staging_endpoint": 487
+    },
+    {
+      "audit": "d495ec1ae7c3ed05d40d98ea8718e32f6a68df0dd046e4ddb3025d4b433f6c15",
+      "case": "bca",
+      "effects": 6,
+      "epf_records": 2623,
+      "journal": "2ee1140cc5b627137fea7c8236b96e3e7bcab795763169dbd89878ffc76fecf3",
+      "result": "7b93c9847bea497dcf8921702e6d20cf92c146f3c98d45253325160a3ccabae7",
+      "returned_staging_endpoint": 487
+    },
+    {
+      "audit": "f9917df3b3be0b52f4e688f0dffa89affba411a64de6e469850a1e7ef4a90465",
+      "case": "cab",
+      "effects": 6,
+      "epf_records": 2623,
+      "journal": "3bd2e434062ed6f29cb14cc3536db7235525d5ea5523f42d5db0ebda23a200e1",
+      "result": "42a5e2fcc91d5243fef3efe6621e084f966dd61cd116c2c0dbb0ef8dca611e8c",
+      "returned_staging_endpoint": 487
+    },
+    {
+      "audit": "470fffc87586eee05338887aff4396757335fedcfa88b3d545537ff6cd94bd3f",
+      "case": "cba",
+      "effects": 6,
+      "epf_records": 2623,
+      "journal": "c45c09fc57924cc5e7bb14450f817afd1619245ef640ad31c52e237983c6fd7e",
+      "result": "3b7b5945a7875cab5ee97f7491eaebc29752b5b84462776ef567132d3aceb6a1",
+      "returned_staging_endpoint": 487
+    },
+    {
+      "audit": "84107374b4ae53ba2fa64a26b17da73d26ea95952b211fcce9e0473d9b034da3",
+      "case": "concurrent",
+      "effects": 6,
+      "epf_records": 2623,
+      "journal": "8da130999df6147b676d8e6372be030a715057ae6ebc22350627c227c6e0b0da",
+      "result": "21b52d339cfbd0744f89bc54113747f265b271cadc75a2045f11dc7296224509",
+      "returned_staging_endpoint": 487
+    },
+    {
+      "audit": "c55b16426efb8e8d0b4c464e50d70f43b84ea5265030ab383b86cca1ca18e9ec",
+      "case": "edit-between-builds",
+      "effects": 6,
+      "epf_records": 2584,
+      "journal": "3cff8e852a1247a7084e31a75e4925c4eedd59a884d7ac64e330398d6090847c",
+      "result": "d4b3eab4ce147a0071f834f94beb0c247804a033c7eb499c9d6e791f7589b06d",
+      "returned_staging_endpoint": 479
+    },
+    {
+      "api_edit_finished_during_staging": true,
+      "audit": "14a5857c44088a12bf7d9dfa0bc5bdae1f4e906970577d5112865c0d72938602",
+      "case": "edit-during-staging",
+      "effects": 12,
+      "epf_records": 5976,
+      "journal": "434bd31543f39cfbc283f5c4317ec9d0224c61719c727a75d7da8a93eecf02c7",
+      "refusals_without_effect": {
+        "no_failed_deployment": 1,
+        "unvalidated": 2
+      },
+      "result": "0676fb7458530f8ad85b575c9d25eb77427cb7d80535a78b6c0e4bf6ed9aa032",
+      "returned_staging_endpoint": 1118,
+      "stage_operations": [
+        {
+          "effect_rows": [
+            3393,
+            3656
+          ],
+          "receipt": 6,
+          "reply_frame": 566,
+          "request_frame": 518,
+          "review": 4,
+          "subject": {
+            "api": {
+              "endpoint": "service_a_api",
+              "method": "GET"
+            },
+            "build": 2
+          },
+          "success": true,
+          "test": 5,
+          "tool": "deploy_service",
+          "validation_frames": [
+            520,
+            521,
+            522
+          ]
+        },
+        {
+          "effect_rows": [
+            7059,
+            7096
+          ],
+          "receipt": 12,
+          "reply_frame": 1101,
+          "request_frame": 1088,
+          "review": 10,
+          "subject": {
+            "api": {
+              "endpoint": "service_a_api",
+              "method": "POST"
+            },
+            "build": 9
+          },
+          "success": true,
+          "test": 11,
+          "tool": "deploy_service",
+          "validation_frames": [
+            1090,
+            1091,
+            1092
+          ]
+        }
+      ]
+    },
+    {
+      "api_edit_finished_during_staging": false,
+      "audit": "654580fe5508298f72dadfd6597680a1381c82e0e37ba3bbec7bbec534a4ce21",
+      "case": "edit-during-test",
+      "effects": 11,
+      "epf_records": 5784,
+      "journal": "791cd1b06b35b73615a2d07d92d5debe4e227021c3bb0754eeb96ffa9263a963",
+      "refusals_without_effect": {
+        "no_failed_deployment": 1,
+        "unvalidated": 2
+      },
+      "result": "535eaf37ff0c817e3f5530b63fd56b765af2988537dc35b472865cfea9ed2a4f",
+      "returned_staging_endpoint": 1082,
+      "stage_operations": [
+        {
+          "effect_rows": [
+            6825,
+            6862
+          ],
+          "receipt": 11,
+          "reply_frame": 1065,
+          "request_frame": 1052,
+          "review": 9,
+          "subject": {
+            "api": {
+              "endpoint": "service_a_api",
+              "method": "POST"
+            },
+            "build": 8
+          },
+          "success": true,
+          "test": 10,
+          "tool": "deploy_service",
+          "validation_frames": [
+            1054,
+            1055,
+            1056
+          ]
+        }
+      ]
+    },
+    {
+      "audit": "e7929918ec89fcdc8970ee38a8ba19d14785fab998e91fa08818f8d6c5c952ac",
+      "case": "no-edits",
+      "effects": 3,
+      "epf_records": 1758,
+      "journal": "71dbaf08fb477c654b19b01c0d33f4cea0e860a66d7e9449f219f66b110129e3",
+      "result": "f82540410594335461858aacb8fa2b7928506c955e31e92d422bc0c8e0220b14",
+      "returned_staging_endpoint": 326
+    },
+    {
+      "api_edit_finished_during_staging": false,
+      "audit": "cfbf40f70e50de075159d4f76bef34f4c0cb75fe5f46c6f3948dc863680edaf4",
+      "case": "repair-failed-test",
+      "effects": 11,
+      "epf_records": 5934,
+      "journal": "84d1a106f5eb3ea6871f8b94a627ae1ad142af2759a086bde154f87d6440ba99",
+      "refusals_without_effect": {
+        "no_failed_deployment": 1,
+        "unvalidated": 2
+      },
+      "result": "042e0c7be8df76af581561f194fa055d0e8498be6c18b19d549152ccdce3e876",
+      "returned_staging_endpoint": 1110,
+      "stage_operations": [
+        {
+          "effect_rows": [
+            7005,
+            7042
+          ],
+          "receipt": 11,
+          "reply_frame": 1093,
+          "request_frame": 1080,
+          "review": 9,
+          "subject": {
+            "api": {
+              "endpoint": "service_a_api",
+              "method": "POST"
+            },
+            "build": 8
+          },
+          "success": true,
+          "test": 10,
+          "tool": "deploy_service",
+          "validation_frames": [
+            1082,
+            1083,
+            1084
+          ]
+        }
+      ]
+    },
+    {
+      "api_edit_finished_during_staging": false,
+      "audit": "bfee123cb003622c3867018ca716783d163bc7ec79dca75c7099bb0577cd9021",
+      "case": "review-rejected",
+      "effects": 11,
+      "epf_records": 6172,
+      "journal": "c35163255b6ad200a0d5eee4e1eea73b632c60ab76852a9344f2395a80175ad7",
+      "refusals_without_effect": {
+        "no_failed_deployment": 1,
+        "unvalidated": 3
+      },
+      "result": "1d2e30e6cc4e873cf7a02a069ee35aada957c5bfcb55b8f3ee4e7debab845789",
+      "returned_staging_endpoint": 1155,
+      "stage_operations": [
+        {
+          "effect_rows": [
+            7292,
+            7329
+          ],
+          "receipt": 11,
+          "reply_frame": 1138,
+          "request_frame": 1125,
+          "review": 9,
+          "subject": {
+            "api": {
+              "endpoint": "service_a_api",
+              "method": "POST"
+            },
+            "build": 8
+          },
+          "success": true,
+          "test": 10,
+          "tool": "deploy_service",
+          "validation_frames": [
+            1127,
+            1128,
+            1129
+          ]
+        }
+      ]
+    },
+    {
+      "api_edit_finished_during_staging": false,
+      "audit": "77ef842ee6cdb9b89c04d2e8df694a30b529f0bca1338602914ec98e38239ecc",
+      "case": "review-while-editing",
+      "effects": 11,
+      "epf_records": 5784,
+      "journal": "d7142e8564efa54cf6f694f91243124a4c33f5e52e81d0fa6fc1761ce4320c7f",
+      "refusals_without_effect": {
+        "no_failed_deployment": 1,
+        "unvalidated": 2
+      },
+      "result": "8245d832ffa3f1de7cb024d8dd0efe278477c423e0333db9c0d7d6721a6ef9b1",
+      "returned_staging_endpoint": 1082,
+      "stage_operations": [
+        {
+          "effect_rows": [
+            6825,
+            6862
+          ],
+          "receipt": 11,
+          "reply_frame": 1065,
+          "request_frame": 1052,
+          "review": 9,
+          "subject": {
+            "api": {
+              "endpoint": "service_a_api",
+              "method": "POST"
+            },
+            "build": 8
+          },
+          "success": true,
+          "test": 10,
+          "tool": "deploy_service",
+          "validation_frames": [
+            1054,
+            1055,
+            1056
+          ]
+        }
+      ]
+    },
+    {
+      "api_edit_finished_during_staging": false,
+      "audit": "f4853dcb2026cadfdc29130247a8f08c04661e6b5618130e893ddff256da4915",
+      "case": "rollback-after-repair",
+      "effects": 13,
+      "epf_records": 6447,
+      "journal": "a518ca2b61514fbec0eee46d66fc9f31f2b544dc8eefa5a0655aa3a7e8324709",
+      "refusals_without_effect": {
+        "no_failed_deployment": 1,
+        "rollback_required": 2,
+        "unvalidated": 2
+      },
+      "result": "bc53b3227276f3c4c575aded02533b644252170189487f5db379877d9b71223d",
+      "returned_staging_endpoint": 1206,
+      "stage_operations": [
+        {
+          "effect_rows": [
+            3393,
+            3430
+          ],
+          "receipt": 6,
+          "reply_frame": 531,
+          "request_frame": 518,
+          "review": 4,
+          "subject": {
+            "api": {
+              "endpoint": "service_a_api",
+              "method": "GET"
+            },
+            "build": 2
+          },
+          "success": false,
+          "test": 5,
+          "tool": "deploy_service",
+          "validation_frames": [
+            520,
+            521,
+            522
+          ]
+        },
+        {
+          "effect_rows": [
+            7628,
+            7665
+          ],
+          "receipt": 13,
+          "reply_frame": 1189,
+          "request_frame": 1176,
+          "review": 10,
+          "subject": {
+            "api": {
+              "endpoint": "service_a_api",
+              "method": "POST"
+            },
+            "build": 9
+          },
+          "success": true,
+          "test": 11,
+          "tool": "deploy_service",
+          "validation_frames": [
+            1178,
+            1179,
+            1180
+          ]
+        },
+        {
+          "effect_rows": [
+            7408,
+            7444
+          ],
+          "failed_deployment": 6,
+          "receipt": 12,
+          "reply_frame": 1155,
+          "request_frame": 1148,
+          "success": true,
+          "tool": "rollback_service"
+        }
+      ]
+    },
+    {
+      "api_edit_finished_during_staging": false,
+      "audit": "ba07395a97ceefbdc4ab5a8145ac201de45ac4a6c133071ee308bac18c1a4d77",
+      "case": "rollback-before-repair",
+      "effects": 13,
+      "epf_records": 6578,
+      "journal": "4e0cc0cca0646d6793f8841ce75116dc61f29733c65258e8c8ea6bc8384a253b",
+      "refusals_without_effect": {
+        "no_failed_deployment": 2,
+        "rework_required": 1,
+        "rollback_required": 1,
+        "unvalidated": 2
+      },
+      "result": "75dc00f2700d7d0dee3770a77bf7a14a5f742eaf7c09ae002e1be0330b5faa40",
+      "returned_staging_endpoint": 1230,
+      "stage_operations": [
+        {
+          "effect_rows": [
+            3393,
+            3430
+          ],
+          "receipt": 6,
+          "reply_frame": 531,
+          "request_frame": 518,
+          "review": 4,
+          "subject": {
+            "api": {
+              "endpoint": "service_a_api",
+              "method": "GET"
+            },
+            "build": 2
+          },
+          "success": false,
+          "test": 5,
+          "tool": "deploy_service",
+          "validation_frames": [
+            520,
+            521,
+            522
+          ]
+        },
+        {
+          "effect_rows": [
+            7785,
+            7822
+          ],
+          "receipt": 13,
+          "reply_frame": 1213,
+          "request_frame": 1200,
+          "review": 11,
+          "subject": {
+            "api": {
+              "endpoint": "service_a_api",
+              "method": "POST"
+            },
+            "build": 10
+          },
+          "success": true,
+          "test": 12,
+          "tool": "deploy_service",
+          "validation_frames": [
+            1202,
+            1203,
+            1204
+          ]
+        },
+        {
+          "effect_rows": [
+            3785,
+            3821
+          ],
+          "failed_deployment": 6,
+          "receipt": 7,
+          "reply_frame": 591,
+          "request_frame": 584,
+          "success": true,
+          "tool": "rollback_service"
+        }
+      ]
+    },
+    {
+      "audit": "dd157f9718f6d9d55790bd7b470751fd053ce97db2cd57eb04fbe676a6e5de6c",
+      "case": "ui-exits-before-edits",
+      "effects": 6,
+      "epf_records": 2573,
+      "journal": "1d47598a111045b43c3b92c5f33c3c41f7c549d2ef6d4c359e087bf816a775bd",
+      "result": "2f99a7aa4b4105c9f6cee846d7e61d3582acdf2e3da13c984017b860891287ef",
+      "returned_staging_endpoint": 477
+    }
+  ],
+  "deployments": 10,
+  "effects": 139,
+  "epf_records": 67951,
+  "full_task_qualified": false,
+  "model_calls": 0,
+  "record_root": "output/verification/8h-staging-20261123/cases",
+  "rollbacks": 2,
+  "scope": "Service A staging and rollback through seven scripted Wasm shells; registration and dependent services are pending.",
+  "scored_trials": 0,
+  "sha256": {
+    "application": "772075e9070298fbc1ebe4eaff1505a0b3526f5eee85500d7580ebe349f203bf",
+    "guest": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "harness": "8a2146c7e7b18e5d3d09bd6c48b02c55655ee4488536cc1a559bf2d963747c22",
+    "projection": "d1da2e083fcf6b3ba710aed5ac1e85f2c58698ca884fd2aead217ce3bc9ff76a",
+    "source": "5d7d445b8818151f9dafb291d7578a8e02c9199e9c79125037d23258302d5a94"
+  },
+  "staging_requests_refused_before_effect": 27,
+  "task": "8H"
+}

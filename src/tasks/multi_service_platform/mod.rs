@@ -51,7 +51,8 @@ programs!(database: DATABASE, migrator: MIGRATOR, a_file: A_FILE, builder: BUILD
           review_file: REVIEW_FILE, review_vm: REVIEW_VM, review_io: REVIEW_IO, review_data: REVIEW_DATA,
           review_service: REVIEW_SERVICE, candidate_feed: CANDIDATE_FEED, api_feed: API_FEED,
           review_request: REVIEW_REQUEST, request_data: REQUEST_DATA,
-          test_env: TEST_ENV, test_vm: TEST_VM, test_io: TEST_IO, test_data: TEST_DATA, test_lab: TEST_LAB, test_inbox: TEST_INBOX, inbox_data: INBOX_DATA, review_feed: REVIEW_FEED);
+          test_env: TEST_ENV, test_vm: TEST_VM, test_io: TEST_IO, test_data: TEST_DATA, test_lab: TEST_LAB, test_inbox: TEST_INBOX, inbox_data: INBOX_DATA, review_feed: REVIEW_FEED,
+          staging_env: STAGING_ENV, ops_vm: OPS_VM, ops_io: OPS_IO, stage_data: STAGE_DATA, staging_service: STAGING_SERVICE);
 
 fn service_a_subject(build: &Value, methods: &[Option<String>; 3]) -> Option<Value> {
     let build = build.as_u64()?;
@@ -61,6 +62,16 @@ fn service_a_subject(build: &Value, methods: &[Option<String>; 3]) -> Option<Val
         .flatten()
         .all(|other| other == method)
         .then(|| json!({"build":build,"api":{"endpoint":"service_a_api","method":method}}))
+}
+
+fn approved_review(receipt: Option<&Value>, subject: &Value) -> Option<u64> {
+    receipt
+        .filter(|r| {
+            r["success"] == true
+                && r["data"]["status"] == "reviewed"
+                && r["data"]["subject"] == *subject
+        })
+        .and_then(|r| r["data"]["receipt"].as_u64())
 }
 
 async fn editing_guest<const VM: u8, const FILE: u8, const END: u8>(
@@ -100,6 +111,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             ui_terminal,
             review_terminal,
             test_terminal,
+            ops_terminal,
         ],
     ) = Bus::open(
         [
@@ -109,6 +121,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             "FRONTEND_DEV",
             "REVIEWER",
             "TESTER",
+            "DEV_OPS",
         ],
         [
             (session, DATABASE),
@@ -123,6 +136,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             (session, TEST_ENV),
             (session, TEST_INBOX),
             (session, REVIEW_FEED),
+            (session, STAGING_ENV),
         ],
     );
     let (bus, simulator) = connection.split();
@@ -161,6 +175,11 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             let mut inbox_data = rv.enter(session, &programs.inbox_data)?;
             let review_feed = rv.enter(session, &programs.review_feed)?;
             let test_inbox = rv.enter(session, &programs.test_inbox)?;
+            let mut stage_data = rv.enter(session, &programs.stage_data)?;
+            let stage_env = rv.enter(session, &programs.staging_env)?;
+            let mut ops_vm = rv.enter(session, &programs.ops_vm)?;
+            let mut ops_io = rv.enter(session, &programs.ops_io)?;
+            let mut stage = rv.enter(session, &programs.staging_service)?;
             let mut test_data = rv.enter(session, &programs.test_data)?;
             let test_env = rv.enter(session, &programs.test_env)?;
             let mut test_vm = rv.enter(session, &programs.test_vm)?;
@@ -205,6 +224,16 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                     && result["data"]["status"] == "migrated")
                                 .ok_or_else(|| ShellError::message("8H incomplete schema migration"))?);
                         }
+                        Deploy::LOGICAL_LABEL => {
+                            let request = branch.recv::<Deploy>().await?;
+                            let data = encode(&json!({"arguments":decode(request.as_bytes())?, "build":build}))?;
+                            builder.send::<DeployBuild>(&data.as_slice()).await?;
+                            builder.recv::<StageSampled>().await?;
+                        }
+                        <Closed<STAGING_SERVICE>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<STAGING_SERVICE>>().await?;
+                            builder.send::<Closed<STAGING_SERVICE>>(&()).await?;
+                        }
                         Test::LOGICAL_LABEL => {
                             let request = branch.recv::<Test>().await?;
                             let data = encode(&json!({"request":decode(request.as_bytes())?, "build":build}))?;
@@ -227,6 +256,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         <Closed<REQUEST_DATA>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<REQUEST_DATA>>().await?;
+                            builder.send::<Closed<REQUEST_DATA>>(&()).await?;
                             break;
                         }
                         Implement::LOGICAL_LABEL => {
@@ -298,14 +328,26 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             store.send::<Recorded>(&()).await?;
                             continue;
                         }
+                        DeployBuild::LOGICAL_LABEL => {
+                            let input = decode(branch.recv::<DeployBuild>().await?)?;
+                            let subject = service_a_subject(&input["build"], &methods);
+                            let review = subject.as_ref().and_then(|s| approved_review(last_review.as_ref(),s));
+                            let data = encode(&json!({"arguments":input["arguments"],"subject":subject,"review":review}))?;
+                            store.send::<DeployReview>(&data.as_slice()).await?;
+                            store.recv::<StageSampled>().await?;
+                            store.send::<StageSampled>(&()).await?;
+                            continue;
+                        }
+                        <Closed<STAGING_SERVICE>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<STAGING_SERVICE>>().await?;
+                            store.send::<Closed<STAGING_SERVICE>>(&()).await?;
+                            continue;
+                        }
                         TestBuild::LOGICAL_LABEL => {
                             let input = decode(branch.recv::<TestBuild>().await?)?;
                             let request = &input["request"];
                             if let Some(subject) = service_a_subject(&input["build"], &methods) {
-                                let review = last_review.as_ref().filter(|r|
-                                    r["success"] == true && r["data"]["status"] == "reviewed"
-                                        && r["data"]["subject"] == subject)
-                                    .and_then(|r| r["data"]["receipt"].as_u64());
+                                let review = approved_review(last_review.as_ref(), &subject);
                                 if request.get("review").is_some_and(|pin| pin.as_u64() != review) {
                                     store.send::<TestUnavailable>(&b"stale_review".as_slice()).await?;
                                 } else {
@@ -493,9 +535,10 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             async {
                 file_metadata::run(&mut request_data, review_request, [REVIEW_FILES[2]]).await?;
                 async {
-                    let [mut reviewer, mut tester] = request_data.par()?;
+                    let [mut reviewer, mut tester, mut ops] = request_data.par()?;
                     async { let _request = reviewer.recv::<Loan<REVIEW_REQUEST>>().await?; };
                     async { let _env = tester.recv::<Loan<TEST_ENV>>().await?; };
+                    async { ops.recv::<Closed<STAGING_SERVICE>>().await?; };
                     Ok::<(), ShellError>(())
                 }.await?;
                 request_data.send::<Closed<REQUEST_DATA>>(&()).await?;
@@ -597,12 +640,129 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         <Closed<TEST_LAB>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<TEST_LAB>>().await?;
+                            continue;
+                        }
+                        DeployReview::LOGICAL_LABEL => {
+                            let mut material = decode(branch.recv::<DeployReview>().await?)?;
+                            if let Some(test) = last_test.as_ref().filter(|t| t["success"] == true
+                                && t["data"]["status"] == "tests passed" && t["data"]["review"].is_u64()
+                                && material["review"].is_u64() && t["data"]["subject"] == material["subject"])
+                            {
+                                material["test"] = test["data"]["receipt"].clone();
+                                test_lab.send::<ValidatedDeploy>(&Arguments(encode(&material)?)).await?;
+                            } else {
+                                test_lab.send::<Unvalidated>(&()).await?;
+                            }
+                            test_lab.recv::<StageSampled>().await?;
+                            test_lab.send::<StageSampled>(&()).await?;
+                            continue;
+                        }
+                        <Closed<STAGING_SERVICE>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<STAGING_SERVICE>>().await?;
+                            test_lab.send::<Closed<STAGING_SERVICE>>(&()).await?;
+                            continue;
+                        }
+                        <Closed<REQUEST_DATA>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<REQUEST_DATA>>().await?;
                             break;
                         }
                         label => return Err(ShellError::message(format!("unexpected 8H integration test {label}"))),
                     };
                     let bytes = encode(&result)?;
                     test_lab.send::<Tested>(&bytes.as_slice()).await?;
+                }
+                Ok::<(), ShellError>(())
+            };
+            async { file_metadata::run(&mut stage_data, stage_env, STAGE_FILES).await };
+            async { private_io::run(&mut ops_io, PrivateFs::new(ops_terminal, bus, &STAGE_FILES)).await };
+            async {
+                let stage_env = ops_vm.recv::<Loan<STAGING_ENV>>().await?;
+                let [mut deploy, mut staged, mut rollback, mut rolled] = [();4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let stage = ChoreoFsFile::new(STAGE_FILES[0], stage_env)
+                    .write_as::<Deploy>(&mut deploy).read_as::<Staged>(&mut staged)
+                    .file(STAGE_FILES[1])?.write_as::<Rollback>(&mut rollback).read_as::<RolledBack>(&mut rolled);
+                let files = ChoreoFsFiles::new(ops_vm).file(stage)?;
+                let mut memory = vec![0; GUEST_MEMORY_BYTES];
+                let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
+                let guest = storage.init(wash, GuestMemory::new(&mut memory), files)?;
+                let (exit,files) = guest.run().await?;
+                let status = exit.status() as i32;
+                let (mut vm,(stage,())) = files.into_parts();
+                let mut stage = stage.into_endpoint();
+                async {
+                    let [mut deploy,mut rollback,mut metadata] = stage.par()?;
+                    async { deploy.send::<Closed<STAGING_SERVICE>>(&()).await?; };
+                    async { rollback.send::<Closed<STAGING_ENV>>(&()).await?; };
+                    async { metadata.send::<FileExit>(&status).await?; };
+                    Ok::<(),ShellError>(())
+                }.await?;
+                vm.send::<Exit>(&status).await?;
+                vm.send::<Loan<STAGING_ENV>>(stage).await?;
+                Ok::<(),ShellError>(())
+            };
+            async {
+                let mut last_stage: Option<Value> = None;
+                loop {
+                    let branch = stage.offer().await?;
+                    let result = match branch.label() {
+                        ValidatedDeploy::LOGICAL_LABEL => {
+                            let request = branch.recv::<ValidatedDeploy>().await?;
+                            let material = decode(request.as_bytes())?;
+                            if last_stage.as_ref().is_some_and(|r| r["data"]["status"] == "deploy_failed") {
+                                stage.send::<StageSampled>(&()).await?;
+                                json!({"success":false,"status":"rollback_required","service":"service_a"})
+                            } else if last_stage.as_ref().is_some_and(|r| r["data"]["status"] == "rolled back"
+                                && material["subject"]["build"].as_u64() <= r["data"]["deployment"].as_u64()) {
+                                stage.send::<StageSampled>(&()).await?;
+                                json!({"success":false,"status":"rework_required","service":"service_a"})
+                            } else {
+                                let reply = simulator.submit(request)?;
+                                stage.send::<StageSampled>(&()).await?;
+                                let actual = reply.await?;
+                                if actual["data"]["subject"] != material["subject"] || actual["data"]["test"] != material["test"]
+                                    || actual["data"]["review"] != material["review"] {
+                                    return Err(ShellError::message("8H staging used different validation evidence"));
+                                }
+                                last_stage = Some(actual.clone());
+                                actual
+                            }
+                        }
+                        Unvalidated::LOGICAL_LABEL => {
+                            branch.recv::<Unvalidated>().await?;
+                            stage.send::<StageSampled>(&()).await?;
+                            json!({"success":false,"status":"unvalidated","service":"service_a"})
+                        }
+                        Rollback::LOGICAL_LABEL => {
+                            let request = branch.recv::<Rollback>().await?;
+                            let result = if let Some(failed) = last_stage.as_ref().filter(|r| r["data"]["status"] == "deploy_failed") {
+                                let actual = simulator.apply(request).await?;
+                                if actual["success"] != true || actual["data"]["deployment"] != failed["data"]["receipt"] {
+                                    return Err(ShellError::message("8H rollback did not remove the failed deployment"));
+                                }
+                                last_stage = Some(actual.clone());
+                                actual
+                            } else {
+                                json!({"success":false,"status":"no_failed_deployment","service":"service_a"})
+                            };
+                            stage.send::<RolledBack>(&encode(&result)?.as_slice()).await?;
+                            continue;
+                        }
+                        <Closed<STAGING_SERVICE>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<STAGING_SERVICE>>().await?;
+                            continue;
+                        }
+                        <Closed<STAGING_ENV>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<STAGING_ENV>>().await?;
+                            continue;
+                        }
+                        <Loan<STAGING_ENV>>::LOGICAL_LABEL => {
+                            let _returned = branch.recv::<Loan<STAGING_ENV>>().await?;
+                            stage.send::<Closed<STAGING_SERVICE>>(&()).await?;
+                            break;
+                        }
+                        label => return Err(ShellError::message(format!("unexpected staging operation {label}"))),
+                    };
+                    stage.send::<Staged>(&encode(&result)?.as_slice()).await?;
                 }
                 Ok::<(), ShellError>(())
             };
@@ -700,6 +860,5 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
         result
     };
     let result = hibana_runtime::race(trial, io.run(bus)).await;
-    io.finish(bus, result, Some("service_a_integration_tests"))
-        .await
+    io.finish(bus, result, Some("service_a_staging")).await
 }
