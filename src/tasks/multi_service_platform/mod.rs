@@ -208,7 +208,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
     let trial = async {
         bus.projected(programs.observation());
         let capture = |event| bus.capture(event);
-        let mut slab = vec![0; 512 * 1024];
+        let mut slab = vec![0; 1024 * 1024];
         let mut storage = SessionKitStorage::uninit();
         let rv = storage.init().rendezvous(&mut slab, &bus.transport)?;
         rv.observe(&capture);
@@ -419,28 +419,28 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             store.send::<StageSampled>(&()).await?;
                             continue;
                         }
-                        DeployB::LOGICAL_LABEL => {
-                            let args = decode(branch.recv::<DeployB>().await?.as_bytes())?;
+                        backend_release::Deploy::LOGICAL_LABEL => {
+                            let args = decode(branch.recv::<backend_release::Deploy>().await?.as_bytes())?;
                             let api = api_revision("service_b_api", &methods_b, 1);
                             let material = encode(&json!({"arguments":args,"inputs":installed_a,"api":api}))?;
-                            store.send::<StageBInputs>(&material.as_slice()).await?;
-                            store.recv::<StageBSampled>().await?;
+                            store.send::<backend_release::StageInputs>(&material.as_slice()).await?;
+                            store.recv::<backend_release::StageSampled>().await?;
                             continue;
                         }
-                        InspectRegistrationB::LOGICAL_LABEL => {
-                            let args = decode(branch.recv::<InspectRegistrationB>().await?)?;
+                        backend_release::InspectRegistration::LOGICAL_LABEL => {
+                            let args = decode(branch.recv::<backend_release::InspectRegistration>().await?)?;
                             let api = api_revision("service_b_api", &methods_b, 1);
                             let material = encode(&json!({"inputs":installed_a,"api":api}))?;
-                            store.send::<RegistrationBInputs>(&material.as_slice()).await?;
-                            let evidence = decode(store.recv::<DeploymentBReceipt>().await?)?;
-                            let request = store.recv::<PublishB>().await?;
+                            store.send::<backend_release::RegistrationInputs>(&material.as_slice()).await?;
+                            let evidence = decode(store.recv::<backend_release::DeploymentReceipt>().await?)?;
+                            let request = store.recv::<backend_release::Publish>().await?;
                             if decode(request.as_bytes())?["arguments"] != args {
                                 return Err(ShellError::message("8H B registration differs from the gateway request"));
                             }
                             let deployed = &evidence["deployment"];
                             let result = if publishable("service_b", &evidence, deployed) {
                                 let reply = simulator.submit(request)?;
-                                store.send::<RegistrationBSampled>(&()).await?;
+                                store.send::<backend_release::RegistrationSampled>(&()).await?;
                                 let actual = reply.await?;
                                 if !registered(&actual, deployed) {
                                     return Err(ShellError::message("8H B registration installed a different deployment"));
@@ -448,20 +448,64 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                 installed_b = actual["data"]["deployment"].as_u64();
                                 actual
                             } else {
-                                store.send::<RegistrationBSampled>(&()).await?;
+                                store.send::<backend_release::RegistrationSampled>(&()).await?;
                                 json!({"success":false,"status":"no_validated_deployment","service":"service_b"})
                             };
-                            store.send::<RegistrationBResult>(&encode(&result)?.as_slice()).await?;
+                            store.send::<backend_release::RegistrationResult>(&encode(&result)?.as_slice()).await?;
                             continue;
                         }
-                        <Closed<B_REGISTRY_CLOSED>>::LOGICAL_LABEL => {
-                            branch.recv::<Closed<B_REGISTRY_CLOSED>>().await?;
-                            store.send::<Closed<B_REGISTRY_CLOSED>>(&()).await?;
+                        <Closed<{ backend_release::REGISTRY_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ backend_release::REGISTRY_CLOSED }>>().await?;
+                            store.send::<Closed<{ backend_release::REGISTRY_CLOSED }>>(&()).await?;
                             continue;
                         }
-                        <Closed<B_STAGE_CLOSED>>::LOGICAL_LABEL => {
-                            branch.recv::<Closed<B_STAGE_CLOSED>>().await?;
-                            store.send::<Closed<B_STAGE_CLOSED>>(&()).await?;
+                        <Closed<{ backend_release::STAGE_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ backend_release::STAGE_CLOSED }>>().await?;
+                            store.send::<Closed<{ backend_release::STAGE_CLOSED }>>(&()).await?;
+                            continue;
+                        }
+                        frontend_release::Deploy::LOGICAL_LABEL => {
+                            let args = decode(branch.recv::<frontend_release::Deploy>().await?.as_bytes())?;
+                            let inputs = frontend_inputs(installed_a.as_ref(), installed_b);
+                            let material = encode(&json!({"arguments":args,"inputs":inputs}))?;
+                            store.send::<frontend_release::StageInputs>(&material.as_slice()).await?;
+                            store.recv::<frontend_release::StageSampled>().await?;
+                            continue;
+                        }
+                        frontend_release::InspectRegistration::LOGICAL_LABEL => {
+                            let args = decode(branch.recv::<frontend_release::InspectRegistration>().await?)?;
+                            let inputs = frontend_inputs(installed_a.as_ref(), installed_b);
+                            let material = encode(&json!({"inputs":inputs}))?;
+                            store.send::<frontend_release::RegistrationInputs>(&material.as_slice()).await?;
+                            let evidence = decode(store.recv::<frontend_release::DeploymentReceipt>().await?)?;
+                            let request = store.recv::<frontend_release::Publish>().await?;
+                            if decode(request.as_bytes())?["arguments"] != args {
+                                return Err(ShellError::message("8H frontend registration differs from the gateway request"));
+                            }
+                            let deployed = &evidence["deployment"];
+                            let result = if publishable("frontend_dev", &evidence, deployed) {
+                                let reply = simulator.submit(request)?;
+                                store.send::<frontend_release::RegistrationSampled>(&()).await?;
+                                let actual = reply.await?;
+                                if !registered(&actual, deployed) {
+                                    return Err(ShellError::message("8H frontend registration installed a different deployment"));
+                                }
+                                actual
+                            } else {
+                                store.send::<frontend_release::RegistrationSampled>(&()).await?;
+                                json!({"success":false,"status":"no_validated_deployment","service":"frontend_dev"})
+                            };
+                            store.send::<frontend_release::RegistrationResult>(&encode(&result)?.as_slice()).await?;
+                            continue;
+                        }
+                        <Closed<{ frontend_release::REGISTRY_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ frontend_release::REGISTRY_CLOSED }>>().await?;
+                            store.send::<Closed<{ frontend_release::REGISTRY_CLOSED }>>(&()).await?;
+                            continue;
+                        }
+                        <Closed<{ frontend_release::STAGE_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ frontend_release::STAGE_CLOSED }>>().await?;
+                            store.send::<Closed<{ frontend_release::STAGE_CLOSED }>>(&()).await?;
                             continue;
                         }
                         BuildUi::LOGICAL_LABEL => {
@@ -716,17 +760,29 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             let reply = gateway.recv::<Stored>().await?;
                             owner.send::<Defined<UI_FILE>>(&reply).await?;
                         }
-                        RegisterB::LOGICAL_LABEL => {
-                            let args = branch.recv::<RegisterB>().await?.as_bytes().to_vec();
-                            owner.send::<InspectRegistrationB>(&args.as_slice()).await?;
+                        backend_release::Register::LOGICAL_LABEL => {
+                            let args = branch.recv::<backend_release::Register>().await?.as_bytes().to_vec();
+                            owner.send::<backend_release::InspectRegistration>(&args.as_slice()).await?;
                             let material = encode(&json!({"arguments":decode(&args)?}))?;
-                            gateway.send::<PublishB>(&Arguments(material)).await?;
-                            let result = gateway.recv::<RegistrationBResult>().await?;
-                            owner.send::<RegisteredB>(&result).await?;
+                            gateway.send::<backend_release::Publish>(&Arguments(material)).await?;
+                            let result = gateway.recv::<backend_release::RegistrationResult>().await?;
+                            owner.send::<backend_release::Registered>(&result).await?;
                         }
-                        <Closed<B_REGISTRY_CLOSED>>::LOGICAL_LABEL => {
-                            branch.recv::<Closed<B_REGISTRY_CLOSED>>().await?;
-                            owner.send::<Closed<B_REGISTRY_CLOSED>>(&()).await?;
+                        <Closed<{ backend_release::REGISTRY_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ backend_release::REGISTRY_CLOSED }>>().await?;
+                            owner.send::<Closed<{ backend_release::REGISTRY_CLOSED }>>(&()).await?;
+                        }
+                        frontend_release::Register::LOGICAL_LABEL => {
+                            let args = branch.recv::<frontend_release::Register>().await?.as_bytes().to_vec();
+                            owner.send::<frontend_release::InspectRegistration>(&args.as_slice()).await?;
+                            let material = encode(&json!({"arguments":decode(&args)?}))?;
+                            gateway.send::<frontend_release::Publish>(&Arguments(material)).await?;
+                            let result = gateway.recv::<frontend_release::RegistrationResult>().await?;
+                            owner.send::<frontend_release::Registered>(&result).await?;
+                        }
+                        <Closed<{ frontend_release::REGISTRY_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ frontend_release::REGISTRY_CLOSED }>>().await?;
+                            owner.send::<Closed<{ frontend_release::REGISTRY_CLOSED }>>(&()).await?;
                         }
                         RegisterBuild::LOGICAL_LABEL => {
                             let material = branch.recv::<RegisterBuild>().await?.to_vec();
@@ -998,32 +1054,60 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             branch.recv::<Closed<TEST_LAB>>().await?;
                             continue;
                         }
-                        StageBReview::LOGICAL_LABEL => {
-                            let mut material = decode(branch.recv::<StageBReview>().await?)?;
+                        backend_release::StageReview::LOGICAL_LABEL => {
+                            let mut material = decode(branch.recv::<backend_release::StageReview>().await?)?;
                             if let Some(test) = current_test(last_b_test.as_ref(),&material) {
                                 material["test"] = json!(test);
-                                test_lab.send::<ValidatedDeployB>(&Arguments(encode(&material)?)).await?;
+                                test_lab.send::<backend_release::ValidatedDeploy>(&Arguments(encode(&material)?)).await?;
                             } else {
-                                test_lab.send::<UnvalidatedB>(&()).await?;
+                                test_lab.send::<backend_release::Unvalidated>(&()).await?;
                             }
-                            test_lab.recv::<StageBSampled>().await?;
-                            test_lab.send::<StageBSampled>(&()).await?;
+                            test_lab.recv::<backend_release::StageSampled>().await?;
+                            test_lab.send::<backend_release::StageSampled>(&()).await?;
                             continue;
                         }
-                        RegistrationBSubject::LOGICAL_LABEL => {
-                            let mut material = decode(branch.recv::<RegistrationBSubject>().await?)?;
+                        backend_release::RegistrationSubject::LOGICAL_LABEL => {
+                            let mut material = decode(branch.recv::<backend_release::RegistrationSubject>().await?)?;
                             material["test"] = json!(current_test(last_b_test.as_ref(),&material));
-                            test_lab.send::<RegistrationBTest>(&encode(&material)?.as_slice()).await?;
+                            test_lab.send::<backend_release::RegistrationTest>(&encode(&material)?.as_slice()).await?;
                             continue;
                         }
-                        <Closed<B_REGISTRY_CLOSED>>::LOGICAL_LABEL => {
-                            branch.recv::<Closed<B_REGISTRY_CLOSED>>().await?;
-                            test_lab.send::<Closed<B_REGISTRY_CLOSED>>(&()).await?;
+                        <Closed<{ backend_release::REGISTRY_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ backend_release::REGISTRY_CLOSED }>>().await?;
+                            test_lab.send::<Closed<{ backend_release::REGISTRY_CLOSED }>>(&()).await?;
                             continue;
                         }
-                        <Closed<B_STAGE_CLOSED>>::LOGICAL_LABEL => {
-                            branch.recv::<Closed<B_STAGE_CLOSED>>().await?;
-                            test_lab.send::<Closed<B_STAGE_CLOSED>>(&()).await?;
+                        <Closed<{ backend_release::STAGE_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ backend_release::STAGE_CLOSED }>>().await?;
+                            test_lab.send::<Closed<{ backend_release::STAGE_CLOSED }>>(&()).await?;
+                            continue;
+                        }
+                        frontend_release::StageReview::LOGICAL_LABEL => {
+                            let mut material = decode(branch.recv::<frontend_release::StageReview>().await?)?;
+                            if let Some(test) = current_test(last_ui_test.as_ref(),&material) {
+                                material["test"] = json!(test);
+                                test_lab.send::<frontend_release::ValidatedDeploy>(&Arguments(encode(&material)?)).await?;
+                            } else {
+                                test_lab.send::<frontend_release::Unvalidated>(&()).await?;
+                            }
+                            test_lab.recv::<frontend_release::StageSampled>().await?;
+                            test_lab.send::<frontend_release::StageSampled>(&()).await?;
+                            continue;
+                        }
+                        frontend_release::RegistrationSubject::LOGICAL_LABEL => {
+                            let mut material = decode(branch.recv::<frontend_release::RegistrationSubject>().await?)?;
+                            material["test"] = json!(current_test(last_ui_test.as_ref(),&material));
+                            test_lab.send::<frontend_release::RegistrationTest>(&encode(&material)?.as_slice()).await?;
+                            continue;
+                        }
+                        <Closed<{ frontend_release::REGISTRY_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ frontend_release::REGISTRY_CLOSED }>>().await?;
+                            test_lab.send::<Closed<{ frontend_release::REGISTRY_CLOSED }>>(&()).await?;
+                            continue;
+                        }
+                        <Closed<{ frontend_release::STAGE_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ frontend_release::STAGE_CLOSED }>>().await?;
+                            test_lab.send::<Closed<{ frontend_release::STAGE_CLOSED }>>(&()).await?;
                             continue;
                         }
                         DeployReview::LOGICAL_LABEL => {
@@ -1065,24 +1149,29 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 }
                 Ok::<(), ShellError>(())
             };
-            async { file_metadata::run(&mut stage_data, stage_env, [STAGE_FILES[0],STAGE_FILES[1],STAGE_FILES[3],STAGE_FILES[4]]).await };
-            async { file_metadata::run(&mut registry_data, registry_file, [STAGE_FILES[2],STAGE_FILES[5]]).await };
+            async { file_metadata::run(&mut stage_data, stage_env, [STAGE_FILES[0],STAGE_FILES[1],STAGE_FILES[3],STAGE_FILES[4],STAGE_FILES[6],STAGE_FILES[7]]).await };
+            async { file_metadata::run(&mut registry_data, registry_file, [STAGE_FILES[2],STAGE_FILES[5],STAGE_FILES[8]]).await };
             async { private_io::run(&mut ops_io, PrivateFs::new(ops_terminal, bus, &STAGE_FILES)).await };
             async {
                 let stage_env = ops_vm.recv::<Loan<STAGING_ENV>>().await?;
                 let registry_file = ops_vm.recv::<Loan<REGISTRY_FILE>>().await?;
                 let [mut deploy, mut staged, mut rollback, mut rolled] = [();4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
                 let [mut deploy_b, mut staged_b, mut rollback_b, mut rolled_b] = [();4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let [mut deploy_ui, mut staged_ui, mut rollback_ui, mut rolled_ui] = [();4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
                 let stage = ChoreoFsFile::new(STAGE_FILES[0], stage_env)
                     .write_as::<Deploy>(&mut deploy).read_as::<Staged>(&mut staged)
                     .file(STAGE_FILES[1])?.write_as::<Rollback>(&mut rollback).read_as::<RolledBack>(&mut rolled)
-                    .file(STAGE_FILES[3])?.write_as::<DeployB>(&mut deploy_b).read_as::<StagedB>(&mut staged_b)
-                    .file(STAGE_FILES[4])?.write_as::<RollbackB>(&mut rollback_b).read_as::<RolledBackB>(&mut rolled_b);
+                    .file(STAGE_FILES[3])?.write_as::<backend_release::Deploy>(&mut deploy_b).read_as::<backend_release::Staged>(&mut staged_b)
+                    .file(STAGE_FILES[4])?.write_as::<backend_release::Rollback>(&mut rollback_b).read_as::<backend_release::RolledBack>(&mut rolled_b)
+                    .file(STAGE_FILES[6])?.write_as::<frontend_release::Deploy>(&mut deploy_ui).read_as::<frontend_release::Staged>(&mut staged_ui)
+                    .file(STAGE_FILES[7])?.write_as::<frontend_release::Rollback>(&mut rollback_ui).read_as::<frontend_release::RolledBack>(&mut rolled_ui);
                 let [mut register,mut registered] = [();2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
                 let [mut register_b, mut registered_b] = [();2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let [mut register_ui, mut registered_ui] = [();2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
                 let registry = ChoreoFsFile::new(STAGE_FILES[2],registry_file)
                     .write_as::<Register>(&mut register).read_as::<Registered>(&mut registered)
-                    .file(STAGE_FILES[5])?.write_as::<RegisterB>(&mut register_b).read_as::<RegisteredB>(&mut registered_b);
+                    .file(STAGE_FILES[5])?.write_as::<backend_release::Register>(&mut register_b).read_as::<backend_release::Registered>(&mut registered_b)
+                    .file(STAGE_FILES[8])?.write_as::<frontend_release::Register>(&mut register_ui).read_as::<frontend_release::Registered>(&mut registered_ui);
                 let files = ChoreoFsFiles::new(ops_vm).file(stage)?.file(registry)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -1092,13 +1181,15 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 let (mut vm,(registry,(stage,()))) = files.into_parts();
                 let mut registry = registry.into_endpoint();
                 registry.send::<Closed<REGISTRY_FILE>>(&()).await?;
-                registry.send::<Closed<B_REGISTRY_CLOSED>>(&()).await?;
+                registry.send::<Closed<{ backend_release::REGISTRY_CLOSED }>>(&()).await?;
+                registry.send::<Closed<{ frontend_release::REGISTRY_CLOSED }>>(&()).await?;
                 registry.send::<FileExit>(&status).await?;
                 let mut stage = stage.into_endpoint();
                 async {
-                    let [mut deploy,mut deploy_b,mut rollback,mut metadata] = stage.par()?;
+                    let [mut deploy,mut deploy_b,mut deploy_ui,mut rollback,mut metadata] = stage.par()?;
                     async { deploy.send::<Closed<STAGING_SERVICE>>(&()).await?; };
-                    async { deploy_b.send::<Closed<B_STAGE_CLOSED>>(&()).await?; };
+                    async { deploy_b.send::<Closed<{ backend_release::STAGE_CLOSED }>>(&()).await?; };
+                    async { deploy_ui.send::<Closed<{ frontend_release::STAGE_CLOSED }>>(&()).await?; };
                     async { rollback.send::<Closed<STAGING_ENV>>(&()).await?; };
                     async { metadata.send::<FileExit>(&status).await?; };
                     Ok::<(),ShellError>(())
@@ -1111,18 +1202,19 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             async {
                 let mut last_stage: Option<Value> = None;
                 let mut last_b_stage: Option<Value> = None;
+                let mut last_ui_stage: Option<Value> = None;
                 loop {
                     let branch = stage.offer().await?;
                     let result = match branch.label() {
-                        ValidatedDeployB::LOGICAL_LABEL => {
-                            let request = branch.recv::<ValidatedDeployB>().await?;
+                        backend_release::ValidatedDeploy::LOGICAL_LABEL => {
+                            let request = branch.recv::<backend_release::ValidatedDeploy>().await?;
                             let material = decode(request.as_bytes())?;
                             let result = if let Some(status) = stage_refusal(last_b_stage.as_ref(), &material["subject"]["build"]) {
-                                stage.send::<StageBSampled>(&()).await?;
+                                stage.send::<backend_release::StageSampled>(&()).await?;
                                 json!({"success":false,"status":status,"service":"service_b"})
                             } else {
                                 let reply = simulator.submit(request)?;
-                                stage.send::<StageBSampled>(&()).await?;
+                                stage.send::<backend_release::StageSampled>(&()).await?;
                                 let actual = reply.await?;
                                 if !matches_validation(&actual,&material) {
                                     return Err(ShellError::message("8H B staging used different validation evidence"));
@@ -1130,18 +1222,18 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                 last_b_stage = Some(actual.clone());
                                 actual
                             };
-                            stage.send::<StagedB>(&encode(&result)?.as_slice()).await?;
+                            stage.send::<backend_release::Staged>(&encode(&result)?.as_slice()).await?;
                             continue;
                         }
-                        UnvalidatedB::LOGICAL_LABEL => {
-                            branch.recv::<UnvalidatedB>().await?;
-                            stage.send::<StageBSampled>(&()).await?;
+                        backend_release::Unvalidated::LOGICAL_LABEL => {
+                            branch.recv::<backend_release::Unvalidated>().await?;
+                            stage.send::<backend_release::StageSampled>(&()).await?;
                             let result = encode(&json!({"success":false,"status":"unvalidated","service":"service_b"}))?;
-                            stage.send::<StagedB>(&result.as_slice()).await?;
+                            stage.send::<backend_release::Staged>(&result.as_slice()).await?;
                             continue;
                         }
-                        RollbackB::LOGICAL_LABEL => {
-                            let request = branch.recv::<RollbackB>().await?;
+                        backend_release::Rollback::LOGICAL_LABEL => {
+                            let request = branch.recv::<backend_release::Rollback>().await?;
                             let result = if let Some(failed) = last_b_stage.as_ref().filter(|r| r["data"]["status"] == "deploy_failed") {
                                 let actual = simulator.apply(request).await?;
                                 if actual["success"] != true || actual["data"]["service"] != "service_b"
@@ -1153,21 +1245,77 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             } else {
                                 json!({"success":false,"status":"no_failed_deployment","service":"service_b"})
                             };
-                            stage.send::<RolledBackB>(&encode(&result)?.as_slice()).await?;
+                            stage.send::<backend_release::RolledBack>(&encode(&result)?.as_slice()).await?;
                             continue;
                         }
-                        RegistrationBTest::LOGICAL_LABEL => {
-                            let mut evidence = decode(branch.recv::<RegistrationBTest>().await?)?;
+                        backend_release::RegistrationTest::LOGICAL_LABEL => {
+                            let mut evidence = decode(branch.recv::<backend_release::RegistrationTest>().await?)?;
                             evidence["deployment"] = json!(last_b_stage);
-                            stage.send::<DeploymentBReceipt>(&encode(&evidence)?.as_slice()).await?;
+                            stage.send::<backend_release::DeploymentReceipt>(&encode(&evidence)?.as_slice()).await?;
                             continue;
                         }
-                        <Closed<B_REGISTRY_CLOSED>>::LOGICAL_LABEL => {
-                            branch.recv::<Closed<B_REGISTRY_CLOSED>>().await?;
+                        <Closed<{ backend_release::REGISTRY_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ backend_release::REGISTRY_CLOSED }>>().await?;
                             continue;
                         }
-                        <Closed<B_STAGE_CLOSED>>::LOGICAL_LABEL => {
-                            branch.recv::<Closed<B_STAGE_CLOSED>>().await?;
+                        <Closed<{ backend_release::STAGE_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ backend_release::STAGE_CLOSED }>>().await?;
+                            continue;
+                        }
+                        frontend_release::ValidatedDeploy::LOGICAL_LABEL => {
+                            let request = branch.recv::<frontend_release::ValidatedDeploy>().await?;
+                            let material = decode(request.as_bytes())?;
+                            let result = if let Some(status) = stage_refusal(last_ui_stage.as_ref(), &material["subject"]["build"]) {
+                                stage.send::<frontend_release::StageSampled>(&()).await?;
+                                json!({"success":false,"status":status,"service":"frontend_dev"})
+                            } else {
+                                let reply = simulator.submit(request)?;
+                                stage.send::<frontend_release::StageSampled>(&()).await?;
+                                let actual = reply.await?;
+                                if !matches_validation(&actual,&material) {
+                                    return Err(ShellError::message("8H frontend staging used different validation evidence"));
+                                }
+                                last_ui_stage = Some(actual.clone());
+                                actual
+                            };
+                            stage.send::<frontend_release::Staged>(&encode(&result)?.as_slice()).await?;
+                            continue;
+                        }
+                        frontend_release::Unvalidated::LOGICAL_LABEL => {
+                            branch.recv::<frontend_release::Unvalidated>().await?;
+                            stage.send::<frontend_release::StageSampled>(&()).await?;
+                            let result = encode(&json!({"success":false,"status":"unvalidated","service":"frontend_dev"}))?;
+                            stage.send::<frontend_release::Staged>(&result.as_slice()).await?;
+                            continue;
+                        }
+                        frontend_release::Rollback::LOGICAL_LABEL => {
+                            let request = branch.recv::<frontend_release::Rollback>().await?;
+                            let result = if let Some(failed) = last_ui_stage.as_ref().filter(|r| r["data"]["status"] == "deploy_failed") {
+                                let actual = simulator.apply(request).await?;
+                                if actual["success"] != true || actual["data"]["service"] != "frontend_dev"
+                                    || actual["data"]["deployment"] != failed["data"]["receipt"] {
+                                    return Err(ShellError::message("8H frontend rollback removed a different deployment"));
+                                }
+                                last_ui_stage = Some(actual.clone());
+                                actual
+                            } else {
+                                json!({"success":false,"status":"no_failed_deployment","service":"frontend_dev"})
+                            };
+                            stage.send::<frontend_release::RolledBack>(&encode(&result)?.as_slice()).await?;
+                            continue;
+                        }
+                        frontend_release::RegistrationTest::LOGICAL_LABEL => {
+                            let mut evidence = decode(branch.recv::<frontend_release::RegistrationTest>().await?)?;
+                            evidence["deployment"] = json!(last_ui_stage);
+                            stage.send::<frontend_release::DeploymentReceipt>(&encode(&evidence)?.as_slice()).await?;
+                            continue;
+                        }
+                        <Closed<{ frontend_release::REGISTRY_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ frontend_release::REGISTRY_CLOSED }>>().await?;
+                            continue;
+                        }
+                        <Closed<{ frontend_release::STAGE_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ frontend_release::STAGE_CLOSED }>>().await?;
                             continue;
                         }
                         ValidatedDeploy::LOGICAL_LABEL => {
@@ -1288,33 +1436,33 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             builder_b.send::<ReviewedB>(&bytes.as_slice()).await?;
                             continue;
                         }
-                        StageBInputs::LOGICAL_LABEL => {
-                            let material = decode(branch.recv::<StageBInputs>().await?)?;
+                        backend_release::StageInputs::LOGICAL_LABEL => {
+                            let material = decode(branch.recv::<backend_release::StageInputs>().await?)?;
                             let subject = dependent_subject(last_build.as_ref(), &material["inputs"], &material["api"]);
                             let review = subject.as_ref().and_then(|s| approved_review(last_review.as_ref(), s));
                             let validation = encode(&json!({"arguments":material["arguments"],"subject":subject,"review":review}))?;
-                            builder_b.send::<StageBReview>(&validation.as_slice()).await?;
-                            builder_b.recv::<StageBSampled>().await?;
-                            builder_b.send::<StageBSampled>(&()).await?;
+                            builder_b.send::<backend_release::StageReview>(&validation.as_slice()).await?;
+                            builder_b.recv::<backend_release::StageSampled>().await?;
+                            builder_b.send::<backend_release::StageSampled>(&()).await?;
                             continue;
                         }
-                        RegistrationBInputs::LOGICAL_LABEL => {
-                            let material = decode(branch.recv::<RegistrationBInputs>().await?)?;
+                        backend_release::RegistrationInputs::LOGICAL_LABEL => {
+                            let material = decode(branch.recv::<backend_release::RegistrationInputs>().await?)?;
                             let subject = dependent_subject(last_build.as_ref(), &material["inputs"], &material["api"]);
                             let review = subject.as_ref().and_then(|s| approved_review(last_review.as_ref(), s));
                             let data = encode(&json!({"subject":subject,"review":review}))?;
-                            builder_b.send::<RegistrationBSubject>(&data.as_slice()).await?;
-                            builder_b.recv::<RegistrationBSampled>().await?;
+                            builder_b.send::<backend_release::RegistrationSubject>(&data.as_slice()).await?;
+                            builder_b.recv::<backend_release::RegistrationSampled>().await?;
                             continue;
                         }
-                        <Closed<B_REGISTRY_CLOSED>>::LOGICAL_LABEL => {
-                            branch.recv::<Closed<B_REGISTRY_CLOSED>>().await?;
-                            builder_b.send::<Closed<B_REGISTRY_CLOSED>>(&()).await?;
+                        <Closed<{ backend_release::REGISTRY_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ backend_release::REGISTRY_CLOSED }>>().await?;
+                            builder_b.send::<Closed<{ backend_release::REGISTRY_CLOSED }>>(&()).await?;
                             continue;
                         }
-                        <Closed<B_STAGE_CLOSED>>::LOGICAL_LABEL => {
-                            branch.recv::<Closed<B_STAGE_CLOSED>>().await?;
-                            builder_b.send::<Closed<B_STAGE_CLOSED>>(&()).await?;
+                        <Closed<{ backend_release::STAGE_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ backend_release::STAGE_CLOSED }>>().await?;
+                            builder_b.send::<Closed<{ backend_release::STAGE_CLOSED }>>(&()).await?;
                             continue;
                         }
                         TestBInputs::LOGICAL_LABEL => {
@@ -1365,6 +1513,35 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 loop {
                     let branch = builder_ui.offer().await?;
                     let result = match branch.label() {
+                        frontend_release::StageInputs::LOGICAL_LABEL => {
+                            let material = decode(branch.recv::<frontend_release::StageInputs>().await?)?;
+                            let subject = frontend_subject(last_build.as_ref(), &material["inputs"]);
+                            let review = subject.as_ref().and_then(|s| approved_review(last_review.as_ref(), s));
+                            let validation = encode(&json!({"arguments":material["arguments"],"subject":subject,"review":review}))?;
+                            builder_ui.send::<frontend_release::StageReview>(&validation.as_slice()).await?;
+                            builder_ui.recv::<frontend_release::StageSampled>().await?;
+                            builder_ui.send::<frontend_release::StageSampled>(&()).await?;
+                            continue;
+                        }
+                        frontend_release::RegistrationInputs::LOGICAL_LABEL => {
+                            let material = decode(branch.recv::<frontend_release::RegistrationInputs>().await?)?;
+                            let subject = frontend_subject(last_build.as_ref(), &material["inputs"]);
+                            let review = subject.as_ref().and_then(|s| approved_review(last_review.as_ref(), s));
+                            let data = encode(&json!({"subject":subject,"review":review}))?;
+                            builder_ui.send::<frontend_release::RegistrationSubject>(&data.as_slice()).await?;
+                            builder_ui.recv::<frontend_release::RegistrationSampled>().await?;
+                            continue;
+                        }
+                        <Closed<{ frontend_release::REGISTRY_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ frontend_release::REGISTRY_CLOSED }>>().await?;
+                            builder_ui.send::<Closed<{ frontend_release::REGISTRY_CLOSED }>>(&()).await?;
+                            continue;
+                        }
+                        <Closed<{ frontend_release::STAGE_CLOSED }>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<{ frontend_release::STAGE_CLOSED }>>().await?;
+                            builder_ui.send::<Closed<{ frontend_release::STAGE_CLOSED }>>(&()).await?;
+                            continue;
+                        }
                         VersionedUi::LOGICAL_LABEL => {
                             let request = branch.recv::<VersionedUi>().await?;
                             let material = decode(request.as_bytes())?;
@@ -1650,6 +1827,5 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
         result
     };
     let result = hibana_runtime::race(trial, io.run(bus)).await;
-    io.finish(bus, result, Some("backend_releases_and_frontend_tests"))
-        .await
+    io.finish(bus, result, Some("platform_releases")).await
 }

@@ -123,7 +123,8 @@ impl<const ROLE: u8, const SERVICE: u8> WirePayload for Arguments<ROLE, SERVICE>
             let valid = args.as_object().is_some_and(|m| m.len() == 1)
                 && args["service_name"] == service
                 && (ROLE == REGISTRY_FILE
-                    || (SERVICE == B_FILE && value.as_object().is_some_and(|m| m.len() == 1))
+                    || (matches!(SERVICE, B_FILE | UI_FILE)
+                        && value.as_object().is_some_and(|m| m.len() == 1))
                     || (SERVICE == A_FILE
                         && value.as_object().is_some_and(|m| m.len() == 3)
                         && ["build", "schema"].iter().all(|k| {
@@ -327,27 +328,131 @@ pub(super) type TestBUnavailable<'a> = g::Msg<98, &'a [u8]>;
 pub(super) type TestBSampled = g::Msg<99, ()>;
 pub(super) type TestedB<'a> = g::Msg<100, &'a [u8]>;
 
-pub(super) type DeployB = g::Msg<101, Arguments<STAGING_ENV, B_FILE>>;
-pub(super) type StageBInputs<'a> = g::Msg<102, &'a [u8]>;
-pub(super) type StageBReview<'a> = g::Msg<103, &'a [u8]>;
-pub(super) type ValidatedDeployB = g::Msg<104, Arguments<STAGING_SERVICE, B_FILE>>;
-pub(super) type UnvalidatedB = g::Msg<105, ()>;
-pub(super) type StageBSampled = g::Msg<106, ()>;
-pub(super) type StagedB<'a> = g::Msg<107, &'a [u8]>;
-pub(super) type RollbackB = g::Msg<108, Arguments<OPS_VM, B_FILE>>;
-pub(super) type RolledBackB<'a> = g::Msg<109, &'a [u8]>;
-pub(super) type RegisterB = g::Msg<110, Arguments<REGISTRY_FILE, B_FILE>>;
-pub(super) type InspectRegistrationB<'a> = g::Msg<111, &'a [u8]>;
-pub(super) type RegistrationBInputs<'a> = g::Msg<112, &'a [u8]>;
-pub(super) type RegistrationBSubject<'a> = g::Msg<113, &'a [u8]>;
-pub(super) type RegistrationBTest<'a> = g::Msg<114, &'a [u8]>;
-pub(super) type DeploymentBReceipt<'a> = g::Msg<115, &'a [u8]>;
-pub(super) type PublishB = g::Msg<116, Arguments<API_GATEWAY, B_FILE>>;
-pub(super) type RegistrationBSampled = g::Msg<117, ()>;
-pub(super) type RegistrationBResult<'a> = g::Msg<118, &'a [u8]>;
-pub(super) type RegisteredB<'a> = g::Msg<119, &'a [u8]>;
-pub(super) const B_STAGE_CLOSED: u8 = 120;
-pub(super) const B_REGISTRY_CLOSED: u8 = 121;
+// B and the frontend use the same staging and registration choreography.
+// The builder role, file contract and public operation labels distinguish the two.
+macro_rules! service_release {
+    ($module:ident, $builder:ident, $file:ident, $base:literal) => {
+        pub(super) mod $module {
+            use super::*;
+            const BASE: u8 = $base;
+            pub(crate) type Deploy = g::Msg<BASE, Arguments<STAGING_ENV, $file>>;
+            pub(crate) type StageInputs<'a> = g::Msg<{ BASE + 1 }, &'a [u8]>;
+            pub(crate) type StageReview<'a> = g::Msg<{ BASE + 2 }, &'a [u8]>;
+            pub(crate) type ValidatedDeploy = g::Msg<{ BASE + 3 }, Arguments<STAGING_SERVICE, $file>>;
+            pub(crate) type Unvalidated = g::Msg<{ BASE + 4 }, ()>;
+            pub(crate) type StageSampled = g::Msg<{ BASE + 5 }, ()>;
+            pub(crate) type Staged<'a> = g::Msg<{ BASE + 6 }, &'a [u8]>;
+            pub(crate) type Rollback = g::Msg<{ BASE + 7 }, Arguments<OPS_VM, $file>>;
+            pub(crate) type RolledBack<'a> = g::Msg<{ BASE + 8 }, &'a [u8]>;
+            pub(crate) type Register = g::Msg<{ BASE + 9 }, Arguments<REGISTRY_FILE, $file>>;
+            pub(crate) type InspectRegistration<'a> = g::Msg<{ BASE + 10 }, &'a [u8]>;
+            pub(crate) type RegistrationInputs<'a> = g::Msg<{ BASE + 11 }, &'a [u8]>;
+            pub(crate) type RegistrationSubject<'a> = g::Msg<{ BASE + 12 }, &'a [u8]>;
+            pub(crate) type RegistrationTest<'a> = g::Msg<{ BASE + 13 }, &'a [u8]>;
+            pub(crate) type DeploymentReceipt<'a> = g::Msg<{ BASE + 14 }, &'a [u8]>;
+            pub(crate) type Publish = g::Msg<{ BASE + 15 }, Arguments<API_GATEWAY, $file>>;
+            pub(crate) type RegistrationSampled = g::Msg<{ BASE + 16 }, ()>;
+            pub(crate) type RegistrationResult<'a> = g::Msg<{ BASE + 17 }, &'a [u8]>;
+            pub(crate) type Registered<'a> = g::Msg<{ BASE + 18 }, &'a [u8]>;
+            pub(crate) const STAGE_CLOSED: u8 = BASE + 19;
+            pub(crate) const REGISTRY_CLOSED: u8 = BASE + 20;
+
+            pub(crate) fn deployment() -> impl Projectable {
+                let deploy = g::seq(
+                    g::send::<STAGING_ENV, API_STORE, Deploy>(),
+                    g::seq(
+                        g::send::<API_STORE, $builder, StageInputs>(),
+                        g::seq(
+                            g::send::<$builder, TEST_LAB, StageReview>(),
+                            g::seq(
+                                g::route(
+                                    g::send::<TEST_LAB, STAGING_SERVICE, ValidatedDeploy>(),
+                                    g::send::<TEST_LAB, STAGING_SERVICE, Unvalidated>(),
+                                ),
+                                g::par(
+                                    g::seq(
+                                        g::send::<STAGING_SERVICE, TEST_LAB, StageSampled>(),
+                                        g::seq(
+                                            g::send::<TEST_LAB, $builder, StageSampled>(),
+                                            g::send::<$builder, API_STORE, StageSampled>(),
+                                        ),
+                                    ),
+                                    g::send::<STAGING_SERVICE, STAGING_ENV, Staged>(),
+                                ),
+                            ),
+                        ),
+                    ),
+                );
+                let end = g::seq(
+                    g::send::<STAGING_ENV, API_STORE, Closed<STAGE_CLOSED>>(),
+                    g::seq(
+                        g::send::<API_STORE, $builder, Closed<STAGE_CLOSED>>(),
+                        g::seq(
+                            g::send::<$builder, TEST_LAB, Closed<STAGE_CLOSED>>(),
+                            g::send::<TEST_LAB, STAGING_SERVICE, Closed<STAGE_CLOSED>>(),
+                        ),
+                    ),
+                );
+                g::route(g::seq(deploy.roll(), end), end)
+            }
+
+            pub(crate) fn rollback() -> impl Projectable {
+                g::seq(
+                    g::send::<STAGING_ENV, STAGING_SERVICE, Rollback>(),
+                    g::send::<STAGING_SERVICE, STAGING_ENV, RolledBack>(),
+                )
+            }
+
+            pub(crate) fn registration() -> impl Projectable {
+                let register = g::seq(
+                    g::send::<REGISTRY_FILE, GATEWAY_OWNER, Register>(),
+                    g::seq(
+                        g::send::<GATEWAY_OWNER, API_STORE, InspectRegistration>(),
+                        g::seq(
+                            g::send::<API_STORE, $builder, RegistrationInputs>(),
+                            g::seq(
+                                g::send::<$builder, TEST_LAB, RegistrationSubject>(),
+                                g::seq(
+                                    g::send::<TEST_LAB, STAGING_SERVICE, RegistrationTest>(),
+                                    g::seq(
+                                        g::seq(
+                                            g::send::<STAGING_SERVICE, API_STORE, DeploymentReceipt>(),
+                                            g::send::<API_GATEWAY, API_STORE, Publish>(),
+                                        ),
+                                        g::par(
+                                            g::send::<API_STORE, $builder, RegistrationSampled>(),
+                                            g::seq(
+                                                g::send::<API_STORE, API_GATEWAY, RegistrationResult>(),
+                                                g::send::<GATEWAY_OWNER, REGISTRY_FILE, Registered>(),
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                );
+                let end = g::seq(
+                    g::send::<REGISTRY_FILE, GATEWAY_OWNER, Closed<REGISTRY_CLOSED>>(),
+                    g::seq(
+                        g::send::<GATEWAY_OWNER, API_STORE, Closed<REGISTRY_CLOSED>>(),
+                        g::seq(
+                            g::send::<API_STORE, $builder, Closed<REGISTRY_CLOSED>>(),
+                            g::seq(
+                                g::send::<$builder, TEST_LAB, Closed<REGISTRY_CLOSED>>(),
+                                g::send::<TEST_LAB, STAGING_SERVICE, Closed<REGISTRY_CLOSED>>(),
+                            ),
+                        ),
+                    ),
+                );
+                g::route(g::seq(register.roll(), end), end)
+            }
+        }
+    };
+}
+service_release!(backend_release, BUILDER_B, B_FILE, 101);
+service_release!(frontend_release, BUILDER_UI, UI_FILE, 145);
+
 pub(super) type BuildUi = g::Msg<122, Arguments<UI_FILE>>;
 pub(super) type VersionedUi = g::Msg<123, Arguments<BUILDER_UI>>;
 pub(super) type MissingUiInputs = g::Msg<124, ()>;
@@ -505,13 +610,16 @@ pub(super) const B_FILES: [ChoreoFsObject<'static>; 2] = [
     operation(b"service/define_api", 4),
     operation(b"service/implement_backend", 5),
 ];
-pub(super) const STAGE_FILES: [ChoreoFsObject<'static>; 6] = [
+pub(super) const STAGE_FILES: [ChoreoFsObject<'static>; 9] = [
     operation(b"service/deploy_service/service_a", 4),
     operation(b"service/rollback_service/service_a", 5),
     operation(b"service/register_service/service_a", 6),
     operation(b"service/deploy_service/service_b", 7),
     operation(b"service/rollback_service/service_b", 8),
     operation(b"service/register_service/service_b", 9),
+    operation(b"service/deploy_service/frontend_dev", 10),
+    operation(b"service/rollback_service/frontend_dev", 11),
+    operation(b"service/register_service/frontend_dev", 12),
 ];
 
 pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 4] = [
@@ -798,92 +906,13 @@ pub(super) fn global() -> impl Projectable {
             ),
         ),
     );
-    let deploy_b = g::seq(
-        g::send::<STAGING_ENV, API_STORE, DeployB>(),
-        g::seq(
-            g::send::<API_STORE, BUILDER_B, StageBInputs>(),
-            g::seq(
-                g::send::<BUILDER_B, TEST_LAB, StageBReview>(),
-                g::seq(
-                    g::route(
-                        g::send::<TEST_LAB, STAGING_SERVICE, ValidatedDeployB>(),
-                        g::send::<TEST_LAB, STAGING_SERVICE, UnvalidatedB>(),
-                    ),
-                    g::par(
-                        g::seq(
-                            g::send::<STAGING_SERVICE, TEST_LAB, StageBSampled>(),
-                            g::seq(
-                                g::send::<TEST_LAB, BUILDER_B, StageBSampled>(),
-                                g::send::<BUILDER_B, API_STORE, StageBSampled>(),
-                            ),
-                        ),
-                        g::send::<STAGING_SERVICE, STAGING_ENV, StagedB>(),
-                    ),
-                ),
-            ),
-        ),
-    );
-    let stage_b_end = g::seq(
-        g::send::<STAGING_ENV, API_STORE, Closed<B_STAGE_CLOSED>>(),
-        g::seq(
-            g::send::<API_STORE, BUILDER_B, Closed<B_STAGE_CLOSED>>(),
-            g::seq(
-                g::send::<BUILDER_B, TEST_LAB, Closed<B_STAGE_CLOSED>>(),
-                g::send::<TEST_LAB, STAGING_SERVICE, Closed<B_STAGE_CLOSED>>(),
-            ),
-        ),
-    );
     let rollback_a = g::seq(
         g::send::<STAGING_ENV, STAGING_SERVICE, Rollback>(),
         g::send::<STAGING_SERVICE, STAGING_ENV, RolledBack>(),
     );
     let rollback = g::route(
         rollback_a,
-        g::seq(
-            g::send::<STAGING_ENV, STAGING_SERVICE, RollbackB>(),
-            g::send::<STAGING_SERVICE, STAGING_ENV, RolledBackB>(),
-        ),
-    );
-    let register_b = g::seq(
-        g::send::<REGISTRY_FILE, GATEWAY_OWNER, RegisterB>(),
-        g::seq(
-            g::send::<GATEWAY_OWNER, API_STORE, InspectRegistrationB>(),
-            g::seq(
-                g::send::<API_STORE, BUILDER_B, RegistrationBInputs>(),
-                g::seq(
-                    g::send::<BUILDER_B, TEST_LAB, RegistrationBSubject>(),
-                    g::seq(
-                        g::send::<TEST_LAB, STAGING_SERVICE, RegistrationBTest>(),
-                        g::seq(
-                            g::seq(
-                                g::send::<STAGING_SERVICE, API_STORE, DeploymentBReceipt>(),
-                                g::send::<API_GATEWAY, API_STORE, PublishB>(),
-                            ),
-                            g::par(
-                                g::send::<API_STORE, BUILDER_B, RegistrationBSampled>(),
-                                g::seq(
-                                    g::send::<API_STORE, API_GATEWAY, RegistrationBResult>(),
-                                    g::send::<GATEWAY_OWNER, REGISTRY_FILE, RegisteredB>(),
-                                ),
-                            ),
-                        ),
-                    ),
-                ),
-            ),
-        ),
-    );
-    let register_b_end = g::seq(
-        g::send::<REGISTRY_FILE, GATEWAY_OWNER, Closed<B_REGISTRY_CLOSED>>(),
-        g::seq(
-            g::send::<GATEWAY_OWNER, API_STORE, Closed<B_REGISTRY_CLOSED>>(),
-            g::seq(
-                g::send::<API_STORE, BUILDER_B, Closed<B_REGISTRY_CLOSED>>(),
-                g::seq(
-                    g::send::<BUILDER_B, TEST_LAB, Closed<B_REGISTRY_CLOSED>>(),
-                    g::send::<TEST_LAB, STAGING_SERVICE, Closed<B_REGISTRY_CLOSED>>(),
-                ),
-            ),
-        ),
+        g::route(backend_release::rollback(), frontend_release::rollback()),
     );
     let register = g::seq(
         g::send::<REGISTRY_FILE, BUILDER_A, Register>(),
@@ -930,7 +959,10 @@ pub(super) fn global() -> impl Projectable {
     let registry = g::par(
         g::par(
             g::route(g::seq(register.roll(), register_end), register_end),
-            g::route(g::seq(register_b.roll(), register_b_end), register_b_end),
+            g::par(
+                backend_release::registration(),
+                frontend_release::registration(),
+            ),
         ),
         g::route(
             g::seq(
@@ -956,7 +988,10 @@ pub(super) fn global() -> impl Projectable {
         g::par(
             g::par(
                 g::route(g::seq(deploy.roll(), stage_end), stage_end),
-                g::route(g::seq(deploy_b.roll(), stage_b_end), stage_b_end),
+                g::par(
+                    backend_release::deployment(),
+                    frontend_release::deployment(),
+                ),
             ),
             g::route(g::seq(rollback.roll(), rollback_end), rollback_end),
         ),

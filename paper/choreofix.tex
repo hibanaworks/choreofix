@@ -594,19 +594,22 @@ trials, EPF checked 105,435 observations and the common simulator recorded
 204 effects with zero violations. We matched four B deployments, three
 registrations and one rollback to the corresponding Endpoint receives and
 shell replies. Sixteen further B requests produced no release effect.
-Frontend release, failure notifications and full-task live qualification
-remain open. See \path{analysis/8h-backend-releases.json}.
+The corresponding receipts are in \path{analysis/8h-backend-releases.json}.
 
-The 8H tester could start a full-platform integration test while the reviewer
-was inspecting UI build 20. The developer finished build 23 before either
-validation returned. The test result named build 20 and carried no approval.
-A later test of build 39 returned its completed approval, receipt 40. Across
-nineteen scripted Wasm trials, we matched five UI builds, three reviews and
-four integration tests to the corresponding Endpoint receives, simulator
-effects and shell replies. The trials recorded 216 simulator effects and
-111,016 EPF observations. Frontend release, failure notifications and live 8H
-qualification remain open. See \path{analysis/8h-frontend-integration.json}
-and \path{analysis/8h-frontend-build-review.json}.
+The UI developer could rebuild while a reviewer and a tester were both
+examining an earlier build. The test returned the revision that it had
+started on. On the release executable, one scripted seven-shell trial
+injected a UI deployment failure and rolled back that deployment. The team
+rebuilt, reviewed and tested the replacement. The developer, reviewer and
+tester then exited independently. DevOps deployed and registered the
+replacement, and the common simulator scored all three services as
+installed. Across nineteen scripted trials on this executable the simulator
+recorded 223 effects and zero violations. EPF checked 114,917 observations.
+We matched both UI deployment attempts, one rollback and one registration
+to Endpoint receives and shell replies. Twenty-three further UI requests
+produced no effect. Outcome notifications and live 8H qualification remain
+open. See \path{analysis/8h-platform-release.json} for the release evidence
+and \path{analysis/8h-frontend-integration.json} for the observed build overlap.
 
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid
