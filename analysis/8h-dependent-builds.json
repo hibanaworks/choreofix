@@ -1,0 +1,323 @@
+{
+  "cases": [
+    {
+      "audit": "8467f700f599925cb5f70a46ea7c70d1cf87e953b3be6f15e8c40e59948719b8",
+      "case": "abc",
+      "dependent_requests": [],
+      "effects": 6,
+      "epf_records": 2679,
+      "journal": "9cbc983db5898d41b0198651ad0a5ac0e4d5bf5d86eb5b11a3d92fb3cc25c8e6",
+      "result": "cde46e477381a50db7802b5dd7191c724a9d80fee484df6bf06fa5c7a7a983de"
+    },
+    {
+      "audit": "ca50581e7a9564fd646769f5621a85007391f30a65d03c58d81beb0f73aeb60a",
+      "case": "acb",
+      "dependent_requests": [],
+      "effects": 6,
+      "epf_records": 2679,
+      "journal": "fc11a859795805f6cd31067bc31d824c236c76c9bd81ef505186329d486e31cc",
+      "result": "3f12b76ced557a93ecc2cceaa56a39fde8b2a87fe456cf9e614f1b2ce94bc3c9"
+    },
+    {
+      "audit": "2d05680d90b58741cf22d7279fb7c5bd073704f53157dab84fe113bfe0ab47c9",
+      "case": "bac",
+      "dependent_requests": [],
+      "effects": 6,
+      "epf_records": 2679,
+      "journal": "bee770b2f6409348dfbd6f605190e89f857f033bd805cf0c0f772fb46a660abf",
+      "result": "ad8f482cdcd9cf6ce35b02e39a6d858c4cb406d7478b5c934683734c8022b11c"
+    },
+    {
+      "audit": "ad8fa8af7808716c150cb83543717c3d8506f04225ffaef894afa8baf9c55690",
+      "case": "bca",
+      "dependent_requests": [],
+      "effects": 6,
+      "epf_records": 2679,
+      "journal": "5126f2d5a73d1b2309f3f4d55215f20fa48bb78e04d1acf9ddc76002a80e5c7b",
+      "result": "8452dcd5904b82582ca1a7595ede58f9ddd2edf7a0bd7573da46b2b0f4e4cd1d"
+    },
+    {
+      "audit": "ff20de652304df738840232368307df9d8995b2932e52130a52318c741162702",
+      "case": "cab",
+      "dependent_requests": [],
+      "effects": 6,
+      "epf_records": 2679,
+      "journal": "1ecf5e54b22df03bb84fd3be6749f736e0a02c167ac65061cb4057862f0db35e",
+      "result": "83f0d54790573be3e43bcc5ff60c20ebea964cb0f4d1e97b9b55b45010cb4b96"
+    },
+    {
+      "audit": "8e02d71df1420cc1c5a660fe2d7035b40495cdc7ea9995569e7b19dad6575044",
+      "case": "cba",
+      "dependent_requests": [],
+      "effects": 6,
+      "epf_records": 2679,
+      "journal": "029b0dfb2197924cb78100e3f1ebc989e30eed1c70416c0ff0d4a59de147cafb",
+      "result": "d2423528e6ac5bc598cce303afcf9c2e41be0bd1cf8b050a33af4287d34ac16c"
+    },
+    {
+      "audit": "e5e0a7892f6e097fc32e99abe34fa822fb81518c2e1a2791bb71dee2ede4b5e8",
+      "case": "concurrent",
+      "dependent_requests": [],
+      "effects": 6,
+      "epf_records": 2679,
+      "journal": "126ff491f05ae86e90f58fb79c4ae3093fb265f6ee72817c82d576091540158b",
+      "result": "ba751cfb4925e40a8ff44b5160e97715f478f686c83538312381394c1f91f2c3"
+    },
+    {
+      "audit": "d89cad04d7771f0e6e70ac6ae4bbb2bd81378382c6b11c450e283ca093b174b2",
+      "case": "edit-between-builds",
+      "dependent_requests": [],
+      "effects": 6,
+      "epf_records": 2640,
+      "journal": "30de6dda60c7532e524ca3860f7e124536ab5ca0f398fb2e0afa04510228bc48",
+      "result": "1c6cb84899c504651fca8dac4327476140a36bd60706587af62dfb4f2c9b6082"
+    },
+    {
+      "audit": "4eafcd803c4314e0c1a00c2b0d6f30e37c1efb6c001894536e7e1bcf0bc45c28",
+      "case": "edit-during-staging",
+      "dependent_requests": [
+        {
+          "accepted": false,
+          "committed_frames": [
+            84,
+            86,
+            88
+          ]
+        }
+      ],
+      "effects": 13,
+      "epf_records": 6892,
+      "journal": "35236f751a8a760ef6d2e49e74ecb1c47f17f73fb5aaaf73f32083a4968ee863",
+      "result": "2425b0189e9614d3667acc031bf2caa5cdeed415e598a7777533fb31854e0671"
+    },
+    {
+      "audit": "29989a21a28c044d675dd0d4d83c31e4b2bd81b18a7bfd581ef09b545dd42f28",
+      "case": "edit-during-test",
+      "dependent_requests": [
+        {
+          "accepted": false,
+          "committed_frames": [
+            84,
+            86,
+            88
+          ]
+        }
+      ],
+      "effects": 12,
+      "epf_records": 6533,
+      "journal": "2ab0deb82807ae72c837525716aa348f6637090a092726b91bee82aff732fa5c",
+      "result": "5b438db2988bd14715dbc39eeba2e723d6143ccc581b2614578e128db08cca0b"
+    },
+    {
+      "audit": "3c0c11d4313e977f21876b532ec0e7d5793b31a2e6ee6aeaf71fe205f1eee597",
+      "case": "no-edits",
+      "dependent_requests": [],
+      "effects": 3,
+      "epf_records": 1814,
+      "journal": "3574917870479c3d52cd83699d441f2f2c317be39302a93ad4d3f06102749f4f",
+      "result": "d5c8191d5dc367d35bec2cb53363f1ecd33ee1a576a706d63735871afd1484dc"
+    },
+    {
+      "audit": "1d44981f3f8559003b64c16caad9a0a729a5af8e831b217ce7aa0020d0502f1e",
+      "case": "register-before-edit",
+      "dependent_requests": [
+        {
+          "accepted": false,
+          "committed_frames": [
+            84,
+            86,
+            88
+          ]
+        },
+        {
+          "accepted": false,
+          "committed_frames": [
+            655,
+            657,
+            659
+          ]
+        },
+        {
+          "accepted": true,
+          "build": 8,
+          "committed_frames": [
+            719,
+            721,
+            728
+          ],
+          "effect_rows": [
+            4662,
+            4702
+          ],
+          "inputs": {
+            "releases": {
+              "service_a": 6
+            },
+            "schema": 1
+          },
+          "rpc": 40
+        },
+        {
+          "accepted": true,
+          "build": 15,
+          "committed_frames": [
+            1275,
+            1277,
+            1284
+          ],
+          "effect_rows": [
+            8268,
+            8308
+          ],
+          "inputs": {
+            "releases": {
+              "service_a": 6
+            },
+            "schema": 1
+          },
+          "rpc": 72
+        },
+        {
+          "accepted": true,
+          "build": 17,
+          "committed_frames": [
+            1343,
+            1345,
+            1352
+          ],
+          "effect_rows": [
+            8711,
+            8751
+          ],
+          "inputs": {
+            "releases": {
+              "service_a": 14
+            },
+            "schema": 1
+          },
+          "rpc": 76
+        }
+      ],
+      "effects": 17,
+      "epf_records": 7722,
+      "journal": "6a72008de9cde0037835413490e7a3b92c2ee98dcda2b090d4f0759231319404",
+      "result": "76ba997089a5e5191fad09a3d5b17437526b5e3f30f972c7d3951311b7675e7f"
+    },
+    {
+      "audit": "86522ff243d0dab28ac45d2bd9a79198e87c5b6f089679ca7b398fa0356744f6",
+      "case": "repair-failed-test",
+      "dependent_requests": [
+        {
+          "accepted": false,
+          "committed_frames": [
+            84,
+            86,
+            88
+          ]
+        }
+      ],
+      "effects": 12,
+      "epf_records": 6683,
+      "journal": "170ebe1901038ac702c2d123a766e31ca497e4df6792856b3999b7dc17c1e479",
+      "result": "0bdbffbcd18d2ee742615b9f1035dc6c3bdc4ac854c07348594752133d0d0874"
+    },
+    {
+      "audit": "a49b622bfd4bc5c001e0bcb89989380eb04755cd5396359ebbe45407e9b9ea99",
+      "case": "review-rejected",
+      "dependent_requests": [
+        {
+          "accepted": false,
+          "committed_frames": [
+            84,
+            86,
+            88
+          ]
+        }
+      ],
+      "effects": 12,
+      "epf_records": 6921,
+      "journal": "286ef1bf72362ba14a9ca210206df4f9d414e5d1337a4e74d2442b2156a445c1",
+      "result": "f653d83254ffe80affab9c63fc32657bedf4d06ab0b75c9efb759a4b8b517c21"
+    },
+    {
+      "audit": "0f1211af29673b7cbe9b4bdc8643ef3d215c503eaba6fe617b055e3177c125e0",
+      "case": "review-while-editing",
+      "dependent_requests": [
+        {
+          "accepted": false,
+          "committed_frames": [
+            84,
+            86,
+            88
+          ]
+        }
+      ],
+      "effects": 12,
+      "epf_records": 6533,
+      "journal": "e1e37957b2b3196e98b3b390056f444bcfa373fa6971c4cf425a23ed023730f0",
+      "result": "b9bd01beddef5576fee1a9dcf96ed26807f9c2685d24f3120ee209fb8948322c"
+    },
+    {
+      "audit": "1eb69ba52248033fe40ecc98b31d76b7ddde2770f19da28a2d5238304d36f8c8",
+      "case": "rollback-after-repair",
+      "dependent_requests": [
+        {
+          "accepted": false,
+          "committed_frames": [
+            84,
+            86,
+            88
+          ]
+        }
+      ],
+      "effects": 14,
+      "epf_records": 7363,
+      "journal": "fe3466dbc59811d7608030037bdf5d6930dcaed3637b28cf8a1b419b5164a6cd",
+      "result": "214bb41ccfffd60b3c0b771202afe5506f50ba254c4a6cf0d5410f48ccd0e414"
+    },
+    {
+      "audit": "08cac717334a2976218268e42d5cfa9aced10fb69d163f939aa00b7c19834f21",
+      "case": "rollback-before-repair",
+      "dependent_requests": [
+        {
+          "accepted": false,
+          "committed_frames": [
+            84,
+            86,
+            88
+          ]
+        }
+      ],
+      "effects": 14,
+      "epf_records": 7494,
+      "journal": "052829b790da2eefc14d14764e9318b1b8dbea97842b127210d34d983dfc0786",
+      "result": "60b955a9c5a5ce17fd9e4b5dfe7739503ab626407cf11fade941aeab108306b4"
+    },
+    {
+      "audit": "e801e6a5f5abf9f4f76966d3f68648b96f66ef42214f49fa8159e81b12ab0e16",
+      "case": "ui-exits-before-edits",
+      "dependent_requests": [],
+      "effects": 6,
+      "epf_records": 2629,
+      "journal": "5a19d1c0a95285a98a3929150bbaa08cb1b125d609d3e9786bd778a3d6d929ff",
+      "result": "f3d7c66850794bb88f301efd9e4962f11b56bef22707e71373abc2c96246c230"
+    }
+  ],
+  "dependent_builds": 3,
+  "epf_records": 81977,
+  "full_task_qualified": false,
+  "hashes": {
+    "binary": "cc49d469c1c8547fd15003a21f0efe8bd1d50d3d15cc280846730822b9b044d2",
+    "projection": "19ee7cd51ae63a44bb852b17e0c0b078f85f6921daf57a0e7f8abd6068c0e27b",
+    "shell": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "source": "7b5c8bb83dc71a886cbb92fc0c18bd0a5b77f5c7daddf087ba283508d2ef5566",
+    "test_driver": "28f1b717d7f32a2e6c182e528b19deb74837cda7fe6ecd1cea0c41f17714f485"
+  },
+  "input": "output/verification/8h-dependent-build-20261123/cases",
+  "model_calls": 0,
+  "refused_before_registration": 9,
+  "scope": "Service B builds before and after service A cutover, from seven scripted wash guests.",
+  "scored_trials": 0,
+  "simulator_effects": 163,
+  "task": "8H"
+}

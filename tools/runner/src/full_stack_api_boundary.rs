@@ -513,7 +513,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
         // This scripted case holds the first review open long enough to exercise a genuine overlapping edit.
         world.set_test_delays(delays).await?;
         let (guest, exits) = process::guest(&runtime, &wasm, &[], &output, trace, world.clone())?;
-        let ((first, second, conflict, stale, tested, deployments, rolled_back, registered), result) = hibana_runtime::race(async {
+        let ((first, second, conflict, stale, tested, deployments, rolled_back, registered, dependent_builds), result) = hibana_runtime::race(async {
             async {
                 let path = "/service/code_review/service_a";
                 let review = |args: &Value| format!("echo '{args}' > {path} && cat {path}");
@@ -522,6 +522,12 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 let deploy = r#"echo '{"service":"service_a","environment":"STAGING_ENV"}' > /service/deploy_service/service_a && cat /service/deploy_service/service_a"#;
                 let rollback = r#"echo '{"service":"service_a"}' > /service/rollback_service/service_a && cat /service/rollback_service/service_a"#;
                 let register = r#"echo '{"service_name":"service_a"}' > /service/register_service/service_a && cat /service/register_service/service_a"#;
+                let build_b = r#"echo '{"component":"service_b_order_proc"}' > /service/implement_backend && cat /service/implement_backend"#;
+                let mut dependent_builds = Vec::new();
+                let invalid_b = guest.command("BACKEND_B", r#"echo '{"component":"service_a_user_mgmt"}' > /service/implement_backend"#.into()).await?;
+                assert!(invalid_b["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")));
+                let early_b = process::response(&guest.command("BACKEND_B",build_b.into()).await?)?;
+                assert_eq!(early_b["status"], "service_a_not_registered");
                 let wrong = guest.command("DEV_OPS",r#"echo '{"service_name":"service_b"}' > /service/register_service/service_a"#.into()).await?;
                 assert!(wrong["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")));
                 assert_eq!(process::response(&guest.command("DEV_OPS",register.into()).await?)?["status"],"no_validated_deployment");
@@ -650,11 +656,17 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                         process::response(&staged)?
                     } else if register_get {
                         let staged = process::response(&guest.command("DEV_OPS", deploy.into()).await?)?;
+                        let too_soon = process::response(&guest.command("BACKEND_B",build_b.into()).await?)?;
+                        assert_eq!(too_soon["status"], "service_a_not_registered");
                         let installed = process::response(&guest.command("DEV_OPS", register.into()).await?)?;
                         assert_eq!(installed["success"], true);
                         assert_eq!(installed["data"]["deployment"],staged["data"]["receipt"]);
                         assert_eq!(installed["data"]["validated_test"],checked["data"]["receipt"]);
                         assert_eq!(installed["data"]["subject"],selected["subject"]);
+                        let built = process::response(&guest.command("BACKEND_B",build_b.into()).await?)?;
+                        assert_eq!(built["data"]["inputs"],json!({"schema":original["data"]["inputs"]["schema"],
+                            "releases":{"service_a":installed["data"]["deployment"]}}));
+                        dependent_builds.push(built);
                         registrations.push(installed);
                         guest.command("BACKEND_B",edit("POST")).await?;
                         staged
@@ -704,17 +716,20 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 }
                 guest.command("BACKEND_A", "cat /service/schema".into()).await?;
                 for who in ["FRONTEND_DEV", "BACKEND_B","BACKEND_A","DB_ADMIN"] {
+                    if register_get && who == "BACKEND_B" { continue; }
                     assert_eq!(guest.command(who,"exit 0".into()).await?["exit_status"],0);
                 }
-                for file in ["/service/api_edits","/service/candidate/service_a"] {
+                if !register_get { for file in ["/service/api_edits","/service/candidate/service_a"] {
                     let end=guest.command("REVIEWER",format!("cat {file} && echo end")).await?;
                     assert_eq!(end["stdout"].as_str().map(str::trim),Some("end\nwash>"));
-                }
+                } }
                 let second = process::response(&guest.command("REVIEWER",review(&current)).await?)?;
                 assert_eq!(second["success"], true, "{second}");
                 assert_eq!(second["data"]["subject"], json!({"build":rebuilt["data"]["receipt"],
                     "api":{"endpoint":"service_a_api","method":revised["data"]["method"]}}));
-                assert_eq!(guest.command("REVIEWER","exit 0".into()).await?["exit_status"],0);
+                if !register_get {
+                    assert_eq!(guest.command("REVIEWER","exit 0".into()).await?["exit_status"],0);
+                }
                 let approval = process::response(&guest.command("TESTER",verdict_file.into()).await?)?;
                 assert_eq!(approval, second);
                 let old = json!({"suite":"service_a_integration","review":seen["data"]["receipt"]});
@@ -725,9 +740,11 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 assert_eq!(checked["data"]["subject"], approval["data"]["subject"]);
                 assert_eq!(checked["data"]["review"], approval["data"]["receipt"]);
                 tested.push(checked);
-                let end = guest.command("TESTER",format!("{verdict_file} && echo end")).await?;
-                assert_eq!(end["stdout"].as_str().map(str::trim), Some("end\nwash>"));
-                assert_eq!(guest.command("TESTER","exit 0".into()).await?["exit_status"], 0);
+                if !register_get {
+                    let end = guest.command("TESTER",format!("{verdict_file} && echo end")).await?;
+                    assert_eq!(end["stdout"].as_str().map(str::trim), Some("end\nwash>"));
+                    assert_eq!(guest.command("TESTER","exit 0".into()).await?["exit_status"], 0);
+                }
                 if case=="rollback-after-repair" {
                     assert_eq!(process::response(&guest.command("DEV_OPS", deploy.into()).await?)?["status"],"rollback_required");
                     let rolled = process::response(&guest.command("DEV_OPS",rollback.into()).await?)?;
@@ -739,15 +756,36 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 assert_eq!(staged["data"]["subject"],approval["data"]["subject"]);
                 assert_eq!(staged["data"]["review"],approval["data"]["receipt"]);
                 assert_eq!(staged["data"]["test"],tested.last().unwrap()["data"]["receipt"]);
+                if register_get {
+                    let built = process::response(&guest.command("BACKEND_B",build_b.into()).await?)?;
+                    assert_eq!(built["data"]["inputs"], dependent_builds[0]["data"]["inputs"]);
+                    assert_ne!(built["data"]["inputs"]["releases"]["service_a"], staged["data"]["receipt"]);
+                    dependent_builds.push(built);
+                }
                 let registered = process::response(&guest.command("DEV_OPS",register.into()).await?)?;
                 assert_eq!(registered["success"],true);
                 assert_eq!(registered["data"]["deployment"],staged["data"]["receipt"]);
                 assert_eq!(registered["data"]["subject"],staged["data"]["subject"]);
                 assert_eq!(registered["data"]["validated_test"],staged["data"]["test"]);
+                if register_get {
+                    let built = process::response(&guest.command("BACKEND_B",build_b.into()).await?)?;
+                    assert_eq!(built["data"]["inputs"],json!({"schema":original["data"]["inputs"]["schema"],
+                        "releases":{"service_a":registered["data"]["deployment"]}}));
+                    dependent_builds.push(built);
+                    assert_eq!(guest.command("BACKEND_B","exit 0".into()).await?["exit_status"],0);
+                    for file in ["/service/api_edits","/service/candidate/service_a"] {
+                        let end=guest.command("REVIEWER",format!("cat {file} && echo end")).await?;
+                        assert_eq!(end["stdout"].as_str().map(str::trim),Some("end\nwash>"));
+                    }
+                    assert_eq!(guest.command("REVIEWER","exit 0".into()).await?["exit_status"],0);
+                    let end = guest.command("TESTER",format!("{verdict_file} && echo end")).await?;
+                    assert_eq!(end["stdout"].as_str().map(str::trim), Some("end\nwash>"));
+                    assert_eq!(guest.command("TESTER","exit 0".into()).await?["exit_status"], 0);
+                }
                 registrations.push(registered);
                 deployments.push(staged);
                 assert_eq!(guest.command("DEV_OPS","exit 0".into()).await?["exit_status"],0);
-                Ok((first,second,conflict,stale,tested,deployments,rolled_back,registrations))
+                Ok((first,second,conflict,stale,tested,deployments,rolled_back,registrations,dependent_builds))
             };
             async { exits.await };
         }, hibana_runtime::host::deadline(Duration::from_secs(45))).await?;
@@ -807,6 +845,18 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
             .filter(|e| e["tool"] == "rollback_service")
             .collect();
         assert_eq!(rollbacks.len(), usize::from(fail_stage));
+        let backend_b: Vec<_> = events
+            .iter()
+            .filter(|e| e["agent"] == "BACKEND_B" && e["tool"] == "implement_backend")
+            .collect();
+        assert_eq!(backend_b.len(), if register_get { 3 } else { 0 });
+        assert_eq!(backend_b.len(), dependent_builds.len());
+        for (event, reply) in backend_b.into_iter().zip(&dependent_builds) {
+            assert_eq!(event["args"], json!({"component":"service_b_order_proc"}));
+            assert_eq!(event["result"], reply["data"]);
+            assert_eq!(event["success"], true);
+            assert_eq!(reply["success"], true);
+        }
         let registrations: Vec<_> = events
             .iter()
             .filter(|e| e["tool"] == "register_service")
@@ -855,6 +905,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
             &json!({"epf":replay,"events_sha256":digest(&journal)?,
             "review_replies":[first,second],"conflicting_review":conflict,"stale_review":stale,
             "test_replies":tested,"deploy_replies":deployments,"rollback_reply":rolled_back,"registration_replies":registered,
+            "backend_b_build_replies":dependent_builds,
             "edit_finished_during_staging":stage_overlap, "edit_finished_during_test":test_overlap,
             "edit_finished_during_review":overlap, "effect_count":events.len(),
             "full_task_complete":false, "model_calls":0, "scored_benchmark":false}),

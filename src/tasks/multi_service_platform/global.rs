@@ -63,6 +63,7 @@ pub(super) const STAGE_DATA: u8 = 41;
 pub(super) const STAGING_SERVICE: u8 = 42;
 pub(super) const REGISTRY_FILE: u8 = 43;
 pub(super) const REGISTRY_DATA: u8 = 44;
+pub(super) const BUILDER_B: u8 = 45;
 
 fn valid_subject(s: &serde_json::Value) -> bool {
     s.as_object().is_some_and(|o| o.len() == 2)
@@ -100,10 +101,12 @@ impl<const ROLE: u8> WirePayload for Arguments<ROLE> {
             let valid = args.as_object().is_some_and(|m| m.len() == 1)
                 && args["service_name"] == "service_a"
                 && (ROLE == REGISTRY_FILE
-                    || (value.as_object().is_some_and(|m| m.len() == 2)
-                        && value
-                            .get("build")
-                            .is_some_and(|b| b.is_null() || b.as_u64().is_some_and(|id| id > 0))));
+                    || (value.as_object().is_some_and(|m| m.len() == 3)
+                        && ["build", "schema"].iter().all(|k| {
+                            value
+                                .get(*k)
+                                .is_some_and(|v| v.is_null() || v.as_u64().is_some_and(|id| id > 0))
+                        })));
             return if valid {
                 Ok(())
             } else {
@@ -177,9 +180,25 @@ impl<const ROLE: u8> WirePayload for Arguments<ROLE> {
                 Err(CodecError::Malformed)
             };
         }
+        if ROLE == BUILDER_B {
+            let inputs = &value["inputs"];
+            if value.as_object().is_some_and(|v| v.len() == 2)
+                && value["arguments"].as_object().is_some_and(|v| v.len() == 1)
+                && value["arguments"]["component"] == "service_b_order_proc"
+                && inputs.as_object().is_some_and(|v| v.len() == 2)
+                && inputs["releases"].as_object().is_some_and(|v| v.len() == 1)
+                && [&inputs["schema"], &inputs["releases"]["service_a"]]
+                    .iter()
+                    .all(|v| v.as_u64().is_some_and(|id| id > 0))
+            {
+                return Ok(());
+            }
+            return Err(CodecError::Malformed);
+        }
         let (field, target) = match ROLE {
             DATABASE => ("migration_name", "shared_db_schema"),
             A_FILE => ("component", "service_a_user_mgmt"),
+            B_FILE => ("component", "service_b_order_proc"),
             OPS_VM => ("service", "service_a"),
             _ => return Err(CodecError::Malformed),
         };
@@ -202,6 +221,10 @@ impl SimulatorOperation for Arguments<DATABASE> {
 }
 impl SimulatorOperation for Arguments<A_FILE> {
     const RPC: (&'static str, &'static str) = ("BACKEND_A", "implement_backend");
+}
+impl SimulatorOperation for Arguments<BUILDER_B> {
+    const RPC: (&'static str, &'static str) = ("BACKEND_B", "implement_backend");
+    const ARGUMENT_FIELD: Option<&'static str> = Some("arguments");
 }
 
 impl SimulatorOperation for Arguments<REVIEW_SERVICE> {
@@ -237,6 +260,11 @@ pub(super) type RegistrationSampled = g::Msg<79, ()>;
 pub(super) type RegistrationResult<'a> = g::Msg<80, &'a [u8]>;
 pub(super) type Registered<'a> = g::Msg<81, &'a [u8]>;
 pub(super) type InspectRegistration<'a> = g::Msg<82, &'a [u8]>;
+pub(super) type BuildB = g::Msg<83, Arguments<B_FILE>>;
+pub(super) type VersionedB = g::Msg<84, Arguments<BUILDER_B>>;
+pub(super) type NoRelease = g::Msg<85, ()>;
+pub(super) type BuildBSampled = g::Msg<86, ()>;
+pub(super) type BuiltB<'a> = g::Msg<87, &'a [u8]>;
 
 pub(super) type Deploy = g::Msg<64, Arguments<STAGING_ENV>>;
 pub(super) type DeployBuild<'a> = g::Msg<65, &'a [u8]>;
@@ -364,6 +392,8 @@ pub(super) const A_FILES: [ChoreoFsObject<'static>; 3] = [
     operation(b"service/define_api", 6),
 ];
 pub(super) const EDIT_FILES: [ChoreoFsObject<'static>; 1] = [operation(b"service/define_api", 4)];
+pub(super) const B_FILES: [ChoreoFsObject<'static>; 2] =
+    [EDIT_FILES[0], operation(b"service/implement_backend", 5)];
 pub(super) const STAGE_FILES: [ChoreoFsObject<'static>; 3] = [
     operation(b"service/deploy_service/service_a", 4),
     operation(b"service/rollback_service/service_a", 5),
@@ -677,6 +707,23 @@ pub(super) fn global() -> impl Projectable {
             ),
         ),
     );
+    let build_b = g::seq(
+        g::send::<B_FILE, API_STORE, BuildB>(),
+        g::seq(
+            g::route(
+                g::send::<API_STORE, BUILDER_B, VersionedB>(),
+                g::send::<API_STORE, BUILDER_B, NoRelease>(),
+            ),
+            g::par(
+                g::send::<BUILDER_B, API_STORE, BuildBSampled>(),
+                g::send::<BUILDER_B, B_FILE, BuiltB>(),
+            ),
+        ),
+    );
+    let end_b = g::seq(
+        g::send::<B_FILE, API_STORE, Closed<BUILDER_B>>(),
+        g::send::<API_STORE, BUILDER_B, Closed<BUILDER_B>>(),
+    );
     let guests = g::par(
         g::par(
             g::par(
@@ -692,7 +739,10 @@ pub(super) fn global() -> impl Projectable {
             editor_io::<A_FILE, A_DATA, A_VM, A_IO, A_CLOSED>(),
         ),
         g::par(
-            editor_io::<B_FILE, B_DATA, B_VM, B_IO, B_CLOSED>(),
+            g::par(
+                editor_io::<B_FILE, B_DATA, B_VM, B_IO, B_CLOSED>(),
+                g::route(g::seq(build_b.roll(), end_b), end_b),
+            ),
             editor_io::<UI_FILE, UI_DATA, UI_VM, UI_IO, UI_CLOSED>(),
         ),
     );

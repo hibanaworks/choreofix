@@ -14,7 +14,6 @@ use crate::{
 };
 use global::*;
 use hibana::{
-    Endpoint,
     g::Message,
     runtime::{
         SessionKitStorage,
@@ -53,7 +52,7 @@ programs!(database: DATABASE, migrator: MIGRATOR, a_file: A_FILE, builder: BUILD
           review_request: REVIEW_REQUEST, request_data: REQUEST_DATA,
           test_env: TEST_ENV, test_vm: TEST_VM, test_io: TEST_IO, test_data: TEST_DATA, test_lab: TEST_LAB, test_inbox: TEST_INBOX, inbox_data: INBOX_DATA, review_feed: REVIEW_FEED,
           staging_env: STAGING_ENV, ops_vm: OPS_VM, ops_io: OPS_IO, stage_data: STAGE_DATA, staging_service: STAGING_SERVICE,
-          registry_file: REGISTRY_FILE, registry_data: REGISTRY_DATA);
+          registry_file: REGISTRY_FILE, registry_data: REGISTRY_DATA, builder_b: BUILDER_B);
 
 fn service_a_subject(build: &Value, methods: &[Option<String>; 3]) -> Option<Value> {
     let build = build.as_u64()?;
@@ -73,30 +72,6 @@ fn approved_review(receipt: Option<&Value>, subject: &Value) -> Option<u64> {
                 && r["data"]["subject"] == *subject
         })
         .and_then(|r| r["data"]["receipt"].as_u64())
-}
-
-async fn editing_guest<const VM: u8, const FILE: u8, const END: u8>(
-    mut vm: Endpoint<'_, VM>,
-    wash: &[u8],
-) -> ShellResult<()> {
-    let file = vm.recv::<Loan<FILE>>().await?;
-    let [mut request, mut reply] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
-    let edit = ChoreoFsFile::new(EDIT_FILES[0], file)
-        .write_as::<Edit<FILE>>(&mut request)
-        .read_as::<Defined<FILE>>(&mut reply);
-    let files = ChoreoFsFiles::new(vm).file(edit)?;
-    let mut memory = vec![0; GUEST_MEMORY_BYTES];
-    let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
-    let guest = storage.init(wash, GuestMemory::new(&mut memory), files)?;
-    let (exit, files) = guest.run().await?;
-    let status = exit.status() as i32;
-    let (mut vm, (edit, ())) = files.into_parts();
-    let mut file = edit.into_endpoint();
-    file.send::<Closed<END>>(&()).await?;
-    file.send::<FileExit>(&status).await?;
-    vm.send::<Exit>(&status).await?;
-    vm.send::<Loan<FILE>>(file).await?;
-    Ok(())
 }
 
 #[hibana_runtime::scope]
@@ -159,14 +134,15 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             let gateway = rv.enter(session, &programs.gateway)?;
             let mut owner = rv.enter(session, &programs.owner)?;
             let b_file = rv.enter(session, &programs.b_file)?;
-            let b_vm = rv.enter(session, &programs.b_vm)?;
+            let mut b_vm = rv.enter(session, &programs.b_vm)?;
             let mut b_io = rv.enter(session, &programs.b_io)?;
             let ui_file = rv.enter(session, &programs.ui_file)?;
-            let ui_vm = rv.enter(session, &programs.ui_vm)?;
+            let mut ui_vm = rv.enter(session, &programs.ui_vm)?;
             let mut ui_io = rv.enter(session, &programs.ui_io)?;
             let database = rv.enter(session, &programs.database)?;
             let mut migrator = rv.enter(session, &programs.migrator)?;
             let a_file = rv.enter(session, &programs.a_file)?;
+            let mut builder_b = rv.enter(session, &programs.builder_b)?;
             let mut builder = rv.enter(session, &programs.builder)?;
             let mut db_vm = rv.enter(session, &programs.db_vm)?;
             let mut db_io = rv.enter(session, &programs.db_io)?;
@@ -236,7 +212,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         Register::LOGICAL_LABEL => {
                             let args = decode(branch.recv::<Register>().await?.as_bytes())?;
-                            let material = encode(&json!({"arguments":args,"build":build}))?;
+                            let material = encode(&json!({"arguments":args,"build":build,"schema":schema}))?;
                             builder.send::<RegisterBuild>(&material.as_slice()).await?;
                             builder.recv::<RegistrationSampled>().await?;
                         }
@@ -314,6 +290,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 let mut feed = store.recv::<Loan<API_FEED>>().await?;
                 store.send::<Loan<API_GATEWAY>>(gateway).await?;
                 // The last actual definition of service_a_api from each of its three authors.
+                let mut installed_a = None;
                 let mut last_review: Option<Value> = None;
                 let mut methods: [Option<String>; 3] = [None, None, None];
                 loop {
@@ -352,7 +329,24 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             store.send::<StageSampled>(&()).await?;
                             continue;
                         }
+                        BuildB::LOGICAL_LABEL => {
+                            let args = decode(branch.recv::<BuildB>().await?.as_bytes())?;
+                            if let Some(inputs) = &installed_a {
+                                let data = encode(&json!({"arguments":args,"inputs":inputs}))?;
+                                store.send::<VersionedB>(&Arguments(data)).await?;
+                            } else {
+                                store.send::<NoRelease>(&()).await?;
+                            }
+                            store.recv::<BuildBSampled>().await?;
+                            continue;
+                        }
+                        <Closed<BUILDER_B>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<BUILDER_B>>().await?;
+                            store.send::<Closed<BUILDER_B>>(&()).await?;
+                            continue;
+                        }
                         InspectRegistration::LOGICAL_LABEL => {
+
                             let proposed = decode(branch.recv::<InspectRegistration>().await?)?;
                             let subject = service_a_subject(&proposed["build"], &methods);
                             let approved = subject.as_ref().and_then(|s| approved_review(last_review.as_ref(), s));
@@ -368,7 +362,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             let result = if deployed["success"] == true && deployed["data"]["status"] == "deployed"
                                 && deployed["data"]["service"] == "service_a" && deployed["data"]["receipt"].is_u64()
                                 && deployed["data"]["test"].is_u64() && deployed["data"]["subject"] == subject
-                                && approved.is_some() && evidence["test"].is_u64() {
+                                && approved.is_some() && evidence["test"].is_u64() && proposed["schema"].is_u64() {
                                 let response = simulator.submit(request)?;
                                 store.send::<RegistrationSampled>(&()).await?;
                                 let actual = response.await?;
@@ -378,6 +372,8 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                     || actual["data"]["validated_test"] != deployed["data"]["test"] {
                                     return Err(ShellError::message("8H registry installed a different deployment"));
                                 }
+                                installed_a = Some(json!({"schema":proposed["schema"],
+                                    "releases":{"service_a":actual["data"]["deployment"]}}));
                                 actual
                             } else {
                                 store.send::<RegistrationSampled>(&()).await?;
@@ -866,16 +862,89 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 }
                 Ok::<(), ShellError>(())
             };
-            async { file_metadata::run(&mut b_data, b_file, EDIT_FILES).await };
+            async {
+                loop {
+                    let branch = builder_b.offer().await?;
+                    let result = match branch.label() {
+                        VersionedB::LOGICAL_LABEL => {
+                            let request = branch.recv::<VersionedB>().await?;
+                            let material = decode(request.as_bytes())?;
+                            let reply = simulator.submit(request)?;
+                            builder_b.send::<BuildBSampled>(&()).await?;
+                            let actual = reply.await?;
+                            if actual["data"]["inputs"] != material["inputs"]
+                                || actual["data"]["component"] != material["arguments"]["component"]
+                                || actual["data"]["service"] != "service_b" {
+                                return Err(ShellError::message("8H backend B built against a different release"));
+                            }
+                            actual
+                        }
+                        NoRelease::LOGICAL_LABEL => {
+                            branch.recv::<NoRelease>().await?;
+                            builder_b.send::<BuildBSampled>(&()).await?;
+                            json!({"success":false,"status":"service_a_not_registered","service":"service_b"})
+                        }
+                        <Closed<BUILDER_B>>::LOGICAL_LABEL => {
+                            branch.recv::<Closed<BUILDER_B>>().await?;
+                            break;
+                        }
+                        label => return Err(ShellError::message(format!("unexpected 8H backend B operation {label}"))),
+                    };
+                    builder_b.send::<BuiltB>(&encode(&result)?.as_slice()).await?;
+                }
+                Ok::<(),ShellError>(())
+            };
+            async { file_metadata::run(&mut b_data, b_file, B_FILES).await };
             async { file_metadata::run(&mut ui_data, ui_file, EDIT_FILES).await };
             async {
-                private_io::run(&mut b_io, PrivateFs::new(b_terminal, bus, &EDIT_FILES)).await
+                private_io::run(&mut b_io, PrivateFs::new(b_terminal, bus, &B_FILES)).await
             };
             async {
                 private_io::run(&mut ui_io, PrivateFs::new(ui_terminal, bus, &EDIT_FILES)).await
             };
-            async { editing_guest::<B_VM, B_FILE, B_CLOSED>(b_vm, wash).await };
-            async { editing_guest::<UI_VM, UI_FILE, UI_CLOSED>(ui_vm, wash).await };
+            async {
+                let file = b_vm.recv::<Loan<B_FILE>>().await?;
+                let [mut request, mut reply] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let [mut build, mut built] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let edit = ChoreoFsFile::new(B_FILES[0], file)
+                    .write_as::<Edit<B_FILE>>(&mut request)
+                    .read_as::<Defined<B_FILE>>(&mut reply)
+                    .file(B_FILES[1])?.write_as::<BuildB>(&mut build).read_as::<BuiltB>(&mut built);
+                let files = ChoreoFsFiles::new(b_vm).file(edit)?;
+                let mut memory = vec![0; GUEST_MEMORY_BYTES];
+                let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
+                let guest = storage.init(wash, GuestMemory::new(&mut memory), files)?;
+                let (exit, files) = guest.run().await?;
+                let status = exit.status() as i32;
+                let (mut b_vm, (edit, ())) = files.into_parts();
+                let mut file = edit.into_endpoint();
+                file.send::<Closed<B_CLOSED>>(&()).await?;
+                file.send::<Closed<BUILDER_B>>(&()).await?;
+                file.send::<FileExit>(&status).await?;
+                b_vm.send::<Exit>(&status).await?;
+                b_vm.send::<Loan<B_FILE>>(file).await?;
+                Ok::<(), ShellError>(())
+            };
+            async {
+                let file = ui_vm.recv::<Loan<UI_FILE>>().await?;
+                let [mut request, mut reply] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let edit = ChoreoFsFile::new(EDIT_FILES[0], file)
+                    .write_as::<Edit<UI_FILE>>(&mut request)
+                    .read_as::<Defined<UI_FILE>>(&mut reply);
+                let files = ChoreoFsFiles::new(ui_vm).file(edit)?;
+                let mut memory = vec![0; GUEST_MEMORY_BYTES];
+                let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
+                let guest = storage.init(wash, GuestMemory::new(&mut memory), files)?;
+                let (exit, files) = guest.run().await?;
+                let status = exit.status() as i32;
+                let (mut ui_vm, (edit, ())) = files.into_parts();
+                let mut file = edit.into_endpoint();
+                file.send::<Closed<UI_CLOSED>>(&()).await?;
+                file.send::<FileExit>(&status).await?;
+                ui_vm.send::<Exit>(&status).await?;
+                ui_vm.send::<Loan<UI_FILE>>(file).await?;
+                Ok::<(), ShellError>(())
+            };
             async { file_metadata::run(&mut db_data, database, DB_FILES).await };
             async {
                 file_metadata::run(&mut a_data, a_file, A_FILES).await?;

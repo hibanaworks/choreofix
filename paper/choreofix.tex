@@ -551,6 +551,17 @@ registry effect. The runs contained 160 shared effects and 79,315 EPF observatio
 The dependent backend and frontend releases remain outside these trials.
 See \path{analysis/8h-service-registration.json}.
 
+Service B could keep building against the registered release while its
+replacement was staged. In one execution, B's first two builds used A's
+deployment 6, including a build after deployment 14 had finished staging.
+The next build, issued through the same shell after registration, used
+deployment 14. All three used database schema 1. Across 18 scripted Wasm
+runs, nine requests before the first registration produced no B build effect.
+We matched B's committed file requests and received inputs to the simulator
+effects and shell replies. EPF checked 81,977 observations across 163 shared
+effects. Release of service B and the frontend remains open.
+See \path{analysis/8h-dependent-builds.json}.
+
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid
 retry in the same session. Both arms must expose the same admissible orders,
