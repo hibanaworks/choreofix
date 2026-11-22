@@ -27,7 +27,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut orders: [Option<(&Value, usize)>; 6] = [None; 6];
     let mut intervals = Vec::new();
     for (id, call) in calls {
-        let args = &call.request["arguments"];
+        let args = call.arguments;
         let job = args["job_id"].as_str().ok_or("manufacturing job")?;
         let (index, agent, station, file, worker) = match job {
             "alpha_job_a" => (0u8, "WORKER_A", "ALPHA", "ALPHA", "WORKER_A"),
@@ -50,7 +50,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "dispatch_rework" => "DISPATCHER",
             _ => return Err("unexpected workshop effect".into()),
         };
-        if call.request["agent"] != expected_agent || result["tool_name"] != tool {
+        if call.agent != expected_agent {
             return Err("workshop effect executed for the wrong participant".into());
         }
         score_matches.take_unique(call.emitted, args)?;

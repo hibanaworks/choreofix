@@ -88,17 +88,15 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut effects = Vec::new();
     let mut intervals = Vec::new();
     for (&id, call) in calls.iter().copied() {
-        let agent = call.request["agent"]
-            .as_str()
-            .ok_or("survey effect actor")?;
-        let args = &call.request["arguments"];
+        let agent = call.agent;
+        let args = call.arguments;
         let tool = call.tool;
         let (result_at, output) = call.result;
         let success = output["success"].as_bool().ok_or("survey effect verdict")?;
         let before = call.emitted;
         let score = score_matches.take_unique(call.emitted, args)?;
         intervals.push((
-            crate::oracle::resources_for_call(&metadata, agent, call.request)?,
+            crate::oracle::resources_for_call(&metadata, agent, (tool, args))?,
             call,
         ));
 
@@ -354,7 +352,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     if calls
         .iter()
-        .filter(|(_, c)| c.request["tool"] == "combine_sections")
+        .filter(|(_, c)| c.tool == "combine_sections")
         .count()
         != 1
     {

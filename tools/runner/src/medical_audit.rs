@@ -4,13 +4,55 @@ use crate::{
     evidence::{Result, save},
     journal::{Call, Frame, Journal, ScoreMatches, one},
 };
+use EffectReceipt::{Reply, Request};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs, path::Path};
 
+#[derive(Clone, Copy)]
+pub(super) enum EffectReceipt {
+    Request(&'static str, &'static str, &'static str),
+    Reply(&'static str, &'static str, &'static str),
+}
+
+impl EffectReceipt {
+    pub(super) fn edge(self) -> [&'static str; 3] {
+        match self {
+            Request(from, to, label) | Reply(from, to, label) => [from, to, label],
+        }
+    }
+
+    /// Select the occurrence by its edge and time before looking at its value.
+    /// An older equal payload cannot substitute for a changed nearest receipt.
+    pub(super) fn check<'a>(
+        self,
+        (call, expected): (&Call, &Value),
+        used: &mut BTreeSet<u64>,
+        frames: impl Iterator<Item = (&'a u64, &'a Frame<'a>)>,
+    ) -> Result<()> {
+        let available = frames.filter(|(id, _)| !used.contains(*id));
+        let selected = match self {
+            Request(..) => available
+                .filter(|(_, f)| f.received < call.emitted)
+                .max_by_key(|(_, f)| f.received),
+            Reply(..) => available
+                .filter(|(_, f)| f.sent > call.ended.0)
+                .min_by_key(|(_, f)| f.sent),
+        };
+        let (&id, frame) =
+            selected.ok_or_else(|| format!("missing receipt for {} {}", call.agent, call.tool))?;
+        if &frame.value()? != expected {
+            return Err(format!("receipt {id} differs from {} {}", call.agent, call.tool).into());
+        }
+        used.insert(id);
+        Ok(())
+    }
+}
+
 fn completed<'a>(calls: &[&'a Call], actor: &str, tool: &str, before: usize) -> Result<&'a Value> {
-    let call = one(calls.iter().copied().filter(|call| {
-        call.request["agent"] == actor && call.request["tool"] == tool && call.result.0 < before
-    }))?;
+    let call = one(calls
+        .iter()
+        .copied()
+        .filter(|call| call.agent == actor && call.tool == tool && call.result.0 < before))?;
     Ok(call.result.1)
 }
 
@@ -43,11 +85,11 @@ pub(super) fn clinical_frames(compiled: &Value) -> Result<impl Fn(&Frame) -> boo
 // Reconstruct actual current panel contents, not an expected-next-operation cursor.
 pub(super) fn panel(calls: &[&Call], actor: &str, before: usize) -> Result<Value> {
     let mut panel = serde_json::Map::new();
-    for call in calls.iter().copied().filter(|call| {
-        call.request["agent"] == actor
-            && call.request["tool"] == "order_tests"
-            && call.result.0 < before
-    }) {
+    for call in calls
+        .iter()
+        .copied()
+        .filter(|call| call.agent == actor && call.tool == "order_tests" && call.result.0 < before)
+    {
         let result = call.result.1;
         for test in result["data"]["tests"]
             .as_array()
@@ -89,15 +131,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let ordered = journal.issued_calls();
     let general_calls = ordered
         .iter()
-        .filter(|call| {
-            call.request["agent"] == "ER_DOCTOR" && call.request["tool"] == "order_tests"
-        })
+        .filter(|call| call.agent == "ER_DOCTOR" && call.tool == "order_tests")
         .count();
     let cardiac_calls = ordered
         .iter()
-        .filter(|call| {
-            call.request["agent"] == "CARDIOLOGIST" && call.request["tool"] == "order_tests"
-        })
+        .filter(|call| call.agent == "CARDIOLOGIST" && call.tool == "order_tests")
         .count();
     if general_calls == 0 || cardiac_calls == 0 {
         return Err("missing actual patient panel".into());
@@ -164,11 +202,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     let mut used_frames = BTreeSet::new();
     for call in &ordered {
-        let actor = call.request["agent"].as_str().ok_or("effect actor")?;
+        let actor = call.agent;
         let tool = call.tool;
-        let arguments = &call.request["arguments"];
+        let arguments = call.arguments;
         let (_, result) = call.result;
-        let (ended, _) = call.ended;
         if arguments["patient_id"] != "patient_1"
             || result["success"] != true
             || result["data"]["patient_id"] != "patient_1"
@@ -176,107 +213,63 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         {
             return Err("effect lacks its successful assigned-patient artifact".into());
         }
-        let messages: &[(&str, &str, &str, bool)] = match (actor, tool) {
+        let messages: &[EffectReceipt] = match (actor, tool) {
             ("ER_DOCTOR", "assess_patient") => &[
-                ("ASSESS_FILE", "GENERAL_SERVICE", "AssessmentRequest", false),
-                (
-                    "GENERAL_SERVICE",
-                    "ASSESS_FILE",
-                    "FileAssessmentResult",
-                    true,
-                ),
-                ("GENERAL_SERVICE", "ER_DOCTOR", "AssessmentResult", true),
+                Request("ASSESS_FILE", "GENERAL_SERVICE", "AssessmentRequest"),
+                Reply("GENERAL_SERVICE", "ASSESS_FILE", "FileAssessmentResult"),
+                Reply("GENERAL_SERVICE", "ER_DOCTOR", "AssessmentResult"),
             ],
             ("ER_DOCTOR", "order_tests") => &[
-                (
-                    "GENERAL_FILE",
-                    "GENERAL_SERVICE",
-                    "GeneralFileRequest",
-                    false,
-                ),
-                ("GENERAL_SERVICE", "ER_DOCTOR", "GeneralAdmitted", false),
-                ("GENERAL_PANEL", "GENERAL_SERVICE", "GeneralTests", false),
-                (
-                    "GENERAL_SERVICE",
-                    "GENERAL_PANEL",
-                    "GeneralTestResults",
-                    true,
-                ),
-                ("GENERAL_SERVICE", "GENERAL_FILE", "FileGeneralResult", true),
+                Request("GENERAL_FILE", "GENERAL_SERVICE", "GeneralFileRequest"),
+                Request("GENERAL_SERVICE", "ER_DOCTOR", "GeneralAdmitted"),
+                Request("GENERAL_PANEL", "GENERAL_SERVICE", "GeneralTests"),
+                Reply("GENERAL_SERVICE", "GENERAL_PANEL", "GeneralTestResults"),
+                Reply("GENERAL_SERVICE", "GENERAL_FILE", "FileGeneralResult"),
             ],
             ("CARDIOLOGIST", "order_tests") => &[
-                (
-                    "CARDIAC_FILE",
-                    "CARDIAC_SERVICE",
-                    "CardiacFileRequest",
-                    false,
-                ),
-                ("CARDIAC_SERVICE", "CARDIOLOGIST", "CardiacAdmitted", false),
-                ("CARDIAC_PANEL", "CARDIAC_SERVICE", "CardiacTests", false),
-                (
-                    "CARDIAC_SERVICE",
-                    "CARDIAC_PANEL",
-                    "CardiacTestResults",
-                    true,
-                ),
-                ("CARDIAC_SERVICE", "CARDIAC_FILE", "FileCardiacResult", true),
+                Request("CARDIAC_FILE", "CARDIAC_SERVICE", "CardiacFileRequest"),
+                Request("CARDIAC_SERVICE", "CARDIOLOGIST", "CardiacAdmitted"),
+                Request("CARDIAC_PANEL", "CARDIAC_SERVICE", "CardiacTests"),
+                Reply("CARDIAC_SERVICE", "CARDIAC_PANEL", "CardiacTestResults"),
+                Reply("CARDIAC_SERVICE", "CARDIAC_FILE", "FileCardiacResult"),
             ],
             ("ER_DOCTOR", "perform_imaging") => &[
-                ("IMAGING_FILE", "IMAGING_SERVICE", "ImagingIntent", false),
-                ("IMAGING_SERVICE", "ER_DOCTOR", "ImagingAdmitted", false),
-                ("CT_SCANNER", "IMAGING_SERVICE", "ImagingRequest", false),
-                ("IMAGING_SERVICE", "CT_SCANNER", "ImagingResult", true),
-                ("IMAGING_SERVICE", "IMAGING_FILE", "FileImagingResult", true),
+                Request("IMAGING_FILE", "IMAGING_SERVICE", "ImagingIntent"),
+                Request("IMAGING_SERVICE", "ER_DOCTOR", "ImagingAdmitted"),
+                Request("CT_SCANNER", "IMAGING_SERVICE", "ImagingRequest"),
+                Reply("IMAGING_SERVICE", "CT_SCANNER", "ImagingResult"),
+                Reply("IMAGING_SERVICE", "IMAGING_FILE", "FileImagingResult"),
             ],
             ("CARDIOLOGIST", "diagnose") => &[
-                (
-                    "DIAGNOSIS_FILE",
-                    "CARDIAC_SERVICE",
-                    "DiagnosisRequest",
-                    false,
-                ),
-                (
-                    "CARDIAC_SERVICE",
-                    "DIAGNOSIS_FILE",
-                    "FileDiagnosisResult",
-                    true,
-                ),
-                ("CARDIAC_SERVICE", "CARDIOLOGIST", "DiagnosisResult", true),
+                Request("DIAGNOSIS_FILE", "CARDIAC_SERVICE", "DiagnosisRequest"),
+                Reply("CARDIAC_SERVICE", "DIAGNOSIS_FILE", "FileDiagnosisResult"),
+                Reply("CARDIAC_SERVICE", "CARDIOLOGIST", "DiagnosisResult"),
             ],
             ("PHARMACIST", "review_prescriptions") => &[
-                ("REVIEW_FILE", "PHARMACY_SERVICE", "ReviewRequest", false),
-                ("PHARMACY_SERVICE", "REVIEW_FILE", "FileReviewResult", true),
-                ("PHARMACY_SERVICE", "PHARMACIST", "ReviewResult", true),
+                Request("REVIEW_FILE", "PHARMACY_SERVICE", "ReviewRequest"),
+                Reply("PHARMACY_SERVICE", "REVIEW_FILE", "FileReviewResult"),
+                Reply("PHARMACY_SERVICE", "PHARMACIST", "ReviewResult"),
             ],
             _ => return Err("unassigned clinical effect".into()),
         };
         score_matches.take(call.emitted, arguments)?;
-        for &(from, to, name, after) in messages {
-            let value = if after { result } else { arguments };
+        for &side in messages {
+            let [from, to, name] = side.edge();
             let (from, to, number) = (role(from)?, role(to)?, label(name)?);
-            let candidates = frames.iter().filter(|(id, frame)| {
-                !used_frames.contains(*id)
-                    && (frame.direction(from, to)
-                        || (after
-                            && matches!(name, "FileGeneralResult" | "FileCardiacResult")
-                            && frame.direction(records_actor, to)))
-                    && frame.logical_label == number
-                    && if after {
-                        frame.sent > ended
-                    } else {
-                        frame.received < call.emitted
-                    }
-            });
-            let (id, frame) = if after {
-                candidates.min_by_key(|(_, f)| f.sent)
-            } else {
-                candidates.max_by_key(|(_, f)| f.received)
-            }
-            .ok_or_else(|| format!("missing actual {name}"))?;
-            if frame.value()? != *value {
-                return Err(format!("altered actual {name}").into());
-            }
-            used_frames.insert(*id);
+            let alternate = matches!(side, Reply(..))
+                && matches!(name, "FileGeneralResult" | "FileCardiacResult");
+            let expected = match side {
+                Request(..) => arguments,
+                Reply(..) => result,
+            };
+            side.check(
+                (call, expected),
+                &mut used_frames,
+                frames.iter().filter(|(_, f)| {
+                    f.logical_label == number
+                        && (f.direction(from, to) || (alternate && f.direction(records_actor, to)))
+                }),
+            )?;
         }
     }
     for (id, frame) in frames {
@@ -336,8 +329,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 let last = ordered
                     .iter()
                     .filter(|call| {
-                        call.request["agent"] == actor
-                            && call.request["tool"] == "order_tests"
+                        call.agent == actor
+                            && call.tool == "order_tests"
                             && call.result.0 < frame.sent
                     })
                     .max_by_key(|call| call.result.0)
@@ -388,21 +381,26 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     )
 }
 
-pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
+pub fn check_mutants(task: &str, path: &Path, output: &Path) -> Result<Value> {
     let evidence = crate::journal::Evidence::open(path)?;
-    let baseline = evidence.audit("5E")?;
+    let baseline = evidence.audit(task)?;
     let (rows, artifact) = (evidence.rows, evidence.projection);
     let dynamic = &baseline["dynamic_protocol"];
     let journal = crate::journal::read(&rows, &artifact, dynamic)?;
+    let business = clinical_frames(&artifact["compiled"])?;
+    let labels = artifact["compiled"]["labels"]
+        .as_object()
+        .ok_or("compiled labels")?;
     let selected = journal
         .frames
         .iter()
         .filter_map(|(id, frame)| {
             (frame.delegated_role.is_none()
-                && artifact["compiled"]["labels"]
-                    .as_object()?
-                    .values()
-                    .any(|label| label.as_u64() == Some(u64::from(frame.logical_label))))
+                && (business(frame)
+                    || task == "5E"
+                        && labels
+                            .values()
+                            .any(|label| label.as_u64() == Some(u64::from(frame.logical_label)))))
             .then_some(*id)
         })
         .collect::<Vec<_>>();

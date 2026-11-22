@@ -24,7 +24,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut reply_edges = BTreeSet::new();
     for (&id, call) in calls {
         let tool = call.tool;
-        let args = &call.request["arguments"];
+        let args = call.arguments;
         let (completed, result) = call.result;
         let data = &result["data"];
         let subject = match tool {
@@ -120,7 +120,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .as_u64()
             .filter(|n| *n > 0)
             .ok_or("4H simulator receipt")?;
-        if call.request["agent"] != agent
+        if call.agent != agent
             || data["agent"] != agent
             || (!subject.is_empty() && data["service"] != subject)
             || !scores.insert(receipt)
@@ -514,7 +514,7 @@ fn deployment_attempts(
             let (&physical_id, admitted) = journal::one(physical.into_iter())?;
             let (&rpc, call) = journal::one(history.calls.iter().filter(|(_, c)| {
                 c.tool == "deploy_service"
-                    && c.request["arguments"] == args
+                    && *c.arguments == args
                     && admitted.received < c.emitted
                     && c.result.0 < answer.sent
                     && *c.result.1 == outcome

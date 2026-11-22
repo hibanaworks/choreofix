@@ -156,41 +156,39 @@ fn physical_resource_metadata_follows_actual_module_arguments_and_rejects_missin
         "tool_resource_map":{"compile_module":{"argument":"module_name","values":{
             "module_a":["CORE_LIB","SHARED_TYPES"],"module_b":["SHARED_TYPES"]}},
             "link_modules":[],"legacy":"@agent_resources"}});
-    let a = json!({"tool":"compile_module","arguments":{"module_name":"Module A"}});
-    let b = json!({"tool":"compile_module","arguments":{"module_name":"module_b"}});
     assert_eq!(
-        resources_for_call(&metadata, "BUILDER_A", &a).unwrap(),
+        resources_for_call(
+            &metadata,
+            "BUILDER_A",
+            ("compile_module", &json!({"module_name":"Module A"}))
+        )
+        .unwrap(),
         ["CORE_LIB", "SHARED_TYPES"]
     );
     assert_eq!(
-        resources_for_call(&metadata, "BUILDER_A", &b).unwrap(),
+        resources_for_call(
+            &metadata,
+            "BUILDER_A",
+            ("compile_module", &json!({"module_name":"module_b"}))
+        )
+        .unwrap(),
         ["SHARED_TYPES"]
     );
     assert!(
         resources_for_call(
             &metadata,
             "BUILDER_A",
-            &json!({"tool":"compile_module",
-        "arguments":{"module_name":"missing"}})
+            ("compile_module", &json!({"module_name":"missing"}))
         )
         .is_err()
     );
     assert!(
-        resources_for_call(
-            &metadata,
-            "INTEGRATOR",
-            &json!({"tool":"link_modules","arguments":{}})
-        )
-        .unwrap()
-        .is_empty()
+        resources_for_call(&metadata, "INTEGRATOR", ("link_modules", &Value::Null))
+            .unwrap()
+            .is_empty()
     );
     assert_eq!(
-        resources_for_call(
-            &metadata,
-            "BUILDER_A",
-            &json!({"tool":"legacy","arguments":{}})
-        )
-        .unwrap(),
+        resources_for_call(&metadata, "BUILDER_A", ("legacy", &Value::Null)).unwrap(),
         ["CORE_LIB"]
     );
 }

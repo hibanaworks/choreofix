@@ -37,8 +37,8 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut publication = None;
     let mut figures = BTreeMap::new();
     for call in &ordered {
-        let who = call.request["agent"].as_str().ok_or("7M effect actor")?;
-        let args = &call.request["arguments"];
+        let who = call.agent;
+        let args = call.arguments;
         let tool = call.tool;
         let (returned, result) = call.result;
         let chapter = args["section_name"].as_str().unwrap_or_default();
@@ -227,19 +227,19 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         .iter()
         .filter_map(|call| {
             let (at, value) = call.result;
-            (at < publication.emitted).then_some((at, call.request, value))
+            (at < publication.emitted).then_some((at, *call, value))
         })
         .collect::<Vec<_>>();
     prepared.sort_by_key(|(at, _, _)| *at);
     let mut document = json!({"sections":{},"references":{},"figures":{}});
     for (_, request, value) in &prepared {
-        let category = match request["tool"].as_str() {
-            Some("write_section" | "revise_section") => "sections",
-            Some("update_references") => "references",
-            Some("insert_figure") => "figures",
+        let category = match request.tool {
+            "write_section" | "revise_section" => "sections",
+            "update_references" => "references",
+            "insert_figure" => "figures",
             _ => continue,
         };
-        let chapter = request["arguments"]["section_name"]
+        let chapter = request.arguments["section_name"]
             .as_str()
             .ok_or("7M material chapter")?;
         if value["success"] != true || !value["data"]["artifact"]["id"].is_string() {
@@ -257,7 +257,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .iter()
             .rev()
             .find(|(_, request, _)| {
-                request["tool"] == "fact_check" && request["arguments"]["section_name"] == scope
+                request.tool == "fact_check" && request.arguments["section_name"] == scope
             })
             .ok_or("missing current 7M fact check")?;
         let mut scoped = document.clone();
@@ -279,8 +279,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .iter()
             .rev()
             .find(|(_, request, _)| {
-                request["tool"] == "review_sections"
-                    && request["arguments"]["section_name"] == chapter
+                request.tool == "review_sections" && request.arguments["section_name"] == chapter
             })
             .ok_or("missing current 7M review")?;
         if actual["success"] != true
@@ -291,7 +290,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
         review_receipts.insert(chapter.to_owned(), actual["data"]["review_id"].clone());
     }
-    let sections = publication.request["arguments"]["sections"]
+    let sections = publication.arguments["sections"]
         .as_str()
         .ok_or("7M publication sections")?
         .split(',')

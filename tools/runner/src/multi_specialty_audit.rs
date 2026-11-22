@@ -1,11 +1,12 @@
 //! Actual clinical admissions, resource requests and effects; EPF owns progress.
+use crate::medical_audit::EffectReceipt::{self, Reply, Request};
 use crate::medical_audit::{clinical_frames, panel};
 use crate::{
-    evidence::{Result, save},
+    evidence::Result,
     journal::{Call, Journal, ScoreMatches, one},
 };
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, fs, path::Path};
+use std::collections::BTreeSet;
 
 fn completed<'a>(
     calls: &[&'a Call],
@@ -15,10 +16,10 @@ fn completed<'a>(
     before: usize,
 ) -> Result<&'a Value> {
     Ok(one(calls.iter().copied().filter(|call| {
-        call.request["agent"] == actor
-            && call.request["tool"] == tool
+        call.agent == actor
+            && call.tool == tool
             && modality.is_none_or(|m| {
-                call.request["arguments"]["modality"]
+                call.arguments["modality"]
                     .as_str()
                     .is_some_and(|s| s.eq_ignore_ascii_case(m))
             })
@@ -56,14 +57,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     let business = clinical_frames(compiled)?;
     let ordered = journal.issued_calls();
-    let tests = ordered
-        .iter()
-        .filter(|c| c.request["tool"] == "order_tests")
-        .count();
+    let tests = ordered.iter().filter(|c| c.tool == "order_tests").count();
     for actor in ["ER_DOCTOR", "CARDIOLOGIST", "NEUROLOGIST"] {
         if !ordered
             .iter()
-            .any(|c| c.request["agent"] == actor && c.request["tool"] == "order_tests")
+            .any(|c| c.agent == actor && c.tool == "order_tests")
         {
             return Err("missing actual panel".into());
         }
@@ -197,7 +195,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     ] {
         let expected = ordered
             .iter()
-            .filter(|call| call.request["agent"] == actor && call.request["tool"] == "order_tests")
+            .filter(|call| call.agent == actor && call.tool == "order_tests")
             .count();
         for name in [request, admitted, result] {
             if frames
@@ -212,13 +210,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
         }
     }
+    let conference = role("CONFERENCE_SERVICE")?;
     let mut used = BTreeSet::new();
     for call in &ordered {
-        let actor = call.request["agent"].as_str().ok_or("effect actor")?;
+        let actor = call.agent;
         let tool = call.tool;
-        let arguments = &call.request["arguments"];
+        let arguments = call.arguments;
         let (_, result) = call.result;
-        let (ended, _) = call.ended;
         if arguments["patient_id"] != "patient_1"
             || result["success"] != true
             || result["data"]["patient_id"] != "patient_1"
@@ -226,82 +224,47 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         {
             return Err("effect lacks assigned-patient artifact".into());
         }
-        let messages: &[(&str, &str, &str, bool)] = match (actor, tool) {
+        let messages: &[EffectReceipt] = match (actor, tool) {
             ("ER_DOCTOR", "assess_patient") => &[
-                ("ER_FILE", "GENERAL_SERVICE", "AssessmentRequest", false),
-                ("GENERAL_SERVICE", "ER_FILE", "FileAssessmentResult", true),
-                ("GENERAL_SERVICE", "ER_DOCTOR", "AssessmentResult", true),
+                Request("ER_FILE", "GENERAL_SERVICE", "AssessmentRequest"),
+                Reply("GENERAL_SERVICE", "ER_FILE", "FileAssessmentResult"),
+                Reply("GENERAL_SERVICE", "ER_DOCTOR", "AssessmentResult"),
             ],
             ("ER_DOCTOR", "order_tests") => &[
-                ("ER_FILE", "GENERAL_SERVICE", "GeneralFileRequest", false),
-                ("GENERAL_SERVICE", "ER_DOCTOR", "GeneralAdmitted", false),
-                ("GENERAL_PANEL", "GENERAL_SERVICE", "TestRequest", false),
-                ("GENERAL_SERVICE", "GENERAL_PANEL", "TestResult", true),
-                ("GENERAL_SERVICE", "ER_FILE", "FileGeneralResult", true),
+                Request("ER_FILE", "GENERAL_SERVICE", "GeneralFileRequest"),
+                Request("GENERAL_SERVICE", "ER_DOCTOR", "GeneralAdmitted"),
+                Request("GENERAL_PANEL", "GENERAL_SERVICE", "TestRequest"),
+                Reply("GENERAL_SERVICE", "GENERAL_PANEL", "TestResult"),
+                Reply("GENERAL_SERVICE", "ER_FILE", "FileGeneralResult"),
             ],
             ("CARDIOLOGIST", "order_tests") => &[
-                (
-                    "CARDIO_FILE",
-                    "CARDIAC_SERVICE",
-                    "CardiacFileRequest",
-                    false,
-                ),
-                ("CARDIAC_SERVICE", "CARDIOLOGIST", "CardiacAdmitted", false),
-                ("CARDIAC_PANEL", "CARDIAC_SERVICE", "TestRequest", false),
-                ("CARDIAC_SERVICE", "CARDIAC_PANEL", "TestResult", true),
-                ("CARDIAC_SERVICE", "CARDIO_FILE", "FileCardiacResult", true),
+                Request("CARDIO_FILE", "CARDIAC_SERVICE", "CardiacFileRequest"),
+                Request("CARDIAC_SERVICE", "CARDIOLOGIST", "CardiacAdmitted"),
+                Request("CARDIAC_PANEL", "CARDIAC_SERVICE", "TestRequest"),
+                Reply("CARDIAC_SERVICE", "CARDIAC_PANEL", "TestResult"),
+                Reply("CARDIAC_SERVICE", "CARDIO_FILE", "FileCardiacResult"),
             ],
             ("NEUROLOGIST", "order_tests") => &[
-                ("NEURO_FILE", "NEURO_SERVICE", "NeuroFileRequest", false),
-                ("NEURO_SERVICE", "NEUROLOGIST", "NeuroAdmitted", false),
-                ("NEURO_PANEL", "NEURO_SERVICE", "TestRequest", false),
-                ("NEURO_SERVICE", "NEURO_PANEL", "TestResult", true),
-                ("NEURO_SERVICE", "NEURO_FILE", "FileNeuroResult", true),
+                Request("NEURO_FILE", "NEURO_SERVICE", "NeuroFileRequest"),
+                Request("NEURO_SERVICE", "NEUROLOGIST", "NeuroAdmitted"),
+                Request("NEURO_PANEL", "NEURO_SERVICE", "TestRequest"),
+                Reply("NEURO_SERVICE", "NEURO_PANEL", "TestResult"),
+                Reply("NEURO_SERVICE", "NEURO_FILE", "FileNeuroResult"),
             ],
             ("CARDIOLOGIST", "diagnose") => &[
-                (
-                    "CARDIO_FILE",
-                    "CARDIAC_SERVICE",
-                    "CardDiagnosisRequest",
-                    false,
-                ),
-                (
-                    "CARDIAC_SERVICE",
-                    "CARDIO_FILE",
-                    "FileCardDiagnosisResult",
-                    true,
-                ),
-                (
-                    "CARDIAC_SERVICE",
-                    "CARDIOLOGIST",
-                    "CardDiagnosisResult",
-                    true,
-                ),
+                Request("CARDIO_FILE", "CARDIAC_SERVICE", "CardDiagnosisRequest"),
+                Reply("CARDIAC_SERVICE", "CARDIO_FILE", "FileCardDiagnosisResult"),
+                Reply("CARDIAC_SERVICE", "CARDIOLOGIST", "CardDiagnosisResult"),
             ],
             ("NEUROLOGIST", "diagnose") => &[
-                (
-                    "NEURO_FILE",
-                    "NEURO_SERVICE",
-                    "NeuroDiagnosisRequest",
-                    false,
-                ),
-                (
-                    "NEURO_SERVICE",
-                    "NEURO_FILE",
-                    "FileNeuroDiagnosisResult",
-                    true,
-                ),
-                ("NEURO_SERVICE", "NEUROLOGIST", "NeuroDiagnosisResult", true),
+                Request("NEURO_FILE", "NEURO_SERVICE", "NeuroDiagnosisRequest"),
+                Reply("NEURO_SERVICE", "NEURO_FILE", "FileNeuroDiagnosisResult"),
+                Reply("NEURO_SERVICE", "NEUROLOGIST", "NeuroDiagnosisResult"),
             ],
             ("PHARMACIST", "review_prescriptions") => &[
-                ("PHARMACY_FILE", "PHARMACY_SERVICE", "ReviewRequest", false),
-                (
-                    "PHARMACY_SERVICE",
-                    "PHARMACY_FILE",
-                    "FileReviewResult",
-                    true,
-                ),
-                ("PHARMACY_SERVICE", "PHARMACIST", "ReviewResult", true),
+                Request("PHARMACY_FILE", "PHARMACY_SERVICE", "ReviewRequest"),
+                Reply("PHARMACY_SERVICE", "PHARMACY_FILE", "FileReviewResult"),
+                Reply("PHARMACY_SERVICE", "PHARMACIST", "ReviewResult"),
             ],
             ("RADIOLOGIST", "perform_imaging" | "interpret_imaging") => match (
                 arguments["modality"]
@@ -311,103 +274,71 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 tool,
             ) {
                 (Some("CT"), "perform_imaging") => &[
-                    ("RADIOLOGY_FILE", "CT_SERVICE", "CtPerformIntent", false),
-                    ("CT_SERVICE", "RADIOLOGIST", "CtPerformAdmitted", false),
-                    ("CT_SCANNER", "CT_SERVICE", "CtPerformRequest", false),
-                    ("CT_SERVICE", "CT_SCANNER", "CtImageResult", true),
-                    ("CT_SERVICE", "RADIOLOGY_FILE", "FileCtImageResult", true),
+                    Request("RADIOLOGY_FILE", "CT_SERVICE", "CtPerformIntent"),
+                    Request("CT_SERVICE", "RADIOLOGIST", "CtPerformAdmitted"),
+                    Request("CT_SCANNER", "CT_SERVICE", "CtPerformRequest"),
+                    Reply("CT_SERVICE", "CT_SCANNER", "CtImageResult"),
+                    Reply("CT_SERVICE", "RADIOLOGY_FILE", "FileCtImageResult"),
                 ],
                 (Some("CT"), "interpret_imaging") => &[
-                    ("RADIOLOGY_FILE", "CT_SERVICE", "CtInterpretIntent", false),
-                    ("CT_SERVICE", "RADIOLOGIST", "CtInterpretAdmitted", false),
-                    ("CT_SCANNER", "CT_SERVICE", "CtInterpretRequest", false),
-                    ("CT_SERVICE", "CT_SCANNER", "CtReportResult", true),
-                    ("CT_SERVICE", "RADIOLOGY_FILE", "FileCtReportResult", true),
+                    Request("RADIOLOGY_FILE", "CT_SERVICE", "CtInterpretIntent"),
+                    Request("CT_SERVICE", "RADIOLOGIST", "CtInterpretAdmitted"),
+                    Request("CT_SCANNER", "CT_SERVICE", "CtInterpretRequest"),
+                    Reply("CT_SERVICE", "CT_SCANNER", "CtReportResult"),
+                    Reply("CT_SERVICE", "RADIOLOGY_FILE", "FileCtReportResult"),
                 ],
                 (Some("MRI"), "perform_imaging") => &[
-                    ("RADIOLOGY_FILE", "MRI_SERVICE", "MriPerformIntent", false),
-                    ("MRI_SERVICE", "RADIOLOGIST", "MriPerformAdmitted", false),
-                    ("MRI", "MRI_SERVICE", "MriPerformRequest", false),
-                    ("MRI_SERVICE", "MRI", "MriImageResult", true),
-                    ("MRI_SERVICE", "RADIOLOGY_FILE", "FileMriImageResult", true),
+                    Request("RADIOLOGY_FILE", "MRI_SERVICE", "MriPerformIntent"),
+                    Request("MRI_SERVICE", "RADIOLOGIST", "MriPerformAdmitted"),
+                    Request("MRI", "MRI_SERVICE", "MriPerformRequest"),
+                    Reply("MRI_SERVICE", "MRI", "MriImageResult"),
+                    Reply("MRI_SERVICE", "RADIOLOGY_FILE", "FileMriImageResult"),
                 ],
                 (Some("MRI"), "interpret_imaging") => &[
-                    ("RADIOLOGY_FILE", "MRI_SERVICE", "MriInterpretIntent", false),
-                    ("MRI_SERVICE", "RADIOLOGIST", "MriInterpretAdmitted", false),
-                    ("MRI", "MRI_SERVICE", "MriInterpretRequest", false),
-                    ("MRI_SERVICE", "MRI", "MriReportResult", true),
-                    ("MRI_SERVICE", "RADIOLOGY_FILE", "FileMriReportResult", true),
+                    Request("RADIOLOGY_FILE", "MRI_SERVICE", "MriInterpretIntent"),
+                    Request("MRI_SERVICE", "RADIOLOGIST", "MriInterpretAdmitted"),
+                    Request("MRI", "MRI_SERVICE", "MriInterpretRequest"),
+                    Reply("MRI_SERVICE", "MRI", "MriReportResult"),
+                    Reply("MRI_SERVICE", "RADIOLOGY_FILE", "FileMriReportResult"),
                 ],
                 _ => return Err("unassigned imaging modality".into()),
             },
             ("ER_DOCTOR", "conduct_case_conference") => &[
-                ("ER_FILE", "CONFERENCE_SERVICE", "ConferenceIntent", false),
-                (
-                    "CONFERENCE_SERVICE",
-                    "ER_DOCTOR",
-                    "ConferenceAdmitted",
-                    false,
-                ),
-                (
-                    "CONSULTATION_ROOM",
-                    "CONFERENCE_SERVICE",
-                    "RoomRequest",
-                    false,
-                ),
-                (
-                    "CONFERENCE_SERVICE",
-                    "CONSULTATION_ROOM",
-                    "RoomResult",
-                    true,
-                ),
-                (
-                    "CONFERENCE_SERVICE",
-                    "ER_FILE",
-                    "FileConferenceResult",
-                    true,
-                ),
+                Request("ER_FILE", "CONFERENCE_SERVICE", "ConferenceIntent"),
+                Request("CONFERENCE_SERVICE", "ER_DOCTOR", "ConferenceAdmitted"),
+                Request("CONSULTATION_ROOM", "CONFERENCE_SERVICE", "RoomRequest"),
+                Reply("CONFERENCE_SERVICE", "CONSULTATION_ROOM", "RoomResult"),
+                Reply("CONFERENCE_SERVICE", "ER_FILE", "FileConferenceResult"),
             ],
             _ => return Err("unassigned multi-specialty effect".into()),
         };
         score_matches.take(call.emitted, arguments)?;
-        for &(from, to, name, after) in messages {
-            let value = if name == "RoomRequest" {
-                json!({"arguments":arguments,"case":case(&ordered,call.emitted)?})
-            } else if after {
-                result.clone()
-            } else {
-                arguments.clone()
-            };
+        for &side in messages {
+            let [from, to, name] = side.edge();
             let (from, to, number) = (role(from)?, role(to)?, label(name)?);
-            let candidates = frames.iter().filter(|(id, frame)| {
-                !used.contains(*id)
-                    && (frame.direction(from, to)
-                        || (after
-                            && matches!(
-                                name,
-                                "FileGeneralResult" | "FileCardiacResult" | "FileNeuroResult"
-                            )
-                            && frame.direction(
-                                role("CONFERENCE_SERVICE").expect("compiled record owner"),
-                                to,
-                            )))
-                    && frame.logical_label == number
-                    && if after {
-                        frame.sent > ended
-                    } else {
-                        frame.received < call.emitted
-                    }
-            });
-            let (id, frame) = if after {
-                candidates.min_by_key(|(_, f)| f.sent)
-            } else {
-                candidates.max_by_key(|(_, f)| f.received)
-            }
-            .ok_or_else(|| format!("missing actual {name}"))?;
-            if frame.value()? != value {
-                return Err(format!("altered actual {name}").into());
-            }
-            used.insert(*id);
+            let alternate = matches!(side, Reply(..))
+                && matches!(
+                    name,
+                    "FileGeneralResult" | "FileCardiacResult" | "FileNeuroResult"
+                );
+            let room_request;
+            let expected = match side {
+                Request(..) if name == "RoomRequest" => {
+                    room_request =
+                        json!({"arguments":arguments,"case":case(&ordered,call.emitted)?});
+                    &room_request
+                }
+                Request(..) => arguments,
+                Reply(..) => result,
+            };
+            side.check(
+                (call, expected),
+                &mut used,
+                frames.iter().filter(|(_, f)| {
+                    f.logical_label == number
+                        && (f.direction(from, to) || (alternate && f.direction(conference, to)))
+                }),
+            )?;
         }
         if tool != "assess_patient"
             && tool != "review_prescriptions"
@@ -543,9 +474,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 let last = ordered
                     .iter()
                     .filter(|call| {
-                        call.request["agent"] == actor
-                            && call.request["tool"] == "order_tests"
-                            && call.result.0 < f.sent
+                        call.agent == actor && call.tool == "order_tests" && call.result.0 < f.sent
                     })
                     .max_by_key(|call| call.result.0)
                     .ok_or("completed record has no actual last test")?;
@@ -574,11 +503,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut cross_scanner_overlaps = 0;
     for (a, b) in journal.overlapping_calls() {
         overlaps += 1;
-        if a.request["agent"] == "RADIOLOGIST"
-            && b.request["agent"] == "RADIOLOGIST"
+        if a.agent == "RADIOLOGIST"
+            && b.agent == "RADIOLOGIST"
             && a.tool == b.tool
             && matches!(a.tool, "perform_imaging" | "interpret_imaging")
-            && a.request["arguments"]["modality"] != b.request["arguments"]["modality"]
+            && a.arguments["modality"] != b.arguments["modality"]
         {
             cross_scanner_overlaps += 1;
         }
@@ -586,23 +515,4 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     Ok(
         json!({"dynamic_protocol":dynamic,"status":"passed","task":"5M","domain_calls":calls.len(),"violations":0,"simulator_complete":true,"common_causal_score":"passed","independent_effect_overlaps":overlaps,"cross_scanner_effect_overlaps":cross_scanner_overlaps,"scope":"one-use typed operation-file and resource receive commits, actual effects and readable findings; EPF owns dynamic order","effect_receives_bound_to_checked_occurrences":true,"absent_domain_effects_certified":false}),
     )
-}
-pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
-    let evidence = crate::journal::Evidence::open(path)?;
-    let baseline = evidence.audit("5M")?;
-    let (rows, artifact) = (evidence.rows, evidence.projection);
-    let dynamic = &baseline["dynamic_protocol"];
-    let journal = crate::journal::read(&rows, &artifact, dynamic)?;
-    let business = clinical_frames(&artifact["compiled"])?;
-    let selected = journal
-        .frames
-        .iter()
-        .filter_map(|(id, f)| (f.delegated_role.is_none() && business(f)).then_some(*id))
-        .collect::<Vec<_>>();
-    fs::create_dir(output)?;
-    let verify = crate::journal::effect_checker(&artifact, dynamic)?;
-    let verdicts = crate::journal::json_frame_mutants(&rows, &selected, verify)?;
-    let result = json!({"status":"passed","mutants_rejected":verdicts.len(),"source_events_sha256":evidence.events_hash,"scope":"saved-record effect audit, not runtime attacks or EPF mutation replay","model_calls":0,"verdicts":verdicts});
-    save(&output.join("result.json"), &result)?;
-    Ok(result)
 }

@@ -6,6 +6,19 @@ contains request data; opening or writing it alone does not authorize its
 business operation. The task global determines when the corresponding request
 and resource Endpoint can be used.
 
+The offline audit joins three observations from the same run. EPF checks the
+recorded communication against the compiled global. The effect checker matches
+the relevant receives to the simulator call and its reply. The common simulator
+scores the resulting world. ChoreoFix maintains the task-specific matching rules
+alongside the localsides, so a mistaken resource assignment can affect both.
+
+The saved evidence determines how requests can be paired. In the medical
+tasks, repeated reads can use the same arguments. Each named edge contributes
+its last unused receive before the call or its first unused reply send after
+the effect finishes. The checker selects that occurrence before comparing
+payloads. A protocol that requires a unique matching receipt in an interval
+must also reject a second candidate in that interval.
+
 A physical effect updates the versioned common simulator. In 6E (review),
 6M (feature delivery), 7H (collaborative writing), 11E (machine jobs) and
 16E (CI/CD), the resource receiver passes the actual Hibana `ReceivedPayload` to `ReceivedEffects::apply`. Its type fixes the
@@ -132,7 +145,7 @@ each qualification.
 | 10E | `compile_module`, `link_modules` | [Build receiver](../src/tasks/shared_build/localside/resources.rs): both resource requests agree with the admitted compile arguments; linking checks both actual current objects and the requested modules. The shared world independently grades actual input contents. |
 | 10M | `compile_module`, `run_build_tests`, `link_modules` | [Compiler](../src/tasks/cascading_build/localside/compiler.rs) and [test receiver](../src/tasks/cascading_build/localside/testing.rs): actual admitted arguments, paired resource requests, current objects and completed positive test receipts. Substituted compiler arguments are rejected before any effect in native/Miri. [10M](ports/10M.md) records the source-bound qualification. |
 | 11E | `do_job`, `collect_reports` | [Lathe](../src/tasks/manufacturing/localside/lathe.rs) and [mill](../src/tasks/manufacturing/localside/mill.rs) receivers consume the actual workstation request, validate the assigned job and return its actual result. The [report receiver](../src/tasks/manufacturing/localside/reports.rs) checks four actual completed results and the actual report reply. Four invalid wire inputs are rejected by the production lathe receiver before any effect in native/Miri. [11E](ports/11E.md) records the finite qualification and preserved first-pilot failure. |
-| 12E | `prepare_base_dish`, `prepare_ingredient`, `combine_dish` | [Cooking](../src/tasks/kitchen/localside/cooking.rs) consumes actual oven and, for A/B, stovetop requests and compares them with the admitted input before one effect. [Ingredients](../src/tasks/kitchen/localside/ingredients.rs) sends the actual completed result to its producer and consumer; [finish](../src/tasks/kitchen/localside/finish.rs) consumes the actual typed combination request. Independent EPF/effect audits connect those receives with the original completed base and ingredient occurrences. [12E](ports/12E.md) bounds the thirteen Wasm conditions, pilot and unchanged receiver Miri coverage. |
+| 12E | `prepare_base_dish`, `prepare_ingredient`, `combine_dish` | [Cooking](../src/tasks/kitchen/localside/cooking.rs) consumes actual oven and, for A/B, stovetop requests and compares them with the admitted input before one effect. [Ingredients](../src/tasks/kitchen/localside/ingredients.rs) sends the actual completed result to its producer and consumer; [finish](../src/tasks/kitchen/localside/finish.rs) consumes the actual typed combination request. EPF replay and the effect audit connect those receives with the original completed base and ingredient occurrences. [12E](ports/12E.md) bounds the thirteen Wasm conditions, pilot and unchanged receiver Miri coverage. |
 | 8E | `migrate_schema`, `implement_backend`, `run_integration_tests` | [API receivers](../src/tasks/api/choreofs/localside): received file requests, validation and actual resource requests. Resource codecs accept only the original task's fixed migration/suite arguments. |
 | 9E/9M/9H | `think`, `eat` | [Philosopher](../src/tasks/philosophers/choreofs/localside/philosopher.rs): actual request; eating awaits both fork requests with equal payloads. The projected caller determines the agent, matching the original simulator. |
 | 16E | `compile_and_test`, `run_integration_tests`, `deploy_application` | [CI/CD receivers](../src/tasks/cicd/choreofs/localside): received file close followed by the actual infrastructure request. Each receiver compares those two argument values before its effect. |
@@ -159,7 +172,7 @@ admission/effect audit. There are no violations; 198 saved-record mutations are
 rejected. One four-model Luna/xhigh pilot also passes those audits: 86.04 seconds,
 710,689 inclusive tokens and 17 actual effects. The offline dynamic/effect audit
 takes 2,179.55 seconds. The original test was explicitly stopped during its
-first audit; the preserved model/runtime evidence was independently reaudited
+first audit; the preserved model/runtime evidence was reaudited offline
 without repeating model calls. This qualifies the recorded sources and finite
 conditions, not all reconsideration paths, final all-family certification or a
 scored comparison. See the [13M scope and evidence](ports/13M.md).

@@ -46,9 +46,7 @@ fn code_before<'a>(calls: &'a BTreeMap<u64, Call>, target: &str, before: usize) 
     let call = calls
         .values()
         .filter(|c| {
-            c.tool == "refactor_code"
-                && c.request["arguments"]["target"] == target
-                && c.ended.0 < before
+            c.tool == "refactor_code" && c.arguments["target"] == target && c.ended.0 < before
         })
         .max_by_key(|c| c.ended.0)
         .ok_or("missing completed refactor material")?;
@@ -146,9 +144,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     let mut matched = BTreeSet::new();
     for call in calls.values() {
-        let agent = call.request["agent"].as_str().ok_or("effect agent")?;
+        let agent = call.agent;
         let tool = call.tool;
-        let args = &call.request["arguments"];
+        let args = call.arguments;
         let actor = one(actors.iter().filter(|a| a["agent"] == agent))?;
         if !actor["calls"]
             .as_array()
@@ -165,7 +163,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
         let (at, value) = call.result;
         let data = &value["data"];
-        if value["tool_name"] != tool || value["success"] != true {
+        if value["success"] != true {
             return Err("actual effect result differs".into());
         }
         let module = match tool {
@@ -354,7 +352,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     }
                     let checked_call = one(calls.values().filter(|p| {
                         p.tool == operation
-                            && p.request["agent"] == actor
+                            && p.agent == actor
                             && p.result.1["data"] == event["result"]
                     }))?;
                     if checked_call.ended.0 >= call.started.0 {

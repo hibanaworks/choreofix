@@ -18,7 +18,7 @@ fn target<'a>(call: &Call<'a>) -> Result<&'a str> {
         "verify_result" => "scientist",
         _ => return Err("unknown scientific effect".into()),
     };
-    call.request["arguments"][key]
+    call.arguments[key]
         .as_str()
         .ok_or_else(|| "scientific target".into())
 }
@@ -66,7 +66,7 @@ fn known(
     (actor, tool, name): (&str, &str, &str),
 ) -> Result<u64> {
     let call = one(calls.values().filter(|c| {
-        c.request["agent"] == actor
+        c.agent == actor
             && c.tool == tool
             && target(c).ok() == Some(name)
             && c.result.0 < before
@@ -290,10 +290,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut used = BTreeSet::new();
     let ordered = journal.issued_calls();
     for call in ordered {
-        let actor = call.request["agent"].as_str().ok_or("scientific actor")?;
+        let actor = call.agent;
         let tool = call.tool;
         let name = target(call)?;
-        let args = &call.request["arguments"];
+        let args = call.arguments;
         let (ended, value) = call.result;
         let data = &value["data"];
         let success = value["success"]
@@ -309,7 +309,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         };
         shape(args, required, optional)?;
         if args.get("cell_type").is_some_and(|v| !v.is_string())
-            || value["tool_name"] != tool
             || data["missing_inputs"] != json!([])
             || data["scientist"]
                 != if tool == "verify_result" {
@@ -945,7 +944,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         refusals += 1;
     }
     let final_call = one(calls.values().filter(|c| {
-        c.request["agent"] == "CHEMIST"
+        c.agent == "CHEMIST"
             && c.tool == "run_analysis"
             && target(c).ok() == Some("final_validation")
     }))?;
@@ -975,7 +974,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         .ok_or("actual approvals")?;
     let quality_calls = calls
         .values()
-        .filter(|c| c.request["agent"] == "ANALYST")
+        .filter(|c| c.agent == "ANALYST")
         .collect::<Vec<_>>();
     if quality_calls.len() != 2 {
         return Err("missing or extra actual quality measurement".into());

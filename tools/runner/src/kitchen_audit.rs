@@ -76,9 +76,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let call = crate::journal::one(
                 calls
                     .values()
-                    .filter(|call| call.request["agent"] == chef && call.request["tool"] == tool),
+                    .filter(|call| call.agent == chef && call.tool == tool),
             )?;
-            if call.request["arguments"] != args {
+            if *call.arguments != args {
                 return Err("kitchen effect differs from the original assignment".into());
             }
             let request_label = name("labels", &request_name)? as u8;
@@ -94,8 +94,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 "prepare_ingredient" => "ingredient prepared",
                 _ => "dish completed",
             };
-            if result["tool_name"] != tool
-                || result["success"] != true
+            if result["success"] != true
                 || result["data"]["chef"] != chef
                 || result["data"]["status"] != status
                 || args

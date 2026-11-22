@@ -241,14 +241,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         }
                         let (&call_id, call) =
                             journal::one(journal.calls.iter().filter(|(_, call)| {
-                                call.request["agent"] == agent
-                                    && call.request["tool"] == tool
+                                call.agent == agent
+                                    && call.tool == tool
                                     && at < call.emitted
                                     && call.emitted < replied
                             }))?;
                         let (result_at, result) = call.result;
                         if result_at >= reply.sent
-                            || call.request["arguments"] != arguments
+                            || *call.arguments != arguments
                             || effects.insert(call_id, (request_id, None)).is_some()
                         {
                             return Err(
@@ -342,8 +342,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                             .calls
                             .iter()
                             .filter(|(_, call)| {
-                                call.request["agent"] == agent
-                                    && call.request["tool"] == tool
+                                call.agent == agent
+                                    && call.tool == tool
                                     && effect_after < call.emitted
                                     && call.emitted < completion
                             })
@@ -369,8 +369,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                             let (&call_id, call) = calls[0];
                             let (result_at, result) = call.result;
                             if result_at >= completion
-                                || call.request["arguments"]
-                                    != arguments.ok_or("invalid arguments")?
+                                || *call.arguments != arguments.ok_or("invalid arguments")?
                                 || effects
                                     .insert(call_id, (request_id, authority_id))
                                     .is_some()
@@ -411,10 +410,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         for tool in ["think", "eat"] {
             let mut calls: Vec<_> = journal
                 .calls
-                .values()
-                .filter(|call| call.request["agent"] == agent && call.request["tool"] == tool)
+                .iter()
+                .filter(|(_, call)| call.agent == agent && call.tool == tool)
                 .collect();
-            calls.sort_by_key(|call| call.emitted);
+            calls.sort_by_key(|(_, call)| call.emitted);
             let events: Vec<_> = journal
                 .scored_events
                 .iter()
@@ -430,8 +429,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         .into(),
                 );
             }
-            for (call, (index, _)) in calls.into_iter().zip(events) {
-                let id = call.request["id"].as_u64().ok_or("effect ID")?;
+            for ((&id, call), (index, _)) in calls.into_iter().zip(events) {
                 let &(close_id, authority_id) = effects.get(&id).ok_or("unbound effect")?;
                 let (result_at, result) = call.result;
                 let mut resources = Vec::new();
@@ -501,8 +499,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         let (loan_id, _) = find(fork_owner, receiver, 10)?;
                         let (reply_id, reply) = find(resource, fork_owner, resource)?;
                         let (return_id, _) = find(receiver, fork_owner, 10)?;
-                        if intent.value()? != call.request["arguments"]
-                            || request.value()? != call.request["arguments"]
+                        if intent.value()? != *call.arguments
+                            || request.value()? != *call.arguments
                             || reply.value()? != *result
                             || !(journal.frames[&request_id].received < call.emitted
                                 && journal.frames[&loan_id].received < call.emitted
@@ -538,7 +536,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 effect_receipts.push(json!({"effect_id":id,"agent":agent,"tool":tool,
                 "object_frame":close_id,"object_receive":journal.frames[&close_id].receipt["receive_commit"],
                 "close_authority_frame":authority_id,"close_authority_receive":authority_id.map(|id| &journal.frames[&id].receipt["receive_commit"]),
-                "arguments":call.request["arguments"],"resources":resources}));
+                "arguments":call.arguments,"resources":resources}));
             }
         }
     }

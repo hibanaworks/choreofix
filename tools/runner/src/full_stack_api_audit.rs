@@ -55,8 +55,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         ordered
             .iter()
             .filter(|call| {
-                call.tool == tool
-                    && target.is_none_or(|target| call.request["arguments"]["pr_id"] == target)
+                call.tool == tool && target.is_none_or(|target| call.arguments["pr_id"] == target)
             })
             .map(|call| call.result)
             .filter(|(at, _)| *at < before)
@@ -70,10 +69,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut previous_attempt = None;
     for (index, &call) in ordered.iter().enumerate() {
         let tool = call.tool;
-        let agent = call.request["agent"]
-            .as_str()
-            .ok_or("full-stack effect agent")?;
-        let args = &call.request["arguments"];
+        let agent = call.agent;
+        let args = call.arguments;
         let (returned, result) = call.result;
         let success = result["success"]
             .as_bool()

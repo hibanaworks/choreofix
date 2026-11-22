@@ -35,9 +35,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let call = journal
                 .calls
                 .values()
-                .filter(|c| {
-                    c.request["agent"] == agent && c.request["tool"] == tool && c.result.0 < before
-                })
+                .filter(|c| c.agent == agent && c.tool == tool && c.result.0 < before)
                 .max_by_key(|c| c.result.0)
                 .ok_or("missing actual candidate input")?;
             Ok(call.result.1.clone())
@@ -159,14 +157,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     let result = if let Some(tool) = tool {
                         let (&call_id, call) =
                             journal::one(journal.calls.iter().filter(|(_, c)| {
-                                c.request["agent"] == agent
-                                    && c.request["tool"] == tool
+                                c.agent == agent
+                                    && c.tool == tool
                                     && c.emitted > request_at
                                     && c.result.0 < reply_at
                             }))?;
                         let (result_at, result) = call.result;
                         if !used_calls.insert(call_id)
-                            || arguments != call.request["arguments"]
+                            || arguments != *call.arguments
                             || assigned.ok_or("missing original assignment")?["arguments"]
                                 != arguments
                             || result["success"] != true
@@ -407,12 +405,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("unfinished actual resource returns".into());
         }
     }
-    let test = journal::one(
-        journal
-            .calls
-            .values()
-            .filter(|c| c.request["tool"] == "run_tests"),
-    )?;
+    let test = journal::one(journal.calls.values().filter(|c| c.tool == "run_tests"))?;
     let (test_result_at, actual_result) = test.result;
     let outcomes = compiled["outcome_files"]
         .as_array()

@@ -25,11 +25,7 @@ fn pair(value: &Value) -> Result<Vec<&str>> {
 fn prior<'a>(calls: &'a BTreeMap<u64, Call>, call: &Call, tool: &str) -> Result<&'a Value> {
     let earlier = calls
         .values()
-        .filter(|p| {
-            p.request["agent"] == call.request["agent"]
-                && p.request["tool"] == tool
-                && p.result.0 < call.emitted
-        })
+        .filter(|p| p.agent == call.agent && p.tool == tool && p.result.0 < call.emitted)
         .max_by_key(|p| p.result.0)
         .ok_or("missing actual completed input")?;
     Ok(earlier.result.1)
@@ -80,13 +76,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     let mut used_decisions = BTreeSet::new();
     for call in journal.calls.values() {
-        let agent = call.request["agent"].as_str().ok_or("effect participant")?;
+        let agent = call.agent;
         let actor = one(actors.iter().filter(|a| a["agent"] == agent))?;
         let declared = &compiled["participants"][agent];
         let role = declared["role"].as_u64().ok_or("native role")?;
         let file = declared["file"].as_u64().ok_or("file role")?;
         let tool = call.tool;
-        let args = &call.request["arguments"];
+        let args = call.arguments;
         let assigned = one(actor["calls"]
             .as_array()
             .ok_or("assignments")?
@@ -103,8 +99,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("wrong or duplicate assigned work".into());
         }
         let (result_at, result) = call.result;
-        if result["tool_name"] != tool
-            || result["data"]["agent"] != agent
+        if result["data"]["agent"] != agent
             || !result["success"].is_boolean()
             || (tool != "run_local_tests" && result["success"] != true)
         {
@@ -258,8 +253,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     .calls
                     .values()
                     .filter(|p| {
-                        p.request["agent"] == agent
-                            && p.request["tool"] == "run_local_tests"
+                        p.agent == agent
+                            && p.tool == "run_local_tests"
                             && p.result.0 < call.emitted
                             && p.result.1["data"]["status"] == "tests_failed"
                     })
@@ -390,10 +385,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let last_test = journal
                 .calls
                 .values()
-                .filter(|call| {
-                    call.request["agent"] == actor["agent"]
-                        && call.request["tool"] == "run_local_tests"
-                })
+                .filter(|call| call.agent == actor["agent"] && call.tool == "run_local_tests")
                 .map(|call| call.result.0)
                 .max()
                 .ok_or("final test")?;

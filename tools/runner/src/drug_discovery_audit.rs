@@ -102,9 +102,9 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut decision = None;
     let mut intervals = Vec::new();
     for call in history.calls.values() {
-        let agent = call.request["agent"].as_str().ok_or("discovery agent")?;
+        let agent = call.agent;
         let tool = call.tool;
-        let arguments = &call.request["arguments"];
+        let arguments = call.arguments;
         let (end, output) = call.result;
         let (file, owner, instrument, operation) = operation(agent, tool, arguments)
             .ok_or_else(|| format!("unexpected discovery effect {agent} {tool} {arguments}"))?;

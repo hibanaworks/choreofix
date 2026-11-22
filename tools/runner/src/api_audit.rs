@@ -80,16 +80,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let actor = journal::one(actors.iter().filter(|actor| actor["agent"] == agent))?;
         let original = journal::one(actor["calls"].as_array().ok_or("original calls")?.iter())?;
         let tool = original["tool"].as_str().ok_or("original tool")?;
-        let (&call_id, call) = journal::one(
-            journal
-                .calls
-                .iter()
-                .filter(|(_, call)| call.request["agent"] == agent),
-        )?;
+        let (&call_id, call) =
+            journal::one(journal.calls.iter().filter(|(_, call)| call.agent == agent))?;
         let (result_at, result) = call.result;
         if call.tool != tool
-            || call.request["arguments"] != original["arguments"]
-            || result["tool_name"] != tool
+            || *call.arguments != original["arguments"]
             || result["success"] != (agent != "TESTER" || depth == 0)
         {
             return Err("actual API call differs from the original assignment".into());
@@ -138,7 +133,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                             f.direction(controller, owner) && f.logical_label == 42
                         }))?;
                     if request.bytes != contents.bytes
-                        || request.value()? != call.request["arguments"]
+                        || request.value()? != *call.arguments
                         || request.received >= call.emitted
                         || !reply.bytes.is_empty()
                         || published.value()? != *result
@@ -182,8 +177,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let (&reply_id, reply) = journal::one(frames.iter().filter(|(_, f)| {
                 f.direction(resource, resource_owner) && f.logical_label == reply_label
             }))?;
-            if intent.value()? != call.request["arguments"]
-                || request.value()? != call.request["arguments"]
+            if intent.value()? != *call.arguments
+                || request.value()? != *call.arguments
                 || request.received >= call.emitted
                 || reply.value()? != *result
                 || reply.sent <= result_at
@@ -222,7 +217,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         journal
             .calls
             .iter()
-            .filter(|(_, call)| call.request["agent"] == "TESTER"),
+            .filter(|(_, call)| call.agent == "TESTER"),
     )?;
     let (finished, test_result) = test.result;
     let mut complete_reads = BTreeMap::new();
@@ -321,7 +316,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         return Err("API task score differs from actual terminal result".into());
     }
     for call in journal.calls.values() {
-        score_matches.take_unique(call.emitted, &call.request["arguments"])?;
+        score_matches.take_unique(call.emitted, call.arguments)?;
     }
     let ordered = journal.issued_calls();
     if ordered.iter().map(|call| call.tool).collect::<Vec<_>>()

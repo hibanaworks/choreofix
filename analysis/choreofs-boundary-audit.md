@@ -246,7 +246,7 @@ actual binary hash and build-only receipt are retained in
 `output/experiments/dining-bound-choreofs-v1/build-final/`. The result explicitly
 states `built_not_qualified`, model calls 0 and scored runs 0.
 
-The dining independent auditor and scripted real-Wasm boundary tests still
+The offline dining auditor and scripted real-Wasm boundary tests still
 describe the previous protocol and must be replaced before qualification. The
 application's old native task tests also require replacement/removal with the
 corresponding new real-Wasm coverage. No historical pass certifies this source.

@@ -32,9 +32,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let ordered = journal.issued_calls();
     let mut links = 0;
     for call in &ordered {
-        let agent = call.request["agent"].as_str().ok_or("build effect agent")?;
+        let agent = call.agent;
         let tool = call.tool;
-        let arguments = &call.request["arguments"];
+        let arguments = call.arguments;
         let (at, result) = call.result;
         let (request, reply, file, module) = match (agent, tool) {
             ("BUILDER_A", "compile_module") => ("CompileA", "Compiled", "A_FILE", Some("module_a")),

@@ -82,14 +82,14 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut publication = None;
     let mut intervals = Vec::new();
     for (&effect_id, call) in calls {
-        let agent = call.request["agent"].as_str().ok_or("paper actor")?;
+        let agent = call.agent;
         let tool = call.tool;
-        let arguments = &call.request["arguments"];
+        let arguments = call.arguments;
         let (result_at, output) = call.result;
         let success = output["success"].as_bool().ok_or("paper verdict")?;
         let before = call.emitted;
         let score = score_matches.take_unique(call.emitted, arguments)?;
-        let resources = crate::oracle::resources_for_call(&metadata, agent, call.request)?;
+        let resources = crate::oracle::resources_for_call(&metadata, agent, (tool, arguments))?;
         if !resources.is_empty() {
             intervals.push((resources, call));
         }

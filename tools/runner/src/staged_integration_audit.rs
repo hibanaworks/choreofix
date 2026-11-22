@@ -26,7 +26,7 @@ fn target<'a>(call: &Call<'a>) -> Result<&'a str> {
         "deploy_service" | "validate_staging" | "rollback_service" => "service",
         _ => return Err("unassigned staged-development effect".into()),
     };
-    call.request["arguments"][key]
+    call.arguments[key]
         .as_str()
         .ok_or_else(|| "actual assigned target".into())
 }
@@ -136,8 +136,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let build = role("BUILD_SERVER")?;
         let ci_owner = role("CI_OWNER")?;
         let stage = role("STAGING_ENV")?;
-        let arguments = &call.request["arguments"];
-        let agent = call.request["agent"].as_str().ok_or("effect actor")?;
+        let arguments = call.arguments;
+        let agent = call.agent;
         let actor = one(actors.iter().filter(|actor| actor["agent"] == agent))?;
         if !actor["calls"]
             .as_array()
@@ -167,8 +167,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
         let (at, result) = call.result;
         let data = &result["data"];
-        if result["tool_name"] != tool || data["agent"] != agent || !result["success"].is_boolean()
-        {
+        if data["agent"] != agent || !result["success"].is_boolean() {
             return Err("actual result identity".into());
         }
         let score_args = match tool {

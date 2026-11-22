@@ -862,18 +862,16 @@ async fn publication_case(
         expected.map(Some).collect::<Vec<_>>(),
     );
     let chapter_three_figure = one(journal.calls.values().filter(|call| {
-        call.request["tool"] == "insert_figure"
-            && call.request["arguments"]["section_name"] == "CHAPTER_3"
+        call.tool == "insert_figure" && call.arguments["section_name"] == "CHAPTER_3"
     }))?;
     let evaluation_draft = one(journal.calls.values().filter(|call| {
-        call.request["arguments"]["content_notes"] == "Stable evaluation"
-            && call.request["tool"] == "write_section"
-            && call.request["arguments"]["section_name"] == "CHAPTER_4"
+        call.arguments["content_notes"] == "Stable evaluation"
+            && call.tool == "write_section"
+            && call.arguments["section_name"] == "CHAPTER_4"
     }))?;
     assert!(chapter_three_figure.ended.0 < evaluation_draft.started.0);
     let evaluation_creation = one(journal.calls.values().filter(|call| {
-        call.request["tool"] == "create_figure"
-            && call.request["arguments"]["description"] == "Evaluation plot"
+        call.tool == "create_figure" && call.arguments["description"] == "Evaluation plot"
     }))?;
     let (&id, _) = one(journal.frames.iter().filter(|(_, frame)| {
         compiled["labels"]["EvaluationToChapter3"] == u64::from(frame.logical_label)
@@ -883,18 +881,15 @@ async fn publication_case(
         .ok_or("evaluation receipt journal row")?;
     assert!(evaluation_creation.ended.0 < evaluation_received as usize);
     let evaluation_figure = one(journal.calls.values().filter(|call| {
-        call.request["tool"] == "insert_figure"
-            && call.request["arguments"]["section_name"] == "CHAPTER_4"
+        call.tool == "insert_figure" && call.arguments["section_name"] == "CHAPTER_4"
     }))?;
     let contribution_references = one(journal.calls.values().filter(|call| {
-        call.request["tool"] == "update_references"
-            && call.request["arguments"]["section_name"] == "CHAPTER_3"
+        call.tool == "update_references" && call.arguments["section_name"] == "CHAPTER_3"
     }))?;
     assert!(evaluation_figure.ended.0 < evaluation_received as usize);
     assert!((evaluation_received as usize) < contribution_references.started.0);
     let write_first = one(journal.calls.values().filter(|call| {
-        call.request["tool"] == "write_section"
-            && call.request["arguments"]["section_name"] == "CHAPTER_1"
+        call.tool == "write_section" && call.arguments["section_name"] == "CHAPTER_1"
     }))?;
     let initial = &write_first.result.1["data"]["artifact"];
     let mut submissions = Vec::new();
@@ -923,8 +918,8 @@ async fn publication_case(
             .calls
             .values()
             .filter(|call| {
-                call.request["tool"] == "review_sections"
-                    && call.request["arguments"]["section_name"] == chapter
+                call.tool == "review_sections"
+                    && call.arguments["section_name"] == chapter
                     && matches!(
                         call.result.1["data"]["status"].as_str(),
                         Some("reviewed" | "minor_revision")
@@ -936,8 +931,8 @@ async fn publication_case(
         let (checked_at, checked) = if part_ii_minor.contains(&chapter) && !reject_amended_part_ii {
             assert_eq!(verdict["data"]["status"], "minor_revision");
             one(journal.calls.values().filter(|call| {
-                call.request["tool"] == "fact_check"
-                    && call.request["arguments"]["section_name"] == chapter
+                call.tool == "fact_check"
+                    && call.arguments["section_name"] == chapter
                     && review_at < call.result.0
                     && call.result.1["success"] == true
             }))?
@@ -1055,7 +1050,7 @@ async fn publication_case(
         .values()
         .filter(|call| {
             call.tool == "fact_check"
-                && call.request["arguments"]["section_name"] == "CHAPTERS_1_2"
+                && call.arguments["section_name"] == "CHAPTERS_1_2"
                 && fact_grant.received < call.emitted
                 && call.emitted < fact_return.received
         })
@@ -1151,7 +1146,7 @@ async fn publication_case(
                     && received_at < call.emitted
                     && call.ended.0 < next.emitted
             }))?;
-            let section = revised.request["arguments"]["section_name"]
+            let section = revised.arguments["section_name"]
                 .as_str()
                 .ok_or("revised chapter")?;
             let current = &next.result.1["data"]["input_snapshot"]["sections"][section];
@@ -1170,7 +1165,7 @@ async fn publication_case(
     if let Some(checked) = minor_check {
         let review = one(journal.calls.values().filter(|call| {
             call.tool == "review_sections"
-                && call.request["arguments"]["section_name"] == "CHAPTERS_1_2"
+                && call.arguments["section_name"] == "CHAPTERS_1_2"
                 && call.result.1["data"]["status"] == "minor_revision"
         }))?;
         let receipt = &review.result.1["data"];
@@ -1184,14 +1179,13 @@ async fn publication_case(
             .calls
             .values()
             .filter(|call| {
-                call.tool == "revise_section"
-                    && call.request["arguments"]["review_id"] == receipt["review_id"]
+                call.tool == "revise_section" && call.arguments["review_id"] == receipt["review_id"]
             })
             .collect();
         effects.sort_by_key(|call| call.emitted);
         assert_eq!(effects.len(), minor_sections.len());
         for (effect, chapter) in effects.into_iter().zip(minor_sections) {
-            assert_eq!(effect.request["arguments"]["section_name"], chapter);
+            assert_eq!(effect.arguments["section_name"], chapter);
             assert!(review.ended.0 < effect.emitted && effect.ended.0 < checked.emitted);
             let revised = &effect.result.1["data"]["artifact"];
             assert_eq!(revised["content"], receipt["minor_replacements"][chapter]);
@@ -1248,7 +1242,7 @@ async fn publication_case(
                     && received < call.emitted
                     && call.ended.0 < next.emitted
             }))?;
-            let chapter = corrected.request["arguments"]["section_name"]
+            let chapter = corrected.arguments["section_name"]
                 .as_str()
                 .ok_or("corrected chapter")?;
             assert_eq!(
@@ -1360,7 +1354,7 @@ async fn publication_case(
                         && call.emitted > returned_at
                         && call.ended.0 < grant_at
                 }))?;
-                let section = revised.request["arguments"]["section_name"]
+                let section = revised.arguments["section_name"]
                     .as_str()
                     .ok_or("revised section")?;
                 let mut checked_in_custody: Vec<_> = journal
@@ -1368,7 +1362,7 @@ async fn publication_case(
                     .values()
                     .filter(|call| {
                         call.tool == "fact_check"
-                            && call.request["arguments"]["section_name"] == "CHAPTERS_1_2"
+                            && call.arguments["section_name"] == "CHAPTERS_1_2"
                             && grant_at < call.emitted
                             && call.emitted < return_at
                     })

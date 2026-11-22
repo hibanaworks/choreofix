@@ -167,9 +167,9 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut intervals = Vec::new();
     let calls = history.issued_calls();
     for call in calls {
-        let agent = call.request["agent"].as_str().ok_or("scientist")?;
+        let agent = call.agent;
         let tool = call.tool;
-        let arguments = &call.request["arguments"];
+        let arguments = call.arguments;
         let (file, owner, resources, name, result_view) = operation(agent, tool, arguments)
             .ok_or_else(|| format!("unknown course of scientific effect {agent} {tool}"))?;
         let code = label(name)?;

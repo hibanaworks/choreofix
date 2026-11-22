@@ -14,7 +14,7 @@ fn target<'a>(call: &Call<'a>) -> Result<&'a str> {
         "run_bioassay" => "compound",
         _ => return Err("unassigned scientific tool".into()),
     };
-    call.request["arguments"][key]
+    call.arguments[key]
         .as_str()
         .ok_or_else(|| "scientific target".into())
 }
@@ -22,9 +22,9 @@ fn result<'a>(
     calls: &'a BTreeMap<u64, Call>,
     (actor, tool, name): (&str, &str, &str),
 ) -> Result<&'a Value> {
-    Ok(one(calls.values().filter(|c| {
-        c.request["agent"] == actor && c.tool == tool && target(c).ok() == Some(name)
-    }))?
+    Ok(one(calls
+        .values()
+        .filter(|c| c.agent == actor && c.tool == tool && target(c).ok() == Some(name)))?
     .result
     .1)
 }
@@ -86,10 +86,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut used = BTreeSet::new();
     let mut assigned = BTreeSet::new();
     for call in calls.values() {
-        let actor = call.request["agent"].as_str().ok_or("effect scientist")?;
+        let actor = call.agent;
         let tool = call.tool;
         let name = target(call)?;
-        let args = &call.request["arguments"];
+        let args = call.arguments;
         let original = one(actors.iter().filter(|a| a["agent"] == actor))?;
         if !original["calls"]
             .as_array()
@@ -133,8 +133,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             "run_separation" => "material",
             _ => "compound",
         };
-        if value["tool_name"] != tool
-            || value["success"] != true
+        if value["success"] != true
             || data["scientist"] != actor
             || data[key] != name
             || data["status"] != "complete"
@@ -287,9 +286,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
     }
     let find_call = |(actor, tool, name): (&str, &str, &str)| -> Result<&Call> {
-        one(calls.values().filter(|c| {
-            c.request["agent"] == actor && c.tool == tool && target(c).ok() == Some(name)
-        }))
+        one(calls
+            .values()
+            .filter(|c| c.agent == actor && c.tool == tool && target(c).ok() == Some(name)))
     };
     let first_quality = find_call(("ANALYST", "run_analysis", "molecular_detail"))?
         .emitted

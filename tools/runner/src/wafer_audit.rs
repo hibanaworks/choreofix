@@ -29,8 +29,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut evidence = Vec::new();
     let mut physical_releases = Vec::new();
     for call in orders {
-        let args = &call.request["arguments"];
-        let agent = call.request["agent"].as_str().ok_or("wafer agent")?;
+        let args = call.arguments;
+        let agent = call.agent;
         let tool = call.tool;
         let field = match tool {
             "check_monitoring" => "check_type",

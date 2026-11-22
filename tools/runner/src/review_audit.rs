@@ -13,7 +13,7 @@ impl Call<'_> {
             "merge_code" => "branch",
             _ => return Err("unexpected review-task tool".into()),
         };
-        self.request["arguments"][key]
+        self.arguments[key]
             .as_str()
             .ok_or_else(|| "effect target".into())
     }
@@ -57,19 +57,18 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         ..
     } = journal;
     for call in calls.values() {
-        let m = call.request;
         let actor = actors
             .iter()
-            .find(|a| a["agent"] == m["agent"])
+            .find(|a| a["agent"] == call.agent)
             .ok_or("unknown effect actor")?;
         if !actor["calls"]
             .as_array()
             .ok_or("original assignments")?
             .iter()
             .any(|a| {
-                a["tool"] == m["tool"]
+                a["tool"] == call.tool
                     && a["arguments"].as_object().is_some_and(|expected| {
-                        let Some(actual) = m["arguments"].as_object() else {
+                        let Some(actual) = call.arguments.as_object() else {
                             return false;
                         };
                         expected
@@ -77,7 +76,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                             .all(|(key, value)| actual.get(key) == Some(value))
                             && actual.iter().all(|(key, value)| {
                                 expected.contains_key(key)
-                                    || (m["tool"] == "implement_feature"
+                                    || (call.tool == "implement_feature"
                                         && key == "source"
                                         && value
                                             .as_str()
@@ -118,7 +117,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             _ => unreachable!(),
         };
         if call.tool == "implement_feature"
-            && call.request["arguments"]
+            && call
+                .arguments
                 .get("source")
                 .is_some_and(|source| *source != result["data"]["source"])
         {
@@ -132,11 +132,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut checked_json = BTreeSet::new();
     let repository_calls = calls
         .values()
-        .filter(|call| call.request["tool"] != "code_review")
+        .filter(|call| call.tool != "code_review")
         .count();
     let review_calls = calls
         .values()
-        .filter(|call| call.request["tool"] == "code_review")
+        .filter(|call| call.tool == "code_review")
         .collect::<Vec<_>>();
     let ordered_calls = journal.issued_calls();
     for call in ordered_calls {
@@ -161,7 +161,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .values()
             .filter(|other| {
                 other.emitted > call.emitted
-                    && other.request["tool"] == call.request["tool"]
+                    && other.tool == call.tool
                     && other.target().ok() == call.target().ok()
             })
             .map(|other| other.emitted)
@@ -178,7 +178,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 && u64::from(f.logical_label) == request_label
                 && !checked_json.contains(&f.sent)
                 && f.received < call.emitted
-                && f.value().is_ok_and(|v| v == call.request["arguments"])
+                && f.value().is_ok_and(|v| v == *call.arguments)
         }))?;
         checked_json.insert(request.sent);
         let reply = one(frames.values().filter(|f| {
@@ -234,7 +234,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         && f.received < call.emitted
                         && f.value().is_ok_and(|v| v == *impl_result)
                 }))?;
-                if result["data"]["target"] != call.request["arguments"]["pr_id"]
+                if result["data"]["target"] != call.arguments["pr_id"]
                     || result["data"]["candidate_sha256"] != impl_result["data"]["candidate_sha256"]
                 {
                     return Err("review names another actual candidate".into());

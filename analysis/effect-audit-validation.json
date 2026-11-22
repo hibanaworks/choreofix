@@ -1,4 +1,69 @@
 {
+  "checked_call_and_clinical_receipts": {
+    "runner_src_tree": "c59460c9943a08c89285214c66473a2ff082e839",
+    "comparison_source": "ae495a07b9ace2a6ddac419622ce957f4a929193",
+    "verifier_sha256": "a18e0897157e6a16497b22c1ce7c01a14bc825ad46a4875d2f1f603d9b077c23",
+    "raw_directory": "output/verification/checked-effect-receipts-20261122",
+    "build": "cargo +stable build --locked --manifest-path tools/runner/Cargo.toml, rustc 1.100.0, dev profile with debug information and incremental compilation disabled. The four dependency revisions match shared_resource_audit.build_inputs.",
+    "scope": "The same shared Call reader verifies participant, tool and required arguments for all 34 task checkers. The three medical checkers share the selection of the nearest unused request receive or reply send on a qualifying edge. The project maintains the task-specific edge and effect rules.",
+    "replay": {
+      "inputs": "All cases[] entries, verifying each events_sha256 and projection_sha256 before invoking --audit TASK EVENTS.",
+      "cases": 40,
+      "effects": 718,
+      "effect_count_method": "Count runtime execute observations in each immutable journal.",
+      "reference": "effect_occurrence_audit.full_replay.reports_sha256_by_task",
+      "byte_identical": 39,
+      "normalized_6H": "Verified the current executable digest appeared exactly once as verifier_binary_sha256 and substituted the reference executable digest for that field only. The full normalized output equalled the archived digest.",
+      "observed_6H_report_sha256": "f39687a8a521ae8bbd5ee6d9295170650c44eda09beb229965035b77872daba3",
+      "reports_manifest_sha256": "bb31244c120ca707174f6321e17b9ee15dc876b8b6f920874b64884305bf0a5e",
+      "effect_counts_tsv_sha256": "053ea3f09394b4384cbed3e53098fc9e202e91f91f243635d5a10a868fc184c2"
+    },
+    "record_mutations": {
+      "scope": "Each suite first runs the full production audit on the original journal. It then applies the effect checker to changed records using the original EPF interpretation.",
+      "total": 831,
+      "by_kind": {
+        "missing_frame": 277,
+        "coherent_payload_change": 277,
+        "duplicate_frame": 277
+      },
+      "by_task": {
+        "5E": 225,
+        "5M": 306,
+        "5H": 300
+      }
+    },
+    "end_to_end_controls": [
+      {
+        "task": "5E",
+        "change": "Remove arguments from both the runtime execute and domain_start observations of RPC 6; leave other observations intact.",
+        "changed_events_sha256": "4619c577d00a2e26ecf49af63c012d9d9a87958fae6f7dccdb22e62b46e60bfa",
+        "rejection": "missing effect arguments"
+      },
+      {
+        "task": "5E",
+        "change": "Exchange payload bytes on every physical journal observation of frames 581 and 635. Source 11, target 6, wire label 25, lane 1, patient_id and multiset of requests stay the same. The two ordered calls ask for vitals and basic_labs.",
+        "changed_events_sha256": "c98a9d4b8af4d9c936e1d7d1f618c74ea3c522d23f3052ef3c89c366c7474006",
+        "rejection": "receipt 581 differs from ER_DOCTOR order_tests"
+      }
+    ],
+    "runner_checks": {
+      "fmt": true,
+      "clippy_all_targets_deny_warnings": true,
+      "unit_tests_passed": 64,
+      "ignored_in_unit_test_invocation": 144,
+      "checked_executable_digest_after_test_only_change": true
+    },
+    "tracked_lines": {
+      "task_audit_files": 34,
+      "task_audit_before": 16757,
+      "task_audit_after": 16520,
+      "task_boundary_test_lines": 15089,
+      "all_tools_rust_after": 46264
+    },
+    "new_model_calls_for_audit": 0,
+    "new_task_qualifications": 0,
+    "new_scored_trials": 0
+  },
   "shared_resource_audit": {
     "runner_src_tree": "735796483f7b9939ae1b97077e7f3c96b465408e",
     "comparison_revision": "2bba59a74b3e7f91aa60fb7541fad43bc750d15a",

@@ -255,6 +255,13 @@ The file checker rejected the reply because it acknowledged a byte the guest
 had never supplied. The original journal and the changed frame are identified
 in \path{analysis/effect-audit-validation.json}.
 
+In one saved 5E run, frames 581 and 635 carried different requests for the
+same patient on the same wire label and lane. We exchanged their payloads
+across all observations of the two frames. This preserved the communication
+headers and the multiset of requested tests. EPF accepted the communication
+history. The effect checker rejected the first substituted request when it
+compared the doctor's call with the last unused receive on that edge.
+
 The project maintains both the localsides and these checkers. For example,
 the dining checker imports the application's role and message identifiers.
 The workshop checker separately encodes which worker and station correspond

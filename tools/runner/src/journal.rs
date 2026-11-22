@@ -43,7 +43,8 @@ impl Frame<'_> {
 }
 /// One fully observed invocation. Positions refer to the same journal.
 pub(crate) struct Call<'a> {
-    pub(crate) request: &'a Value,
+    pub(crate) agent: &'a str,
+    pub(crate) arguments: &'a Value,
     pub(crate) tool: &'a str,
     pub(crate) emitted: usize,
     pub(crate) started: (usize, f64),
@@ -59,7 +60,7 @@ impl Call<'_> {
     /// tools publish normalized arguments; the caller supplies those exact values.
     fn matches_score(&self, event: &Value, scored_arguments: &Value) -> bool {
         let result = self.result.1;
-        event["agent"] == self.request["agent"]
+        event["agent"] == self.agent
             && event["tool"] == self.tool
             && event.get("args") == Some(scored_arguments)
             && result["success"]
@@ -714,6 +715,8 @@ fn from_receipts<'a>(
         let result = rows[result_at]["message"]
             .get("result")
             .ok_or("missing simulator result")?;
+        let agent = request["agent"].as_str().ok_or("effect participant")?;
+        let arguments = request.get("arguments").ok_or("missing effect arguments")?;
         let tool = request["tool"].as_str().ok_or("tool name")?;
         let started = time(&rows[start])?;
         let ended = time(&rows[end])?;
@@ -723,7 +726,7 @@ fn from_receipts<'a>(
             || rows[result_at]["direction"] != "simulator"
             || result_at >= verdict
             || started > ended
-            || !actors.iter().any(|a| a["agent"] == request["agent"])
+            || !actors.iter().any(|a| a["agent"] == agent)
             || rows[start]["message"] != *request
             || completed["agent"] != request["agent"]
             || completed["tool"] != tool
@@ -738,7 +741,8 @@ fn from_receipts<'a>(
         calls.insert(
             id,
             Call {
-                request,
+                agent,
+                arguments,
                 tool,
                 emitted,
                 started: (start, started),
@@ -784,7 +788,8 @@ mod tests {
     #[test]
     fn only_positive_duration_counts_towards_exclusive_resource_use() -> Result<()> {
         let interval = |started, ended| Call {
-            request: &Value::Null,
+            agent: "test",
+            arguments: &Value::Null,
             tool: "test",
             emitted: 0,
             started,

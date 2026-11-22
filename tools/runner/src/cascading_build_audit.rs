@@ -59,13 +59,12 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut test_history = Vec::<(usize, usize, Value)>::new();
     let mut links = Vec::new();
     for call in &ordered {
-        let agent = call.request["agent"].as_str().ok_or("effect agent")?;
+        let agent = call.agent;
         let tool = call.tool;
-        let args = &call.request["arguments"];
+        let args = call.arguments;
         let (at, result) = call.result;
         score_matches.take(call.emitted, args)?;
         if args.as_object().is_none_or(|fields| fields.len() != 1)
-            || result["tool_name"] != tool
             || result["data"]["agent"] != agent
         {
             return Err("build effect arguments or actual result differ".into());

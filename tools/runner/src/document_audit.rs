@@ -24,7 +24,7 @@ fn snapshot(calls: &[&Call], before: usize) -> Result<Value> {
             _ => continue,
         };
         let (_, result) = call.result;
-        let chapter = call.request["arguments"]["section_name"]
+        let chapter = call.arguments["section_name"]
             .as_str()
             .filter(|name| CHAPTERS.contains(name))
             .ok_or("material chapter")?;
@@ -68,11 +68,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut material_ids = BTreeSet::new();
     let mut review_ids = BTreeSet::new();
     for call in &ordered {
-        let agent = call.request["agent"]
-            .as_str()
-            .ok_or("document effect actor")?;
+        let agent = call.agent;
         let tool = call.tool;
-        let args = &call.request["arguments"];
+        let args = call.arguments;
         let (result_at, result) = call.result;
         let actor = name("roles", agent)?;
         let (file, chapter) = match agent {
@@ -185,8 +183,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 let actual_review = ordered
                     .iter()
                     .filter(|review| {
-                        review.request["tool"] == "review_sections"
-                            && review.request["arguments"]["section_name"] == chapter
+                        review.tool == "review_sections"
+                            && review.arguments["section_name"] == chapter
                             && review.result.0 < chosen.sent
                     })
                     .max_by_key(|review| review.result.0)
@@ -373,8 +371,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     let review = ordered
                         .iter()
                         .filter(|review| {
-                            review.request["tool"] == "review_sections"
-                                && review.request["arguments"]["section_name"] == scope
+                            review.tool == "review_sections"
+                                && review.arguments["section_name"] == scope
                                 && review.result.0 < call.emitted
                         })
                         .max_by_key(|review| review.result.0)

@@ -75,9 +75,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let matches = calls
             .values()
             .filter(|call| {
-                call.request["agent"] == agent
-                    && call.tool == "do_job"
-                    && call.request["arguments"]["job_id"] == job
+                call.agent == agent && call.tool == "do_job" && call.arguments["job_id"] == job
             })
             .collect::<Vec<_>>();
         let [call] = matches.as_slice() else {
@@ -85,8 +83,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         };
         let arguments = json!({"job_id":job});
         let (at, result) = call.result;
-        if call.request["arguments"] != arguments
-            || result["tool_name"] != "do_job"
+        if *call.arguments != arguments
             || result["success"] != true
             || result["data"]
                 != json!({"job_id":job,"agent":agent,"machine":machine,"status":"completed"})
@@ -139,14 +136,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     });
     let reports = calls
         .values()
-        .filter(|call| call.request["agent"] == "SUPERVISOR" && call.tool == "collect_reports")
+        .filter(|call| call.agent == "SUPERVISOR" && call.tool == "collect_reports")
         .collect::<Vec<_>>();
     let [call] = reports.as_slice() else {
         return Err("missing or repeated report effect".into());
     };
     let (at, result) = call.result;
-    if call.request["arguments"] != json!({})
-        || result["tool_name"] != "collect_reports"
+    if *call.arguments != json!({})
         || result["success"] != true
         || result["data"]["agent"] != "SUPERVISOR"
         || result["data"]["scope"] != "all_jobs"
@@ -195,7 +191,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let scored_arguments = if call.tool == "collect_reports" {
             json!({"scope":"all_jobs"})
         } else {
-            call.request["arguments"].clone()
+            call.arguments.clone()
         };
         score_matches.take(call.emitted, &scored_arguments)?;
     }

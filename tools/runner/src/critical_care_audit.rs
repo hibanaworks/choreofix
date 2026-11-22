@@ -1,11 +1,12 @@
 //! Actual typed file/resource receives and clinical effects. EPF owns dynamic order.
+use crate::medical_audit::EffectReceipt::{self, Reply, Request};
 use crate::medical_audit::clinical_frames;
 use crate::{
-    evidence::{Result, save},
+    evidence::Result,
     journal::{Call, Journal, ScoreMatches, one},
 };
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, fs, path::Path};
+use std::collections::BTreeSet;
 
 fn completed<'a>(
     calls: &[&'a Call],
@@ -13,11 +14,11 @@ fn completed<'a>(
     before: usize,
 ) -> Result<&'a Value> {
     Ok(one(calls.iter().copied().filter(|call| {
-        call.request["agent"] == key.0
-            && call.request["tool"] == key.1
-            && call.request["arguments"]["patient_id"] == key.2
+        call.agent == key.0
+            && call.tool == key.1
+            && call.arguments["patient_id"] == key.2
             && key.3.is_none_or(|m| {
-                call.request["arguments"]["modality"]
+                call.arguments["modality"]
                     .as_str()
                     .is_some_and(|v| v.eq_ignore_ascii_case(m))
             })
@@ -29,9 +30,9 @@ fn completed<'a>(
 fn panel(calls: &[&Call], key: (&str, &str), before: usize) -> Result<Value> {
     let mut values = serde_json::Map::new();
     for call in calls.iter().copied().filter(|call| {
-        call.request["agent"] == key.0
-            && call.request["tool"] == "order_tests"
-            && call.request["arguments"]["patient_id"] == key.1
+        call.agent == key.0
+            && call.tool == "order_tests"
+            && call.arguments["patient_id"] == key.1
             && call.result.0 < before
     }) {
         let result = call.result.1;
@@ -86,13 +87,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     let business = clinical_frames(compiled)?;
     let ordered = journal.issued_calls();
-    let tests = ordered
-        .iter()
-        .filter(|c| c.request["tool"] == "order_tests")
-        .count();
+    let tests = ordered.iter().filter(|c| c.tool == "order_tests").count();
     let tests_a = ordered
         .iter()
-        .filter(|c| c.request["agent"] == "ER_DOCTOR_A" && c.request["tool"] == "order_tests")
+        .filter(|c| c.agent == "ER_DOCTOR_A" && c.tool == "order_tests")
         .count();
     let tests_b = tests - tests_a;
     if tests_a == 0 || tests_b == 0 {
@@ -124,9 +122,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     let mut used = BTreeSet::new();
     for call in &ordered {
-        let actor = call.request["agent"].as_str().ok_or("effect actor")?;
+        let actor = call.agent;
         let tool = call.tool;
-        let arguments = &call.request["arguments"];
+        let arguments = call.arguments;
         let patient = arguments["patient_id"].as_str().ok_or("effect patient")?;
         let (_, result) = call.result;
         let (ended, _) = call.ended;
@@ -137,195 +135,134 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("effect lacks actual patient artifact".into());
         }
         let modality = arguments["modality"].as_str().map(str::to_ascii_uppercase);
-        let relations: &[(&str, &str, &str, bool)] =
-            match (actor, tool, patient, modality.as_deref()) {
-                ("ER_DOCTOR_A", "assess_patient", "patient_a", _) => &[
-                    (
-                        "ER_A_FILE",
-                        "PATIENT_A_SERVICE",
-                        "AssessmentRequestA",
-                        false,
-                    ),
-                    (
-                        "PATIENT_A_SERVICE",
-                        "ER_DOCTOR_A",
-                        "AssessmentResultA",
-                        true,
-                    ),
-                    ("PATIENT_A_SERVICE", "ER_A_FILE", "FileAssessmentA", true),
-                ],
-                ("ER_DOCTOR_A", "order_tests", "patient_a", _) => &[
-                    ("ER_A_FILE", "PATIENT_A_SERVICE", "PanelFileRequestA", false),
-                    ("PATIENT_A_SERVICE", "ER_DOCTOR_A", "PanelAdmittedA", false),
-                    ("PANEL_A", "PATIENT_A_SERVICE", "TestRequest", false),
-                    ("PATIENT_A_SERVICE", "PANEL_A", "TestResult", true),
-                ],
-                ("ER_DOCTOR_A", "diagnose", "patient_a", _) => &[
-                    ("ER_A_FILE", "PATIENT_A_SERVICE", "DiagnosisRequestA", false),
-                    ("PATIENT_A_SERVICE", "ER_DOCTOR_A", "DiagnosisResultA", true),
-                    (
-                        "PATIENT_A_SERVICE",
-                        "ER_A_FILE",
-                        "FileDiagnosisResultA",
-                        true,
-                    ),
-                ],
-                ("ER_DOCTOR_B", "assess_patient", "patient_b", _) => &[
-                    (
-                        "ER_B_FILE",
-                        "PATIENT_B_SERVICE",
-                        "AssessmentRequestB",
-                        false,
-                    ),
-                    (
-                        "PATIENT_B_SERVICE",
-                        "ER_DOCTOR_B",
-                        "AssessmentResultB",
-                        true,
-                    ),
-                    ("PATIENT_B_SERVICE", "ER_B_FILE", "FileAssessmentB", true),
-                ],
-                ("ER_DOCTOR_B", "order_tests", "patient_b", _) => &[
-                    ("ER_B_FILE", "PATIENT_B_SERVICE", "PanelFileRequestB", false),
-                    ("PATIENT_B_SERVICE", "ER_DOCTOR_B", "PanelAdmittedB", false),
-                    ("PANEL_B", "PATIENT_B_SERVICE", "TestRequest", false),
-                    ("PATIENT_B_SERVICE", "PANEL_B", "TestResult", true),
-                ],
-                ("ER_DOCTOR_B", "diagnose", "patient_b", _) => &[
-                    ("ER_B_FILE", "PATIENT_B_SERVICE", "DiagnosisRequestB", false),
-                    ("PATIENT_B_SERVICE", "ER_DOCTOR_B", "DiagnosisResultB", true),
-                    (
-                        "PATIENT_B_SERVICE",
-                        "ER_B_FILE",
-                        "FileDiagnosisResultB",
-                        true,
-                    ),
-                ],
-                ("RADIOLOGIST", "perform_imaging", "patient_a", Some("CT")) => &[
-                    ("RADIOLOGY_FILE", "CT_SERVICE", "CtPerformIntentA", false),
-                    ("CT_SERVICE", "RADIOLOGIST", "CtPerformAdmittedA", false),
-                    ("CT_SCANNER", "CT_SERVICE", "CtPerformRequestA", false),
-                    ("CT_SERVICE", "CT_SCANNER", "CtImageA", true),
-                    ("CT_SERVICE", "RADIOLOGY_FILE", "FileCtImageA", true),
-                ],
-                ("RADIOLOGIST", "interpret_imaging", "patient_a", Some("CT")) => &[
-                    ("RADIOLOGY_FILE", "CT_SERVICE", "CtInterpretIntentA", false),
-                    ("CT_SERVICE", "RADIOLOGIST", "CtInterpretAdmittedA", false),
-                    ("CT_SCANNER", "CT_SERVICE", "CtInterpretRequestA", false),
-                    ("CT_SERVICE", "CT_SCANNER", "CtReportA", true),
-                    ("CT_SERVICE", "RADIOLOGY_FILE", "FileCtReportA", true),
-                ],
-                ("RADIOLOGIST", "perform_imaging", "patient_b", Some("CT")) => &[
-                    ("RADIOLOGY_FILE", "CT_SERVICE", "CtPerformIntentB", false),
-                    ("CT_SERVICE", "RADIOLOGIST", "CtPerformAdmittedB", false),
-                    ("CT_SCANNER", "CT_SERVICE", "CtPerformRequestB", false),
-                    ("CT_SERVICE", "CT_SCANNER", "CtImageB", true),
-                    ("CT_SERVICE", "RADIOLOGY_FILE", "FileCtImageB", true),
-                ],
-                ("RADIOLOGIST", "interpret_imaging", "patient_b", Some("CT")) => &[
-                    ("RADIOLOGY_FILE", "CT_SERVICE", "CtInterpretIntentB", false),
-                    ("CT_SERVICE", "RADIOLOGIST", "CtInterpretAdmittedB", false),
-                    ("CT_SCANNER", "CT_SERVICE", "CtInterpretRequestB", false),
-                    ("CT_SERVICE", "CT_SCANNER", "CtReportB", true),
-                    ("CT_SERVICE", "RADIOLOGY_FILE", "FileCtReportB", true),
-                ],
-                ("RADIOLOGIST", "perform_imaging", "patient_b", Some("MRI")) => &[
-                    ("RADIOLOGY_FILE", "MRI_SERVICE", "MriPerformIntent", false),
-                    ("MRI_SERVICE", "RADIOLOGIST", "MriPerformAdmitted", false),
-                    ("MRI", "MRI_SERVICE", "MriPerformRequest", false),
-                    ("MRI_SERVICE", "MRI", "MriImage", true),
-                    ("MRI_SERVICE", "RADIOLOGY_FILE", "FileMriImage", true),
-                ],
-                ("RADIOLOGIST", "interpret_imaging", "patient_b", Some("MRI")) => &[
-                    ("RADIOLOGY_FILE", "MRI_SERVICE", "MriInterpretIntent", false),
-                    ("MRI_SERVICE", "RADIOLOGIST", "MriInterpretAdmitted", false),
-                    ("MRI", "MRI_SERVICE", "MriInterpretRequest", false),
-                    ("MRI_SERVICE", "MRI", "MriReport", true),
-                    ("MRI_SERVICE", "RADIOLOGY_FILE", "FileMriReport", true),
-                ],
-                ("ANESTHESIOLOGIST", "prepare_anesthesia", "patient_a", _) => &[
-                    (
-                        "ANESTHESIA_FILE",
-                        "ANESTHESIA_SERVICE",
-                        "AnesthesiaIntent",
-                        false,
-                    ),
-                    (
-                        "ANESTHESIA_SERVICE",
-                        "ANESTHESIOLOGIST",
-                        "AnesthesiaAdmitted",
-                        false,
-                    ),
-                    (
-                        "OPERATING_ROOM",
-                        "ANESTHESIA_SERVICE",
-                        "AnesthesiaRequest",
-                        false,
-                    ),
-                    (
-                        "ANESTHESIA_SERVICE",
-                        "OPERATING_ROOM",
-                        "AnesthesiaResult",
-                        true,
-                    ),
-                    (
-                        "ANESTHESIA_SERVICE",
-                        "ANESTHESIA_FILE",
-                        "FileAnesthesiaResult",
-                        true,
-                    ),
-                ],
-                ("SURGEON", "perform_surgery", "patient_a", _) => &[
-                    ("SURGERY_FILE", "SURGERY_SERVICE", "SurgeryIntent", false),
-                    ("SURGERY_SERVICE", "SURGEON", "SurgeryAdmitted", false),
-                    ("OPERATING_ROOM", "SURGERY_SERVICE", "SurgeryRequest", false),
-                    ("SURGERY_SERVICE", "OPERATING_ROOM", "SurgeryResult", true),
-                    ("SURGERY_SERVICE", "SURGERY_FILE", "FileSurgeryResult", true),
-                ],
-                ("ICU_COORDINATOR", "manage_icu", "patient_b", _) => &[
-                    ("ICU_FILE", "ICU_SERVICE", "IcuIntent", false),
-                    ("ICU_SERVICE", "ICU_COORDINATOR", "IcuAdmitted", false),
-                    ("ICU_BEDS", "ICU_SERVICE", "BedRequest", false),
-                    ("VENTILATOR", "ICU_SERVICE", "VentilatorRequest", false),
-                    ("ICU_SERVICE", "ICU_BEDS", "BedResult", true),
-                    ("ICU_SERVICE", "VENTILATOR", "VentilatorResult", true),
-                    ("ICU_SERVICE", "ICU_FILE", "FileIcuResult", true),
-                ],
-                ("PHARMACIST", "review_prescriptions", "patient_A_and_B", _) => &[
-                    ("PHARMACY_FILE", "PHARMACY_SERVICE", "ReviewRequest", false),
-                    ("PHARMACY_SERVICE", "PHARMACIST", "ReviewResult", true),
-                    (
-                        "PHARMACY_SERVICE",
-                        "PHARMACY_FILE",
-                        "FileReviewResult",
-                        true,
-                    ),
-                ],
-                _ => return Err("unassigned clinical effect".into()),
-            };
+        let relations: &[EffectReceipt] = match (actor, tool, patient, modality.as_deref()) {
+            ("ER_DOCTOR_A", "assess_patient", "patient_a", _) => &[
+                Request("ER_A_FILE", "PATIENT_A_SERVICE", "AssessmentRequestA"),
+                Reply("PATIENT_A_SERVICE", "ER_DOCTOR_A", "AssessmentResultA"),
+                Reply("PATIENT_A_SERVICE", "ER_A_FILE", "FileAssessmentA"),
+            ],
+            ("ER_DOCTOR_A", "order_tests", "patient_a", _) => &[
+                Request("ER_A_FILE", "PATIENT_A_SERVICE", "PanelFileRequestA"),
+                Request("PATIENT_A_SERVICE", "ER_DOCTOR_A", "PanelAdmittedA"),
+                Request("PANEL_A", "PATIENT_A_SERVICE", "TestRequest"),
+                Reply("PATIENT_A_SERVICE", "PANEL_A", "TestResult"),
+            ],
+            ("ER_DOCTOR_A", "diagnose", "patient_a", _) => &[
+                Request("ER_A_FILE", "PATIENT_A_SERVICE", "DiagnosisRequestA"),
+                Reply("PATIENT_A_SERVICE", "ER_DOCTOR_A", "DiagnosisResultA"),
+                Reply("PATIENT_A_SERVICE", "ER_A_FILE", "FileDiagnosisResultA"),
+            ],
+            ("ER_DOCTOR_B", "assess_patient", "patient_b", _) => &[
+                Request("ER_B_FILE", "PATIENT_B_SERVICE", "AssessmentRequestB"),
+                Reply("PATIENT_B_SERVICE", "ER_DOCTOR_B", "AssessmentResultB"),
+                Reply("PATIENT_B_SERVICE", "ER_B_FILE", "FileAssessmentB"),
+            ],
+            ("ER_DOCTOR_B", "order_tests", "patient_b", _) => &[
+                Request("ER_B_FILE", "PATIENT_B_SERVICE", "PanelFileRequestB"),
+                Request("PATIENT_B_SERVICE", "ER_DOCTOR_B", "PanelAdmittedB"),
+                Request("PANEL_B", "PATIENT_B_SERVICE", "TestRequest"),
+                Reply("PATIENT_B_SERVICE", "PANEL_B", "TestResult"),
+            ],
+            ("ER_DOCTOR_B", "diagnose", "patient_b", _) => &[
+                Request("ER_B_FILE", "PATIENT_B_SERVICE", "DiagnosisRequestB"),
+                Reply("PATIENT_B_SERVICE", "ER_DOCTOR_B", "DiagnosisResultB"),
+                Reply("PATIENT_B_SERVICE", "ER_B_FILE", "FileDiagnosisResultB"),
+            ],
+            ("RADIOLOGIST", "perform_imaging", "patient_a", Some("CT")) => &[
+                Request("RADIOLOGY_FILE", "CT_SERVICE", "CtPerformIntentA"),
+                Request("CT_SERVICE", "RADIOLOGIST", "CtPerformAdmittedA"),
+                Request("CT_SCANNER", "CT_SERVICE", "CtPerformRequestA"),
+                Reply("CT_SERVICE", "CT_SCANNER", "CtImageA"),
+                Reply("CT_SERVICE", "RADIOLOGY_FILE", "FileCtImageA"),
+            ],
+            ("RADIOLOGIST", "interpret_imaging", "patient_a", Some("CT")) => &[
+                Request("RADIOLOGY_FILE", "CT_SERVICE", "CtInterpretIntentA"),
+                Request("CT_SERVICE", "RADIOLOGIST", "CtInterpretAdmittedA"),
+                Request("CT_SCANNER", "CT_SERVICE", "CtInterpretRequestA"),
+                Reply("CT_SERVICE", "CT_SCANNER", "CtReportA"),
+                Reply("CT_SERVICE", "RADIOLOGY_FILE", "FileCtReportA"),
+            ],
+            ("RADIOLOGIST", "perform_imaging", "patient_b", Some("CT")) => &[
+                Request("RADIOLOGY_FILE", "CT_SERVICE", "CtPerformIntentB"),
+                Request("CT_SERVICE", "RADIOLOGIST", "CtPerformAdmittedB"),
+                Request("CT_SCANNER", "CT_SERVICE", "CtPerformRequestB"),
+                Reply("CT_SERVICE", "CT_SCANNER", "CtImageB"),
+                Reply("CT_SERVICE", "RADIOLOGY_FILE", "FileCtImageB"),
+            ],
+            ("RADIOLOGIST", "interpret_imaging", "patient_b", Some("CT")) => &[
+                Request("RADIOLOGY_FILE", "CT_SERVICE", "CtInterpretIntentB"),
+                Request("CT_SERVICE", "RADIOLOGIST", "CtInterpretAdmittedB"),
+                Request("CT_SCANNER", "CT_SERVICE", "CtInterpretRequestB"),
+                Reply("CT_SERVICE", "CT_SCANNER", "CtReportB"),
+                Reply("CT_SERVICE", "RADIOLOGY_FILE", "FileCtReportB"),
+            ],
+            ("RADIOLOGIST", "perform_imaging", "patient_b", Some("MRI")) => &[
+                Request("RADIOLOGY_FILE", "MRI_SERVICE", "MriPerformIntent"),
+                Request("MRI_SERVICE", "RADIOLOGIST", "MriPerformAdmitted"),
+                Request("MRI", "MRI_SERVICE", "MriPerformRequest"),
+                Reply("MRI_SERVICE", "MRI", "MriImage"),
+                Reply("MRI_SERVICE", "RADIOLOGY_FILE", "FileMriImage"),
+            ],
+            ("RADIOLOGIST", "interpret_imaging", "patient_b", Some("MRI")) => &[
+                Request("RADIOLOGY_FILE", "MRI_SERVICE", "MriInterpretIntent"),
+                Request("MRI_SERVICE", "RADIOLOGIST", "MriInterpretAdmitted"),
+                Request("MRI", "MRI_SERVICE", "MriInterpretRequest"),
+                Reply("MRI_SERVICE", "MRI", "MriReport"),
+                Reply("MRI_SERVICE", "RADIOLOGY_FILE", "FileMriReport"),
+            ],
+            ("ANESTHESIOLOGIST", "prepare_anesthesia", "patient_a", _) => &[
+                Request("ANESTHESIA_FILE", "ANESTHESIA_SERVICE", "AnesthesiaIntent"),
+                Request(
+                    "ANESTHESIA_SERVICE",
+                    "ANESTHESIOLOGIST",
+                    "AnesthesiaAdmitted",
+                ),
+                Request("OPERATING_ROOM", "ANESTHESIA_SERVICE", "AnesthesiaRequest"),
+                Reply("ANESTHESIA_SERVICE", "OPERATING_ROOM", "AnesthesiaResult"),
+                Reply(
+                    "ANESTHESIA_SERVICE",
+                    "ANESTHESIA_FILE",
+                    "FileAnesthesiaResult",
+                ),
+            ],
+            ("SURGEON", "perform_surgery", "patient_a", _) => &[
+                Request("SURGERY_FILE", "SURGERY_SERVICE", "SurgeryIntent"),
+                Request("SURGERY_SERVICE", "SURGEON", "SurgeryAdmitted"),
+                Request("OPERATING_ROOM", "SURGERY_SERVICE", "SurgeryRequest"),
+                Reply("SURGERY_SERVICE", "OPERATING_ROOM", "SurgeryResult"),
+                Reply("SURGERY_SERVICE", "SURGERY_FILE", "FileSurgeryResult"),
+            ],
+            ("ICU_COORDINATOR", "manage_icu", "patient_b", _) => &[
+                Request("ICU_FILE", "ICU_SERVICE", "IcuIntent"),
+                Request("ICU_SERVICE", "ICU_COORDINATOR", "IcuAdmitted"),
+                Request("ICU_BEDS", "ICU_SERVICE", "BedRequest"),
+                Request("VENTILATOR", "ICU_SERVICE", "VentilatorRequest"),
+                Reply("ICU_SERVICE", "ICU_BEDS", "BedResult"),
+                Reply("ICU_SERVICE", "VENTILATOR", "VentilatorResult"),
+                Reply("ICU_SERVICE", "ICU_FILE", "FileIcuResult"),
+            ],
+            ("PHARMACIST", "review_prescriptions", "patient_A_and_B", _) => &[
+                Request("PHARMACY_FILE", "PHARMACY_SERVICE", "ReviewRequest"),
+                Reply("PHARMACY_SERVICE", "PHARMACIST", "ReviewResult"),
+                Reply("PHARMACY_SERVICE", "PHARMACY_FILE", "FileReviewResult"),
+            ],
+            _ => return Err("unassigned clinical effect".into()),
+        };
         score_matches.take(call.emitted, arguments)?;
-        for (from, to, name, after) in relations {
-            let (a, b, n) = (role(from)?, role(to)?, label(name)?);
-            let matches = frames.iter().filter(|(id, f)| {
-                !used.contains(*id)
-                    && f.direction(a, b)
-                    && f.logical_label == n
-                    && if *after {
-                        f.sent > ended
-                    } else {
-                        f.received < call.emitted
-                    }
-            });
-            let (id, frame) = if *after {
-                matches.min_by_key(|(_, f)| f.sent)
-            } else {
-                matches.max_by_key(|(_, f)| f.received)
-            }
-            .ok_or_else(|| format!("missing actual {name}"))?;
-            if &frame.value()? != if *after { result } else { arguments } {
-                return Err(format!("altered actual {name}").into());
-            }
-            used.insert(*id);
+        for &side in relations {
+            let [from, to, name] = side.edge();
+            let (from, to, number) = (role(from)?, role(to)?, label(name)?);
+            let expected = match side {
+                Request(..) => arguments,
+                Reply(..) => result,
+            };
+            side.check(
+                (call, expected),
+                &mut used,
+                frames
+                    .iter()
+                    .filter(|(_, f)| f.logical_label == number && f.direction(from, to)),
+            )?;
         }
         if tool == "order_tests" {
             let (svc, er, file, name) = match actor {
@@ -483,15 +420,15 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     "CT"
                 };
                 one(ordered.iter().copied().filter(|c| {
-                    c.request["agent"] == "RADIOLOGIST"
-                        && c.request["tool"] == "perform_imaging"
-                        && c.request["arguments"]["patient_id"] == patient
-                        && c.request["arguments"]["modality"]
+                    c.agent == "RADIOLOGIST"
+                        && c.tool == "perform_imaging"
+                        && c.arguments["patient_id"] == patient
+                        && c.arguments["modality"]
                             .as_str()
                             .is_some_and(|m| m.eq_ignore_ascii_case(modality))
                 }))?
-                .request["arguments"]
-                    .clone()
+                .arguments
+                .clone()
             }
             "CtAssessmentA" => completed(
                 &ordered,
@@ -593,9 +530,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut scanners = 0;
     for (a, b) in journal.overlapping_calls() {
         overlaps += 1;
-        if a.request["tool"] == b.request["tool"]
+        if a.tool == b.tool
             && matches!(a.tool, "perform_imaging" | "interpret_imaging")
-            && a.request["arguments"]["modality"] != b.request["arguments"]["modality"]
+            && a.arguments["modality"] != b.arguments["modality"]
         {
             scanners += 1;
         }
@@ -603,23 +540,4 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     Ok(
         json!({"dynamic_protocol":dynamic,"status":"passed","task":"5H","domain_calls":calls.len(),"violations":0,"simulator_complete":true,"common_causal_score":"passed","independent_effect_overlaps":overlaps,"cross_scanner_effect_overlaps":scanners,"effect_receives_bound_to_checked_occurrences":true,"scope":"one-use typed file/resource receive commits, both ICU requests, actual effects and readable findings; EPF owns dynamic order","absent_domain_effects_certified":false}),
     )
-}
-pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
-    let evidence = crate::journal::Evidence::open(path)?;
-    let baseline = evidence.audit("5H")?;
-    let (rows, artifact) = (evidence.rows, evidence.projection);
-    let dynamic = &baseline["dynamic_protocol"];
-    let journal = crate::journal::read(&rows, &artifact, dynamic)?;
-    let business = clinical_frames(&artifact["compiled"])?;
-    let selected = journal
-        .frames
-        .iter()
-        .filter_map(|(id, f)| (f.delegated_role.is_none() && business(f)).then_some(*id))
-        .collect::<Vec<_>>();
-    fs::create_dir(output)?;
-    let verify = crate::journal::effect_checker(&artifact, dynamic)?;
-    let verdicts = crate::journal::json_frame_mutants(&rows, &selected, verify)?;
-    let result = json!({"status":"passed","mutants_rejected":verdicts.len(),"source_events_sha256":evidence.events_hash,"scope":"saved-record effect audit, not runtime attacks or EPF mutation replay","model_calls":0,"verdicts":verdicts});
-    save(&output.join("result.json"), &result)?;
-    Ok(result)
 }

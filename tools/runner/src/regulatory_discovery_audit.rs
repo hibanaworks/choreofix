@@ -56,11 +56,9 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut audited_effects = Vec::new();
     let calls = history.issued_calls();
     for call in calls {
-        let agent = call.request["agent"]
-            .as_str()
-            .ok_or("missing effect agent")?;
+        let agent = call.agent;
         let tool = call.tool;
-        let arguments = &call.request["arguments"];
+        let arguments = call.arguments;
         let (end, output) = call.result;
         let success = output["success"].as_bool().ok_or("missing effect result")?;
         let (file, owner, instrument, name) = if agent == "REGULATORY_SPECIALIST"

@@ -19,7 +19,7 @@ fn target<'a>(call: &Call<'a>) -> Result<&'a str> {
         "run_tests" => "suite",
         _ => return Err("unknown development effect".into()),
     };
-    call.request["arguments"][key]
+    call.arguments[key]
         .as_str()
         .ok_or_else(|| "effect target".into())
 }
@@ -128,8 +128,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let repo = role("REPO")?;
         let environment = role("TEST_ENV")?;
         let build = role("BUILD_SERVER")?;
-        let arguments = &call.request["arguments"];
-        let agent = call.request["agent"].as_str().ok_or("actual actor")?;
+        let arguments = call.arguments;
+        let agent = call.agent;
         let actor = one(actors.iter().filter(|a| a["agent"] == agent))?;
         if !actor["calls"]
             .as_array()
@@ -155,10 +155,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("effect differs from the assigned actual arguments".into());
         }
         let (at, result) = call.result;
-        if result["tool_name"] != tool
-            || result["data"]["agent"] != agent
-            || !result["success"].is_boolean()
-        {
+        if result["data"]["agent"] != agent || !result["success"].is_boolean() {
             return Err("actual result identity".into());
         }
         let score_args = match tool {

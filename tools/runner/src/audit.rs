@@ -37,7 +37,10 @@ fn check_resource_assignments(task: &str, fixture: &Value, metadata: &Value) -> 
                 names.extend(crate::oracle::resources_for_call(
                     metadata,
                     actor["agent"].as_str().ok_or("participant")?,
-                    &json!({"tool":operation["name"]}),
+                    (
+                        operation["name"].as_str().ok_or("operation name")?,
+                        &Value::Null,
+                    ),
                 )?);
             }
             names.into_iter().collect::<Vec<_>>()
@@ -48,7 +51,10 @@ fn check_resource_assignments(task: &str, fixture: &Value, metadata: &Value) -> 
                 names.extend(crate::oracle::resources_for_call(
                     metadata,
                     actor["agent"].as_str().ok_or("participant")?,
-                    call,
+                    (
+                        call["tool"].as_str().ok_or("resource tool")?,
+                        &call["arguments"],
+                    ),
                 )?);
             }
             names.sort_unstable();

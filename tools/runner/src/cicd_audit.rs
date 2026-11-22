@@ -110,13 +110,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         return Err("accepted close fd or reply differs".into());
                     }
                     let arguments: Value = serde_json::from_slice(&contents.bytes)?;
-                    let (&call_id, call) = one(journal.calls.iter().filter(|(_, c)| {
-                        c.request["agent"] == agent && c.request["tool"] == tool
-                    }))?;
+                    let (&call_id, call) = one(journal
+                        .calls
+                        .iter()
+                        .filter(|(_, c)| c.agent == agent && c.tool == tool))?;
                     let (result_at, result) = call.result;
                     if !used_calls.insert(call_id)
                         || arguments != original["arguments"]
-                        || arguments != call.request["arguments"]
+                        || arguments != *call.arguments
                         || result["success"] != true
                         || call.emitted <= request_at
                         || result_at >= reply_at

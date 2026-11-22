@@ -347,7 +347,7 @@ async fn run_wash_order(
         )?;
         let (&retry_id, retry) = journal::one(history.calls.iter().filter(|(_, c)| {
             c.tool == "run_tests"
-                && c.request["arguments"] == failed.1.request["arguments"]
+                && c.arguments == failed.1.arguments
                 && c.emitted > failed.1.emitted
         }))?;
         let correspondence = effects["effects"].as_array().ok_or("4H effect receipts")?;
@@ -456,7 +456,7 @@ async fn run_wash_order(
                 && f.value().is_ok_and(|v| v == *approved)
         }))?;
         let admitted = notice.received;
-        let arguments = &call.request["arguments"];
+        let arguments = call.arguments;
         assert_eq!(arguments, &json!({"suite":value["data"]["service"]}));
         let (&command, request) = journal::one(history.frames.iter().filter(|(_, f)| {
             f.direction(file, owner)
@@ -545,7 +545,7 @@ async fn run_wash_order(
                 .values()
                 .filter(|c| {
                     c.tool == "implement_feature"
-                        && c.request["arguments"]["feature_name"] == value["data"]["service"]
+                        && c.arguments["feature_name"] == value["data"]["service"]
                         && c.emitted > completed
                 })
                 .collect();
@@ -560,7 +560,7 @@ async fn run_wash_order(
                         && f.logical_label == 82
                         && after < f.received
                         && f.received < repair.emitted
-                        && f.value().is_ok_and(|v| v == repair.request["arguments"])
+                        && f.value().is_ok_and(|v| v == *repair.arguments)
                 }))?;
                 assert_eq!(
                     history.frames[&request_id].receipt["receive_commit"]["actor"],
@@ -592,7 +592,7 @@ async fn run_wash_order(
                 let review = journal::one(history.calls.values().filter(|c| {
                     c.tool == "code_review"
                         && c.emitted > submitted
-                        && c.request["arguments"]["pr_id"] == value["data"]["service"]
+                        && c.arguments["pr_id"] == value["data"]["service"]
                         && c.result.1["data"]["candidate"] == fixed["data"]["receipt"]
                 }))?;
                 let (ended, reviewed) = review.result;
@@ -601,7 +601,7 @@ async fn run_wash_order(
                         && u64::from(f.logical_label) == service
                         && f.sent > submitted
                         && f.received < review.emitted
-                        && f.value().is_ok_and(|v| v == review.request["arguments"])
+                        && f.value().is_ok_and(|v| v == *review.arguments)
                 }))?;
                 assert_eq!(
                     history.frames[&review_request].receipt["receive_commit"]["actor"],
@@ -680,7 +680,7 @@ async fn run_wash_order(
         if call.tool != "migrate_schema" {
             continue;
         }
-        let args = &call.request["arguments"];
+        let args = call.arguments;
         let (returned_at, result) = call.result;
         let (&request, frame) = journal::one(history.frames.iter().filter(|(_, frame)| {
             frame.direction(file, schemas)

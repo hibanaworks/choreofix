@@ -161,7 +161,7 @@ async fn actual_wasi_all_imaging_orders_and_partial_panels() -> Result<()> {
                 let calls = journal
                     .calls
                     .values()
-                    .filter(|call| call.request["tool"] == tool)
+                    .filter(|call| call.tool == tool)
                     .collect::<Vec<_>>();
                 assert_eq!(calls.len(), 2);
                 assert!(
@@ -176,7 +176,8 @@ async fn actual_wasi_all_imaging_orders_and_partial_panels() -> Result<()> {
                     .as_u64()
                     .is_some_and(|n| n > 0)
             );
-            crate::multi_specialty_audit::check_mutants(
+            crate::medical_audit::check_mutants(
+                "5M",
                 &output.join("events.jsonl"),
                 &output.join("record-mutants"),
             )?;

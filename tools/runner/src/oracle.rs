@@ -616,9 +616,9 @@ impl Environment {
 pub(crate) fn resources_for_call<'a>(
     metadata: &'a Value,
     agent: &str,
-    call: &Value,
+    (tool, arguments): (&str, &Value),
 ) -> Result<Vec<&'a str>> {
-    let entry = &metadata["tool_resource_map"][call["tool"].as_str().ok_or("resource tool")?];
+    let entry = &metadata["tool_resource_map"][tool];
     let names = match entry {
         Value::Array(names) => names,
         Value::String(value) if value == "@agent_resources" => metadata["agent_resources"][agent]
@@ -628,7 +628,7 @@ pub(crate) fn resources_for_call<'a>(
             let argument = entry["argument"]
                 .as_str()
                 .ok_or("physical resource argument")?;
-            let value = call["arguments"][argument]
+            let value = arguments[argument]
                 .as_str()
                 .ok_or("physical resource input")?
                 .trim()
@@ -675,7 +675,10 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
                 resources.extend(resources_for_call(
                     metadata,
                     name,
-                    &json!({"tool":operation["name"]}),
+                    (
+                        operation["name"].as_str().ok_or("operation name")?,
+                        &Value::Null,
+                    ),
                 )?);
             }
             actors.push(json!({"agent":agent,"resources":resources,"operations":operations}));
@@ -1233,7 +1236,10 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
                 names.extend(resources_for_call(
                     metadata,
                     agent.as_str().ok_or("participant")?,
-                    call,
+                    (
+                        call["tool"].as_str().ok_or("resource tool")?,
+                        &call["arguments"],
+                    ),
                 )?);
             }
             json!(names)

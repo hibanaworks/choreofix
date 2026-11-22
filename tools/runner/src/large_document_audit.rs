@@ -38,8 +38,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let (review_at, review) = ordered
                 .iter()
                 .filter(|call| {
-                    call.request["tool"] == "review_sections"
-                        && call.request["arguments"]["section_name"] == scope
+                    call.tool == "review_sections" && call.arguments["section_name"] == scope
                 })
                 .map(|call| call.result)
                 .filter(|(end, _)| *end < at)
@@ -51,8 +50,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 let (_, check) = ordered
                     .iter()
                     .filter(|call| {
-                        call.request["tool"] == "fact_check"
-                            && call.request["arguments"]["section_name"] == scope
+                        call.tool == "fact_check" && call.arguments["section_name"] == scope
                     })
                     .map(|call| call.result)
                     .filter(|(end, _)| review_at < *end && *end < at)
@@ -103,8 +101,8 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut review_verdicts = Vec::new();
     for &call in &ordered {
         let tool = call.tool;
-        let args = &call.request["arguments"];
-        let agent = call.request["agent"].as_str().ok_or("7H effect actor")?;
+        let args = call.arguments;
+        let agent = call.agent;
         let (file, actor) = match agent {
             "WRITER_A" => ("WRITER_A_FILE", "WRITER_A_VM"),
             "WRITER_B" => ("WRITER_B_FILE", "WRITER_B_VM"),
@@ -204,7 +202,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let replacement = tool == "write_section"
             && ordered.iter().any(|prior| {
                 prior.tool == "write_section"
-                    && prior.request["arguments"]["section_name"] == section
+                    && prior.arguments["section_name"] == section
                     && prior.ended.0 < request_at
             });
         let performer = match tool {
@@ -252,9 +250,9 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             .iter()
             .find(|next| {
                 next.emitted > call.emitted
-                    && next.request["agent"] == agent
-                    && next.request["tool"] == tool
-                    && next.request["arguments"] == *args
+                    && next.agent == agent
+                    && next.tool == tool
+                    && next.arguments == args
             })
             .map(|next| next.emitted);
         let reply_label = if tool == "review_sections" {
@@ -288,9 +286,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let figure = args["figure_id"].as_str().ok_or("7H insertion figure ID")?;
             let (_, creation) = one(ordered
                 .iter()
-                .filter(|prior| {
-                    prior.request["tool"] == "create_figure" && prior.request["agent"] == agent
-                })
+                .filter(|prior| prior.tool == "create_figure" && prior.agent == agent)
                 .map(|prior| prior.result)
                 .filter(|(at, value)| {
                     *at < request_at
@@ -390,7 +386,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
                             .iter()
                             .filter(|prior| {
                                 prior.ended.0 < call.emitted
-                                    && prior.request["arguments"]["section_name"] == chapter
+                                    && prior.arguments["section_name"] == chapter
                                     && tools.contains(&prior.tool)
                             })
                             .max_by_key(|prior| prior.emitted)
@@ -517,7 +513,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
             let (at, assessment) = ordered
                 .iter()
                 .filter(|prior| {
-                    (prior.request["arguments"]["section_name"] == scope
+                    (prior.arguments["section_name"] == scope
                         && matches!(prior.tool, "fact_check" | "review_sections"))
                         || (scope == "CHAPTERS_1_2" && prior.tool == "make_editorial_decision")
                 })
@@ -573,9 +569,7 @@ pub(crate) fn check(history: &Journal, score_matches: &mut ScoreMatches) -> Resu
     }
     let publications = ordered
         .iter()
-        .filter(|call| {
-            call.request["tool"] == "combine_sections" && call.result.1["success"] == true
-        })
+        .filter(|call| call.tool == "combine_sections" && call.result.1["success"] == true)
         .count();
     if publications != usize::from(history.simulator_complete) {
         return Err("7H successful publications differ from common completion".into());

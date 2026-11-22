@@ -52,8 +52,8 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut terminal = None;
     let mut final_validation = None;
     for call in ordered {
-        let who = call.request["agent"].as_str().ok_or("scientific agent")?;
-        let input = &call.request["arguments"];
+        let who = call.agent;
+        let input = call.arguments;
         let tool = call.tool;
         let (returned, output) = call.result;
         let success = output["success"]

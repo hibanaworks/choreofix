@@ -23,7 +23,7 @@ fn target<'a>(call: &Call<'a>) -> Result<&'a str> {
         "combine_sections" => "sections",
         _ => return Err("unknown report effect".into()),
     };
-    call.request["arguments"][key]
+    call.arguments[key]
         .as_str()
         .ok_or_else(|| "missing report target".into())
 }
@@ -42,13 +42,12 @@ fn assignment(call: &Call, fixture: &Value) -> Result<()> {
     if !schema["agent_ids"]
         .as_array()
         .ok_or("original tool participants")?
-        .contains(&call.request["agent"])
+        .iter()
+        .any(|agent| agent == call.agent)
     {
         return Err("report tool belongs to another participant".into());
     }
-    let arguments = call.request["arguments"]
-        .as_object()
-        .ok_or("report argument object")?;
+    let arguments = call.arguments.as_object().ok_or("report argument object")?;
     let parameters = &schema["parameters"];
     if parameters["required"]
         .as_array()
@@ -65,7 +64,7 @@ fn assignment(call: &Call, fixture: &Value) -> Result<()> {
         .as_array()
         .ok_or("report participants")?
         .iter()
-        .find(|actor| actor["agent"] == call.request["agent"])
+        .find(|actor| actor["agent"] == call.agent)
         .ok_or("unknown report participant")?;
     for expected in actor["calls"]
         .as_array()
@@ -89,7 +88,7 @@ fn assignment(call: &Call, fixture: &Value) -> Result<()> {
             .as_object()
             .ok_or("original report argument object")?
             .iter()
-            .all(|(key, value)| call.request["arguments"][key] == *value)
+            .all(|(key, value)| call.arguments[key] == *value)
         {
             return Ok(());
         }
@@ -164,9 +163,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut publications = 0;
     for call in &ordered {
         assignment(call, fixture)?;
-        let agent = call.request["agent"].as_str().ok_or("report actor")?;
+        let agent = call.agent;
         let tool = call.tool;
-        let args = &call.request["arguments"];
+        let args = call.arguments;
         let (result_at, result) = call.result;
         let actor = role(agent)?;
         let (file, section) = match agent {
@@ -177,9 +176,6 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         };
         if tool != "review_sections" && result["success"] != true {
             return Err("unexpected report effect failure".into());
-        }
-        if result["tool_name"] != tool {
-            return Err("report result names another effect".into());
         }
         match tool {
             "research_topic" => {
@@ -357,7 +353,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     let prior = ordered
                         .iter()
                         .filter(|p| {
-                            p.request["tool"] == "review_sections"
+                            p.tool == "review_sections"
                                 && target(p).ok() == Some(section)
                                 && p.result.0 < call.emitted
                         })
@@ -401,7 +397,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                         let prior = ordered
                             .iter()
                             .filter(|p| {
-                                p.request["tool"] == "review_sections"
+                                p.tool == "review_sections"
                                     && target(p).ok() == Some(section)
                                     && p.result.0 < call.emitted
                             })
@@ -446,9 +442,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     }
                     let research = ordered
                         .iter()
-                        .find(|p| {
-                            p.request["tool"] == "research_topic" && p.request["agent"] == agent
-                        })
+                        .find(|p| p.tool == "research_topic" && p.agent == agent)
                         .ok_or("material lacks actual research")?;
                     if research.result.0 >= call.emitted
                         || result["data"]["artifact"]["research_inputs"][target(research)?]
@@ -648,17 +642,14 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
     let file = name(
         &projection["compiled"],
         "roles",
-        if call.request["agent"] == "RESEARCHER_A" {
+        if call.agent == "RESEARCHER_A" {
             "A_FILE"
         } else {
             "B_FILE"
         },
     )?;
     let request = one(journal.frames.values().filter(|frame| {
-        frame.source == file
-            && frame
-                .value()
-                .is_ok_and(|value| value == call.request["arguments"])
+        frame.source == file && frame.value().is_ok_and(|value| value == *call.arguments)
     }))?;
     let (result_at, result) = call.result;
     let reply = one(journal.frames.values().filter(|frame| {

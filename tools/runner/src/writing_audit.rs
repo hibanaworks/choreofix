@@ -22,11 +22,9 @@ fn pair(value: &Value) -> Result<Vec<&str>> {
 }
 
 fn prior<'a>(calls: &'a BTreeMap<u64, Call>, call: &Call, tool: &str) -> Result<&'a Value> {
-    let earlier = calls.values().filter(|p| {
-        p.request["agent"] == call.request["agent"]
-            && p.request["tool"] == tool
-            && p.result.0 < call.emitted
-    });
+    let earlier = calls
+        .values()
+        .filter(|p| p.agent == call.agent && p.tool == tool && p.result.0 < call.emitted);
     let p = one(earlier)?;
     Ok(p.result.1)
 }
@@ -51,13 +49,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let mut resource_requests = 0;
     let mut writes = Vec::new();
     for call in journal.calls.values() {
-        let agent = call.request["agent"].as_str().ok_or("effect participant")?;
+        let agent = call.agent;
         let actor = one(actors.iter().filter(|a| a["agent"] == agent))?;
         let declared = &compiled["participants"][agent];
         let role = declared["role"].as_u64().ok_or("actual native role")?;
         let file = declared["file"].as_u64().ok_or("actual file role")?;
         let tool = call.tool;
-        let args = &call.request["arguments"];
+        let args = call.arguments;
         let assigned = one(actor["calls"]
             .as_array()
             .ok_or("original assignments")?
@@ -72,8 +70,7 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             return Err("wrong or duplicate original work".into());
         }
         let (result_at, result) = call.result;
-        if result["tool_name"] != tool
-            || result["data"]["agent"] != agent
+        if result["data"]["agent"] != agent
             || !result["success"].is_boolean()
             || (tool != "review_own_work" && result["success"] != true)
         {

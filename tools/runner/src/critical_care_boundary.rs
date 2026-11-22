@@ -215,7 +215,8 @@ async fn actual_wasi_two_patient_care_and_all_ct_orders() -> Result<()> {
                     .as_u64()
                     .is_some_and(|n| n > 0)
             );
-            crate::critical_care_audit::check_mutants(
+            crate::medical_audit::check_mutants(
+                "5H",
                 &output.join("events.jsonl"),
                 &output.join("record-mutants"),
             )?;

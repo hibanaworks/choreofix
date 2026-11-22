@@ -35,9 +35,9 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
 
     let mut effects = Vec::new();
     for call in journal.calls.values() {
-        let agent = call.request["agent"].as_str().ok_or("pipeline agent")?;
+        let agent = call.agent;
         let tool = call.tool;
-        let arguments = &call.request["arguments"];
+        let arguments = call.arguments;
         let (result_at, result) = call.result;
         let receipt = result["data"]["receipt"]
             .as_u64()
