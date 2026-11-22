@@ -199,7 +199,14 @@ async fn actual_wasi_two_patient_care_and_all_ct_orders() -> Result<()> {
     }
     for index in 0..outcomes.len() {
         let output = directory.join(format!("case{index}"));
-        let audit = crate::journal::Evidence::open(&output.join("events.jsonl"))?.audit("5H")?;
+        let evidence = crate::journal::Evidence::open(&output.join("events.jsonl"))?;
+        let audit = if index == 0 {
+            evidence
+                .check_receipt_mutations("5H", &output.join("record-mutants"))?
+                .0
+        } else {
+            evidence.audit("5H")?
+        };
         save(&output.join("audit.json"), &audit)?;
         if index == 8 {
             assert!(
@@ -215,11 +222,6 @@ async fn actual_wasi_two_patient_care_and_all_ct_orders() -> Result<()> {
                     .as_u64()
                     .is_some_and(|n| n > 0)
             );
-            crate::medical_audit::check_mutants(
-                "5H",
-                &output.join("events.jsonl"),
-                &output.join("record-mutants"),
-            )?;
         }
         outcomes[index]["audit"] = audit;
         outcomes[index]["dynamic_and_effect_audit_qualified"] = json!(true);

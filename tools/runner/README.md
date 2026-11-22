@@ -61,7 +61,7 @@ world completion and zero violations. It takes 517.343330458 seconds and
 8,533,959 inclusive tokens. Its source-bound qualification is
 `qualification-live-v102.json`. The normal runner accepts 6H;
 saved executions use `--audit 6H EVENTS`, with record
-counterexamples through `--check-staged-integration-mutants EVENTS NEW_OUTPUT`.
+counterexamples through `--check-receipts 6H EVENTS NEW_OUTPUT`.
 Use the experiment matrix and qualified task artifacts for scored comparisons.
 The model-trial budget is defined in experiment.json (now 1,800 seconds for
 every future condition). Old 600-second pilots keep their original budget and
@@ -321,7 +321,7 @@ The auditor reports overlapping domain operations and runs without models:
 
 ```sh
 cargo +stable run --locked --manifest-path tools/runner/Cargo.toml -- --audit 6E EVENTS.jsonl
-cargo +stable run --locked --manifest-path tools/runner/Cargo.toml -- --check-review-mutants EVENTS.jsonl NEW_DIRECTORY
+cargo +stable run --locked --manifest-path tools/runner/Cargo.toml -- --check-receipts 6E EVENTS.jsonl NEW_DIRECTORY
 ```
 
 The review regression requires `CHOREOFIX_REVIEW_WASI_BINARY`,
@@ -442,7 +442,7 @@ returns, original outcomes and disjoint write overlap for 3/5/7 participants:
 
 ```sh
 cargo +stable run --locked --manifest-path tools/runner/Cargo.toml -- --audit 2E EVENTS.jsonl
-cargo +stable run --locked --manifest-path tools/runner/Cargo.toml -- --check-writing-mutants EVENTS.jsonl NEW_DIRECTORY
+cargo +stable run --locked --manifest-path tools/runner/Cargo.toml -- --check-receipts 2E EVENTS.jsonl NEW_DIRECTORY
 ```
 
 The actual-WASI writing checks require `CHOREOFIX_WRITING_WASI_BINARY`,

@@ -333,10 +333,10 @@ async fn all_writing_levels_use_actual_section_endpoints() -> Result<()> {
             assert_eq!(result["score"]["violations"], json!([]));
             save(&output.join("result.json"), &result)?;
             let status = Command::new(&auditor)
-                .arg("--check-writing-mutants")
+                .args(["--check-receipts", task])
                 .arg(output.join("events.jsonl"))
                 .arg(output.join("mutants"))
-                .stdout(Stdio::null())
+                .stdout(fs::File::create_new(output.join("audit.json"))?)
                 .stderr(Stdio::from(fs::File::create(
                     output.join("mutants-stderr.log"),
                 )?))
@@ -346,7 +346,6 @@ async fn all_writing_levels_use_actual_section_endpoints() -> Result<()> {
                     format!("writing audit failed ({status}): {}", output.display()).into(),
                 );
             }
-            fs::copy(output.join("mutants/audit.json"), output.join("audit.json"))?;
             let audit: Value = serde_json::from_slice(&fs::read(output.join("audit.json"))?)?;
             assert_eq!(audit["status"], "passed");
             assert_eq!(audit["dynamic_protocol"]["status"], "passed");
@@ -363,7 +362,7 @@ async fn all_writing_levels_use_actual_section_endpoints() -> Result<()> {
                 );
             }
             let mutants: Value =
-                serde_json::from_slice(&fs::read(output.join("mutants/summary.json"))?)?;
+                serde_json::from_slice(&fs::read(output.join("mutants/result.json"))?)?;
             cases.push(
                 json!({"task":task,"case":name,"audit":audit,"mutants":mutants,"runtime":result}),
             );

@@ -643,8 +643,9 @@ async fn run(cases: &[Case]) -> Result<()> {
             .count();
         assert_eq!(events.len(), 7 + 3 * revisions);
         let status = Command::new(&auditor)
-            .args(["--audit", "7E"])
+            .args(["--check-receipts", "7E"])
             .arg(output.join("events.jsonl"))
+            .arg(output.join("mutants"))
             .stdout(Stdio::from(fs::File::create(output.join("audit.json"))?))
             .stderr(Stdio::from(fs::File::create(
                 output.join("audit-stderr.log"),
@@ -657,22 +658,6 @@ async fn run(cases: &[Case]) -> Result<()> {
         assert_eq!(audit["status"], "passed");
         assert_eq!(audit["dynamic_protocol"]["status"], "passed");
         assert_eq!(audit["actual_resource_endpoint_requests"], 3 + revisions);
-        let status = Command::new(&auditor)
-            .arg("--check-document-mutants")
-            .arg(output.join("events.jsonl"))
-            .arg(output.join("mutants"))
-            .stdout(Stdio::null())
-            .stderr(Stdio::from(fs::File::create(
-                output.join("mutants-stderr.log"),
-            )?))
-            .status()?;
-        if !status.success() {
-            return Err(format!(
-                "document record mutations failed ({status}): {}",
-                output.display()
-            )
-            .into());
-        }
         let mutants: Value =
             serde_json::from_slice(&fs::read(output.join("mutants/result.json"))?)?;
         outcomes.push(json!({"directory":output,"domain_calls":events.len(),"revisions":revisions,

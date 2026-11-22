@@ -1,12 +1,12 @@
 //! Bind actual patient inputs, received requests and results to effects.
 //! Dynamic protocol order and affine custody are checked by EPF.
 use crate::{
-    evidence::{Result, save},
-    journal::{Call, Frame, Journal, ScoreMatches, one},
+    evidence::Result,
+    journal::{Call, Frame, Journal, ReceiptTime, ScoreMatches, one},
 };
 use EffectReceipt::{Reply, Request};
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, fs, path::Path};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy)]
 pub(super) enum EffectReceipt {
@@ -29,21 +29,11 @@ impl EffectReceipt {
         used: &mut BTreeSet<u64>,
         frames: impl Iterator<Item = (&'a u64, &'a Frame<'a>)>,
     ) -> Result<()> {
-        let available = frames.filter(|(id, _)| !used.contains(*id));
-        let selected = match self {
-            Request(..) => available
-                .filter(|(_, f)| f.received < call.emitted)
-                .max_by_key(|(_, f)| f.received),
-            Reply(..) => available
-                .filter(|(_, f)| f.sent > call.ended.0)
-                .min_by_key(|(_, f)| f.sent),
+        let when = match self {
+            Request(..) => ReceiptTime::ReceivedBefore(call.emitted),
+            Reply(..) => ReceiptTime::SentAfter(call.ended.0),
         };
-        let (&id, frame) =
-            selected.ok_or_else(|| format!("missing receipt for {} {}", call.agent, call.tool))?;
-        if &frame.value()? != expected {
-            return Err(format!("receipt {id} differs from {} {}", call.agent, call.tool).into());
-        }
-        used.insert(id);
+        when.check_remaining(frames, used, expected)?;
         Ok(())
     }
 }
@@ -347,24 +337,4 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         "effect_receives_bound_to_checked_occurrences":true,
         "absent_domain_effects_certified":false}),
     )
-}
-
-pub fn check_mutants(task: &str, path: &Path, output: &Path) -> Result<Value> {
-    let evidence = crate::journal::Evidence::open(path)?;
-    let baseline = evidence.audit(task)?;
-    let (rows, artifact) = (evidence.rows, evidence.projection);
-    let dynamic = &baseline["dynamic_protocol"];
-    let journal = crate::journal::read(&rows, &artifact, dynamic)?;
-    let selected = journal
-        .application_data()
-        .map(|(&id, _)| id)
-        .collect::<Vec<_>>();
-    fs::create_dir(output)?;
-    let verify = crate::journal::effect_checker(&artifact, dynamic)?;
-    let verdicts = crate::journal::json_frame_mutants(&rows, &selected, verify)?;
-    let result = json!({"status":"passed","mutants_rejected":verdicts.len(),"source_events_sha256":evidence.events_hash,
-        "scope":"saved-record clinical effect audit, not runtime attacks or EPF mutation replay","model_calls":0,
-        "verdicts":verdicts});
-    save(&output.join("result.json"), &result)?;
-    Ok(result)
 }

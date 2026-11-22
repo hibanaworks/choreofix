@@ -984,20 +984,13 @@ async fn main() -> Result<()> {
         ),
         [mode, events, output] if mode == "--check-philosophers-mutants" => println!("{}", serde_json::to_string_pretty(&philosophers_audit::check_mutants(Path::new(events), Path::new(output))?.1)?),
         [mode, events, output] if mode == "--check-api-mutants" => println!("{}", serde_json::to_string_pretty(&api_audit::check_mutants(Path::new(events), Path::new(output))?)?),
-        [mode, events, output] if mode == "--check-staged-integration-mutants" => println!("{}", serde_json::to_string_pretty(&review_audit::check_mutants("6H", Path::new(events),Path::new(output))?)?),
-        [mode, events, output] if mode == "--check-feature-delivery-mutants" => println!("{}", serde_json::to_string_pretty(&review_audit::check_mutants("6M", Path::new(events),Path::new(output))?)?),
         [mode, events, output] if mode == "--check-lab-quality-mutants" => println!("{}", serde_json::to_string_pretty(&lab_quality_audit::check_mutants(Path::new(events), Path::new(output))?.1)?),
-        [mode, events, output] if mode == "--check-medical-mutants" => println!("{}", serde_json::to_string_pretty(&medical_audit::check_mutants("5E", Path::new(events),Path::new(output))?)?),
-        [mode, events, output] if mode == "--check-critical-care-mutants" => println!("{}", serde_json::to_string_pretty(&medical_audit::check_mutants("5H", Path::new(events),Path::new(output))?)?),
-        [mode, events, output] if mode == "--check-multi-specialty-mutants" => println!("{}", serde_json::to_string_pretty(&medical_audit::check_mutants("5M", Path::new(events),Path::new(output))?)?),
-        [mode, events, output] if mode == "--check-kitchen-mutants" => println!("{}", serde_json::to_string_pretty(&kitchen_audit::check_mutants(Path::new(events),Path::new(output))?)?),
-        [mode, events, output] if mode == "--check-manufacturing-mutants" => println!("{}", serde_json::to_string_pretty(&manufacturing_audit::check_mutants(Path::new(events), Path::new(output))?)?),
+        [mode, task, events, output] if mode == "--check-receipts" => {
+            let (audit, _) = journal::Evidence::open(Path::new(events))?.check_receipt_mutations(task, Path::new(output))?;
+            println!("{}", serde_json::to_string_pretty(&audit)?);
+        }
         [mode, events, output] if mode == "--check-cascading-build-mutants" => println!("{}", serde_json::to_string_pretty(&cascading_build_audit::check_mutants(Path::new(events),Path::new(output))?)?),
-        [mode, events, output] if mode == "--check-build-mutants" => println!("{}", serde_json::to_string_pretty(&build_audit::check_mutants(Path::new(events), Path::new(output))?)?),
-        [mode, events, output] if mode == "--check-document-mutants" => println!("{}", serde_json::to_string_pretty(&document_audit::check_mutants(Path::new(events), Path::new(output))?)?),
         [mode, events, output] if mode == "--check-report-mutants" => println!("{}", serde_json::to_string_pretty(&report_audit::check_mutants(Path::new(events), Path::new(output))?)?),
-        [mode, events, output] if mode == "--check-review-mutants" => println!("{}", serde_json::to_string_pretty(&review_audit::check_mutants("6E", Path::new(events), Path::new(output))?)?),
-        [mode, events, output] if mode == "--check-writing-mutants" => println!("{}", serde_json::to_string_pretty(&writing_audit::check_mutants(Path::new(events), Path::new(output))?)?),
         [mode, events, output] if mode == "--check-cicd-mutants" => println!(
             "{}",
             serde_json::to_string_pretty(&cicd_audit::check_mutants(Path::new(events), Path::new(output))?)?
@@ -1055,7 +1048,8 @@ async fn main() -> Result<()> {
             "usage: choreofix-experiments 1E|1M|1H|2E|2M|2H|3E|3M|3H|4E|4M|5E|5M|5H|6E|6M|6H|7E|7M|7H|8E|8M|9E|9M|9H|10E|10M|11E|11M|12E|13E|13M|13H|14E|14M|14H|15E|16E|16M DEPTH OUTPUT\n",
             "       --audit TASK EVENTS\n",
             "       --audit-protocol EVENTS\n",
-            "       --check-api-mutants|--check-review-mutants|--check-report-mutants|--check-document-mutants|--check-writing-mutants|--check-cicd-mutants|--check-philosophers-mutants|--check-protocol-mutants EVENTS NEW_OUTPUT\n",
+            "       --check-receipts TASK EVENTS NEW_OUTPUT\n",
+            "       --check-api-mutants|--check-report-mutants|--check-cicd-mutants|--check-philosophers-mutants|--check-protocol-mutants EVENTS NEW_OUTPUT\n",
             "       --audit-run RUN\n",
             "       --build-wasi NEW_OUTPUT FAMILY[,FAMILY...]\n",
             "       --qualify-wasi NEW_OUTPUT [DIAGNOSTIC_TEST_FILTER]\n",

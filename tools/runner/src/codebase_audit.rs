@@ -398,15 +398,8 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
     fs::create_dir(output)?;
     save(&output.join("audit.json"), &audit)?;
     let journal = crate::journal::read(&rows, &projection, dynamic)?;
-    let ids = journal
-        .frames
-        .iter()
-        .filter(|(_, f)| f.value().is_ok())
-        .map(|(id, _)| *id)
-        .collect::<Vec<_>>();
     let verify = crate::journal::effect_checker(&projection, dynamic)?;
-    let mut rejected = crate::journal::json_frame_mutants(&rows, &ids, &verify)?;
-    rejected.extend(crate::journal::header_mutants(&rows, ids[0], &verify)?);
+    let mut rejected = journal.receipt_mutants(&verify)?;
     let resolver_ids = projection["compiled"]["participants"]
         .as_object()
         .ok_or("participants")?

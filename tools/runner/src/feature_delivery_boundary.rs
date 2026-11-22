@@ -383,22 +383,16 @@ async fn actual_wasi_initial_orders_and_integrated_ci() -> Result<()> {
                 .repeat(2)
             );
         }
-        let mutations = if index == 0 {
-            crate::review_audit::check_mutants(
-                "6M",
-                &output.join("events.jsonl"),
-                &output.join("record-mutations"),
-            )?
+        let evidence = crate::journal::Evidence::open(&output.join("events.jsonl"))?;
+        let (audit, rejected) = if index == 0 {
+            let (audit, count) =
+                evidence.check_receipt_mutations("6M", &output.join("record-mutations"))?;
+            (audit, Some(count))
         } else {
-            Value::Null
-        };
-        let audit = if index == 0 {
-            mutations["audit"].clone()
-        } else {
-            crate::journal::Evidence::open(&output.join("events.jsonl"))?.audit("6M")?
+            (evidence.audit("6M")?, None)
         };
         save(&output.join("audit.json"), &audit)?;
-        outcomes.push(json!({"case":index,"audit":audit,"record_mutations":mutations}));
+        outcomes.push(json!({"case":index,"audit":audit,"record_mutations_rejected":rejected}));
         save(
             &directory.join("progress.json"),
             &json!({"completed_conditions":outcomes.len(),"expected_conditions":expected_conditions,
@@ -693,16 +687,12 @@ async fn actual_wasi_review_rejection_and_ci_repair() -> Result<()> {
             failed_recovery_reviews >= failures.len(),
             "required recovery rejection was not exercised: {events:?}"
         );
-        let mutations = crate::review_audit::check_mutants(
-            "6M",
-            &output.join("events.jsonl"),
-            &output.join("record-mutations"),
-        )?;
-        let audit = &mutations["audit"];
-        save(&output.join("audit.json"), audit)?;
+        let (audit, rejected) = crate::journal::Evidence::open(&output.join("events.jsonl"))?
+            .check_receipt_mutations("6M", &output.join("record-mutations"))?;
+        save(&output.join("audit.json"), &audit)?;
         outcomes.push(json!({"case":index,"depth":depth,"domain_calls":audit["domain_calls"],
             "capture_records":audit["dynamic_protocol"]["captured_records"],"audit_report":format!("case{index}/audit.json"),
-            "record_mutants_rejected":mutations["count"],"rejected_guest_requests":10,"rejected_recovery_reviews":failed_recovery_reviews}));
+            "record_mutants_rejected":rejected,"rejected_guest_requests":10,"rejected_recovery_reviews":failed_recovery_reviews}));
         save(
             &directory.join("progress.json"),
             &json!({"completed_conditions":outcomes.len(),"expected_conditions":expected_conditions,

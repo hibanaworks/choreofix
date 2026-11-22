@@ -1,12 +1,8 @@
 //! Actual file/resource/material receives and effects; EPF owns source execution.
-use crate::evidence::{Result, save};
+use crate::evidence::Result;
 use crate::journal::{Journal, ScoreMatches};
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fs,
-    path::Path,
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
@@ -230,25 +226,4 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         "dynamic_protocol":dynamic,
         "effect_scope":"unique committed operation-file/resource/material receives, actual effect/result and completed world inputs; EPF owns source execution and delegation"}),
     )
-}
-pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
-    let evidence = crate::journal::Evidence::open(path)?;
-    let baseline = evidence.audit("12E")?;
-    let (rows, artifact) = (evidence.rows, evidence.projection);
-    let dynamic = &baseline["dynamic_protocol"];
-    let ids = baseline["matched_json_frame_ids"]
-        .as_array()
-        .ok_or("JSON receipts")?
-        .iter()
-        .map(|id| id.as_u64().ok_or_else(|| "frame ID".into()))
-        .collect::<Result<Vec<_>>>()?;
-    let verify = crate::journal::effect_checker(&artifact, dynamic)?;
-    let mut checked = crate::journal::json_frame_mutants(&rows, &ids, &verify)?;
-    let first = *ids.first().ok_or("missing kitchen frame")?;
-    checked.extend(crate::journal::header_mutants(&rows, first, &verify)?);
-    fs::create_dir(output)?;
-    let result = json!({"status":"passed","baseline":baseline,"checked":checked,
-        "scope":"record mutations, not runtime attacks; unchanged source capture checked once"});
-    save(&output.join("report.json"), &result)?;
-    Ok(result)
 }

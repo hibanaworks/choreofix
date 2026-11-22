@@ -269,17 +269,16 @@ async fn all_twenty_four_orders_and_four_recovery_inputs_use_actual_wasm() -> Re
         assert_eq!(result["backend_errors"], json!([]));
         assert_eq!(result["score"]["complete"], true);
         assert_eq!(result["score"]["violations"], json!([]));
-        let mutants =
-            crate::manufacturing_audit::check_mutants(&events, &output.join("record-mutants"))?;
-        let checked = &mutants["baseline"];
-        save(&output.join("audit.json"), checked)?;
+        let (checked, rejected) = crate::journal::Evidence::open(&events)?
+            .check_receipt_mutations("11E", &output.join("record-mutants"))?;
+        save(&output.join("audit.json"), &checked)?;
         assert_eq!(checked["status"], "passed");
         assert_eq!(checked["actual_resource_endpoint_requests"], 4);
         assert_eq!(checked["actual_resource_endpoint_returns"], 4);
         outcomes.push(json!({"case":output,"task":"11E","job_order":order.map(|job|JOBS[job]),"adversarial_inputs":adversarial,
             "audit_file":"audit.json","audit_sha256":digest(&output.join("audit.json"))?,"events_sha256":digest(&events)?,
             "dynamic_protocol":checked["dynamic_protocol"]["status"],"common_score_complete":true,
-            "record_mutants_rejected":mutants["checked"].as_array().ok_or("manufacturing mutations")?.len()}));
+            "record_mutants_rejected":rejected}));
     }
     assert_eq!(outcomes.len(), 28);
     save(
@@ -424,10 +423,9 @@ async fn all_eight_busy_choices_and_late_first_retries_use_the_free_machine() ->
         assert_eq!(result["score"]["complete"], true);
         assert_eq!(result["score"]["violations"], json!([]));
         assert_eq!(result["backend_errors"], json!([]));
-        let mutants =
-            crate::manufacturing_audit::check_mutants(&events, &output.join("record-mutants"))?;
-        let checked = &mutants["baseline"];
-        save(&output.join("audit.json"), checked)?;
+        let (checked, rejected) = crate::journal::Evidence::open(&events)?
+            .check_receipt_mutations("11E", &output.join("record-mutants"))?;
+        save(&output.join("audit.json"), &checked)?;
         assert!(
             checked["distinct_machine_overlap_pairs"]
                 .as_u64()
@@ -437,7 +435,7 @@ async fn all_eight_busy_choices_and_late_first_retries_use_the_free_machine() ->
         );
         outcomes.push(json!({"case":output,"first_job":JOBS[first],"retry_before_other_job":early_retry,"audit_file":"audit.json",
             "audit_sha256":digest(&output.join("audit.json"))?,"events_sha256":digest(&events)?,"dynamic_protocol":checked["dynamic_protocol"]["status"],
-            "distinct_machine_overlap_pairs":checked["distinct_machine_overlap_pairs"],"record_mutants_rejected":mutants["checked"].as_array().ok_or("mutants")?.len()}));
+            "distinct_machine_overlap_pairs":checked["distinct_machine_overlap_pairs"],"record_mutants_rejected":rejected}));
     }
     assert_eq!(outcomes.len(), 8);
     save(

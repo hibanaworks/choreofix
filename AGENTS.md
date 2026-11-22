@@ -72,6 +72,9 @@ and payload type. A failed JSON decode must not remove an operation from the
 effect audit. Use the shared journal for this classification. A task that also
 carries private coordination data should identify which messages require
 physical effect receipts and leave their protocol ordering to EPF.
+For receipt mutation tests, enumerate the recorded application frames from the
+compiled projection and EPF capture. Using the effect checker’s list of matched
+frames as the test input would also exclude any frame that checker missed.
 For each actual effect, supply its scored arguments to the common journal.
 The journal consumes one effect occurrence and one scored event, and requires
 both to be exhausted before accepting the task report. Keep an original score

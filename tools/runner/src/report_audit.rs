@@ -592,15 +592,13 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
     let (rows, projection) = (evidence.rows, evidence.projection);
     let dynamic = &audit["dynamic_protocol"];
     let journal = crate::journal::read(&rows, &projection, dynamic)?;
-    let ids: Vec<_> = journal.application_data().map(|(&id, _)| id).collect();
     fs::create_dir(output)?;
     save(&output.join("audit.json"), &audit)?;
     // These mutations change only frame rows. Producer captures are unchanged;
     // bind_receives still requires every changed journal to match the checked
     // receive occurrences. Real audits always check their own capture above.
     let verify = crate::journal::effect_checker(&projection, dynamic)?;
-    let mut rejected = crate::journal::json_frame_mutants(&rows, &ids, &verify)?;
-    rejected.extend(crate::journal::header_mutants(&rows, ids[0], &verify)?);
+    let mut rejected = journal.receipt_mutants(&verify)?;
     let call = journal
         .calls
         .values()

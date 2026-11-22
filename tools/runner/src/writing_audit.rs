@@ -1,14 +1,10 @@
 //! EPF source conformance and actual request/material/effect/result agreement.
 use crate::{
-    evidence::{Result, save},
+    evidence::Result,
     journal::{Call, Journal, ScoreMatches, one, take_unmatched},
 };
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fs,
-    path::Path,
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 fn pair(value: &Value) -> Result<Vec<&str>> {
     let mut names = value["sections"]
@@ -257,31 +253,4 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     Ok(
         json!({"status":"passed","task":task,"kind":"direct_file_section_requests_and_actual_material","scored_benchmark":false,"participants":participants,"domain_calls":journal.calls.len(),"actual_resource_endpoint_requests":resource_requests,"actual_resource_endpoint_returns":2*participants,"max_disjoint_writes":maximum,"simulator_complete":journal.simulator_complete,"violations":0,"guest_exits":participants,"dynamic_protocol":dynamic}),
     )
-}
-
-pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
-    let evidence = crate::journal::Evidence::open(path)?;
-    let task = evidence.projection["compiled"]["task"]
-        .as_str()
-        .filter(|task| matches!(*task, "2E" | "2M" | "2H"))
-        .ok_or("expected a writing projection")?;
-    let audit = evidence.audit(task)?;
-    let (rows, projection) = (evidence.rows, evidence.projection);
-    let dynamic = &audit["dynamic_protocol"];
-    fs::create_dir(output)?;
-    save(&output.join("audit.json"), &audit)?;
-    let journal = crate::journal::read(&rows, &projection, dynamic)?;
-    let ids = journal
-        .frames
-        .iter()
-        .filter(|(_, f)| f.value().is_ok())
-        .map(|(id, _)| *id)
-        .collect::<Vec<_>>();
-    let verify = crate::journal::effect_checker(&projection, dynamic)?;
-    let mut rejected = crate::journal::json_frame_mutants(&rows, &ids, &verify)?;
-    rejected.extend(crate::journal::header_mutants(&rows, ids[0], &verify)?);
-    let result =
-        json!({"status":"passed","record_mutations_rejected":rejected.len(),"mutations":rejected});
-    save(&output.join("summary.json"), &result)?;
-    Ok(result)
 }

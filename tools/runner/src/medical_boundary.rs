@@ -269,7 +269,14 @@ async fn actual_wasi_partial_panels_and_independent_ct_orders() -> Result<()> {
     }
     for index in 0..outcomes.len() {
         let output = directory.join(format!("case{index}"));
-        let audit = crate::journal::Evidence::open(&output.join("events.jsonl"))?.audit("5E")?;
+        let evidence = crate::journal::Evidence::open(&output.join("events.jsonl"))?;
+        let audit = if index == 0 {
+            evidence
+                .check_receipt_mutations("5E", &output.join("record-mutants"))?
+                .0
+        } else {
+            evidence.audit("5E")?
+        };
         save(&output.join("audit.json"), &audit)?;
         if index == 0 {
             assert!(
@@ -277,12 +284,6 @@ async fn actual_wasi_partial_panels_and_independent_ct_orders() -> Result<()> {
                     .as_u64()
                     .is_some_and(|n| n > 0)
             );
-            let mutants = crate::medical_audit::check_mutants(
-                "5E",
-                &output.join("events.jsonl"),
-                &output.join("record-mutants"),
-            )?;
-            assert!(mutants["mutants_rejected"].as_u64().is_some_and(|n| n > 0));
         }
         outcomes[index]["audit"] = audit;
         outcomes[index]["dynamic_and_effect_audit_qualified"] = json!(true);

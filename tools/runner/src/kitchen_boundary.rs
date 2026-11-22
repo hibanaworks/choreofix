@@ -277,14 +277,14 @@ async fn all_equipment_and_recipe_input_orders_use_actual_wasm() -> Result<()> {
         );
         assert_eq!(result["score"]["complete"], true);
         assert_eq!(result["score"]["violations"], json!([]));
-        let mutants = crate::kitchen_audit::check_mutants(&events, &output.join("record-mutants"))?;
-        let audit = &mutants["baseline"];
+        let (audit, rejected) = crate::journal::Evidence::open(&events)?
+            .check_receipt_mutations("12E", &output.join("record-mutants"))?;
         assert_eq!(audit["simulator_complete"], result["score"]["complete"]);
         assert_eq!(
             audit["compiled_projection_sha256"],
             digest(&output.join("projection.json"))?
         );
-        save(&output.join("audit.json"), audit)?;
+        save(&output.join("audit.json"), &audit)?;
         if special {
             assert!(
                 audit["base_ingredient_overlap_pairs"]
@@ -316,7 +316,7 @@ async fn all_equipment_and_recipe_input_orders_use_actual_wasm() -> Result<()> {
         outcomes.push(json!({"case_index":case,"output":output,
             "audit":{"status":audit["status"],"domain_calls":audit["domain_calls"],"violations":audit["violations"],"base_ingredient_overlap_pairs":audit["base_ingredient_overlap_pairs"]},
             "audit_sha256":digest(&output.join("audit.json"))?,
-            "record_mutants_rejected":mutants["checked"].as_array().ok_or("mutants")?.len()}));
+            "record_mutants_rejected":rejected}));
     }
     assert_eq!(
         outcomes.len(),

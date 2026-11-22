@@ -594,24 +594,24 @@ async fn run_cases(cases: Vec<ReviewCase>) -> Result<()> {
         // pages across the entire WASI matrix. The audit and inputs are the
         // same as the normal CLI; no observation or test case is omitted.
         let status = std::process::Command::new(&auditor)
-            .arg("--check-review-mutants")
+            .args(["--check-receipts", "6E"])
             .arg(case.join("events.jsonl"))
             .arg(case.join("resource-mutants"))
-            .stdout(std::process::Stdio::null())
+            .stdout(fs::File::create_new(case.join("resource-audit.json"))?)
             .stderr(fs::File::create(case.join("auditor.log"))?)
             .status()?;
         if !status.success() {
             return Err(format!("review audit failed ({status}); see {}", case.display()).into());
         }
         let mutants: Value =
-            serde_json::from_slice(&fs::read(case.join("resource-mutants/summary.json"))?)?;
+            serde_json::from_slice(&fs::read(case.join("resource-mutants/result.json"))?)?;
         assert_eq!(mutants["status"], "passed");
         assert!(
-            mutants["count"]
+            mutants["rejected"]
                 .as_u64()
                 .is_some_and(|n| n >= 3 * (6 + 2 * rejected) as u64)
         );
-        let audit = &mutants["audit"];
+        let audit: Value = serde_json::from_slice(&fs::read(case.join("resource-audit.json"))?)?;
         assert_eq!(audit["status"], "passed");
         assert_eq!(audit["dynamic_protocol"]["status"], "passed");
         assert_eq!(
@@ -658,7 +658,6 @@ async fn run_cases(cases: Vec<ReviewCase>) -> Result<()> {
             };
             assert_eq!(audit["review_targets"], expected);
         }
-        save(&case.join("resource-audit.json"), audit)?;
         if delay == 1.0 {
             for pair in ["code_review+implement_feature", "code_review+merge_code"] {
                 assert!(
@@ -677,7 +676,7 @@ async fn run_cases(cases: Vec<ReviewCase>) -> Result<()> {
                 );
             }
         }
-        let result = json!({"depth":depth,"review_first":review_first,"schedule":format!("{schedule:?}"),"delay_multiplier":delay,"result":result,"a_feedback":a,"b_feedback":b,"audit":audit,"mutant_count":mutants["count"],
+        let result = json!({"depth":depth,"review_first":review_first,"schedule":format!("{schedule:?}"),"delay_multiplier":delay,"result":result,"a_feedback":a,"b_feedback":b,"audit":audit,"mutant_count":mutants["rejected"],
                 "kind":"deterministic_rust_wasi_regression","model_calls":0,"scored_benchmark":false});
         save(&case.join("result.json"), &result)?;
         outcomes.push(result);

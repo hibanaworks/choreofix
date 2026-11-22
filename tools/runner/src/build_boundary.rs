@@ -259,16 +259,15 @@ async fn both_first_builders_rebuild_current_types_and_reject_invalid_or_duplica
                 .len(),
             if first == "BUILDER_A" { 3 } else { 4 }
         );
-        let checked = crate::journal::Evidence::open(&output.join("events.jsonl"))?.audit("10E")?;
+        let (checked, rejected) = crate::journal::Evidence::open(&output.join("events.jsonl"))?
+            .check_receipt_mutations("10E", &output.join("record-mutants"))?;
         save(&output.join("audit.json"), &checked)?;
-        let mutants = crate::build_audit::check_mutants(
-            &output.join("events.jsonl"),
-            &output.join("record-mutants"),
-        )?;
-        outcomes.push(json!({"case":output,"task":"10E","depth":depth,"initial_builder":first,
+        outcomes.push(
+            json!({"case":output,"task":"10E","depth":depth,"initial_builder":first,
             "initial_order_control":"actual_shell_commands",
             "adversarial_inputs":adversarial,"protocol_complete":true,"common_score_complete":true,
-            "audit":checked,"record_mutants_rejected":mutants["checked"].as_array().ok_or("build mutants")?.len()}));
+            "audit":checked,"record_mutants_rejected":rejected}),
+        );
     }
     save(
         &directory.join("report.json"),

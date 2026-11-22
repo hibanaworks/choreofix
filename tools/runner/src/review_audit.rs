@@ -1,7 +1,7 @@
 //! Actual review requests, results and effects. EPF checks source execution.
-use crate::evidence::{Result, save};
+use crate::evidence::Result;
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, fs, path::Path};
+use std::collections::BTreeSet;
 
 use crate::journal::{Call, Journal, ScoreMatches, one};
 
@@ -347,32 +347,4 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         "violations":0,"overlapping_effect_pairs":journal.overlapping_effect_pairs(),"review_targets":targets,
         "direct_file_requests_and_replies":true,"effect_receives_bound_to_checked_occurrences":true,"dynamic_protocol":dynamic}),
     )
-}
-
-pub fn check_mutants(task: &str, path: &Path, output: &Path) -> Result<Value> {
-    let evidence = crate::journal::Evidence::open(path)?;
-    let audit = evidence.audit(task)?;
-    let dynamic = &audit["dynamic_protocol"];
-    let journal = crate::journal::read(&evidence.rows, &evidence.projection, dynamic)?;
-    let ids = business_frames(&journal)?
-        .into_iter()
-        .map(|(id, _)| id)
-        .collect::<Vec<_>>();
-    let first = *ids.first().ok_or("no review-family business frames")?;
-    let verify = crate::journal::effect_checker(&evidence.projection, dynamic)?;
-    let mut mutants = crate::journal::json_frame_mutants(&evidence.rows, &ids, &verify)?;
-    mutants.extend(crate::journal::header_mutants(
-        &evidence.rows,
-        first,
-        &verify,
-    )?);
-    let mut result = json!({"status":"passed","task":task,"source_events_sha256":evidence.events_hash,
-        "audit":audit,"count":mutants.len(),"mutants":mutants,"model_calls":0,
-        "scope":"Recorded business inputs, replies and wire headers checked against the original EPF interpretation."});
-    if let Some(digest) = result["audit"].get("verifier_binary_sha256").cloned() {
-        result["verifier_binary_sha256"] = digest;
-    }
-    fs::create_dir(output)?;
-    save(&output.join("summary.json"), &result)?;
-    Ok(result)
 }

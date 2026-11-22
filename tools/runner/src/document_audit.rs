@@ -1,10 +1,14 @@
 //! Actual document requests, material and receipts; EPF checks source execution.
 use crate::{
-    evidence::{Result, save},
-    journal::{Call, Journal, ScoreMatches, json_frame_mutants},
+    evidence::Result,
+    journal::{
+        Call, Journal,
+        ReceiptTime::{ReceivedBefore, SentAfter},
+        ScoreMatches,
+    },
 };
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, fs, path::Path};
+use std::collections::BTreeSet;
 
 const CHAPTERS: [&str; 2] = ["CHAPTER_1", "CHAPTER_2"];
 
@@ -51,8 +55,14 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     let editor = name("roles", "EDITOR")?;
     let writer_a = name("roles", "WRITER_A")?;
     let editor_file = name("roles", "ALLOCATION_FILE")?;
+    let writer_b = name("roles", "WRITER_B")?;
+    let file_a = name("roles", "A_FILE")?;
+    let file_b = name("roles", "B_FILE")?;
+    let edge = |from, to, message: &str| {
+        crate::projection::named_id(&compiled["labels"], message)
+            .map(|label| journal.edge(from, to, label))
+    };
     let Journal {
-        frames,
         calls,
         simulator_complete,
         ..
@@ -129,55 +139,28 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
             _ => return Err("unassigned document effect".into()),
         };
-        let request_label = name("labels", request)? as u8;
-        let (id, request) = frames
-            .iter()
-            .filter(|(_, frame)| {
-                frame.direction(target, service)
-                    && frame.logical_label == request_label
-                    && frame.received < call.emitted
-            })
-            .max_by_key(|(_, frame)| frame.received)
-            .ok_or("missing received document request")?;
-        if request.value()? != *args || !used.insert(*id) {
-            return Err("document request altered or reused".into());
-        }
+        let request =
+            ReceivedBefore(call.emitted).check(edge(target, service, request)?, &mut used, args)?;
         if let Some(admission) = admission {
             resources += 1;
-            let label = name("labels", admission)? as u8;
-            let (id, admitted) = frames
-                .iter()
-                .filter(|(_, frame)| {
-                    frame.direction(
-                        if tool == "combine_sections" {
-                            actor
-                        } else {
-                            file
-                        },
-                        service,
-                    ) && frame.logical_label == label
-                        && frame.sent < request.sent
-                        && frame.received < call.emitted
-                })
-                .max_by_key(|(_, frame)| frame.received)
-                .ok_or("missing admitted document arguments")?;
-            if admitted.value()? != *args || !used.insert(*id) {
-                return Err("admitted document arguments altered or reused".into());
-            }
+            let sender = if tool == "combine_sections" {
+                actor
+            } else {
+                file
+            };
+            let admitted = ReceivedBefore(call.emitted).check(
+                edge(sender, service, admission)?.filter(|(_, frame)| frame.sent < request.sent),
+                &mut used,
+                args,
+            )?;
             if tool == "revise_section" {
                 let labels = if agent == "WRITER_A" {
                     ["RequestReconsiderA", "ReconsiderA"]
                 } else {
                     ["RequestReconsiderB", "ReconsiderB"]
                 };
-                let label = name("labels", labels[0])? as u8;
-                let (id, chosen) = frames
-                    .iter()
-                    .filter(|(_, frame)| {
-                        frame.direction(editor_file, editor)
-                            && frame.logical_label == label
-                            && frame.received < admitted.sent
-                    })
+                let (id, chosen) = edge(editor_file, editor, labels[0])?
+                    .filter(|(_, frame)| frame.received < admitted.sent)
                     .max_by_key(|(_, frame)| frame.received)
                     .ok_or("revision lacks an actual reconsideration request")?;
                 let actual_review = ordered
@@ -196,19 +179,31 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 {
                     return Err("reconsideration reused or altered its current review".into());
                 }
-                let label = name("labels", labels[1])? as u8;
-                let (id, delivered) = frames
-                    .iter()
-                    .filter(|(_, frame)| {
-                        frame.direction(editor, service)
-                            && frame.logical_label == label
-                            && frame.sent > chosen.received
-                            && frame.received < admitted.sent
-                    })
-                    .max_by_key(|(_, frame)| frame.received)
-                    .ok_or("actual reconsidered review was not delivered")?;
-                if delivered.value()? != *actual_review || !used.insert(*id) {
-                    return Err("reconsidered review altered or reused".into());
+                ReceivedBefore(admitted.sent).check(
+                    edge(editor, service, labels[1])?
+                        .filter(|(_, frame)| frame.sent > chosen.received),
+                    &mut used,
+                    actual_review,
+                )?;
+                let notices = if agent == "WRITER_A" {
+                    ["RevisionReviewA", "RevisionReviewAForB"]
+                } else {
+                    ["RevisionReviewBForA", "RevisionReviewB"]
+                };
+                for (writer, file, notice, feedback) in [
+                    (writer_a, file_a, notices[0], "FeedbackA"),
+                    (writer_b, file_b, notices[1], "FeedbackB"),
+                ] {
+                    let delivered = SentAfter(chosen.received).check(
+                        edge(editor, writer, notice)?,
+                        &mut used,
+                        actual_review,
+                    )?;
+                    SentAfter(delivered.received).check(
+                        edge(writer, file, feedback)?,
+                        &mut used,
+                        actual_review,
+                    )?;
                 }
             }
             if matches!(tool, "write_section" | "revise_section") {
@@ -219,80 +214,70 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     ("WRITER_B", "revise_section") => "RevisionArgumentsB",
                     _ => unreachable!(),
                 };
-                let label = name("labels", message)? as u8;
-                let (id, forwarded) = frames
-                    .iter()
-                    .filter(|(_, frame)| {
-                        frame.direction(service, actor)
-                            && frame.logical_label == label
-                            && frame.sent > admitted.received
-                            && frame.received < request.sent
-                    })
-                    .max_by_key(|(_, frame)| frame.received)
-                    .ok_or("missing actual worker arguments")?;
-                if forwarded.value()? != *args || !used.insert(*id) {
-                    return Err("worker arguments altered or reused".into());
-                }
+                ReceivedBefore(request.sent).check(
+                    edge(service, actor, message)?
+                        .filter(|(_, frame)| frame.sent > admitted.received),
+                    &mut used,
+                    args,
+                )?;
             } else {
-                let label = name("labels", "CombineInput")? as u8;
-                let (id, input) = frames
-                    .iter()
-                    .filter(|(_, frame)| {
-                        frame.direction(editor_file, editor)
-                            && frame.logical_label == label
-                            && frame.received < admitted.sent
-                    })
-                    .max_by_key(|(_, frame)| frame.received)
-                    .ok_or("missing actual editor file input")?;
-                if input.value()? != *args || !used.insert(*id) {
-                    return Err("editor file input altered or reused".into());
-                }
+                ReceivedBefore(admitted.sent).check(
+                    edge(editor_file, editor, "CombineInput")?,
+                    &mut used,
+                    args,
+                )?;
             }
         }
-        let label = name("labels", reply)? as u8;
-        let (id, reply) = frames
-            .iter()
-            .filter(|(_, frame)| {
-                frame.direction(service, target)
-                    && frame.logical_label == label
-                    && frame.sent > result_at
-            })
-            .min_by_key(|(_, frame)| frame.sent)
-            .ok_or("missing actual document reply")?;
-        if reply.value()? != *result || !used.insert(*id) {
-            return Err("document reply altered or reused".into());
-        }
-        let reply_at = reply.received;
-        let copied = match (agent, tool) {
-            ("WRITER_A", "write_section") => Some((actor, file, "WriteResultA")),
-            ("WRITER_B", "write_section") => Some((actor, file, "WriteResultB")),
-            ("WRITER_A", "revise_section") => Some((actor, file, "RevisionResultA")),
-            ("WRITER_B", "revise_section") => Some((actor, file, "RevisionResultB")),
-            ("EDITOR", "review_sections") if scope == CHAPTERS[0] => {
-                Some((service, editor, "ReviewEvidenceA"))
-            }
-            ("EDITOR", "review_sections") => Some((service, editor, "ReviewEvidenceB")),
-            _ => None,
+        let reply = SentAfter(result_at).check(edge(service, target, reply)?, &mut used, result)?;
+        let mut delivered = |from, to, message, after| -> Result<usize> {
+            Ok(SentAfter(after)
+                .check(edge(from, to, message)?, &mut used, result)?
+                .received)
         };
-        if let Some((from, to, message)) = copied {
-            let label = name("labels", message)? as u8;
-            let (id, copy) = frames
-                .iter()
-                .filter(|(_, frame)| {
-                    frame.direction(from, to)
-                        && frame.logical_label == label
-                        && frame.sent
-                            > if tool == "review_sections" {
-                                result_at
-                            } else {
-                                reply_at
-                            }
-                })
-                .min_by_key(|(_, frame)| frame.sent)
-                .ok_or("missing actual result delivery")?;
-            if copy.value()? != *result || !used.insert(*id) {
-                return Err("actual result delivery altered or reused".into());
+        match tool {
+            "write_section" => {
+                let (copy, material) = if actor == writer_a {
+                    ("WriteResultA", "MaterialA")
+                } else {
+                    ("WriteResultB", "MaterialB")
+                };
+                delivered(actor, file, copy, reply.received)?;
+                delivered(service, editor, material, result_at)?;
             }
+            "revise_section" => {
+                let (copy, ack) = if actor == writer_a {
+                    ("RevisionResultA", "RevisionAckA")
+                } else {
+                    ("RevisionResultB", "RevisionAckB")
+                };
+                delivered(actor, file, copy, reply.received)?;
+                let updated = delivered(service, editor, "UpdatedDocument", result_at)?;
+                delivered(editor, editor_file, ack, updated)?;
+            }
+            "review_sections" => {
+                let message = if scope == CHAPTERS[0] {
+                    "ReviewEvidenceA"
+                } else {
+                    "ReviewEvidenceB"
+                };
+                delivered(service, editor, message, result_at)?;
+            }
+            "update_references" => {
+                let message = if actor == writer_a {
+                    "ReferenceMaterialA"
+                } else {
+                    "ReferenceMaterialB"
+                };
+                delivered(service, editor, message, result_at)?;
+            }
+            "combine_sections" => {
+                let published = delivered(writer_a, editor, "CombinedForEditor", reply.received)?;
+                delivered(writer_a, file_a, "FeedbackA", reply.received)?;
+                delivered(editor, editor_file, "CombinedReply", published)?;
+                let finished = delivered(editor, writer_b, "FinishedB", published)?;
+                delivered(writer_b, file_b, "FeedbackB", finished)?;
+            }
+            _ => unreachable!(),
         }
         score_matches.take(call.emitted, args)?;
         if result["data"]["agent"] != agent {
@@ -384,35 +369,18 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                     {
                         return Err("publication reused a stale or negative review".into());
                     }
-                    let label = name("labels", confirmation)? as u8;
-                    let (id, frame) = frames
-                        .iter()
-                        .filter(|(_, frame)| {
-                            frame.direction(editor, service)
-                                && frame.logical_label == label
-                                && frame.sent > at
-                                && frame.received < call.emitted
-                        })
-                        .max_by_key(|(_, frame)| frame.received)
-                        .ok_or("publication lacks actual review confirmation")?;
-                    if frame.value()? != *value || !used.insert(*id) {
-                        return Err("review confirmation altered or reused".into());
-                    }
+                    ReceivedBefore(call.emitted).check(
+                        edge(editor, service, confirmation)?.filter(|(_, frame)| frame.sent > at),
+                        &mut used,
+                        value,
+                    )?;
                 }
-                let label = name("labels", "CombineForward")? as u8;
-                let (id, forward) = frames
-                    .iter()
-                    .filter(|(_, frame)| {
-                        frame.direction(editor, writer_a)
-                            && frame.logical_label == label
-                            && frame.sent < request.sent
-                            && frame.received < call.emitted
-                    })
-                    .max_by_key(|(_, frame)| frame.received)
-                    .ok_or("resource request without actual editor input")?;
-                if forward.value()? != *args || !used.insert(*id) {
-                    return Err("forwarded publication arguments altered or reused".into());
-                }
+                ReceivedBefore(call.emitted).check(
+                    edge(editor, writer_a, "CombineForward")?
+                        .filter(|(_, frame)| frame.sent < request.sent),
+                    &mut used,
+                    args,
+                )?;
             }
             _ => unreachable!(),
         }
@@ -420,78 +388,26 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
     if publications != 1 {
         return Err("unmatched effect or repeated publication".into());
     }
-    // Allocation, handoffs and progress notifications are also checked by EPF.
-    // Only the document effect messages below consume entries in the receipt set.
-    let required = [
-        "WriteA",
-        "WriteB",
-        "WriteArgumentsA",
-        "WriteArgumentsB",
-        "WriteResultA",
-        "WriteResultB",
-        "WriteOnDocument",
-        "Written",
-        "ReviseA",
-        "ReviseB",
-        "RevisionArgumentsA",
-        "RevisionArgumentsB",
-        "RevisionResultA",
-        "RevisionResultB",
-        "ReviseOnDocument",
-        "Revised",
-        "ReferencesA",
-        "ReferencesB",
-        "ReferencedA",
-        "ReferencedB",
-        "ReviewA",
-        "ReviewB",
-        "ReviewEvidenceA",
-        "ReviewEvidenceB",
-        "ReviewedA",
-        "ReviewedB",
-        "CombineInput",
-        "Combine",
-        "CombineForward",
-        "CombineOnDocument",
-        "Combined",
-        "FinalApprovedA",
-        "FinalApprovedB",
-        "RequestReconsiderA",
-        "RequestReconsiderB",
-        "ReconsiderA",
-        "ReconsiderB",
-    ]
-    .into_iter()
-    .map(|label| name("labels", label).map(|n| n as u8))
-    .collect::<Result<BTreeSet<_>>>()?;
-    journal.check_application_data(|id, f| {
-        !required.contains(&f.logical_label) || used.contains(&id)
-    })?;
+    let first_write = ordered
+        .iter()
+        .find(|call| call.tool == "write_section")
+        .ok_or("missing first writer")?;
+    let allocation = json!({"first_writer": first_write.agent});
+    let choice = ReceivedBefore(first_write.emitted).check(
+        edge(editor_file, service, "Allocate")?,
+        &mut used,
+        &allocation,
+    )?;
+    SentAfter(choice.received).check(
+        edge(service, editor_file, "AllocationAccepted")?,
+        &mut used,
+        &allocation,
+    )?;
+    journal.check_application_data(|id, _| used.contains(&id))?;
     Ok(
         json!({"dynamic_protocol":dynamic,"status":"passed","task":"7E","domain_calls":calls.len(),
         "actual_resource_endpoint_requests":resources,"actual_review_requests":reviews,
         "simulator_complete":true,"violations":0,"matched_effect_frame_ids":used,
         "effect_scope":"one-use actual admitted requests and replies; current chapter/reference material; completed matching review receipts at publication"}),
     )
-}
-
-pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
-    let evidence = crate::journal::Evidence::open(path)?;
-    let baseline = evidence.audit("7E")?;
-    let (rows, artifact) = (evidence.rows, evidence.projection);
-    let dynamic = &baseline["dynamic_protocol"];
-    let ids = baseline["matched_effect_frame_ids"]
-        .as_array()
-        .ok_or("effect frame IDs")?
-        .iter()
-        .map(|id| id.as_u64().ok_or("effect frame ID"))
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    fs::create_dir(output)?;
-    let verify = crate::journal::effect_checker(&artifact, dynamic)?;
-    let mut verdicts = json_frame_mutants(&rows, &ids, &verify)?;
-    verdicts.extend(crate::journal::header_mutants(&rows, ids[0], &verify)?);
-    let result = json!({"status":"passed","rejected":verdicts.len(),"mutants":verdicts,
-        "scope":"immutable record mutations of static wire and actual effect correspondence; not runtime attacks or general refinement"});
-    save(&output.join("result.json"), &result)?;
-    Ok(result)
 }

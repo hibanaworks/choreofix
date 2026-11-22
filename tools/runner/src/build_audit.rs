@@ -1,12 +1,12 @@
 //! Actual compile/link data and unique effect receipts; EPF owns source ordering.
-use crate::evidence::{Result, save};
-use crate::journal::{Journal, ScoreMatches};
-use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fs,
-    path::Path,
+use crate::evidence::Result;
+use crate::journal::{
+    Journal,
+    ReceiptTime::{ReceivedBefore, SentAfter},
+    ScoreMatches,
 };
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
@@ -50,19 +50,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         let actor = name("roles", agent)?;
         let file = name("roles", file)?;
         let label = name("labels", request)? as u8;
-        let (id, admission) = frames
-            .iter()
-            .filter(|(id, frame)| {
-                !used.contains(*id)
-                    && frame.direction(file, actor)
-                    && frame.logical_label == label
-                    && frame.received < call.emitted
-            })
-            .max_by_key(|(_, frame)| frame.received)
-            .ok_or("build effect lacks its actual admitted input")?;
-        if admission.value()? != *arguments || !used.insert(*id) {
-            return Err("admitted build input altered or reused".into());
-        }
+        ReceivedBefore(call.emitted).check_remaining(
+            journal.edge(file, actor, label),
+            &mut used,
+            arguments,
+        )?;
         let mut requests = Vec::new();
         let mut replies = vec![(file, reply)];
         if let Some(module) = module {
@@ -149,36 +141,16 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
         for (resource, request) in requests {
             let label = name("labels", request)? as u8;
-            let (id, frame) = frames
-                .iter()
-                .filter(|(id, frame)| {
-                    !used.contains(*id)
-                        && frame.direction(resource, actor)
-                        && frame.logical_label == label
-                        && frame.received < call.emitted
-                })
-                .max_by_key(|(_, frame)| frame.received)
-                .ok_or("compile lacks one actual resource receive")?;
-            if frame.value()? != *arguments || !used.insert(*id) {
-                return Err("compile resource input altered or reused".into());
-            }
+            ReceivedBefore(call.emitted).check_remaining(
+                journal.edge(resource, actor, label),
+                &mut used,
+                arguments,
+            )?;
             resource_requests += 1;
         }
         for (target, reply) in replies {
             let label = name("labels", reply)? as u8;
-            let (id, frame) = frames
-                .iter()
-                .filter(|(id, frame)| {
-                    !used.contains(*id)
-                        && frame.direction(actor, target)
-                        && frame.logical_label == label
-                        && frame.sent > at
-                })
-                .min_by_key(|(_, frame)| frame.sent)
-                .ok_or("actual build result reply missing")?;
-            if frame.value()? != *result || !used.insert(*id) {
-                return Err("actual build reply altered or reused".into());
-            }
+            SentAfter(at).check_remaining(journal.edge(actor, target, label), &mut used, result)?;
         }
     }
     if links != 1 || objects.len() != 2 {
@@ -216,23 +188,4 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         "dynamic_protocol":dynamic,
         "effect_scope":"unique committed file/resource receives, actual object replies and current linked inputs"}),
     )
-}
-pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
-    let evidence = crate::journal::Evidence::open(path)?;
-    let baseline = evidence.audit("10E")?;
-    let (rows, artifact) = (evidence.rows, evidence.projection);
-    let dynamic = &baseline["dynamic_protocol"];
-    let ids = baseline["matched_effect_frame_ids"]
-        .as_array()
-        .ok_or("build effect frame ids")?
-        .iter()
-        .map(|id| id.as_u64().ok_or_else(|| "build effect frame id".into()))
-        .collect::<Result<Vec<_>>>()?;
-    let verify = crate::journal::effect_checker(&artifact, dynamic)?;
-    let checked = crate::journal::json_frame_mutants(&rows, &ids, verify)?;
-    fs::create_dir(output)?;
-    let result = json!({"status":"passed","baseline":baseline,"checked":checked,
-        "scope":"immutable record mutations, not runtime attacks"});
-    save(&output.join("report.json"), &result)?;
-    Ok(result)
 }

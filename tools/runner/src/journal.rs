@@ -130,6 +130,65 @@ pub(crate) fn take_json_frame<'a>(
     Ok(frame)
 }
 
+/// Choose by observed chronology before comparing bytes. A reused occurrence or a
+/// different payload at the chosen position cannot be replaced by another match.
+pub(crate) enum ReceiptTime {
+    ReceivedBefore(usize),
+    SentAfter(usize),
+}
+
+impl ReceiptTime {
+    fn select<'a>(
+        self,
+        frames: impl Iterator<Item = (&'a u64, &'a Frame<'a>)>,
+    ) -> Result<(u64, &'a Frame<'a>)> {
+        let (&id, frame) = match self {
+            Self::ReceivedBefore(at) => frames
+                .filter(|(_, frame)| frame.received < at)
+                .max_by_key(|(_, frame)| frame.received),
+            Self::SentAfter(at) => frames
+                .filter(|(_, frame)| frame.sent > at)
+                .min_by_key(|(_, frame)| frame.sent),
+        }
+        .ok_or("missing effect receipt on the projected edge")?;
+        Ok((id, frame))
+    }
+
+    pub(crate) fn check<'a>(
+        self,
+        frames: impl Iterator<Item = (&'a u64, &'a Frame<'a>)>,
+        used: &mut BTreeSet<u64>,
+        value: &Value,
+    ) -> Result<&'a Frame<'a>> {
+        Self::consume(self.select(frames)?, used, value)
+    }
+
+    /// For repeated calls sharing an edge, pair the remaining occurrences in order.
+    pub(crate) fn check_remaining<'a>(
+        self,
+        frames: impl Iterator<Item = (&'a u64, &'a Frame<'a>)>,
+        used: &mut BTreeSet<u64>,
+        value: &Value,
+    ) -> Result<&'a Frame<'a>> {
+        let selected = self.select(frames.filter(|(id, _)| !used.contains(*id)))?;
+        Self::consume(selected, used, value)
+    }
+
+    fn consume<'a>(
+        (id, frame): (u64, &'a Frame<'a>),
+        used: &mut BTreeSet<u64>,
+        value: &Value,
+    ) -> Result<&'a Frame<'a>> {
+        if frame.value()? != *value {
+            return Err(format!("effect receipt {id} differs from the recorded value").into());
+        }
+        if !used.insert(id) {
+            return Err(format!("effect receipt {id} already consumed").into());
+        }
+        Ok(frame)
+    }
+}
+
 /// Exactly one of the remaining candidate receives must match the effect.
 #[track_caller]
 pub(crate) fn take_unmatched<'a>(
@@ -230,6 +289,29 @@ impl Evidence {
         report["runtime_binary_sha256"] = self.projection["runtime_binary_sha256"].clone();
         Ok(report)
     }
+
+    /// Choose mutation targets from the captured application traffic, independently
+    /// of the task's report of which receipts it matched.
+    pub(crate) fn check_receipt_mutations(
+        &self,
+        task: &str,
+        output: &Path,
+    ) -> Result<(Value, usize)> {
+        let baseline = self.audit(task)?;
+        let execution = &baseline["dynamic_protocol"];
+        let journal = read(&self.rows, &self.projection, execution)?;
+        let verify = effect_checker(&self.projection, execution)?;
+        let checked = journal.receipt_mutants(verify)?;
+        fs::create_dir(output)?;
+        crate::evidence::save(
+            &output.join("result.json"),
+            &json!({
+                "status": "passed", "task": task, "source_events_sha256": self.events_hash,
+                "application_frames": journal.application_data().count(), "rejected": checked.len(), "verdicts": checked,
+            }),
+        )?;
+        Ok((baseline, checked.len()))
+    }
 }
 
 /// Run a saved-record counterexample in the same production auditor, releasing
@@ -269,83 +351,6 @@ pub(crate) fn reject_mutant(original: &Path, changed: &Path, task: &str) -> Resu
     Ok(error)
 }
 
-/// Mutate immutable observations; this never drives or changes an Endpoint.
-pub(crate) fn json_frame_mutants(
-    rows: &[Value],
-    ids: &[u64],
-    verify: impl Fn(&[Value]) -> Result<Value>,
-) -> Result<Vec<Value>> {
-    if ids.is_empty() || ids.iter().copied().collect::<BTreeSet<_>>().len() != ids.len() {
-        return Err("empty or repeated frame-mutation assignment".into());
-    }
-    let mut verdicts = Vec::new();
-    for &id in ids {
-        for kind in [
-            "missing_frame",
-            "coherent_payload_change",
-            "duplicate_frame",
-        ] {
-            let mut changed = rows.to_vec();
-            match kind {
-                "missing_frame" => changed.retain(|row| {
-                    !(row["message"]["type"] == "protocol_frame"
-                        && row["message"]["frame_id"] == id)
-                }),
-                "coherent_payload_change" => {
-                    for row in &mut changed {
-                        let message = &mut row["message"];
-                        if message["type"] == "protocol_frame" && message["frame_id"] == id {
-                            let bytes = message["payload"]
-                                .as_array()
-                                .ok_or("JSON frame bytes")?
-                                .iter()
-                                .map(|v| {
-                                    v.as_u64()
-                                        .and_then(|n| u8::try_from(n).ok())
-                                        .ok_or("frame byte")
-                                })
-                                .collect::<std::result::Result<Vec<_>, _>>()?;
-                            let mut value: Value = serde_json::from_slice(&bytes)?;
-                            match &mut value {
-                                Value::Object(fields) => {
-                                    if fields
-                                        .insert("unadmitted_value".into(), json!(true))
-                                        .is_some()
-                                    {
-                                        return Err(
-                                            "baseline already contains the mutation marker".into(),
-                                        );
-                                    }
-                                }
-                                Value::Array(items) => items.push(json!({"unadmitted_value":true})),
-                                _ => return Err("expected structured application data".into()),
-                            }
-                            message["payload"] = json!(serde_json::to_vec(&value)?);
-                        }
-                    }
-                }
-                "duplicate_frame" => {
-                    let duplicate = changed
-                        .iter()
-                        .filter(|row| {
-                            row["message"]["type"] == "protocol_frame"
-                                && row["message"]["frame_id"] == id
-                        })
-                        .cloned()
-                        .collect::<Vec<_>>();
-                    changed.extend(duplicate);
-                }
-                _ => unreachable!(),
-            }
-            let error = verify(&changed)
-                .err()
-                .ok_or_else(|| format!("accepted {kind} for frame {id}"))?;
-            verdicts
-                .push(json!({"frame_id":id,"kind":kind,"rejected":true,"error":error.to_string()}));
-        }
-    }
-    Ok(verdicts)
-}
 /// Disturb the two independently recorded wire fields of one physical acceptance.
 pub(crate) fn header_mutants(
     rows: &[Value],
@@ -431,6 +436,73 @@ impl<'a> Journal<'a> {
             .filter(|(_, f)| f.payload.endpoint_role().is_none())
     }
 
+    /// Exercise every captured application payload, including binary control data.
+    /// The task matcher cannot remove a frame from this assignment.
+    pub(crate) fn receipt_mutants(
+        &self,
+        verify: impl Fn(&[Value]) -> Result<Value>,
+    ) -> Result<Vec<Value>> {
+        let mut frames = self.application_data().peekable();
+        let first = *frames.peek().ok_or("no application frames to mutate")?.0;
+        let mut verdicts = Vec::new();
+        for (&id, frame) in frames {
+            let is_target = |row: &Value| {
+                row["message"]["type"] == "protocol_frame" && row["message"]["frame_id"] == id
+            };
+            let altered = match frame.value() {
+                Ok(Value::Object(mut fields)) => {
+                    if fields
+                        .insert("unadmitted_value".into(), json!(true))
+                        .is_some()
+                    {
+                        return Err("baseline already contains the mutation marker".into());
+                    }
+                    serde_json::to_vec(&fields)?
+                }
+                Ok(Value::Array(mut values)) => {
+                    values.push(json!({"unadmitted_value":true}));
+                    serde_json::to_vec(&values)?
+                }
+                _ => {
+                    let mut bytes = frame.bytes.clone();
+                    if let Some(byte) = bytes.first_mut() {
+                        *byte ^= 1;
+                    } else {
+                        bytes.push(1);
+                    }
+                    bytes
+                }
+            };
+            for kind in [
+                "missing_frame",
+                "coherent_payload_change",
+                "duplicate_frame",
+            ] {
+                let mut changed = self.rows.to_vec();
+                match kind {
+                    "missing_frame" => changed.retain(|row| !is_target(row)),
+                    "coherent_payload_change" => {
+                        for row in changed.iter_mut().filter(|row| is_target(row)) {
+                            row["message"]["payload"] = json!(altered);
+                        }
+                    }
+                    "duplicate_frame" => {
+                        changed.extend(self.rows.iter().filter(|row| is_target(row)).cloned())
+                    }
+                    _ => unreachable!(),
+                }
+                let error = verify(&changed)
+                    .err()
+                    .ok_or_else(|| format!("accepted {kind} for frame {id}"))?;
+                verdicts.push(
+                    json!({"frame_id":id,"kind":kind,"rejected":true,"error":error.to_string()}),
+                );
+            }
+        }
+        verdicts.extend(header_mutants(self.rows, first, verify)?);
+        Ok(verdicts)
+    }
+
     pub(crate) fn check_application_data(
         &self,
         accounted: impl Fn(u64, &Frame) -> bool,
@@ -445,6 +517,17 @@ impl<'a> Journal<'a> {
             }
         }
         Ok(())
+    }
+
+    pub(crate) fn edge(
+        &self,
+        from: u64,
+        to: u64,
+        label: u8,
+    ) -> impl Iterator<Item = (&u64, &Frame<'a>)> {
+        self.frames
+            .iter()
+            .filter(move |(_, f)| f.direction(from, to) && f.logical_label == label)
     }
 
     /// A uniquely identified receipt in the entire journal cannot be reused.

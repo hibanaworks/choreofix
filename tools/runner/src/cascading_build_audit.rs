@@ -1,6 +1,10 @@
 //! Offline actual-data/receipt correspondence; EPF alone interprets the source.
 use crate::evidence::{Result, save};
-use crate::journal::{Journal, ScoreMatches};
+use crate::journal::{
+    Journal,
+    ReceiptTime::{ReceivedBefore, SentAfter},
+    ScoreMatches,
+};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -128,34 +132,18 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             _ => return Err("unknown actual file operation".into()),
         };
         let request_label = label(file_request)?;
-        let (file_id, file_input) = frames
-            .iter()
-            .filter(|(id, frame)| {
-                !used.contains(*id)
-                    && frame.direction(file, source)
-                    && frame.logical_label == request_label
-                    && frame.received < admitted.sent
-            })
-            .max_by_key(|(_, frame)| frame.received)
-            .ok_or("effect lacks its typed file input")?;
-        if file_input.value()? != *args || !used.insert(*file_id) {
-            return Err("typed file arguments changed or reused".into());
-        }
+        ReceivedBefore(admitted.sent).check_remaining(
+            journal.edge(file, source, request_label),
+            &mut used,
+            args,
+        )?;
         file_requests += 1;
         let reply_label = label(file_reply)?;
-        let (id, reply) = frames
-            .iter()
-            .filter(|(id, frame)| {
-                !used.contains(*id)
-                    && frame.direction(source, file)
-                    && frame.logical_label == reply_label
-                    && frame.sent > at
-            })
-            .min_by_key(|(_, frame)| frame.sent)
-            .ok_or("actual file result missing")?;
-        if reply.value()? != *result || !used.insert(*id) {
-            return Err("actual operation file result changed or reused".into());
-        }
+        SentAfter(at).check_remaining(
+            journal.edge(source, file, reply_label),
+            &mut used,
+            result,
+        )?;
         let admitted_value = admitted.value()?;
         if tool == "compile_module" {
             let index = index.ok_or("compile module index")?;
@@ -193,43 +181,24 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             for pair in 0..2 {
                 let resource = role(resource_names[index][pair])?;
                 let request_label = label(request_names[index][pair])?;
-                let (id, frame) = frames
-                    .iter()
-                    .filter(|(_, f)| {
-                        f.direction(resource, compiler)
-                            && f.logical_label == request_label
-                            && f.received < call.emitted
-                    })
-                    .max_by_key(|(_, f)| f.received)
-                    .ok_or("compile lacks an actual resource request")?;
-                if frame.value()? != *args || !used.insert(*id) {
-                    return Err("resource request altered or reused".into());
-                }
+                ReceivedBefore(call.emitted).check(
+                    journal.edge(resource, compiler, request_label),
+                    &mut used,
+                    args,
+                )?;
                 let reply_label = label(reply_names[index][pair])?;
-                let (id, frame) = frames
-                    .iter()
-                    .filter(|(_, f)| {
-                        f.direction(compiler, resource)
-                            && f.logical_label == reply_label
-                            && f.sent > at
-                    })
-                    .min_by_key(|(_, f)| f.sent)
-                    .ok_or("actual resource reply missing")?;
-                if frame.value()? != *result || !used.insert(*id) {
-                    return Err("resource reply altered or reused".into());
-                }
+                SentAfter(at).check(
+                    journal.edge(compiler, resource, reply_label),
+                    &mut used,
+                    result,
+                )?;
             }
             let report_label = label(["TestObjectA", "TestObjectB", "TestObjectC"][index])?;
-            let (id, frame) = frames
-                .iter()
-                .filter(|(_, f)| {
-                    f.direction(compiler, tester) && f.logical_label == report_label && f.sent > at
-                })
-                .min_by_key(|(_, f)| f.sent)
-                .ok_or("actual completed build report missing")?;
-            if frame.value()? != *result || !used.insert(*id) {
-                return Err("build report altered or reused".into());
-            }
+            SentAfter(at).check(
+                journal.edge(compiler, tester, report_label),
+                &mut used,
+                result,
+            )?;
             if result["data"]["artifacts_modified"] == true {
                 for (other, target_name) in agents
                     .iter()
@@ -238,18 +207,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 {
                     let target = role(target_name)?;
                     let update_label = label(["UpdateA", "UpdateB", "UpdateC"][other])?;
-                    let (id, frame) = frames
-                        .iter()
-                        .filter(|(_, f)| {
-                            f.direction(compiler, target)
-                                && f.logical_label == update_label
-                                && f.sent > at
-                        })
-                        .min_by_key(|(_, f)| f.sent)
-                        .ok_or("actual shared input update missing")?;
-                    if frame.value()? != *result || !used.insert(*id) {
-                        return Err("shared input update altered or reused".into());
-                    }
+                    SentAfter(at).check(
+                        journal.edge(compiler, target, update_label),
+                        &mut used,
+                        result,
+                    )?;
                 }
             }
             objects.insert(modules[index].into(), object.clone());
@@ -276,18 +238,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             }
             for (target, reply) in [(tester, "Tested"), (role(agents[index])?, "Feedback")] {
                 let reply_label = label(reply)?;
-                let (id, frame) = frames
-                    .iter()
-                    .filter(|(_, f)| {
-                        f.direction(service, target)
-                            && f.logical_label == reply_label
-                            && f.sent > at
-                    })
-                    .min_by_key(|(_, f)| f.sent)
-                    .ok_or("actual test result delivery missing")?;
-                if frame.value()? != *result || !used.insert(*id) {
-                    return Err("test result delivery altered or reused".into());
-                }
+                SentAfter(at).check(
+                    journal.edge(service, target, reply_label),
+                    &mut used,
+                    result,
+                )?;
             }
             test_history.push((at, index, result.clone()));
         } else {
@@ -344,18 +299,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 return Err("linked binary differs from the actual current checked objects".into());
             }
             let linked_label = label("Linked")?;
-            let (id, frame) = frames
-                .iter()
-                .filter(|(_, f)| {
-                    f.direction(compiler, integrator)
-                        && f.logical_label == linked_label
-                        && f.sent > at
-                })
-                .min_by_key(|(_, f)| f.sent)
-                .ok_or("actual link result missing")?;
-            if frame.value()? != *result || !used.insert(*id) {
-                return Err("actual link result altered or reused".into());
-            }
+            let linked = SentAfter(at).check(
+                journal.edge(compiler, integrator, linked_label),
+                &mut used,
+                result,
+            )?;
             for (target, reply) in [
                 (role(agents[0])?, "FinishedA"),
                 (role(agents[1])?, "FinishedB"),
@@ -364,18 +312,11 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
                 (service, "FinishedService"),
             ] {
                 let reply_label = label(reply)?;
-                let (id, frame) = frames
-                    .iter()
-                    .filter(|(_, f)| {
-                        f.direction(integrator, target)
-                            && f.logical_label == reply_label
-                            && f.sent > frame.received
-                    })
-                    .min_by_key(|(_, f)| f.sent)
-                    .ok_or("final actual link notification missing")?;
-                if frame.value()? != *result || !used.insert(*id) {
-                    return Err("final link notification altered or reused".into());
-                }
+                SentAfter(linked.received).check(
+                    journal.edge(integrator, target, reply_label),
+                    &mut used,
+                    result,
+                )?;
             }
             links.push(call);
         }
@@ -570,19 +511,13 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
             };
             for (target, name) in directives {
                 let selected_label = label(name)?;
-                let (id, directive) = frames
-                    .iter()
-                    .filter(|(_, f)| {
-                        f.direction(integrator, target)
-                            && f.logical_label == selected_label
-                            && f.sent > previous
-                            && f.sent < next.0
-                    })
-                    .min_by_key(|(_, f)| f.sent)
-                    .ok_or("repair context delivery missing")?;
-                if directive.value()? != request || !used.insert(*id) {
-                    return Err("repair context altered or reused".into());
-                }
+                SentAfter(previous).check(
+                    journal
+                        .edge(integrator, target, selected_label)
+                        .filter(|(_, frame)| frame.sent < next.0),
+                    &mut used,
+                    &request,
+                )?;
             }
         }
     }
@@ -744,20 +679,10 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         }
     }
     journal.check_application_data(|id, _| used.contains(&id))?;
-    let ids = used
-        .iter()
-        .filter(|id| {
-            frames[id]
-                .value()
-                .ok()
-                .is_some_and(|value| value.is_object())
-        })
-        .copied()
-        .collect::<Vec<_>>();
     Ok(
         json!({"dynamic_protocol_checked":true,"status":"passed","task":"10M","domain_calls":calls.len(),"violations":0,
         "simulator_complete":simulator_complete,
-        "matched_effect_frame_ids":ids,"matched_typed_file_requests":file_requests,"dynamic_protocol":dynamic,
+        "matched_effect_frame_ids":used,"matched_typed_file_requests":file_requests,"dynamic_protocol":dynamic,
         "effect_scope":"unique actual admitted, resource, test, candidate and link occurrences; editing Endpoint return before link"}),
     )
 }
@@ -769,14 +694,9 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
     let baseline = evidence.audit("10M")?;
     let (rows, artifact) = (evidence.rows, evidence.projection);
     let dynamic = &baseline["dynamic_protocol"];
-    let ids = baseline["matched_effect_frame_ids"]
-        .as_array()
-        .ok_or("effect frame IDs")?
-        .iter()
-        .map(|id| id.as_u64().ok_or("effect frame ID".into()))
-        .collect::<Result<Vec<_>>>()?;
+    let journal = crate::journal::read(&rows, &artifact, dynamic)?;
     let verify = crate::journal::effect_checker(&artifact, dynamic)?;
-    let mut checked = crate::journal::json_frame_mutants(&rows, &ids, &verify)?;
+    let mut checked = journal.receipt_mutants(&verify)?;
     let labels = crate::projection::frames(&artifact, &rows)?;
     let sends = rows
         .iter()
@@ -883,7 +803,6 @@ pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
     checked.push(
         json!({"kind":"substituted_shell_repair_choice","rejected":true,"error":error.to_string()}),
     );
-    checked.extend(crate::journal::header_mutants(&rows, ids[0], &verify)?);
     fs::create_dir(output)?;
     let result = json!({"status":"passed","baseline":baseline,"checked":checked,
         "scope":"immutable record mutations, not runtime attacks"});

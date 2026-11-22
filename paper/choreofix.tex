@@ -230,7 +230,7 @@ payload schema or delegated role from the matched compiled operation. The
 journal reader identifies WASI close requests and replies by their logical
 label and payload schema, then matches their file descriptors on the two
 logical endpoints. A business message can use the same numeric label.
-For 20 task checkers, the reader also identifies shell I/O by its typed
+The reader can also identify shell I/O by its typed
 request or reply on the projected file channel. A malformed application
 message therefore stays in the inventory. In 4H, for example, a forwarded
 design result must match an earlier simulator reply with the same receipt.
@@ -264,6 +264,12 @@ acknowledged count from two to three preserved the EPF execution verdict.
 The file checker rejected the reply because it acknowledged a byte the guest
 had never supplied. The original journal and the changed frame are identified
 in \path{analysis/effect-audit-validation.json}.
+In 7E, the previous checker omitted the editor's copy of the published document
+from its list of effect receipts. The revised checker compares this copy with
+the simulator's publication result. Changing only its document identifier
+preserves the EPF verdict and fails the value comparison. The receipt mutation
+tests select their targets from the recorded application frames on the compiled
+projection, independently of the task checker's list of matches.
 
 In one saved 5E run, frames 581 and 635 carried different requests for the
 same patient on the same wire label and lane. We exchanged their payloads

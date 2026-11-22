@@ -1,8 +1,8 @@
 //! Actual file/resource receives and real effects; source execution belongs to EPF.
-use crate::evidence::{Result, save};
+use crate::evidence::Result;
 use crate::journal::{Journal, ScoreMatches};
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, fs, path::Path};
+use std::collections::BTreeSet;
 
 pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
     let dynamic = journal.execution;
@@ -233,24 +233,4 @@ pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Resu
         "actual_resource_endpoint_returns":returns,"distinct_machine_overlap_pairs":overlaps,"dynamic_protocol":dynamic,
         "effect_scope":"unique committed file/resource requests, actual job replies and four-job report; EPF owns source execution and delegation"}),
     )
-}
-pub fn check_mutants(path: &Path, output: &Path) -> Result<Value> {
-    let evidence = crate::journal::Evidence::open(path)?;
-    let baseline = evidence.audit("11E")?;
-    let (rows, artifact) = (evidence.rows, evidence.projection);
-    let dynamic = &baseline["dynamic_protocol"];
-    let ids = baseline["matched_effect_frame_ids"]
-        .as_array()
-        .ok_or("manufacturing JSON ids")?
-        .iter()
-        .map(|id| id.as_u64().ok_or_else(|| "manufacturing frame id".into()))
-        .collect::<Result<Vec<_>>>()?;
-    let verify = crate::journal::effect_checker(&artifact, dynamic)?;
-    let mut checked = crate::journal::json_frame_mutants(&rows, &ids, &verify)?;
-    let first = *ids.first().ok_or("manufacturing frame")?;
-    checked.extend(crate::journal::header_mutants(&rows, first, &verify)?);
-    fs::create_dir(output)?;
-    let result = json!({"status":"passed","baseline":baseline,"checked":checked,"scope":"record mutations, not runtime attacks; unchanged source capture checked once"});
-    save(&output.join("report.json"), &result)?;
-    Ok(result)
 }
