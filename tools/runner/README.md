@@ -19,6 +19,9 @@ For tasks that assign operations, the verifier also checks each participant's
 operation list against the benchmark tool schemas. Changing both the recorded
 schema and its copy in the participant's assignment therefore fails the audit.
 `--audit-run` also checks the run's frozen source, model exchange and receipts.
+For this check the verifier renders the prompts from the frozen task inputs.
+A change to the verifier's prompt wording can therefore prevent it from
+certifying an earlier model trial with the full-bundle command.
 
 The 13M direct QC port's `lab_quality_boundary::` entry requires all eight
 actual four-Wasm conditions: both initial subjects, depths 0/1/2, reconsideration

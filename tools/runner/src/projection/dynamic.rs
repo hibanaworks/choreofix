@@ -371,7 +371,7 @@ mod tests {
         let mut rows = vec![
             json!({"direction":"runtime","message":artifact["compiled"]}),
             json!({"direction":"runtime","message":{"type":"protocol_frame","action":"send",
-                "session":1,"frame_id":19,"frame_label":0,"lane":lane,"source":7,"target":8}}),
+                "session":1,"frame_id":19,"frame_label":0,"lane":lane,"source":7,"target":8,"payload":[]}}),
             json!({"direction":"runtime","message":{"type":"protocol_capture","producer":42,
                 "records":[[0,tap::SEND_POLL,7u16<<8|7,1,0xffff0000u32]]}}),
             json!({"direction":"runtime","message":{"type":"protocol_capture","producer":42,

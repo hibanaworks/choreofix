@@ -346,14 +346,22 @@ fn transport(
                         );
                     }
                 }
-                if let Some(role) = header.payload.endpoint_role() {
-                    let [high, low] = wire.to_be_bytes();
-                    if message["payload"] != json!([role, high, low]) {
-                        return Err(
-                            "delegation payload differs from compiled resource and occurrence"
-                                .into(),
-                        );
+                match header.payload {
+                    ProjectedPayload::Wire(
+                        <() as hibana::runtime::wire::WirePayload>::SCHEMA_ID,
+                    ) if !message["payload"].as_array().is_some_and(Vec::is_empty) => {
+                        return Err(format!("wire {wire} unit payload must be empty").into());
                     }
+                    ProjectedPayload::Endpoint(role) => {
+                        let [high, low] = wire.to_be_bytes();
+                        if message["payload"] != json!([role, high, low]) {
+                            return Err(
+                                "delegation payload differs from compiled resource and occurrence"
+                                    .into(),
+                            );
+                        }
+                    }
+                    _ => {}
                 }
                 let id = message["frame_id"].as_u64().ok_or("frame ID")?;
                 let session = message["session"]

@@ -42,6 +42,22 @@ fn rows(artifact: &Value) -> Vec<Value> {
 }
 
 #[test]
+fn unit_frames_require_exactly_zero_bytes_on_the_compiled_edge() -> Result<()> {
+    let global = g::send::<0, 1, g::Msg<7, ()>>();
+    let artifact = json!({"compiled": {"type":"compiled_projection","format_version":1,"task":"6E",
+        "programs":[program(project::<0>(&global)), program(project::<1>(&global))]}});
+    let mut evidence = rows(&artifact);
+    evidence[1]["message"]["payload"] = json!([]);
+    frames(&artifact, &evidence)?;
+    for invalid in [json!([1]), Value::Null] {
+        evidence[1]["message"]["payload"] = invalid;
+        let error = frames(&artifact, &evidence).unwrap_err().to_string();
+        assert!(error.contains("unit payload"), "{error}");
+    }
+    Ok(())
+}
+
+#[test]
 fn accepted_frame_must_match_its_compiled_header() -> Result<()> {
     let artifact = artifact();
     let original = rows(&artifact);
