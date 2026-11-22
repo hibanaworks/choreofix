@@ -19,6 +19,32 @@
   "failed_reports": 6,
   "model_calls": 0,
   "scored_comparisons": 0,
+  "live_depth2": {
+    "directory": "live-depth2",
+    "participants": 7,
+    "deadline_seconds": 1800,
+    "elapsed_seconds": 1800.095893542,
+    "status": "participant_group_timeout",
+    "completed_participants": ["ARCHITECT"],
+    "events_sha256": "1f8ff227774f62f88996c0fe55612e5da34f9c678467d29f7e4cddabb4d099a7",
+    "result_sha256": "0fb37923e0263bd9066549904a383cc86f6e0a8409f243a9c682ac5a1a790b49",
+    "effects": 13,
+    "registered_services": 0,
+    "score_complete": false,
+    "observed_violations": 0,
+    "epf_replay_error": "incomplete protocol capture inventory",
+    "test_failure_receipt": 12,
+    "failure_delivered_to_devops_seconds": 250.261678417,
+    "rebuilt_candidate_receipt": 13,
+    "rebuilt_candidate_frame": 1620,
+    "reviewer_next_open_frame": 1630,
+    "reviewer_next_path": "service/candidate/microservice_b",
+    "tester_waited_for": "service/candidate/microservice_a",
+    "commands": {
+      "reviewer": "cat /service/candidate/microservice_a; cat /service/candidate/microservice_b; cat /service/candidate/microservice_c",
+      "tester": "cat /service/candidate/microservice_a"
+    }
+  },
   "cases": [
     {
       "case": "abc-tests-abc",

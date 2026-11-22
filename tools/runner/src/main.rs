@@ -258,7 +258,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
                 "/service/run_tests/<service> accepts that service's suite. /service/candidate/<service> delivers current approvals. /service/deployment_result/<service> delivers rollback or successful deployment"
             }
             "DEVOPS" => {
-                "/service/plan delivers the authored dependencies. /service/test_result/<service> delivers passed tests. /service/migrate_schema/<service>, /service/deploy_service/<service>, /service/rollback_service/<service> and /service/register_service/<service> each take the corresponding tool arguments"
+                "/service/plan delivers the authored dependencies. /service/test_result/<service> delivers each completed test, including failures. A passing test releases that service for staging. /service/migrate_schema/<service>, /service/deploy_service/<service>, /service/rollback_service/<service> and /service/register_service/<service> each take the corresponding tool arguments"
             }
             _ => return Err("unknown migration participant".into()),
         }

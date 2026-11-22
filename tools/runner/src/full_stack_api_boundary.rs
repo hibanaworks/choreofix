@@ -1,4 +1,4 @@
-//! Exercise the actual 8M Wasm guests through the ordinary simulator and journal.
+//! Exercise API-platform Wasm guests through the ordinary simulator and journal.
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process, projection,
@@ -9,6 +9,109 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the 8H preparation executable, build receipt and wash guest"]
+async fn platform_schema_builds_with_either_shell_read_order() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()?;
+    std::env::set_current_dir(&root)?;
+    let wasm = root.join("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
+    let path = |key| std::env::var_os(key).map(PathBuf::from).ok_or(key);
+    let runtime = path("CHOREOFIX_MULTI_SERVICE_PLATFORM_WASI_BINARY")?.canonicalize()?;
+    let receipt = path("CHOREOFIX_MULTI_SERVICE_PLATFORM_BUILD_RECEIPT")?;
+    for read_first in [false, true] {
+        let order = if read_first {
+            "read-before-build"
+        } else {
+            "build-before-read"
+        };
+        let output = path("CHOREOFIX_EVIDENCE_ROOT")?.join(order);
+        fs::create_dir(&output)?;
+        let build_receipt = archive_build_receipt(&runtime, &receipt, &output)?;
+        let artifact = projection::archive(&runtime, &output, "8H")?;
+        save(
+            &output.join("case.json"),
+            &json!({
+                "task":"8H","scope":"schema_and_service_a_build","read_order":order,
+                "model_calls":0,"scored_benchmark":false,"build":build_receipt,
+                "runtime_binary_sha256":digest(&runtime)?,
+                "compiled_projection_sha256":digest(&output.join("projection.json"))?,
+                "guest_wasm_sha256":digest(&wasm)?,"harness_binary_sha256":digest(&std::env::current_exe()?)?,
+            }),
+        )?;
+        let trace = Trace::create(&output.join("events.jsonl"))?;
+        let (world, _) = oracle::Simulator::new("8H", 0, 0.01, trace.clone(), &[])?;
+        let (guest, exit) = process::guest(&runtime, &wasm, &[], &output, trace, world)?;
+        let (visible, result) = hibana_runtime::race(async {
+            async {
+                let bad = guest.command("DB_ADMIN", r#"echo '{"component":"service_a_user_mgmt"}' > /service/migrate_schema"#.into()).await?;
+                assert!(bad["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{bad}");
+                let early = guest.command("BACKEND_A", "dd if=/service/schema iflag=nonblock".into()).await?;
+                assert!(early["stdout"].as_str().is_some_and(|s| s.contains("temporarily unavailable") || s.contains("Permission denied")), "{early}");
+                guest.command("DB_ADMIN", r#"echo '{"migration_name":"shared_db_schema"}' > /service/migrate_schema"#.into()).await?;
+                // The admin need not collect its own reply before A can use the schema.
+                let read = "cat /service/schema";
+                let build = r#"echo '{"component":"service_a_user_mgmt"}' > /service/implement_backend && cat /service/implement_backend"#;
+                let commands = if read_first { [read, build, build] } else { [build, build, read] };
+                let mut visible = Vec::new();
+                for command in commands {
+                    let reply = guest.command("BACKEND_A", command.into()).await?;
+                    let stdout = reply["stdout"].as_str().ok_or("missing backend stdout")?;
+                    let start = stdout.find('{').ok_or_else(|| format!("missing backend data: {stdout}"))?;
+                    let value = serde_json::Deserializer::from_str(&stdout[start..]).into_iter::<Value>().next().ok_or("missing result")??;
+                    assert_eq!(value["success"], true);
+                    visible.push(value["data"].clone());
+                }
+                let db = guest.command("DB_ADMIN", "cat /service/migrate_schema".into()).await?;
+                assert!(db["stdout"].as_str().is_some_and(|s| s.contains("shared_db_schema")), "{db}");
+                for agent in ["DB_ADMIN", "BACKEND_A"] {
+                    assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
+                }
+                Ok(visible)
+            };
+            async { exit.await };
+        }, hibana_runtime::host::deadline(Duration::from_secs(90))).await?;
+        save(&output.join("result.json"), &result)?;
+        assert_eq!(result["runtime_exit_code"], 0);
+        assert_eq!(result["backend_errors"], json!([]));
+        assert_eq!(result["protocol"]["scope"], "schema_and_service_a_build");
+        assert_eq!(result["protocol"]["status"], "complete");
+        assert_eq!(result["score"]["complete"], false);
+        let effects = result["score"]["events"]
+            .as_array()
+            .ok_or("missing 8H events")?;
+        assert_eq!(effects.len(), 3);
+        assert!(effects.iter().all(|e| e["success"] == true));
+        assert_eq!(effects[0]["tool"], "migrate_schema");
+        for effect in &effects[1..] {
+            assert_eq!(effect["tool"], "implement_backend");
+            assert_eq!(
+                effect["result"]["inputs"]["schema"],
+                effects[0]["result"]["receipt"]
+            );
+        }
+        let expected = if read_first { [0, 1, 2] } else { [1, 2, 0] };
+        for (reply, index) in visible.iter().zip(expected) {
+            assert_eq!(*reply, effects[index]["result"]);
+        }
+        let events = output.join("events.jsonl");
+        let evidence = crate::journal::Evidence::open(&events)?;
+        let replay = projection::check_dynamic(&artifact, &evidence.rows)?;
+        save(
+            &output.join("audit.json"),
+            &json!({
+                "task":"8H","scope":"schema_and_service_a_build","read_order":order,
+                "effect_count":effects.len(),"model_calls":0,"scored_benchmark":false,
+                "events_sha256":digest(&events)?,"guest_wasm_sha256":digest(&wasm)?,
+                "harness_binary_sha256":digest(&std::env::current_exe()?)?,"epf":replay
+            }),
+        )?;
+    }
+    Ok(())
+}
 
 #[hibana_runtime::main]
 #[test]

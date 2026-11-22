@@ -1,0 +1,31 @@
+{
+  "task": "8H",
+  "scope": "Initial migration and two builds of Service A against the actual installed schema. The backend shell read the schema notification before or after both builds. The administrator read its own result after both builds in either case.",
+  "record_root": "output/verification/8h-schema-work-20261123/final",
+  "benchmark_world": "v35",
+  "model_calls": 0,
+  "full_task_complete": false,
+  "scored_comparisons": 0,
+  "runtime_binary_sha256": "6ac5776c4c11bd5c00f76749370843b2edee259b1ea5031454f9404d17161e6a",
+  "compiled_projection_sha256": "39ced95ae43147226873a1f75bfa0cea6d8db35da25e78ee540f824c1a3f54b6",
+  "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "harness_binary_sha256": "1d137926ee63e810f97fe8b96cd905c7e1f454d5bd4d793e8c145da7e3fcd82b",
+  "build_source_manifest_sha256": "805358538a17991206f326150a41bf0815e2305b774f00ff3788453972ceb9d0",
+  "test_source_sha256": "de96da939f9654b0df7e39a3845bbac13dccb4ac5141383e779bb92b47816348",
+  "cases": [
+    {
+      "directory": "build-before-read",
+      "effects": 3,
+      "epf_records": 880,
+      "journal_sha256": "45fc65033aae9b7e3f5df4bebbe0387def844b2b87f8a1d51bcd6f7ac5f1e38b",
+      "audit_sha256": "d6459e3240ea3532a239f5d6d9aaaee8655ee465c63843eb90a0e9b47a2fce28"
+    },
+    {
+      "directory": "read-before-build",
+      "effects": 3,
+      "epf_records": 880,
+      "journal_sha256": "ee5798987f78d6af09d9928a45717ce7f1c9732c5e7acdb836974a8b1321007d",
+      "audit_sha256": "9af74389ec0d68391565c24f4d27e60cad11a97426694c0d693157956251da0e"
+    }
+  ]
+}
