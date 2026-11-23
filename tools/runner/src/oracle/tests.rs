@@ -3003,13 +3003,23 @@ async fn flexible_stock_deliveries_are_optional_repeatable_and_readable_through_
     );
     let receipt = archive_build_receipt(&binary, &input, &root)?;
     let wash = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
-    for count in [0, 2, 5] {
-        let dir = root.join(format!("deliveries-{count}"));
+    let cases: &[(&str, &[(&str, &str)])] = &[
+        ("no-demand", &[]),
+        ("repeat-twice", &[("A", "A"), ("A", "A")]),
+        ("repeat-five", &[("C", "C"); 5]),
+        ("serve-d-first", &[("ABCD", "DCBA")]),
+        ("serve-b-first", &[("DCBA", "BADC")]),
+        ("serve-c-first", &[("BADC", "CDAB")]),
+        ("serve-a-first", &[("CDAB", "ABCD")]),
+    ];
+    for &(name, batches) in cases {
+        let count: usize = batches.iter().map(|(requests, _)| requests.len()).sum();
+        let dir = root.join(name);
         fs::create_dir(&dir)?;
         let artifact = projection::archive(&binary, &dir, "11H")?;
         save(
             &dir.join("case.json"),
-            &json!({"task":"11H", "scope":"material_supply", "deliveries":count,
+            &json!({"task":"11H", "scope":"material_supply", "batches":batches, "deliveries":count,
             "build":receipt, "runtime_binary_sha256":digest(&binary)?, "compiled_projection_sha256":digest(&dir.join("projection.json"))?,
             "guest_wasm_sha256":digest(wash)?, "model_calls":0, "scored_benchmark":false}),
         )?;
@@ -3019,25 +3029,54 @@ async fn flexible_stock_deliveries_are_optional_repeatable_and_readable_through_
         let (guest, runtime) = process::guest(&binary, wash, &[], &dir, trace, world.clone())?;
         let (observed, outcome) = hibana_runtime::race(async {
             async {
-                for i in 0..=count {
-                    let early = guest.command("MATERIAL_HANDLER",r#"echo '{"material":"raw_material"}' | dd of=/service/replenish_material oflag=nonblock"#.into()).await?;
+                let mut completed = 0;
+                for worker in ["a","b","c","d"] {
+                    let early = guest.command("MATERIAL_HANDLER",format!(r#"echo '{{"material":"raw_material"}}' | dd of=/service/replenish_material/worker_{worker} oflag=nonblock"#)).await?;
                     let text = early["stdout"].as_str().ok_or("missing early supply response")?;
                     assert!(text.contains("(os error 2)") || text.contains("(os error 6)"),"{early}");
-                    assert_eq!(world.observed_events().await?.len(),i,"an unsolicited delivery changed stock");
-                    if i == count {
-                        break;
+                }
+                assert!(world.observed_events().await?.is_empty());
+                for &(requests, service) in batches {
+                    for worker in requests.chars() {
+                        let request = guest.command(&format!("WORKER_{worker}"),r#"echo '{"material":"raw_material"}' > /service/request_material"#.into()).await?;
+                        assert!(!request["stdout"].as_str().ok_or("worker output")?.contains("wash:"),"{request}");
                     }
-                    let requested = guest.command("WORKER_A",r#"echo '{"material":"raw_material"}' > /service/request_material"#.into()).await?;
-                    assert!(!requested["stdout"].as_str().ok_or("worker output")?.contains("wash:"),"{requested}");
-                    let request = guest.command("MATERIAL_HANDLER","cat /service/requests".into()).await?;
-                    assert_eq!(process::response(&request)?, json!({"material":"raw_material"}));
-                    if i == 0 {
-                        let rejected = guest.command("MATERIAL_HANDLER",r#"echo '{"material":"scrap"}' > /service/replenish_material"#.into()).await?;
-                        assert!(rejected["stdout"].as_str().ok_or("missing wash diagnostics")?.contains("(os error 28)"),"{rejected}");
+                    assert_eq!(world.observed_events().await?.len(), completed);
+                    // This worker order also tests reading all demands before any delivery.
+                    let read_ahead = name == "serve-a-first";
+                    if read_ahead {
+                        for worker in requests.chars().map(|c| c.to_ascii_lowercase()) {
+                            let request = guest.command("MATERIAL_HANDLER",format!("cat /service/requests/worker_{worker}")).await?;
+                            assert_eq!(process::response(&request)?, json!({"material":"raw_material"}));
+                        }
                     }
-                    assert_eq!(world.observed_events().await?.len(),i,"a request alone or a malformed reply changed stock");
-                    let reply = guest.command("MATERIAL_HANDLER",r#"echo '{"material":"raw_material"}' > /service/replenish_material"#.into()).await?;
-                    assert!(!reply["stdout"].as_str().ok_or("missing wash output")?.contains("wash:"),"{reply}");
+                    for worker in service.chars().map(|c| c.to_ascii_lowercase()) {
+                        if !read_ahead {
+                            let request = guest.command("MATERIAL_HANDLER",format!("cat /service/requests/worker_{worker}")).await?;
+                            assert_eq!(process::response(&request)?, json!({"material":"raw_material"}));
+                        }
+                        if !read_ahead && service.len() > 1 && completed == 0 {
+                            // All demands arrived, but this shell has read just one of them.
+                            let other = service.chars().nth(1).unwrap().to_ascii_lowercase();
+                            let wrong = guest.command("MATERIAL_HANDLER",format!(r#"echo '{{"material":"raw_material"}}' | dd of=/service/replenish_material/worker_{other} oflag=nonblock"#)).await?;
+                            let diagnostic = wrong["stdout"].as_str().ok_or("wrong worker reply")?;
+                            assert!(diagnostic.contains("(os error 2)") || diagnostic.contains("(os error 6)"),"{wrong}");
+                            assert!(world.observed_events().await?.is_empty());
+                        }
+                        if completed == 0 {
+                            let rejected = guest.command("MATERIAL_HANDLER",format!(r#"echo '{{"material":"scrap"}}' > /service/replenish_material/worker_{worker}"#)).await?;
+                            assert!(rejected["stdout"].as_str().ok_or("missing wash diagnostics")?.contains("(os error 28)"),"{rejected}");
+                        }
+                        let path = format!("/service/replenish_material/worker_{worker}");
+                        assert_eq!(world.observed_events().await?.len(), completed);
+                        let reply = guest.command("MATERIAL_HANDLER",format!(r#"echo '{{"material":"raw_material"}}' > {path}"#)).await?;
+                        assert!(!reply["stdout"].as_str().ok_or("missing wash output")?.contains("wash:"),"{reply}");
+                        completed += 1;
+                        let duplicate = guest.command("MATERIAL_HANDLER",format!(r#"echo '{{"material":"raw_material"}}' | dd of={path} oflag=nonblock"#)).await?;
+                        let text = duplicate["stdout"].as_str().ok_or("missing duplicate reply")?;
+                        assert!(text.contains("(os error 2)") || text.contains("(os error 6)"),"{duplicate}");
+                        assert_eq!(world.observed_events().await?.len(), completed);
+                    }
                 }
                 let mut records = Vec::new();
                 if count > 0 {
@@ -3052,7 +3091,10 @@ async fn flexible_stock_deliveries_are_optional_repeatable_and_readable_through_
                     }
                 }
                 async {
-                    async { assert_eq!(guest.command("WORKER_A","exit 0".into()).await?["exit_status"],0); };
+                    let guest = &guest;
+                    for worker in ["WORKER_A", "WORKER_B", "WORKER_C", "WORKER_D"] {
+                        async move { assert_eq!(guest.command(worker, "exit 0".into()).await?["exit_status"], 0); };
+                    }
                     async { assert_eq!(guest.command("MATERIAL_HANDLER","exit 0".into()).await?["exit_status"],0); };
                     Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
                 }.await?;
@@ -3082,8 +3124,73 @@ async fn flexible_stock_deliveries_are_optional_repeatable_and_readable_through_
             assert_eq!(record["data"]["receipt"], index + 1);
             assert_eq!(record["data"]["units"], 1);
         }
-        let execution = projection::check_dynamic(&artifact, &journal::records(&events)?)?;
+        let rows = journal::records(&events)?;
+        let (execution, contracts) = projection::audit(&artifact, &rows)?;
         assert_eq!(execution["status"], "passed");
+        let fixtures = rows[0]["message"]["fixtures"]
+            .as_array()
+            .ok_or("simulator participants")?;
+        let people = [
+            "MATERIAL_HANDLER",
+            "WORKER_A",
+            "WORKER_B",
+            "WORKER_C",
+            "WORKER_D",
+        ]
+        .map(|name| {
+            fixtures
+                .iter()
+                .find(|entry| entry["agent"] == name)
+                .cloned()
+                .ok_or("missing supply participant")
+        })
+        .into_iter()
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+        let history = journal::from_receipts(&rows, (&artifact, contracts), &people, &execution)?;
+        let (supply, stockroom, handler) = (
+            history.role("SUPPLY")?,
+            history.role("STOCKROOM")?,
+            history.role("HANDLER")?,
+        );
+        let mut edges = BTreeSet::new();
+        for name in ['A', 'B', 'C', 'D'] {
+            let request = history.role(&format!("REQUEST_{name}"))?;
+            edges.insert((request, supply, request));
+            edges.insert((supply, stockroom, history.role(&format!("WORKER_{name}"))?));
+        }
+        let mut used = BTreeSet::new();
+        let mut matched = Vec::new();
+        let mut after = 0;
+        assert_eq!(history.calls.len(), count);
+        for ((id, call), name) in history
+            .calls
+            .iter()
+            .zip(batches.iter().flat_map(|(_, order)| order.chars()))
+        {
+            let request = history.role(&format!("REQUEST_{name}"))?;
+            let worker = history.role(&format!("WORKER_{name}"))?;
+            let (_, order) = history.take_receive(
+                (supply, stockroom, &[worker]),
+                None,
+                after..call.emitted,
+                &mut used,
+            )?;
+            let (_, demand) = history.take_receive(
+                (request, supply, &[request]),
+                None,
+                0..order.first_poll,
+                &mut used,
+            )?;
+            assert!(demand.actors(worker, handler) && order.actors(handler, stockroom));
+            assert_eq!(&demand.value()?, call.arguments);
+            assert_eq!(&order.value()?, call.arguments);
+            assert_eq!(call.result.1, &observed[matched.len()]);
+            matched.push(json!({"worker":name,"demand_occurrence":demand.receipt["occurrence"],
+                "order_occurrence":order.receipt["occurrence"],"effect_id":id,"receipt":call.result.1["data"]["receipt"]}));
+            after = call.ended.0;
+        }
+        history.check_receipt_edges(&edges, &used)?;
+        save(&dir.join("request-receipts.json"), &json!(matched))?;
         save(&dir.join("epf.json"), &execution)?;
     }
     Ok(())

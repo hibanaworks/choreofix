@@ -857,7 +857,8 @@ fn check_session(compiled: &Value, execution: &Value) -> Result<()> {
     Ok(())
 }
 
-fn from_receipts<'a>(
+/// Correlate the execution checked by EPF with physical frames and simulator calls.
+pub(crate) fn from_receipts<'a>(
     rows: &'a [Value],
     (projection, labels): (&'a Value, crate::projection::FrameContracts),
     actors: &'a [Value],

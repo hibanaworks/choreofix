@@ -1,0 +1,110 @@
+{
+  "task": "11H",
+  "scope": "material_supply",
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "wash_guests_per_case": 5,
+  "task_qualified": false,
+  "archive": "output/verification/11h-four-worker-orders-20261123",
+  "runtime_sha256": "727a6fd1bf79b47a5db42ae66e9a42bc2d2cba155ab03cb33e46c700c55c49c1",
+  "runtime_source_manifest_sha256": "f6c016ba38d1a466f06b40f2f22d1f515ca6c91f0fe8bf1f68608b04f30f095c",
+  "test_executable_sha256": "38a948dbcdb6f8c99f4d773d437218c0757650f21da0b0731c1f6579122a2712",
+  "test_source_sha256": "a2ae39925a5fe8edf79e1c7032c14a8b46e951f63ba2107081c7702b63d9e137",
+  "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "real_deliveries": 23,
+  "epf_records": 16424,
+  "scope_checks": "Each case completed the material-supply protocol. The common simulator checked the physical deliveries and reported no violations. Manufacturing, inspection and packaging were outside these shell trials.",
+  "cases": [
+    {
+      "case": "no-demand",
+      "requests": "",
+      "deliveries": "",
+      "epf_records": 642,
+      "wash_exits": 5,
+      "evidence": {
+        "events.jsonl": "fa3103423bdaa8541e235f3194b88b884f5ef4b358495b2d1445e95bac2568ad",
+        "runtime-result.json": "48a44edb952dbd2edd24c45ebe13aa6473d3c6b09f95c1f16a6a15ae9df00c49",
+        "request-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "epf.json": "ae1e711af311b8a174732619b7899e652307586c4a5a732fa281c354715338ee"
+      }
+    },
+    {
+      "case": "repeat-five",
+      "requests": "CCCCC",
+      "deliveries": "CCCCC",
+      "epf_records": 2999,
+      "wash_exits": 5,
+      "evidence": {
+        "events.jsonl": "1fae68955fd26e3f8f243215da0a0c0c83dcf06bcccec6861aa27931cf49a098",
+        "runtime-result.json": "514efd6f2028333dd105456d2385b87e616183cc9d324a637a421ad5018d3148",
+        "request-receipts.json": "2974a041b66db23bb96b35b1345081d9f0bcdcdec0104c9ac5e771627977c602",
+        "epf.json": "0173a47e9fb149c0cfa22a06fc47a6839903bc4bad56a0f860902df5903d290a"
+      }
+    },
+    {
+      "case": "repeat-twice",
+      "requests": "AA",
+      "deliveries": "AA",
+      "epf_records": 1799,
+      "wash_exits": 5,
+      "evidence": {
+        "events.jsonl": "dd478b5e7a85e2f26d3d883df455f007a37f7842dc734c24a6a13bafb889fab2",
+        "runtime-result.json": "09df8e0c2a25eda6756e440439ab8ab8dfc217d204c68892e59a1362dc0b7642",
+        "request-receipts.json": "d4ed117c73c1f4bee7441cc25222d45596c92904a74e9bcf7af360f486b6548e",
+        "epf.json": "5528cbf1049742a7cba8fd7d1faa807a31cd43a081f782faebed1dd6340161bf"
+      }
+    },
+    {
+      "case": "serve-a-first",
+      "requests": "CDAB",
+      "deliveries": "ABCD",
+      "epf_records": 2680,
+      "wash_exits": 5,
+      "evidence": {
+        "events.jsonl": "766ef9e3c90ea97bcf68c67c04bf57291fa379dd798e96593e64af62e4e23404",
+        "runtime-result.json": "40151111aa0f43c3a42e2cd28d1d763377b90f1a9153262b414893fd7389ac26",
+        "request-receipts.json": "0950d709751f8c5271274af5f647fb03a47127b1ad2cbb3423527a1b9d8b78c7",
+        "epf.json": "e4a9db46bef55c4f48a2988a38de29293f44e9917c3a18f4af7d7e374c728d9c"
+      }
+    },
+    {
+      "case": "serve-b-first",
+      "requests": "DCBA",
+      "deliveries": "BADC",
+      "epf_records": 2768,
+      "wash_exits": 5,
+      "evidence": {
+        "events.jsonl": "d3b54e200520c9d2079ab90986c0479bae00053b9f4731f61d420baf05ea9e9f",
+        "runtime-result.json": "90115dae993e7880e93f5986c1a143c3915a5dff33d2391bb079dcb9fd55e5af",
+        "request-receipts.json": "62951ed54b2e85be4238502001e86f9d711d2b8cd8da735bd20a8a9bd21f0500",
+        "epf.json": "1fdf40f904f83f33e90cb8f991a0652d4c79d1b7436b4f81bea9a9cea200125b"
+      }
+    },
+    {
+      "case": "serve-c-first",
+      "requests": "BADC",
+      "deliveries": "CDAB",
+      "epf_records": 2768,
+      "wash_exits": 5,
+      "evidence": {
+        "events.jsonl": "e8bf32f93371714cfadc2d6df515c82e71f10dcf257fa005fbd2c5e8d09de83f",
+        "runtime-result.json": "1eab203d89e7633f42ebda534089eb820e4e1e3eb3783218114ca18aade8508d",
+        "request-receipts.json": "91bf475d76f9f379ef54f964a0eb216ed4f5ed10a842cfd2bbe26b856365b3ed",
+        "epf.json": "2104c511745f3cd124a34f16e462abbcf33e8e43ae1ad3111eb0474b5f3c2ac0"
+      }
+    },
+    {
+      "case": "serve-d-first",
+      "requests": "ABCD",
+      "deliveries": "DCBA",
+      "epf_records": 2768,
+      "wash_exits": 5,
+      "evidence": {
+        "events.jsonl": "b52a0a075af6902a73164326fafc3a5fffc7afcab1f9f0d25c2e8848613d6a26",
+        "runtime-result.json": "d8cecfae3da43db55549a2373d092eb3bbf8407744432aa8322dc1299006363a",
+        "request-receipts.json": "8b040b5b240e9eba634246843d0293815d2097764a4d9a5031c12f5e2d5ebd87",
+        "epf.json": "f7d469b98bc10e87dfca92843b85659b223e581942497d40c679c7981dfe7efe"
+      }
+    }
+  ]
+}
