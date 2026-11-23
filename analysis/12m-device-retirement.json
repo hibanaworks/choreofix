@@ -1,0 +1,176 @@
+{
+  "task": "12M",
+  "qualified": false,
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "question": "Can either appliance take another order while its peer cooks, retire unused, and still accept a later order needing both?",
+  "retained_global": {
+    "build_receipt": {
+      "path": "output/verification/12m-device-retirement-20261124/restored-build/kitchen-build-receipt.json",
+      "sha256": "e5785dbae1dc3ffeefe8fee7a661498824774f35a0f6683461061ce8762d4fee"
+    },
+    "cases": [
+      {
+        "case": "contended-stove",
+        "checked": "output/verification/12m-device-retirement-20261124/restored-wash/12m-bases-1795474091118141000/contended-stove/checked.json",
+        "events_sha256": "45d966df00446fb7d837a3e10447d0479234ab376dbaf0c3aed3017f1dced019",
+        "effects": 2,
+        "epf_records": 1237
+      },
+      {
+        "case": "dessert-first",
+        "checked": "output/verification/12m-device-retirement-20261124/restored-wash/12m-bases-1795474091118141000/dessert-first/checked.json",
+        "events_sha256": "dee99bc344002bd3542a38261a140aaf014f672be7ed7a2a310bd5a453ee5e16",
+        "effects": 2,
+        "epf_records": 1331
+      },
+      {
+        "case": "no-orders",
+        "checked": "output/verification/12m-device-retirement-20261124/restored-wash/12m-bases-1795474091118141000/no-orders/checked.json",
+        "events_sha256": "c46780b96ef64e91154bdc6bf7e6da7d397408e752768b6677d14384be2c1747",
+        "effects": 0,
+        "epf_records": 899
+      },
+      {
+        "case": "oven-to-pair",
+        "checked": "output/verification/12m-device-retirement-20261124/restored-wash/12m-bases-1795474100266503000/oven-to-pair/checked.json",
+        "events_sha256": "4c93197e29fa9cf920f5775db880cc3156ebe49114fdbc6bcc2e028456b43693",
+        "effects": 3,
+        "epf_records": 1625
+      },
+      {
+        "case": "stove-to-pair",
+        "checked": "output/verification/12m-device-retirement-20261124/restored-wash/12m-bases-1795474100266503000/stove-to-pair/checked.json",
+        "events_sha256": "ac0fdd5c2c9935555281131f8294eccfdc90155f3eec98852b3f5dfb8654ce57",
+        "effects": 3,
+        "epf_records": 1624
+      },
+      {
+        "case": "crossover-oven-first",
+        "checked": "output/verification/12m-device-retirement-20261124/restored-wash/12m-bases-1795474107457866000/crossover-oven-first/checked.json",
+        "events_sha256": "a33189c9483097ec72ac69ed6cda7fd1aaca6498e34c266e2766dd7b3fd34bf7",
+        "effects": 4,
+        "epf_records": 1586,
+        "overlap_seconds": [
+          1.13264825,
+          0.6745307090000003,
+          -0.053228500000000345
+        ]
+      },
+      {
+        "case": "crossover-stove-first",
+        "checked": "output/verification/12m-device-retirement-20261124/restored-wash/12m-bases-1795474107457866000/crossover-stove-first/checked.json",
+        "events_sha256": "4684936bb96542e80a03eb807f71cd0ef73616db10effa4d70d49411d2f763b8",
+        "effects": 4,
+        "epf_records": 1586,
+        "overlap_seconds": [
+          1.1402910830000001,
+          0.6581260409999996,
+          -0.05018595800000014
+        ]
+      }
+    ]
+  },
+  "trial_global": {
+    "retained_in_application": false,
+    "change": "Each independent appliance lane can close its files and return its physical Endpoint without any orders. Paired orders precede these two final lanes.",
+    "patch": {
+      "path": "output/verification/12m-device-retirement-20261124/split-device-returns.patch",
+      "sha256": "8291143042aaebc1e4f919274823ea1936c785e1361b1f3eefcae2ef974d90d2"
+    },
+    "build_receipt": {
+      "path": "output/verification/12m-device-retirement-20261124/split-build/kitchen-build-receipt.json",
+      "sha256": "6c56c21d901567e6588421bb7d7a602dc7423d12fb8dcc8209136dd717044165"
+    },
+    "cases": [
+      {
+        "case": "crossover-oven-first",
+        "checked": "output/verification/12m-device-retirement-20261124/split-wash/12m-bases-1795473754978543000/crossover-oven-first/checked.json",
+        "events_sha256": "13c2a1959b1df0e48658f4383ef41c64df4004df7f5c23a34f19a41ddc65bd66",
+        "effects": 4,
+        "epf_records": 1580,
+        "overlap_seconds": [
+          1.1629963330000002,
+          0.7263583329999999,
+          1.1699036250000003
+        ]
+      },
+      {
+        "case": "crossover-stove-first",
+        "checked": "output/verification/12m-device-retirement-20261124/split-wash/12m-bases-1795473754978543000/crossover-stove-first/checked.json",
+        "events_sha256": "156013b3a2e66377fbea31d88ff0080b53fc0dc37eeae442ba4ff6fa61149dce",
+        "effects": 4,
+        "epf_records": 1580,
+        "overlap_seconds": [
+          1.1682183750000001,
+          0.7226285419999998,
+          1.1757909999999998
+        ]
+      },
+      {
+        "case": "contended-stove",
+        "checked": "output/verification/12m-device-retirement-20261124/split-wash/12m-bases-1795473867259875000/contended-stove/checked.json",
+        "events_sha256": "6e129eb820441e9a034affec0040d54052e2d4fb10bf306bdf61e485f9275e7f",
+        "effects": 2,
+        "epf_records": 1230
+      },
+      {
+        "case": "dessert-first",
+        "checked": "output/verification/12m-device-retirement-20261124/split-wash/12m-bases-1795473867259875000/dessert-first/checked.json",
+        "events_sha256": "e48d85a0f85837967b20165d2950817f3f98638942233ec1ab21d8cc88b73adc",
+        "effects": 2,
+        "epf_records": 1324
+      },
+      {
+        "case": "no-orders",
+        "checked": "output/verification/12m-device-retirement-20261124/split-wash/12m-bases-1795473867259875000/no-orders/checked.json",
+        "events_sha256": "5de67da7c91810b14c434c12dbd93200e81391d24bb8e6067ef4eebe6a3906bb",
+        "effects": 0,
+        "epf_records": 893
+      }
+    ],
+    "denied_legal_orders": [
+      {
+        "case": "contended-oven",
+        "journal": {
+          "path": "output/verification/12m-device-retirement-20261124/split-wash/12m-bases-1795473768094613000/contended-oven/events.jsonl",
+          "sha256": "8e0fe068b92d614befd62bedf6afc49f38f6845f9ab22b45f41205e4bfe15b9b"
+        }
+      },
+      {
+        "case": "stove-to-pair",
+        "journal": {
+          "path": "output/verification/12m-device-retirement-20261124/split-wash/12m-bases-1795473776097607000/stove-to-pair/events.jsonl",
+          "sha256": "7b934b714a89d3528422dc64448d4ddc513c5eaef8f0c158b1ccb23fd1a6fca2"
+        }
+      }
+    ]
+  },
+  "projection_failure_with_returns_after_join": {
+    "patch": {
+      "path": "output/verification/12m-device-retirement-20261124/final-phase.patch",
+      "sha256": "a86bdbb2a1bc5610783fc04b54c382104a3d9dc57d872cdbbca92bc4ab733169"
+    },
+    "compiler_log": {
+      "path": "output/verification/12m-device-retirement-20261124/build/build.log",
+      "sha256": "7de9ac1af1a16c801080670c9920ff64935af31510f554ddab91b3bbef32c22e"
+    },
+    "actor": 3,
+    "scope": 20
+  },
+  "ordinary_qualification": {
+    "one_unused_appliance": {
+      "path": "output/verification/12m-device-retirement-20261124/cli-retirement/result.json",
+      "sha256": "f112cb9d91ffe6e4fb9ed57191547a10f20349a0fec6a5bf552ca7de207f8d54"
+    },
+    "both_four_order_crossovers": {
+      "path": "output/verification/12m-device-retirement-20261124/cli-crossover/kitchen-0.log",
+      "sha256": "38eeb613314f9797c3bf8b419be1bffa5d25e0d4bc75a96271d46415c1707948"
+    },
+    "known_failure_returned": true,
+    "three_chef_preparation_orders": {
+      "path": "output/verification/12m-device-retirement-20261124/cli-12h-preparation/result.json",
+      "sha256": "a2053b3e584d74e8f5e9ff82f55b30c9e364ccd3495f26338b08489e70343596"
+    }
+  }
+}

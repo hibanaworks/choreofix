@@ -345,7 +345,6 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         ("disjoint-sauce-glaze", &[3, 5][..]),
         ("disjoint-garnish-dessert", &[4, 2][..]),
         ("disjoint-garnish-glaze", &[4, 5][..]),
-        ("contended-stove", &[3, 4][..]),
         ("contended-oven", &[0, 2][..]),
         ("contended-pair", &[0, 1][..]),
         ("appetizer-alone-plate", &[4, 0, 6, 2, 3, 8, 1, 5, 7][..]),
@@ -357,9 +356,7 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         ("main-first-plate", &[1, 5, 7][..]),
         ("glaze-first-plate", &[5, 1, 1, 7, 7][..]),
         ("glaze-first", &[5, 2][..]),
-        ("dessert-first", &[2, 5][..]),
         ("glaze-after-main", &[1, 5, 5][..]),
-        ("no-orders", &[][..]),
         ("unread-main", &[1, 2, 2][..]),
         ("appetizer-twice", &[0, 0][..]),
         ("ABC", [0, 1, 2].as_slice()),
@@ -369,6 +366,18 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         ("CAB", &[2, 0, 1]),
         ("CBA", &[2, 1, 0]),
         ("simultaneous", &[0, 1, 2]),
+    ])
+    .await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the actual wash guests and the kitchen simulator"]
+async fn the_kitchen_can_close_with_one_appliance_unused() -> Result<()> {
+    check_medium_orders(&[
+        ("no-orders", &[][..]),
+        ("contended-stove", &[3, 4][..]),
+        ("dessert-first", &[2, 5][..]),
     ])
     .await
 }

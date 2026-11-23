@@ -140,6 +140,8 @@ fn dining_reports(reports: &[Value], runtime_hash: &str) -> Result<()> {
     Ok(())
 }
 
+const KITCHEN_12E_TEST: &str =
+    "kitchen_boundary::all_equipment_and_recipe_input_orders_use_actual_wasm";
 pub const KITCHEN_CASES: usize = KITCHEN_ORDERS.len() * 8 + 3;
 pub const KITCHEN_ORDERS: [[usize; 3]; 6] = [
     [0, 1, 2],
@@ -149,6 +151,33 @@ pub const KITCHEN_ORDERS: [[usize; 3]; 6] = [
     [2, 0, 1],
     [2, 1, 0],
 ];
+
+fn kitchen_assignments(listing: &str, filter: &str) -> Result<Vec<(String, Option<usize>)>> {
+    let mut assignments = Vec::new();
+    let mut names = BTreeSet::new();
+    for name in listing
+        .lines()
+        .filter_map(|line| line.strip_suffix(": test"))
+    {
+        if !name.starts_with("kitchen_boundary::") || !name.contains(filter) {
+            continue;
+        }
+        if !names.insert(name) {
+            return Err(format!("duplicate kitchen boundary test {name}").into());
+        }
+        if name == KITCHEN_12E_TEST {
+            assignments.extend((0..KITCHEN_CASES).map(|i| (name.to_owned(), Some(i))));
+        } else {
+            assignments.push((name.to_owned(), None));
+        }
+    }
+    if assignments.is_empty()
+        || KITCHEN_12E_TEST.contains(filter) && !names.contains(KITCHEN_12E_TEST)
+    {
+        return Err("missing kitchen boundary test in the compiled test suite".into());
+    }
+    Ok(assignments)
+}
 
 fn kitchen_reports(reports: &[Value]) -> Result<()> {
     let mut completed = BTreeSet::new();
@@ -267,15 +296,6 @@ fn boundary_assignments(family: &str, filter: &str) -> Result<Vec<(String, Optio
             return Err("unknown dining finite assignment filter".into());
         }
         return Ok(assignments);
-    }
-    if family == "kitchen" {
-        let name = "kitchen_boundary::all_equipment_and_recipe_input_orders_use_actual_wasm";
-        if !name.contains(filter) {
-            return Err("unknown kitchen finite assignment filter".into());
-        }
-        return Ok((0..KITCHEN_CASES)
-            .map(|index| (name.to_owned(), Some(index)))
-            .collect());
     }
     if family == "regulatory_discovery" {
         let name = "regulatory_discovery_boundary::actual_wasm_reconsideration";
@@ -600,11 +620,7 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
             .join(format!("{}-wasi", family.replace('_', "-")))
             .canonicalize()?;
         let receipt = output.join(format!("{family}-build-receipt.json"));
-        let mut completed = 0;
-        for (assignment, (test_filter, condition)) in boundary_assignments(family, &test_filter)?
-            .into_iter()
-            .enumerate()
-        {
+        let test_command = |filter: &str| {
             let mut command = Command::new("cargo");
             command
                 .args([
@@ -613,15 +629,33 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
                     "--locked",
                     "--manifest-path",
                     "tools/runner/Cargo.toml",
-                    &test_filter,
+                    filter,
                     "--",
                     "--ignored",
-                    "--test-threads=1",
-                    "--nocapture",
                 ])
                 .env("CARGO_TARGET_DIR", &runner)
                 .env("CARGO_BUILD_JOBS", "1")
-                .env("PYTHONHASHSEED", "0")
+                .env("PYTHONHASHSEED", "0");
+            command
+        };
+        let assignments = if family == "kitchen" {
+            let listing = execute(
+                test_command(&test_filter).args(["--list", "--format", "terse"]),
+                &output,
+                "kitchen-tests",
+            )?;
+            kitchen_assignments(&listing, &test_filter)?
+        } else {
+            boundary_assignments(family, &test_filter)?
+        };
+        let mut completed = 0;
+        for (assignment, (test_filter, condition)) in assignments.into_iter().enumerate() {
+            let mut command = test_command(&test_filter);
+            if family == "kitchen" {
+                command.arg("--exact");
+            }
+            command
+                .args(["--test-threads=1", "--nocapture"])
                 .env("CHOREOFIX_AUDITOR", output.join("qualifier"))
                 .env("CHOREOFIX_EVIDENCE_ROOT", output.join("evidence"))
                 .env(
@@ -656,7 +690,7 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
             }
             let log = execute(&mut command, &output, &format!("{family}-{assignment}"))?;
             let passed = completed_tests(&log)?;
-            if condition.is_some() && passed != 1 {
+            if (family == "kitchen" || condition.is_some()) && passed != 1 {
                 return Err("a condition assignment must execute exactly one boundary test".into());
             }
             completed += passed;
@@ -972,9 +1006,6 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
                 "staged integration requires its concurrent, paced, all-merge-orders and recovery tests".into(),
             );
         }
-        if family == "kitchen" && completed != KITCHEN_CASES as u64 {
-            return Err("kitchen qualification omitted a declared condition".into());
-        }
         if family == "philosophers" {
             if completed != 9 {
                 return Err("dining qualification omitted a declared condition".into());
@@ -1045,7 +1076,7 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
                 }
             }
         }
-        if family == "kitchen" {
+        if family == "kitchen" && KITCHEN_12E_TEST.contains(&test_filter) {
             let mut reports = Vec::new();
             for entry in fs::read_dir(output.join("evidence"))? {
                 let entry = entry?;
@@ -1084,15 +1115,28 @@ mod tests {
 
     #[test]
     fn kitchen_assignments_and_actual_reports_cover_every_condition_once() {
-        let assigned = boundary_assignments("kitchen", "kitchen_boundary::").unwrap();
+        let medium = "kitchen_boundary::the_kitchen_can_close_with_one_appliance_unused";
+        let hard = "kitchen_boundary::any_chef_can_prepare_first_then_compete_for_the_same_counter";
+        let listing = format!("{KITCHEN_12E_TEST}: test\n{medium}: test\n{hard}: test");
+        let assigned = kitchen_assignments(&listing, "kitchen_boundary::").unwrap();
         assert_eq!(
             assigned
                 .iter()
-                .map(|(_, index)| index.unwrap())
+                .filter_map(|(_, index)| *index)
                 .collect::<Vec<_>>(),
             (0..KITCHEN_CASES).collect::<Vec<_>>()
         );
-        assert!(boundary_assignments("kitchen", "kitchen_boundary::missing").is_err());
+        assert_eq!(
+            &assigned[KITCHEN_CASES..],
+            &[(medium.to_owned(), None), (hard.to_owned(), None)]
+        );
+        assert_eq!(
+            kitchen_assignments(&listing, medium).unwrap(),
+            [(medium.to_owned(), None)]
+        );
+        assert!(kitchen_assignments(&listing, "kitchen_boundary::missing").is_err());
+        assert!(kitchen_assignments(&format!("{medium}: test"), "kitchen_boundary::").is_err());
+        assert!(kitchen_assignments(&format!("{listing}\n{medium}: test"), medium).is_err());
         let reports: Vec<_> = (0..KITCHEN_CASES)
             .map(|index| {
                 json!({"task":"12E","status":"passed",

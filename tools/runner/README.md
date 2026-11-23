@@ -177,9 +177,11 @@ that finish a dish before unrelated bases and its own outgoing ingredient.
 The common entry assigns each of these 51 conditions once and reconciles the saved case
 reports. It rejects an external `CHOREOFIX_KITCHEN_CASE` selector; that selector
 is available only on the direct boundary test for explicitly partial diagnosis.
-Use `--qualify-wasi NEW_OUTPUT kitchen_boundary::` for the complete kitchen
-family, and `--audit 12E EVENTS` to recheck an existing kitchen execution
-without repeating its guest effects or model calls. The source-bound scope and
+`--qualify-wasi NEW_OUTPUT kitchen_boundary::` discovers the compiled kitchen
+Wasm tests. It runs the 51 assigned 12E conditions and each 12M and 12H test.
+A full test name selects just that diagnostic. The current 12M four-order test
+fails if the two independent cooks fail to overlap in either starting order.
+Use `--audit 12E EVENTS` to recheck a saved execution. The source-bound scope and
 the qualified pilot are recorded in `benchmark/ports/12E.md`.
 The original kitchen tools have zero processing delay. The three concurrency
 fixtures explicitly set 150 ms base and 100 ms ingredient delays through the
