@@ -158,7 +158,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     let large_document = task == "7H";
     let build = matches!(task, "10E" | "10M");
     let manufacturing = task == "11E";
-    let kitchen = matches!(task, "12E" | "12M");
+    let kitchen = matches!(task, "12E" | "12M" | "12H");
     let coordination = task == "4E";
     let refactor = task == "4M";
     let lab = task == "13E";
@@ -203,7 +203,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     {
         return Err(format!("task {task} has no model prompt implementation").into());
     }
-    let data = if task == "12M" {
+    let data = if matches!(task, "12M" | "12H") {
         json!({"participant":agent,"dish":actor["dish"],"ingredient":actor["ingredient"]})
     } else if large_document {
         json!({"participant":agent,"resources":actor["resources"]})
@@ -437,6 +437,12 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
             "ICU_COORDINATOR" => "/service/manage_icu; read-only /service/diagnosis",
             "PHARMACIST" => "/service/review_prescriptions",
             _ => return Err("unknown critical-care participant".into()),
+        }
+    } else if task == "12H" {
+        if agent == "CHEF_C" {
+            "/service/prep_mise_en_place, /service/cook_in_oven, /service/prepare_ingredient, /service/received_ingredient (read-only), /service/plate_dish"
+        } else {
+            "/service/prep_mise_en_place, /service/cook_in_oven, /service/cook_on_stovetop, /service/prepare_ingredient, /service/received_ingredient (read-only), /service/plate_dish"
         }
     } else if kitchen {
         "/service/prepare_base_dish, /service/prepare_ingredient and /service/combine_dish"
@@ -741,6 +747,8 @@ The tester reads /service/test_candidate before each test and reads the real tes
         "Use the original JSON arguments for each operation. Write them to the operation file and read that same file for its actual result. The four authors can work independently. Each author researches their assigned topic, then drafts and updates their bibliography in either order. Read /service/review_result. If that result rejects your draft, submit revised content through revise_section and wait for the next review result. Once approved, the author is finished. The analyst reads the actual research for a section, chooses its figure description, and reads the returned figure ID. Read that section's insertion_input for the current draft and figure, then submit insert_figure with the actual ID and section name. The reviewer reads a section's review_input, acts through its peer_review file, and uses the outcome to decide whether that section needs another review. Choose which section to work on next. The editor-in-chief reads accepted_sections, supplies their own review summary to make_editorial_decision, and combines all four accepted sections. Reopening a read file receives its next message. After your assigned work is complete, exit 0. The shell supports private work and alternative legal orders. An invalid request returns an error, so it can be corrected."
     } else if research_paper {
         "Each operation file directly projects its typed Endpoint. A request is a complete JSON object written and closed; read the actual response from that file. Use the literal section_a, section_b or section_c in both a section path and its arguments. The authors may gather supplemental research on other topics at any time while their guest is active. After gathering their assigned research, they choose the order of drafting and updating references. They read the next actual review on /service/review. On rejection, authors decide how to revise and may use the actual review to write their own feedback. They finish after editorial approval. The fact checker chooses a section with an available snapshot and checks it through its matching operation file. A later revision, including one after an editorial rejection, brings a new snapshot to that section. The fact checker finishes after receiving editorial approval for all three sections from their /service/approved files. The editor chooses among sections with an available fact-checked snapshot, may reject and later review the revised section, and completes by receiving the result of combine_sections for all three sections. A blocking read can wait for someone else. When waiting for any new snapshot or approval, try wash's dd if=FILE iflag=nonblock on the appropriate files and pursue any available work. Save results you need after consuming a file. A recoverable shell error permits corrected or independent work."
+    } else if task == "12H" {
+        r#"Write the original tool arguments as JSON to its file and read the same file for its result. The prep file takes {"dish":"<target>"}, a cook file {"item":"<target>"}, ingredient preparation {"ingredient":"<name>","for_chef":"<recipient>"}, and plating {"dish":"<dish>","ingredient":"<received ingredient>"}. The read-only received_ingredient file contains the latest successful delivery to your kitchen. Choose your own commands, appliance and work order. Read the actual result before reporting your dish as plated."#
     } else if task == "12M" {
         "The three operation files take the original JSON arguments. Read the actual reply from the same file. Your dish and your outgoing ingredient specify their equipment and counterpart. If a dish is missing a material, the reply names the refusal and your shell remains open. Choose your own commands, preparation order and serving time."
     } else if kitchen {
@@ -1119,7 +1127,7 @@ async fn main() -> Result<()> {
             }
         }
         _ => return Err(concat!(
-            "usage: choreofix-experiments 1E|1M|1H|2E|2M|2H|3E|3M|3H|4E|4M|4H|5E|5M|5H|6E|6M|6H|7E|7M|7H|8E|8M|8H|9E|9M|9H|10E|10M|11E|11M|11H|12E|12M|13E|13M|13H|14E|14M|14H|15E|16E|16M DEPTH OUTPUT\n",
+            "usage: choreofix-experiments 1E|1M|1H|2E|2M|2H|3E|3M|3H|4E|4M|4H|5E|5M|5H|6E|6M|6H|7E|7M|7H|8E|8M|8H|9E|9M|9H|10E|10M|11E|11M|11H|12E|12M|12H|13E|13M|13H|14E|14M|14H|15E|16E|16M DEPTH OUTPUT\n",
             "       --audit TASK EVENTS\n",
             "       --audit-protocol EVENTS\n",
             "       --check-receipts TASK EVENTS NEW_OUTPUT\n",

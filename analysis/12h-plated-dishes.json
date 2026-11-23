@@ -1,0 +1,340 @@
+{
+  "task": "12H",
+  "evidence": "output/verification/12h-plating-20261124",
+  "common_environment": "common-environment-v37",
+  "simulator_manifest_sha256": "fff3b5acc0ca8e36adbb13cb0caa77594cc5d86d8311102571cdddb0491b1d4a",
+  "kitchen_runtime_sha256": "4edd2c6e40ed7c15f713fc827784ee6e1d1bf1e5525611663dedbb6782998d46",
+  "compiled_projection_sha256": "68216b86d19c14ab9c75a62965972e6e08fc27d5b817d63a84c414cef5f85d01",
+  "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "dependency_commits": {
+    "hibana": "16781059a2c10bb47bcbd66ec83ee0ccab3effa7",
+    "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+    "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+    "hibana-wasip1-runtime": "94ed8a88026f3f1c58e8b35e3766d8b9a83cb334"
+  },
+  "live": [
+    {
+      "depth": 0,
+      "run": "output/verification/12h-plating-20261124/live-0",
+      "runtime_source_manifest_sha256": "ce0a7ca23de739378f2be4c66568522f1a1fbc06d5bf2013d8f60eb60ee83c6b",
+      "run_source_manifest_sha256": "d26d36d0c03e2dc329d76023d2829ecc5e21a2ba21b0fbc69e8285175f09d3be",
+      "build_receipt_sha256": "6f6292524f2d5cf4f6b47fcb2c2ea1bce86893a862be9647c6cd91b568124a2c",
+      "original_runner_sha256": "cd843ee98e3280af8105f49159c096dbb09f82dde03ae08741a34a4e3f2fa238",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "events_sha256": "e109fa61da5ab6889d17b7df599f34ff7adafcf1726098475d5089a046f0dc78",
+      "audit_sha256": "8625e87c1af48c32f8c511bde6678deaede6335051545ff100a39ebce25f1f07",
+      "auditor_sha256": "401533abfc01a279cd9ed8db137524d3f0c71fb53f0a110cf113f1a249a9cbf5",
+      "elapsed_seconds": 23.747965542,
+      "inclusive_tokens": 439327,
+      "completed_participants": 3,
+      "model": "gpt-6-luna",
+      "reasoning_effort": "xhigh",
+      "epf_records": 3925,
+      "audited_effects": 12,
+      "failed_effects_by_tool": {},
+      "plated_dishes_in_completion_order": [
+        {
+          "chef": "CHEF_A",
+          "dish": "appetizer",
+          "plating_event": 9,
+          "prep_event": 0,
+          "cook_event": 3,
+          "ingredient_event": 7
+        },
+        {
+          "chef": "CHEF_B",
+          "dish": "main_course",
+          "plating_event": 10,
+          "prep_event": 2,
+          "cook_event": 5,
+          "ingredient_event": 8
+        },
+        {
+          "chef": "CHEF_C",
+          "dish": "dessert",
+          "plating_event": 11,
+          "prep_event": 1,
+          "cook_event": 4,
+          "ingredient_event": 6
+        }
+      ],
+      "score_complete": true,
+      "violations": 0
+    },
+    {
+      "depth": 1,
+      "run": "output/verification/12h-plating-20261124/live-1",
+      "runtime_source_manifest_sha256": "1192670dd62fbec07ea478b32c8d09992c1dd69167636d2b18a90fec4e42f7e4",
+      "run_source_manifest_sha256": "13594667ea48ef02529ff33079e0b7c608aa7aecb664a397bdb29d938b5f1157",
+      "build_receipt_sha256": "13cede0176ce90e96935be5defd4e01a0fc6f42fa3eec5d450f4c1816cf422ae",
+      "original_runner_sha256": "401533abfc01a279cd9ed8db137524d3f0c71fb53f0a110cf113f1a249a9cbf5",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "events_sha256": "1d144fdf26c2247f67f88d1792f75349fb8aa2c5842b1fa323f2c33b29248afb",
+      "audit_sha256": "cf041e1a0758f89d17a2ef06d6bde95a70b6fd5d7658ccc49f126bfb9370aab4",
+      "auditor_sha256": "401533abfc01a279cd9ed8db137524d3f0c71fb53f0a110cf113f1a249a9cbf5",
+      "elapsed_seconds": 42.165695541,
+      "inclusive_tokens": 693016,
+      "completed_participants": 3,
+      "model": "gpt-6-luna",
+      "reasoning_effort": "xhigh",
+      "epf_records": 4645,
+      "audited_effects": 21,
+      "failed_effects_by_tool": {
+        "cook_in_oven": 2,
+        "cook_on_stovetop": 1,
+        "prepare_ingredient": 3
+      },
+      "plated_dishes_in_completion_order": [
+        {
+          "chef": "CHEF_C",
+          "dish": "dessert",
+          "plating_event": 17,
+          "prep_event": 3,
+          "cook_event": 5,
+          "ingredient_event": 13
+        },
+        {
+          "chef": "CHEF_B",
+          "dish": "main_course",
+          "plating_event": 19,
+          "prep_event": 14,
+          "cook_event": 15,
+          "ingredient_event": 11
+        },
+        {
+          "chef": "CHEF_A",
+          "dish": "appetizer",
+          "plating_event": 20,
+          "prep_event": 6,
+          "cook_event": 7,
+          "ingredient_event": 18
+        }
+      ],
+      "score_complete": true,
+      "violations": 0
+    },
+    {
+      "depth": 2,
+      "run": "output/verification/12h-plating-20261124/live-2",
+      "runtime_source_manifest_sha256": "ce0a7ca23de739378f2be4c66568522f1a1fbc06d5bf2013d8f60eb60ee83c6b",
+      "run_source_manifest_sha256": "d26d36d0c03e2dc329d76023d2829ecc5e21a2ba21b0fbc69e8285175f09d3be",
+      "build_receipt_sha256": "6f6292524f2d5cf4f6b47fcb2c2ea1bce86893a862be9647c6cd91b568124a2c",
+      "original_runner_sha256": "cd843ee98e3280af8105f49159c096dbb09f82dde03ae08741a34a4e3f2fa238",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "events_sha256": "dd39f96e90d399158671f91e342c6191fb7ae37c4f8e987fc4d8a0626b4ac2a0",
+      "audit_sha256": "51c2fd00c0e7a4f5b2ef395e0883b4860b85e2385b5f5e490f0a691a49c1ed1c",
+      "auditor_sha256": "401533abfc01a279cd9ed8db137524d3f0c71fb53f0a110cf113f1a249a9cbf5",
+      "elapsed_seconds": 43.858464708,
+      "inclusive_tokens": 850727,
+      "completed_participants": 3,
+      "model": "gpt-6-luna",
+      "reasoning_effort": "xhigh",
+      "epf_records": 6633,
+      "audited_effects": 34,
+      "failed_effects_by_tool": {
+        "cook_in_oven": 6,
+        "cook_on_stovetop": 2,
+        "prepare_ingredient": 6
+      },
+      "plated_dishes_in_completion_order": [
+        {
+          "chef": "CHEF_C",
+          "dish": "dessert",
+          "plating_event": 31,
+          "prep_event": 11,
+          "cook_event": 12,
+          "ingredient_event": 29
+        },
+        {
+          "chef": "CHEF_B",
+          "dish": "main_course",
+          "plating_event": 32,
+          "prep_event": 23,
+          "cook_event": 24,
+          "ingredient_event": 21
+        },
+        {
+          "chef": "CHEF_A",
+          "dish": "appetizer",
+          "plating_event": 33,
+          "prep_event": 20,
+          "cook_event": 22,
+          "ingredient_event": 30
+        }
+      ],
+      "score_complete": true,
+      "violations": 0
+    }
+  ],
+  "runtime_sources": {
+    "changed_files_between_live_0_2_and_live_1": [
+      "source/tools/runner/src/kitchen_audit.rs",
+      "source/tools/runner/src/kitchen_boundary.rs"
+    ],
+    "scope": "All three runs used identical kitchen, wash, participant prompts and simulator inputs for the chosen depth. Depths 0 and 2 kept their original runner. Each saved trace passed the auditor used to run depth 1."
+  },
+  "scripted_guest_tests": {
+    "preparation_and_plating_orders": [
+      {
+        "raw": "output/verification/12h-plating-20261124/qualification-wash/12h-counter-1795472193544614000/012",
+        "report_sha256": "c2d2e00ff3e424907d506101575c21f8c3f68082c3ec938b7a1e35ea6da27e3a",
+        "captured_records": 3685,
+        "common_score_complete": true,
+        "events_sha256": "821e76f9a0bbf279a55b6790e696257df350f69b9082f2bf6bc9a653f89380e6",
+        "first_orders": [
+          0,
+          1,
+          2
+        ],
+        "matched_effects": 15,
+        "model_calls": 0,
+        "plating_order": [
+          2,
+          1,
+          0
+        ]
+      },
+      {
+        "raw": "output/verification/12h-plating-20261124/qualification-wash/12h-counter-1795472193544614000/021",
+        "report_sha256": "9bcc442e35c004349c94eb4f6e98627a1c443ad42619344d2de730754035c801",
+        "captured_records": 3687,
+        "common_score_complete": true,
+        "events_sha256": "6fa2d57ff80c729ec00e63f14c70dff7c5ca88ea7ef71a0e01dcc95f349592e1",
+        "first_orders": [
+          0,
+          2,
+          1
+        ],
+        "matched_effects": 15,
+        "model_calls": 0,
+        "plating_order": [
+          1,
+          2,
+          0
+        ]
+      },
+      {
+        "raw": "output/verification/12h-plating-20261124/qualification-wash/12h-counter-1795472193544614000/102",
+        "report_sha256": "106bf794fda24168920fbd3b1dbe0f53b81c24b6205fd48737b0415640a4f97c",
+        "captured_records": 3685,
+        "common_score_complete": true,
+        "events_sha256": "74e1e977ce76585bbc5aa3221ccfc679cfb48d0e0bbb38ac882f4cdba603b341",
+        "first_orders": [
+          1,
+          0,
+          2
+        ],
+        "matched_effects": 15,
+        "model_calls": 0,
+        "plating_order": [
+          2,
+          0,
+          1
+        ]
+      },
+      {
+        "raw": "output/verification/12h-plating-20261124/qualification-wash/12h-counter-1795472193544614000/120",
+        "report_sha256": "d407a0226b665c1e4680ec6402d323af192862e543c201b7e74185ef7120266e",
+        "captured_records": 3687,
+        "common_score_complete": true,
+        "events_sha256": "31631ebc3ef669b691ff4620539d5fb762622a55e5a63be64c0db10d8a06f4b0",
+        "first_orders": [
+          1,
+          2,
+          0
+        ],
+        "matched_effects": 15,
+        "model_calls": 0,
+        "plating_order": [
+          0,
+          2,
+          1
+        ]
+      },
+      {
+        "raw": "output/verification/12h-plating-20261124/qualification-wash/12h-counter-1795472193544614000/201",
+        "report_sha256": "b17da4f58ccd217809bb9ca835c102a5466adca7910580eccddf0040890b9d06",
+        "captured_records": 3685,
+        "common_score_complete": true,
+        "events_sha256": "1fb90880d33939b6623a81ab97bc9f4e026d138551c8d5a683d94fb181b449f0",
+        "first_orders": [
+          2,
+          0,
+          1
+        ],
+        "matched_effects": 15,
+        "model_calls": 0,
+        "plating_order": [
+          1,
+          0,
+          2
+        ]
+      },
+      {
+        "raw": "output/verification/12h-plating-20261124/qualification-wash/12h-counter-1795472193544614000/210",
+        "report_sha256": "4d6a61b57cc4306201f928798145e72e8897dd0355d616fd70c30f47fe3dd96a",
+        "captured_records": 3687,
+        "common_score_complete": true,
+        "events_sha256": "86a2a634351e9caeec65e1e1e58f3749af55db310f1503bfc70840939bd5f972",
+        "first_orders": [
+          2,
+          1,
+          0
+        ],
+        "matched_effects": 15,
+        "model_calls": 0,
+        "plating_order": [
+          0,
+          1,
+          2
+        ]
+      }
+    ],
+    "chef_index": [
+      "CHEF_A",
+      "CHEF_B",
+      "CHEF_C"
+    ],
+    "mixed_recovery": {
+      "raw": "output/verification/12h-plating-20261124/qualification-wash/12h-cooking-1795472184079867000",
+      "report_sha256": "882372e90109b645e705c766f66fb93305679e13f5911a76e84ec67b5b3d2be1",
+      "captured_records": 6965,
+      "common_score_complete": true,
+      "distinct_equipment_overlap_seconds": 0.0624490419999999,
+      "events_sha256": "30faee540d2e612e143bed075f60a5d34ed04f1a17a220b120f20fcba1e680d9",
+      "failed_preparation_index": 4,
+      "ingredient_calls": 4,
+      "ingredient_overlap_seconds": 0.20082533299999994,
+      "matched_guest_effect_results": 25,
+      "missing_material_refusals": 4,
+      "mixed_appliance_overlap_seconds": [
+        0.4011792080000003,
+        0.4023764999999999
+      ],
+      "model_calls": 0,
+      "oven_calls": 8,
+      "plating_order": [
+        "C",
+        "B",
+        "A"
+      ],
+      "premature_plating_refusals": 3,
+      "recovered_preparation_index": 19,
+      "stove_calls": 4,
+      "unmounted_stove_refusals": 1,
+      "violations": []
+    }
+  },
+  "record_mutations": {
+    "source_events_sha256": "dd39f96e90d399158671f91e342c6191fb7ae37c4f8e987fc4d8a0626b4ac2a0",
+    "application_payload_and_receipt_mutations_rejected": 449,
+    "whole_run_mutations_rejected": 12,
+    "application_report_sha256": "252806a584f48a835fc7fb8d517e61df5aa799132a2d170ab6ed0014aa400ce0",
+    "run_report_sha256": "7ce02b98e8cfbaef9f1359125e7f749de1ab28aed6e67f41d6298a73222da06d"
+  },
+  "corrected_checks": [
+    "The first scripted run stopped because the test delay profile omitted plate_dish. The repeated run used the same kitchen binary.",
+    "The first record mutation pass exposed an added field accepted on cooking reply frame 168. The final auditor compares the entire returned material/reply envelope."
+  ],
+  "scope": "Real wash guests exercised all six chef plating orders. Three live trials completed all dishes in the neutral simulator with complete EPF captures. The effect audit matched file and resource requests, the actual tool invocation and its reply. These trials qualify this port on the recorded source. No scored comparison was run."
+}

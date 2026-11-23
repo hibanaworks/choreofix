@@ -1176,6 +1176,7 @@
       "11H",
       "11M",
       "12E",
+      "12H",
       "13E",
       "13H",
       "13M",
@@ -1213,9 +1214,9 @@
       "9H",
       "9M"
     ],
-    "count": 42,
-    "remaining": 6,
-    "qualified_direct_families": 34,
+    "count": 43,
+    "remaining": 5,
+    "qualified_direct_families": 35,
     "final_source_all_family_certification": false,
     "scored_comparisons": 0,
     "removed_legacy_adapters": {
@@ -1233,16 +1234,16 @@
     },
     "latest_source_bound_port": {
       "tasks": [
-        "11H"
+        "12H"
       ],
       "simulator_contract": "common-environment-v37",
-      "evidence": "analysis/11h-effect-receipts.json",
-      "record": "qualified_live_depth_zero_and_two"
+      "evidence": "analysis/12h-plated-dishes.json",
+      "record": "qualified_live_depth_zero_one_and_two"
     },
     "direct_choreofs_boundary": {
       "status": "migration_in_progress",
-      "strengthened_boundary_qualified_tasks": 42,
-      "remaining_tasks": 6,
+      "strengthened_boundary_qualified_tasks": 43,
+      "remaining_tasks": 5,
       "unsafe_application_miri_required": false,
       "scored_runs": 0,
       "full_48_task_goal_unchanged": true,
@@ -1424,7 +1425,6 @@
     },
     "remaining_task_ids": [
       "10H",
-      "12H",
       "12M",
       "15H",
       "15M",
@@ -2593,7 +2593,7 @@
     "unfinished": [
       "final-source repeated passive-choice validation with delegated parallel/nested-roll generated coverage",
       "final-source full core gates",
-      "12M/12H",
+      "12M",
       "final all-family certification",
       "scored comparisons"
     ]

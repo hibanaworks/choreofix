@@ -1,7 +1,7 @@
 //! Finite real-Wasm input orders and refusal/retry probes, scored by the neutral world.
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
-    journal::{Evidence, from_receipts, submission::EffectFrames},
+    journal::{Evidence, from_receipts},
     oracle, process,
     qualification::{KITCHEN_CASES, KITCHEN_ORDERS},
 };
@@ -953,19 +953,21 @@ async fn any_chef_can_prepare_first_then_compete_for_the_same_counter() -> Resul
     let projection_hash = digest(&root.join("projection.json"))?;
     let module = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
     let prep = "prep_mise_en_place";
-    for order in KITCHEN_ORDERS {
+    for (permutation, order) in KITCHEN_ORDERS.into_iter().enumerate() {
+        let mut finishing = order;
+        finishing.reverse();
         let dir = root.join(format!("{}{}{}", order[0], order[1], order[2]));
         fs::create_dir(&dir)?;
         fs::hard_link(root.join("projection.json"), dir.join("projection.json"))?;
         save(
             &dir.join("case.json"),
-            &json!({"task":"12H","scope":"preparation counter","first_orders":order,"model_calls":0,"scored_benchmark":false,"runtime_binary_sha256":projection["runtime_binary_sha256"],"build_receipt_sha256":digest(&root.join("build-receipt.json"))?,"compiled_projection_sha256":projection_hash,"guest_wasm_sha256":digest(module)?,"harness_binary_sha256":digest(&std::env::current_exe()?)?}),
+            &json!({"task":"12H","scope":"preparation and plating orders","first_orders":order,"plating_order":finishing,"model_calls":0,"scored_benchmark":false,"runtime_binary_sha256":projection["runtime_binary_sha256"],"build_receipt_sha256":digest(&root.join("build-receipt.json"))?,"compiled_projection_sha256":projection_hash,"guest_wasm_sha256":digest(module)?,"harness_binary_sha256":digest(&std::env::current_exe()?)?}),
         )?;
         let events = dir.join("events.jsonl");
         let trace = Trace::create(&events)?;
         let (world, _) = oracle::Simulator::new("12H", 0, 1.0, trace.clone(), &[])?;
         world
-            .set_test_delays(json!({"prep_mise_en_place":[0.15,0.15]}))
+            .set_test_delays(json!({"prep_mise_en_place":[0.15,0.15],"cook_in_oven":[0.05,0.05],"cook_on_stovetop":[0.05,0.05],"prepare_ingredient":[0.05,0.05],"plate_dish":[0.05,0.05]}))
             .await?;
         let (guest, runtime) = process::guest(&binary, module, &["12H"], &dir, trace, world)?;
         let (answers, outcome) = hibana_runtime::race(
@@ -1024,6 +1026,42 @@ async fn any_chef_can_prepare_first_then_compete_for_the_same_counter() -> Resul
                         assert_eq!(result, read(&guest, i, prep).await?);
                         answers.push(result);
                     }
+                    for chef in finishing {
+                        let producer = RECIPIENTS
+                            .iter()
+                            .position(|who| *who == CHEFS[chef])
+                            .ok_or("ingredient producer")?;
+                        let device = if chef == 2 || (chef + permutation) % 2 == 0 {
+                            "cook_in_oven"
+                        } else {
+                            "cook_on_stovetop"
+                        };
+                        for (person, tool, args) in [
+                            (
+                                producer,
+                                "prepare_ingredient",
+                                arguments(producer, "prepare_ingredient"),
+                            ),
+                            (chef, device, json!({"item":DISHES[chef]})),
+                            (
+                                chef,
+                                "plate_dish",
+                                json!({"dish":DISHES[chef],"ingredient":RECEIVED[chef]}),
+                            ),
+                        ] {
+                            let response = guest
+                                .command(CHEFS[person], format!("echo '{args}' > /service/{tool}"))
+                                .await?;
+                            assert!(
+                                !response["stdout"]
+                                    .as_str()
+                                    .ok_or("shell output")?
+                                    .contains("wash:"),
+                                "{response}"
+                            );
+                            answers.push(read(&guest, person, tool).await?);
+                        }
+                    }
                     for chef in CHEFS {
                         assert_eq!(
                             guest.command(chef, "exit 0".into()).await?["exit_status"],
@@ -1040,7 +1078,7 @@ async fn any_chef_can_prepare_first_then_compete_for_the_same_counter() -> Resul
         save(&dir.join("runtime-result.json"), &outcome)?;
         assert_eq!(outcome["runtime_exit_code"], 0, "{outcome}");
         assert_eq!(outcome["backend_errors"], json!([]));
-        assert_eq!(outcome["score"]["complete"], false);
+        assert_eq!(outcome["score"]["complete"], true);
         assert_eq!(outcome["score"]["violations"], json!([]));
         let evidence = Evidence::open(&events)?;
         let (execution, frames) = crate::projection::audit(&evidence.projection, &evidence.rows)?;
@@ -1054,76 +1092,30 @@ async fn any_chef_can_prepare_first_then_compete_for_the_same_counter() -> Resul
             &execution,
         )?;
         let calls = journal.issued_calls();
-        assert_eq!(calls.len(), 6);
-        assert_eq!(journal.scored_events.len(), 6);
+        assert_eq!(calls.len(), 15);
+        assert_eq!(journal.scored_events.len(), 15);
         assert_eq!(
             calls[..3].iter().map(|call| call.agent).collect::<Vec<_>>(),
             order.map(|i| CHEFS[i])
         );
-        let mut used = EffectFrames::new(&journal);
-        let names = &projection["compiled"];
-        let named = |group: &str, name: &str| {
-            crate::projection::named_id(&names[group], name).map(u64::from)
-        };
-        let station = named("roles", "PREP_STATION")?;
-        let preparation = named("roles", "PREPARATION")?;
-        for (n, (call, event)) in calls.iter().zip(journal.scored_events).enumerate() {
-            let i = CHEFS.iter().position(|a| *a == call.agent).ok_or("chef")?;
-            let suffix = ["A", "B", "C"][i];
-            let file = named("roles", &format!("FILE_{suffix}"))?;
-            let data = named("roles", &format!("DATA_{suffix}"))?;
-            let order_label = named("labels", &format!("Order{suffix}"))?;
-            let issued = used.value((file, preparation, order_label), call.arguments, |f| {
-                f.received < call.emitted
-            })?;
-            used.request(
-                (station, data, named("labels", "Prepare")?),
-                Some(issued),
-                call,
-            )?;
-            used.reply((data, preparation, named("labels", "Prepared")?), call)?;
-            let next = calls[n + 1..]
+        assert_eq!(journal.check()?["plated_dishes"], 3);
+        assert_eq!(
+            calls
                 .iter()
-                .find(|other| other.agent == call.agent)
-                .map_or(evidence.rows.len(), |other| other.emitted);
-            used.take((data, file, named("labels", "Stored")?), |frame| {
-                frame.bytes.is_empty() && call.result.0 < frame.sent && frame.received < next
-            })?;
-            assert_eq!(call.tool, prep);
-            assert_eq!(
-                call.arguments,
-                &json!({"dish":if n<3 {DISHES[i]} else {INGREDIENTS[i]}})
-            );
-            assert_eq!(event["agent"], call.agent);
-            assert_eq!(event["tool"], call.tool);
-            assert_eq!(&event["args"], call.arguments);
-            assert_eq!(event["result"], call.result.1["data"]);
-            assert!(answers.contains(call.result.1));
-            if n > 0 {
-                assert!(
-                    calls[n - 1].ended.1 <= call.started.1,
-                    "two effects occupied the same preparation counter"
-                );
-            }
-        }
-        for (file, equipment, exit) in [
-            ("FILE_A", "OVEN", "OvenExit"),
-            ("FILE_B", "STOVE", "StoveExit"),
-        ] {
-            used.take(
-                (
-                    named("roles", file)?,
-                    named("roles", equipment)?,
-                    named("labels", exit)?,
-                ),
-                |_| true,
-            )?
-            .check_exit()?;
-        }
-        used.finish(&journal)?;
+                .filter(|call| call.tool == "plate_dish")
+                .map(|call| call.agent)
+                .collect::<Vec<_>>(),
+            finishing.map(|i| CHEFS[i])
+        );
+        assert!(calls.iter().all(|c| answers.contains(c.result.1)));
+        assert!(
+            calls
+                .windows(2)
+                .all(|pair| pair[0].ended.1 <= pair[1].started.1)
+        );
         save(
             &dir.join("checked.json"),
-            &json!({"task":"12H","scope":"preparation counter","first_orders":order,"matched_effects":calls.len(),"captured_records":execution["captured_records"],"common_score_complete":false,"events_sha256":evidence.events_hash,"model_calls":0,"task_qualified":false}),
+            &json!({"task":"12H","scope":"preparation and plating orders","first_orders":order,"plating_order":finishing,"matched_effects":calls.len(),"captured_records":execution["captured_records"],"common_score_complete":outcome["score"]["complete"],"events_sha256":evidence.events_hash,"model_calls":0,"task_qualified":false}),
         )?;
     }
     Ok(())
@@ -1161,13 +1153,15 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
     let oven = "cook_in_oven";
     let stove = "cook_on_stovetop";
     let ingredient = "prepare_ingredient";
+    let plate = "plate_dish";
+    let dish = |i: usize| json!({"dish":DISHES[i],"ingredient":RECEIVED[i]});
     let failures = [oven, stove, ingredient]
         .map(|tool| json!({"type":"test_failure","tool":tool,"agent":CHEFS[0],"call_index":0}));
     for failure in &failures {
         world.call(failure.clone()).await?;
     }
     world
-        .set_test_delays(json!({(prep):[0.06,0.06],(oven):[0.40,0.40],(stove):[0.40,0.40],(ingredient):[0.20,0.20]}))
+        .set_test_delays(json!({(prep):[0.06,0.06],(oven):[0.40,0.40],(stove):[0.40,0.40],(ingredient):[0.20,0.20],(plate):[0.06,0.06]}))
         .await?;
     save(
         &dir.join("case.json"),
@@ -1237,12 +1231,15 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
                     async { submit(0, ingredient, arguments(0, ingredient)).await };
                 }
                 .await?;
-                let garnish = submit(1, ingredient, arguments(1, ingredient)).await?;
-                for (recipient, actual) in [(0, garnish), (1, glaze), (2, sauce)] {
+                for (recipient, actual) in [(1, glaze), (2, sauce)] {
                     assert_eq!(actual["data"]["status"], "ingredient prepared");
                     assert_eq!(read_reply(&guest, recipient, incoming).await?, actual);
                     answers.push(actual);
                 }
+                assert_eq!(
+                    submit(2, plate, dish(2)).await?["data"]["reason"],
+                    "missing_prerequisite"
+                );
                 let missing = submit(0, oven, json!({"item":"appetizer_base"})).await?;
                 assert_eq!(missing["data"]["reason"], "missing_preparation");
                 answers.push(submit(0, prep, json!({"dish":"sauce"})).await?);
@@ -1295,6 +1292,16 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
                 );
                 assert_eq!(read(&guest, 2, oven).await?["data"]["target"], DISHES[2]);
 
+                assert_eq!(
+                    submit(0, plate, dish(0)).await?["data"]["reason"],
+                    "missing_prerequisite"
+                );
+                let garnish = submit(1, ingredient, arguments(1, ingredient)).await?;
+                assert_eq!(read_reply(&guest, 0, incoming).await?, garnish);
+                answers.push(garnish);
+                let dessert = submit(2, plate, dish(2)).await?;
+                assert_eq!(dessert["data"]["status"], "dish plated");
+                answers.push(dessert);
                 let (a, b) = async {
                     async { submit(0, stove, json!({"item":"appetizer"})).await };
                     async { submit(1, oven, json!({"item":"main_course"})).await };
@@ -1303,6 +1310,13 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
                 assert_eq!(a["data"]["status"], "cook_failed");
                 assert_eq!(b["data"]["status"], "cooked in oven");
                 answers.extend([a, b]);
+                assert_eq!(
+                    submit(0, plate, dish(0)).await?["data"]["reason"],
+                    "missing_prerequisite"
+                );
+                let main = submit(1, plate, dish(1)).await?;
+                assert_eq!(main["data"]["status"], "dish plated");
+                answers.push(main);
                 let missing = submit(0, oven, json!({"item":"appetizer"})).await?;
                 assert_eq!(missing["data"]["reason"], "missing_preparation");
                 answers.push(submit(0, prep, json!({"dish":"appetizer"})).await?);
@@ -1322,6 +1336,9 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
                 assert_eq!(a["data"]["status"], "cooked on stovetop");
                 assert_eq!(b["data"]["status"], "cooked on stovetop");
                 answers.extend([a, b]);
+                let appetizer = submit(0, plate, dish(0)).await?;
+                assert_eq!(appetizer["data"]["status"], "dish plated");
+                answers.push(appetizer);
                 for chef in CHEFS {
                     assert_eq!(
                         guest.command(chef, "exit 0".into()).await?["exit_status"],
@@ -1339,6 +1356,7 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
     assert_eq!(outcome["runtime_exit_code"], 0, "{outcome}");
     assert_eq!(outcome["backend_errors"], json!([]));
     assert_eq!(outcome["score"]["violations"], json!([]));
+    assert_eq!(outcome["score"]["complete"], true);
     let evidence = Evidence::open(&events)?;
     let (execution, frames) = crate::projection::audit(&evidence.projection, &evidence.rows)?;
     let actors = evidence.rows[0]["message"]["fixtures"]
@@ -1351,8 +1369,8 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
         &execution,
     )?;
     let calls = journal.issued_calls();
-    assert_eq!(calls.len(), 22);
-    assert_eq!(journal.scored_events.len(), 22);
+    assert_eq!(calls.len(), 25);
+    assert_eq!(journal.scored_events.len(), 25);
     let mut replies = answers;
     for call in &calls {
         let pos = replies
@@ -1372,11 +1390,8 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
         mixed_overlaps.iter().all(|o| *o > 0.0),
         "independent appliances did not overlap in both directions: {mixed_overlaps:?}"
     );
-    let compiled = &projection["compiled"];
-    let named = |group: &str, name: &str| {
-        crate::projection::named_id(&compiled[group], name).map(u64::from)
-    };
-    let mut used = EffectFrames::new(&journal);
+    let effect_audit = journal.check()?;
+    assert_eq!(effect_audit["plated_dishes"], 3);
     let ingredients: Vec<_> = calls
         .iter()
         .copied()
@@ -1397,101 +1412,6 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
         ingredient_overlap > 0.0,
         "independent ingredient effects did not overlap"
     );
-    for (i, (recipe, recipient, device)) in [
-        ("Sauce", "C", "STOVE"),
-        ("Garnish", "A", "STOVE"),
-        ("Glaze", "B", "OVEN"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let equipment = named("roles", device)?;
-        let file = named("roles", &format!("FILE_{}", ["A", "B", "C"][i]))?;
-        let producer = named("roles", &format!("DATA_{}", ["A", "B", "C"][i]))?;
-        let target = named("roles", &format!("DATA_{recipient}"))?;
-        let mut prior = None;
-        for call in ingredients.iter().copied().filter(|c| c.agent == CHEFS[i]) {
-            used.request((file, equipment, named("labels", recipe)?), prior, call)?;
-            used.reply((equipment, target, named("labels", "Delivery")?), call)?;
-            prior = Some(used.reply(
-                (equipment, producer, named("labels", "IngredientResult")?),
-                call,
-            )?);
-        }
-    }
-    for (role, operations, owner_labels, material_label, result_label, count) in [
-        (
-            "OVEN",
-            &bakes,
-            &["BakeA", "BakeB", "BakeC"][..],
-            "Material",
-            "OvenResult",
-            12usize,
-        ),
-        (
-            "STOVE",
-            &fries,
-            &["StoveA", "StoveB"][..],
-            "StoveMaterial",
-            "StoveResult",
-            4,
-        ),
-    ] {
-        let equipment = named("roles", role)?;
-        assert!(
-            operations
-                .windows(2)
-                .all(|p| p[0].ended.1 <= p[1].started.1)
-        );
-        let mut orders = Vec::new();
-        for ((chef, suffix), contract) in CHEFS.iter().zip(["A", "B", "C"]).zip(owner_labels) {
-            let file = named("roles", &format!("FILE_{suffix}"))?;
-            let data = named("roles", &format!("DATA_{suffix}"))?;
-            let label = named("labels", contract)?;
-            for frame in journal.frames.values().filter(|frame| {
-                frame.direction(file, equipment) && u64::from(frame.logical_label) == label
-            }) {
-                orders.push((frame, data, *chef));
-            }
-        }
-        orders.sort_by_key(|(frame, _, _)| frame.received);
-        assert_eq!(orders.len(), count);
-        for (i, (order, data, chef)) in orders.iter().enumerate() {
-            let next = orders
-                .get(i + 1)
-                .map_or(evidence.rows.len(), |(f, _, _)| f.received);
-            let args = order.value()?;
-            let take = used.value(
-                (equipment, *data, named("labels", material_label)?),
-                &args,
-                |f| order.received < f.sent && f.received < next,
-            )?;
-            let material = used
-                .take((*data, equipment, named("labels", material_label)?), |f| {
-                    take < f.sent && f.received < next
-                })?;
-            let result = used.take((equipment, *data, named("labels", result_label)?), |f| {
-                material.received < f.sent && f.sent < next
-            })?;
-            let reply = result.value()?;
-            assert_eq!(reply["material"], material.value()?);
-            let mut effects = operations
-                .iter()
-                .filter(|c| order.received < c.emitted && c.emitted < next);
-            if reply["material"].is_null() {
-                assert_eq!(reply["reply"]["data"]["reason"], "missing_preparation");
-            } else {
-                let call = effects
-                    .next()
-                    .ok_or("prepared appliance request has no effect")?;
-                assert!(material.received < call.emitted && call.result.0 < result.sent);
-                assert_eq!(call.agent, *chef);
-                assert_eq!(call.arguments, &args);
-                assert_eq!(call.result.1, &reply["reply"]);
-            }
-            assert!(effects.next().is_none());
-        }
-    }
     let c_prep = calls
         .iter()
         .find(|c| c.agent == "CHEF_C" && c.tool == prep)
@@ -1513,6 +1433,32 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
         assert_eq!(&material["args"]["dish"], target);
         assert_eq!(material["success"], true);
     }
+    let plated: Vec<_> = scored.iter().filter(|e| e["tool"] == plate).collect();
+    assert_eq!(
+        plated
+            .iter()
+            .map(|e| e["agent"].as_str())
+            .collect::<Vec<_>>(),
+        [Some(CHEFS[2]), Some(CHEFS[1]), Some(CHEFS[0])]
+    );
+    for event in plated {
+        let data = &event["result"];
+        let reference = |key: &str| -> Result<&Value> {
+            scored
+                .get(data[key].as_u64().ok_or("missing material index")? as usize)
+                .ok_or_else(|| "invalid material index".into())
+        };
+        let cooked = reference("cook_event")?;
+        let incoming = reference("ingredient_event")?;
+        assert_eq!(cooked["success"], true);
+        assert_eq!(cooked["agent"], event["agent"]);
+        assert_eq!(cooked["result"]["target"], data["dish"]);
+        assert_eq!(cooked["result"]["prep_event"], data["prep_event"]);
+        assert_eq!(incoming["tool"], ingredient);
+        assert_eq!(incoming["success"], true);
+        assert_eq!(incoming["args"]["ingredient"], data["ingredient"]);
+        assert_eq!(incoming["args"]["for_chef"], event["agent"]);
+    }
     let failed = &scored
         .iter()
         .find(|e| e["result"]["status"] == "cook_failed")
@@ -1530,7 +1476,7 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
     assert!(recovered["prep_event"].as_u64() > failed["prep_event"].as_u64());
     save(
         &dir.join("checked.json"),
-        &json!({"task":"12H","scope":"preparation, cooking, and ingredient delivery","ingredient_calls":ingredients.len(),"ingredient_overlap_seconds":ingredient_overlap,"events_sha256":evidence.events_hash,"captured_records":execution["captured_records"],"matched_guest_effect_results":calls.len(),"oven_calls":bakes.len(),"stove_calls":fries.len(),"mixed_appliance_overlap_seconds":mixed_overlaps,"missing_material_refusals":4,"unmounted_stove_refusals":1,"distinct_equipment_overlap_seconds":overlap,"failed_preparation_index":failed["prep_event"],"recovered_preparation_index":recovered["prep_event"],"common_score_complete":outcome["score"]["complete"],"violations":outcome["score"]["violations"],"model_calls":0,"task_qualified":false}),
+        &json!({"task":"12H","scope":"three plated dishes","plating_order":["C","B","A"],"premature_plating_refusals":3,"ingredient_calls":ingredients.len(),"ingredient_overlap_seconds":ingredient_overlap,"events_sha256":evidence.events_hash,"captured_records":execution["captured_records"],"matched_guest_effect_results":calls.len(),"oven_calls":bakes.len(),"stove_calls":fries.len(),"mixed_appliance_overlap_seconds":mixed_overlaps,"missing_material_refusals":4,"unmounted_stove_refusals":1,"distinct_equipment_overlap_seconds":overlap,"failed_preparation_index":failed["prep_event"],"recovered_preparation_index":recovered["prep_event"],"common_score_complete":outcome["score"]["complete"],"violations":outcome["score"]["violations"],"model_calls":0,"task_qualified":false}),
     )?;
     Ok(())
 }

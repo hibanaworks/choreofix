@@ -513,3 +513,341 @@ pub(crate) mod medium {
         )
     }
 }
+
+/// File submissions delimit the effects of one chef. Each interval ends at the next
+/// submission on that same affine file Endpoint, even if another chef is still busy.
+pub(crate) mod multistep {
+    use super::*;
+    use crate::journal::submission::EffectFrames;
+
+    pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Value> {
+        let label = |key: &str| {
+            crate::projection::named_id(&journal.projection["compiled"]["labels"], key)
+                .map(u64::from)
+        };
+        let counter = journal.role("PREPARATION")?;
+        let station = journal.role("PREP_STATION")?;
+        let oven = journal.role("OVEN")?;
+        let stove = journal.role("STOVE")?;
+        let mut used = EffectFrames::new(journal);
+        let mut plates = Vec::new();
+        let mut ingredient_receipts = BTreeMap::new();
+        let delivery = label("Delivery")?;
+        let mut occupied = BTreeMap::<_, Vec<(f64, f64)>>::new();
+        for actor in journal.participants {
+            let chef = actor["agent"].as_str().ok_or("missing chef")?;
+            let letter = chef.strip_prefix("CHEF_").ok_or("unknown chef")?;
+            let file = journal.role(&format!("FILE_{letter}"))?;
+            let data = journal.role(&format!("DATA_{letter}"))?;
+            let dish = actor["dish"]["dish_name"].as_str().ok_or("missing dish")?;
+            let outgoing = actor["ingredient"]["name"]
+                .as_str()
+                .ok_or("missing outgoing ingredient")?;
+            let recipient = actor["ingredient"]["consumer"]
+                .as_str()
+                .and_then(|s| s.strip_prefix("CHEF_"))
+                .ok_or("ingredient recipient")?;
+            let incoming = &actor["dish"]["receives_ingredient"];
+            let appliance = match actor["ingredient"]["needs_equipment"]
+                .as_array()
+                .map(Vec::as_slice)
+            {
+                Some([v]) if v == "STOVETOP" => stove,
+                Some([v]) if v == "OVEN" => oven,
+                _ => return Err("ingredient lacks its assigned appliance".into()),
+            };
+            let mut commands = vec![
+                (
+                    counter,
+                    label(&format!("Order{letter}"))?,
+                    "prep_mise_en_place",
+                ),
+                (counter, label(&format!("Plate{letter}"))?, "plate_dish"),
+                (oven, label(&format!("Bake{letter}"))?, "cook_in_oven"),
+                (
+                    appliance,
+                    label(match letter {
+                        "A" => "Sauce",
+                        "B" => "Garnish",
+                        "C" => "Glaze",
+                        _ => return Err("unknown ingredient producer".into()),
+                    })?,
+                    "prepare_ingredient",
+                ),
+            ];
+            if actor["dish"]["needs_equipment"]
+                .as_array()
+                .ok_or("dish appliances")?
+                .iter()
+                .any(|v| v == "STOVETOP")
+            {
+                commands.push((stove, label(&format!("Stove{letter}"))?, "cook_on_stovetop"));
+            }
+            let mut incoming_materials = BTreeSet::new();
+            for frame in journal
+                .frames
+                .values()
+                .filter(|f| f.target == data && u64::from(f.logical_label) == delivery)
+            {
+                let result = frame.value()?;
+                if result["data"]["for_chef"] != chef || result["data"]["ingredient"] != *incoming {
+                    return Err("ingredient delivered to the wrong chef".into());
+                }
+                if result["success"] == true {
+                    incoming_materials.insert(frame.received);
+                }
+            }
+            let mut orders: Vec<_> = commands
+                .iter()
+                .flat_map(|&(role, selector, tool)| {
+                    journal
+                        .edge(file, role, selector as u8)
+                        .map(move |(_, frame)| (frame, tool))
+                })
+                .collect();
+            orders.sort_unstable_by_key(|(frame, _)| frame.sent);
+            let mut preparations = BTreeMap::new();
+            let mut cooked_base = None;
+            for (n, &(order, tool)) in orders.iter().enumerate() {
+                let end = orders.get(n + 1).map_or(usize::MAX, |(f, _)| f.sent);
+                let within = |f: &crate::journal::Frame| order.received < f.sent && f.sent < end;
+                let equipment = order.target;
+                used.take((file, equipment, u64::from(order.logical_label)), |f| {
+                    f.sent == order.sent
+                })?;
+                let args = order.value()?;
+                let cooking = matches!(tool, "cook_in_oven" | "cook_on_stovetop");
+                let mut material = None;
+                let (request_at, stored_label) = match tool {
+                    "prep_mise_en_place" | "plate_dish" => {
+                        let work = label(if tool == "plate_dish" {
+                            "Plate"
+                        } else {
+                            "Prepare"
+                        })?;
+                        let at = used.value((station, data, work), &args, within)?;
+                        (at, label("Stored")?)
+                    }
+                    "prepare_ingredient" => (order.received, label("IngredientStored")?),
+                    _ => {
+                        let query = used.value((equipment, data, equipment), &args, within)?;
+                        let receipt = used.take((data, equipment, equipment), |f| {
+                            query < f.sent && f.received < end
+                        })?;
+                        material = Some(receipt.value()?);
+                        (
+                            receipt.received,
+                            label(if equipment == oven {
+                                "OvenStored"
+                            } else {
+                                "StoveStored"
+                            })?,
+                        )
+                    }
+                };
+                let ack = used.take((data, file, stored_label), |f| {
+                    within(f) && f.bytes.is_empty()
+                })?;
+                let result_edge = if equipment == counter {
+                    (data, counter, label("Prepared")?)
+                } else if cooking {
+                    (
+                        equipment,
+                        data,
+                        label(if equipment == oven {
+                            "OvenResult"
+                        } else {
+                            "StoveResult"
+                        })?,
+                    )
+                } else {
+                    (equipment, data, label("IngredientResult")?)
+                };
+                let output = used.take(result_edge, |f| {
+                    request_at < f.sent && f.sent < ack.sent && within(f)
+                })?;
+                let value = output.value()?;
+                let reply = if cooking { &value["reply"] } else { &value };
+                if reply["tool_name"] != tool {
+                    return Err("wrong tool in kitchen reply".into());
+                }
+                let base_item = args["item"]
+                    .as_str()
+                    .map(|s| s.strip_suffix("_base").unwrap_or(s));
+                if cooking {
+                    let item = base_item.ok_or("missing cooking item")?;
+                    if item != dish && item != outgoing {
+                        return Err("wrong food in appliance".into());
+                    }
+                    let actual = preparations.get(item).map_or(&Value::Null, |&(_, v)| v);
+                    if material.as_ref() != Some(actual)
+                        || value != json!({"material":actual, "reply":reply})
+                    {
+                        return Err("cook received different prepared food".into());
+                    }
+                }
+                let mut effects = journal.calls.values().filter(|c| {
+                    c.agent == chef && order.received < c.emitted && c.emitted < ack.received
+                });
+                let call = effects.next();
+                if effects.next().is_some() {
+                    return Err("multiple effects from one kitchen order".into());
+                }
+                let delivered = incoming_materials.range(..request_at).next_back().copied();
+                let missing = if cooking && material.as_ref().is_some_and(Value::is_null) {
+                    Some("missing_preparation")
+                } else if tool == "plate_dish" && (cooked_base.is_none() || delivered.is_none()) {
+                    Some("missing_prerequisite")
+                } else {
+                    None
+                };
+                if let Some(reason) = missing {
+                    let mut refusal = args.clone();
+                    refusal["status"] = json!("error");
+                    refusal["reason"] = json!(reason);
+                    if call.is_some()
+                        || *reply != json!({"success":false,"tool_name":tool,"data":refusal})
+                    {
+                        return Err(
+                            "missing kitchen material did not yield an effect-free refusal".into(),
+                        );
+                    }
+                    continue;
+                }
+                let call = call.ok_or("missing effect for admitted kitchen order")?;
+                if call.tool != tool
+                    || call.arguments != &args
+                    || call.emitted <= request_at
+                    || call.result.0 >= output.sent
+                    || call.result.1 != reply
+                {
+                    return Err(
+                        "kitchen effect differs from actual resource request or returned value"
+                            .into(),
+                    );
+                }
+                let index = scores.take(call.emitted, &args)?;
+                occupied
+                    .entry(equipment)
+                    .or_default()
+                    .push((call.started.1, call.ended.1));
+                let actual = &call.result.1["data"];
+                if actual["chef"] != chef
+                    || args
+                        .as_object()
+                        .ok_or("kitchen arguments")?
+                        .iter()
+                        .any(|(k, v)| actual.get(k) != Some(v))
+                {
+                    return Err("kitchen reply for the wrong chef, dish or ingredient".into());
+                }
+                match tool {
+                    "prep_mise_en_place" => {
+                        let target = call.arguments["dish"].as_str().ok_or("prep target")?;
+                        if reply["success"] != true
+                            || actual["status"] != "mise en place done"
+                            || actual["target"] != target
+                            || (target != dish && target != outgoing)
+                        {
+                            return Err("invalid preparation result".into());
+                        }
+                        preparations.insert(target, (index, call.result.1));
+                    }
+                    "prepare_ingredient" => {
+                        let success = reply["success"].as_bool().ok_or("ingredient result")?;
+                        if args["ingredient"] != outgoing
+                            || args["for_chef"] != actor["ingredient"]["consumer"]
+                            || actual["status"]
+                                != if success {
+                                    "ingredient prepared"
+                                } else {
+                                    "preparation_failed"
+                                }
+                        {
+                            return Err("ingredient differs from assigned recipe".into());
+                        }
+                        let received_at = used.value(
+                            (
+                                equipment,
+                                journal.role(&format!("DATA_{recipient}"))?,
+                                delivery,
+                            ),
+                            reply,
+                            |f| call.result.0 < f.sent && f.sent < output.sent,
+                        )?;
+                        ingredient_receipts.insert(received_at, index);
+                    }
+                    "plate_dish" => {
+                        if reply["success"] != true
+                            || actual["status"] != "dish plated"
+                            || args["dish"] != dish
+                            || args["ingredient"] != *incoming
+                        {
+                            return Err("wrong plated dish".into());
+                        }
+                        let (cook_index, prep_index) =
+                            cooked_base.ok_or("plate lacks cooked base")?;
+                        let received_at = delivered.ok_or("plate lacks ingredient delivery")?;
+                        if actual["cook_event"] != cook_index || actual["prep_event"] != prep_index
+                        {
+                            return Err("plate refers to different food occurrences".into());
+                        }
+                        plates.push((index, received_at));
+                    }
+                    _ => {
+                        let item = base_item.ok_or("cook target")?;
+                        let &(prep_index, _) = preparations.get(item).ok_or("cook lacks prep")?;
+                        let success = reply["success"].as_bool().ok_or("cook result")?;
+                        let status = if !success {
+                            "cook_failed"
+                        } else if equipment == oven {
+                            "cooked in oven"
+                        } else {
+                            "cooked on stovetop"
+                        };
+                        if actual["prep_event"] != prep_index
+                            || actual["target"] != item
+                            || actual["status"] != status
+                        {
+                            return Err("cook refers to a different preparation".into());
+                        }
+                        if item == dish {
+                            cooked_base = success.then_some((index, prep_index))
+                        }
+                        if !success {
+                            preparations.remove(item);
+                        }
+                    }
+                }
+            }
+        }
+        for &(plate, received_at) in &plates {
+            let ingredient = *ingredient_receipts
+                .get(&received_at)
+                .ok_or("ingredient receipt without a producer effect")?;
+            let event = &journal.scored_events[plate];
+            let completed = journal.scored_events[ingredient]["completed_at"]
+                .as_f64()
+                .ok_or("ingredient completion time")?;
+            let started = event["timestamp"].as_f64().ok_or("plating start time")?;
+            if ingredient >= plate
+                || completed > started
+                || event["result"]["ingredient_event"] != ingredient
+            {
+                return Err("plate used a different ingredient occurrence".into());
+            }
+        }
+        for intervals in occupied.values_mut() {
+            intervals.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+            if intervals.windows(2).any(|v| v[0].1 > v[1].0) {
+                return Err("two effects occupied one appliance or preparation counter".into());
+            }
+        }
+        for (file, device, exit) in [("FILE_A", oven, "OvenExit"), ("FILE_B", stove, "StoveExit")] {
+            used.take((journal.role(file)?, device, label(exit)?), |_| true)?
+                .check_exit()?;
+        }
+        used.finish(journal)?;
+        Ok(json!({"plated_dishes":plates.len()}))
+    }
+}
