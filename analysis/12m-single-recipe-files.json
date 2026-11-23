@@ -1,0 +1,60 @@
+{
+  "task": "12M",
+  "scope": "Six distinct file Endpoint submissions and their replies across all compatible appliance orders. Native callers select the schedule and provide device reply bytes. The appliance group is lent before the single-appliance file writes in this fixture.",
+  "native_sessions": 288,
+  "distinct_recipe_submissions_per_session": 6,
+  "valid_appliance_orders": {
+    "oven": [
+      "appetizer",
+      "main_course",
+      "dessert",
+      "glaze"
+    ],
+    "stove": [
+      "appetizer",
+      "main_course",
+      "sauce",
+      "garnish"
+    ],
+    "constraint": "The two appliances agree on the relative appetizer/main_course order."
+  },
+  "epf_certificates": 288,
+  "producer_records": 64944,
+  "transport_acceptances": 14688,
+  "sessions_by_overlapping_disjoint_pairs": {
+    "0": 96,
+    "1": 144,
+    "2": 48
+  },
+  "overlap_measured_between": "actual transport acceptance of each device request and its reply",
+  "additional_probes": [
+    "After a sauce submission try a garnish device request, then complete the sauce.",
+    "After a dessert submission try a glaze device request, then complete the dessert.",
+    "Keep the received sauce request outstanding through both oven exchanges.",
+    "After an appetizer oven request try a main course stovetop request, then complete the appetizer."
+  ],
+  "simulator_calls": 0,
+  "wasm_runs": 0,
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "new_qualifications": 0,
+  "raw_directory": "output/verification/12m-single-recipe-files-20261123",
+  "hashes": {
+    "src/tasks/kitchen/appliances.rs": "5b80fe281b5749fbf32ac778cfd41ef16f4590bfe5a9462371dc6aef2fdad55f",
+    "src/tasks/kitchen/equipment.rs": "7703fe5c918b15973fc70179f57440e8843c4ace076a0b9c24a99dbd08c04d1e",
+    "Cargo.lock": "c4d292a7589876ee01ddd80bd812bf5fc03fe18dbe1ef1a6f2c84373a4a37ba3"
+  },
+  "artifacts_sha256": {
+    "projection": "424d8f3ae15a1fc9accd659c08253a224c7cead0a1fad88e3e56b5abc935b8fe",
+    "orders_index": "0ebe01ad9bd8b78a93b64c65838b705a66c5888f7db759acc39a7cefd7029dfc",
+    "certificates_index": "5a0448874594c821692bd5c15a292c4417adcaa282b1f26b76def7c6a6402b52",
+    "native_test_binary": "0c2d5f2d7f36a86a401053a20b0ac6f7b9fe3db691535cc5718f9136b9aac031",
+    "epf_cli": "52cc5dacbf7c00273dd70a8364d0b93ea2e80bb53c4ac6b8f338d7e6a76aa648",
+    "capture_test_log": "41b54915f37191838182fda78e7591340023f5a0b56a0d3758729b7bd0d822d3"
+  },
+  "dependency_revisions": {
+    "hibana": "27c7a8f4ad597843761013f6ace8d0a7fcdbe9b1",
+    "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+    "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5"
+  }
+}
