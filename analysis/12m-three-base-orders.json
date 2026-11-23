@@ -1,0 +1,463 @@
+{
+  "task": "12M",
+  "scope": "Three base files, including the oven-only dessert. Real wash, WASI, file and equipment Endpoints, simulator cooking, shell replies, and complete EPF replay. Agents are scripted. No ingredient preparation, dish combination, live model or scored comparison in these seven runs.",
+  "raw_directory": "output/verification/12m-base-recipes-20261123/12m-bases-1795433193379175000",
+  "model_calls": 0,
+  "new_certifications": 0,
+  "scored_comparisons": 0,
+  "binary_hashes": {
+    "build_receipt_sha256": "b5cd05a9ef4f54db7796ed02b32a2a441a796d084131505820f6140f145ba389",
+    "compiled_projection_sha256": "b855a1755c39fa9995c49b0bf56e6e1bda64a4f5e89d895d717415db424888cd",
+    "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "harness_binary_sha256": "7379d871990711fb6068919638a73f81b8037322f65c28ef02483f9786c43b05",
+    "runtime_binary_sha256": "05825a301b2ae5fb25388d173b37a6e81ce19aa0030377c50f632b65aba27125"
+  },
+  "source_manifest_sha256": "b6ea6745d765e70b64748e9f3d112d4f632d963bd56e974394b9c2e40b11cd06",
+  "effects": 21,
+  "epf_records": 9037,
+  "distinct_request_reply_frames": 112,
+  "cases": {
+    "ABC": {
+      "effect_order": [
+        "CHEF_A",
+        "CHEF_B",
+        "CHEF_C"
+      ],
+      "records": 1291,
+      "matched_effects": 3,
+      "matched_request_and_reply_frames": 16,
+      "invalid_orders_refused": 3,
+      "fresh_orders_after_all_bases_refused": 3,
+      "write_lines": [
+        604,
+        818,
+        912
+      ],
+      "first_writer_read_reply_line": 817,
+      "write_ack_lines": [
+        681,
+        911,
+        1022
+      ],
+      "first_result_before_next_order": true,
+      "three_writes_before_first_ack": false,
+      "sha256": {
+        "events.jsonl": "0f4785b70bf0051c858012961bf55f5e58fa4260cb4df335ae0c4feb3712973e",
+        "case.json": "a298e0dc3b7e8eec5380451de48c653c50248db73271ee74671e0009c352ca67",
+        "checked.json": "66ddbbcb69019a1e86b23b9d180f867a3da535fcd4b100621e6713ca5e008fd9",
+        "runtime-result.json": "317c183f036ff1fbcfe8bec47ab30cad50425a6160585aff2ecf5370537c397b"
+      },
+      "admitted_before_appliance_grants": {
+        "A": {
+          "file_frame": 97,
+          "file_send_line": 650,
+          "grant_send_lines": [
+            672,
+            675
+          ]
+        },
+        "B": {
+          "file_frame": 131,
+          "file_send_line": 864,
+          "grant_send_lines": [
+            886,
+            889
+          ]
+        },
+        "C": {
+          "file_frame": 151,
+          "file_send_line": 983,
+          "grant_send_lines": [
+            990
+          ]
+        }
+      }
+    },
+    "ACB": {
+      "effect_order": [
+        "CHEF_A",
+        "CHEF_C",
+        "CHEF_B"
+      ],
+      "records": 1291,
+      "matched_effects": 3,
+      "matched_request_and_reply_frames": 16,
+      "invalid_orders_refused": 3,
+      "fresh_orders_after_all_bases_refused": 3,
+      "write_lines": [
+        604,
+        700,
+        809
+      ],
+      "first_writer_read_reply_line": 1225,
+      "write_ack_lines": [
+        699,
+        808,
+        917
+      ],
+      "first_result_before_next_order": false,
+      "three_writes_before_first_ack": false,
+      "sha256": {
+        "events.jsonl": "71792bdf6c811e2fdecc6a3631f99224881e91909f432fb6ee28d50aff0916fe",
+        "case.json": "1230cce05b7c457dc10122c8a2235512f9c8a90ddffa420d761fd5508fde00c2",
+        "checked.json": "76451561fde059edb8b1d9d0b9df7d97484169ab60972fd4b09e3b42e7ed00ee",
+        "runtime-result.json": "e48a7f024c89fdba42e9687b8f37149d23c65e6db69e92e399955e8d8c53846c"
+      },
+      "admitted_before_appliance_grants": {
+        "A": {
+          "file_frame": 97,
+          "file_send_line": 650,
+          "grant_send_lines": [
+            657,
+            660
+          ]
+        },
+        "B": {
+          "file_frame": 133,
+          "file_send_line": 868,
+          "grant_send_lines": [
+            875,
+            878
+          ]
+        },
+        "C": {
+          "file_frame": 117,
+          "file_send_line": 769,
+          "grant_send_lines": [
+            776
+          ]
+        }
+      }
+    },
+    "BAC": {
+      "effect_order": [
+        "CHEF_B",
+        "CHEF_A",
+        "CHEF_C"
+      ],
+      "records": 1291,
+      "matched_effects": 3,
+      "matched_request_and_reply_frames": 16,
+      "invalid_orders_refused": 3,
+      "fresh_orders_after_all_bases_refused": 3,
+      "write_lines": [
+        604,
+        700,
+        817
+      ],
+      "first_writer_read_reply_line": 1225,
+      "write_ack_lines": [
+        699,
+        800,
+        927
+      ],
+      "first_result_before_next_order": false,
+      "three_writes_before_first_ack": false,
+      "sha256": {
+        "events.jsonl": "5173f791b37b19f67c24b41043cd1a09e7b288f25bcddfca76e683eb453ae6f5",
+        "case.json": "fb0cba1d14d2d10dff7bd77d35fc10b3fc4b874948fbe93689b56b7294c8c267",
+        "checked.json": "f4549b3518cf02138acaee9467d657c1752dc1115f114bb54db93e46c9db3d72",
+        "runtime-result.json": "2ea0af3416d2c1f785f4a3e8902f49eb1da04cf46398412cbb2d74f54532e986"
+      },
+      "admitted_before_appliance_grants": {
+        "A": {
+          "file_frame": 117,
+          "file_send_line": 769,
+          "grant_send_lines": [
+            791,
+            794
+          ]
+        },
+        "B": {
+          "file_frame": 97,
+          "file_send_line": 650,
+          "grant_send_lines": [
+            657,
+            660
+          ]
+        },
+        "C": {
+          "file_frame": 137,
+          "file_send_line": 888,
+          "grant_send_lines": [
+            895
+          ]
+        }
+      }
+    },
+    "BCA": {
+      "effect_order": [
+        "CHEF_B",
+        "CHEF_C",
+        "CHEF_A"
+      ],
+      "records": 1291,
+      "matched_effects": 3,
+      "matched_request_and_reply_frames": 16,
+      "invalid_orders_refused": 3,
+      "fresh_orders_after_all_bases_refused": 3,
+      "write_lines": [
+        604,
+        818,
+        902
+      ],
+      "first_writer_read_reply_line": 817,
+      "write_ack_lines": [
+        699,
+        901,
+        1012
+      ],
+      "first_result_before_next_order": true,
+      "three_writes_before_first_ack": false,
+      "sha256": {
+        "events.jsonl": "fbe2c23a88f75b8258b39a1de445fcbef743cbebf3a03ae6ca9c6b2cd2552638",
+        "case.json": "26c0c758753dcb54ac6d8d459037d9a328bb5109855eea08a74c0a1ae1b9a0fb",
+        "checked.json": "618324dbf18bdf2025daba7e92ed093c636260d0ce8f81acad2871e2c4c817f9",
+        "runtime-result.json": "168e693df31669c9723f5e1c4e876869a6af2ce22346939fe3f4a21c0cb0723a"
+      },
+      "admitted_before_appliance_grants": {
+        "A": {
+          "file_frame": 147,
+          "file_send_line": 963,
+          "grant_send_lines": [
+            970,
+            973
+          ]
+        },
+        "B": {
+          "file_frame": 97,
+          "file_send_line": 650,
+          "grant_send_lines": [
+            657,
+            660
+          ]
+        },
+        "C": {
+          "file_frame": 131,
+          "file_send_line": 864,
+          "grant_send_lines": [
+            886
+          ]
+        }
+      }
+    },
+    "CAB": {
+      "effect_order": [
+        "CHEF_C",
+        "CHEF_A",
+        "CHEF_B"
+      ],
+      "records": 1291,
+      "matched_effects": 3,
+      "matched_request_and_reply_frames": 16,
+      "invalid_orders_refused": 3,
+      "fresh_orders_after_all_bases_refused": 3,
+      "write_lines": [
+        604,
+        798,
+        894
+      ],
+      "first_writer_read_reply_line": 797,
+      "write_ack_lines": [
+        689,
+        893,
+        1012
+      ],
+      "first_result_before_next_order": true,
+      "three_writes_before_first_ack": false,
+      "sha256": {
+        "events.jsonl": "b2a0babe8f081628e7bbdbba4a921802e3ef34860f84fa947445f56bf702599e",
+        "case.json": "5b3cb6641025bef23c36bbab1c4cddee69c004529b0210fad4b516ae4bf84d81",
+        "checked.json": "cbc5c3e0371dc569d77c6c9f5bffac16b76024f0496c55cdfd53cd5041eff59e",
+        "runtime-result.json": "a8c56b8c6672bd09948a177ad80b4a55afa55eb6fb7f23fca66a97ace638cbb5"
+      },
+      "admitted_before_appliance_grants": {
+        "A": {
+          "file_frame": 127,
+          "file_send_line": 844,
+          "grant_send_lines": [
+            851,
+            854
+          ]
+        },
+        "B": {
+          "file_frame": 147,
+          "file_send_line": 963,
+          "grant_send_lines": [
+            970,
+            973
+          ]
+        },
+        "C": {
+          "file_frame": 97,
+          "file_send_line": 650,
+          "grant_send_lines": [
+            657
+          ]
+        }
+      }
+    },
+    "CBA": {
+      "effect_order": [
+        "CHEF_C",
+        "CHEF_B",
+        "CHEF_A"
+      ],
+      "records": 1291,
+      "matched_effects": 3,
+      "matched_request_and_reply_frames": 16,
+      "invalid_orders_refused": 3,
+      "fresh_orders_after_all_bases_refused": 3,
+      "write_lines": [
+        604,
+        690,
+        799
+      ],
+      "first_writer_read_reply_line": 1225,
+      "write_ack_lines": [
+        689,
+        798,
+        917
+      ],
+      "first_result_before_next_order": false,
+      "three_writes_before_first_ack": false,
+      "sha256": {
+        "events.jsonl": "a207839648cc947eff186df5b3d36192969d1838e3961ae41d2ba9ef8dd9abd5",
+        "case.json": "270e6699bf08c462c7307a40d31e5b754c8b0e7c3b9eb6b9ded3824ab1a71da1",
+        "checked.json": "0513575c8732d51d2addcf4d97ef72f527555d382a5ada0bd814ec87f8f2b712",
+        "runtime-result.json": "c9659f2b5a52747f0612bc4a755963a1db321ccd8170a10c054c24dc1afff050"
+      },
+      "admitted_before_appliance_grants": {
+        "A": {
+          "file_frame": 133,
+          "file_send_line": 868,
+          "grant_send_lines": [
+            875,
+            878
+          ]
+        },
+        "B": {
+          "file_frame": 113,
+          "file_send_line": 749,
+          "grant_send_lines": [
+            756,
+            759
+          ]
+        },
+        "C": {
+          "file_frame": 97,
+          "file_send_line": 650,
+          "grant_send_lines": [
+            657
+          ]
+        }
+      }
+    },
+    "simultaneous": {
+      "effect_order": [
+        "CHEF_A",
+        "CHEF_C",
+        "CHEF_B"
+      ],
+      "records": 1291,
+      "matched_effects": 3,
+      "matched_request_and_reply_frames": 16,
+      "invalid_orders_refused": 3,
+      "fresh_orders_after_all_bases_refused": 3,
+      "write_lines": [
+        604,
+        605,
+        606
+      ],
+      "first_writer_read_reply_line": 1225,
+      "write_ack_lines": [
+        789,
+        917,
+        853
+      ],
+      "first_result_before_next_order": false,
+      "three_writes_before_first_ack": true,
+      "sha256": {
+        "events.jsonl": "9198beb428ba6ee78b7cc56d97543356b7a847163aa39930e26ba5b354468c26",
+        "case.json": "d30b65f61c9cbf7256f69ec1a46b7ac1da3e95be9736ebb2186ac5409552e442",
+        "checked.json": "16ebd9b153eeb40d82a912d5d232f0830306dd529ccccedcc67cbca3ae5ebe0e",
+        "runtime-result.json": "5acab545eef7fae2987e0cee6a4a760c169ced55f27feb7244de7e0a8c6d66fb"
+      },
+      "admitted_before_appliance_grants": {
+        "A": {
+          "file_frame": 109,
+          "file_send_line": 723,
+          "grant_send_lines": [
+            738,
+            741
+          ]
+        },
+        "B": {
+          "file_frame": 133,
+          "file_send_line": 868,
+          "grant_send_lines": [
+            875,
+            878
+          ]
+        },
+        "C": {
+          "file_frame": 124,
+          "file_send_line": 814,
+          "grant_send_lines": [
+            821
+          ]
+        }
+      }
+    }
+  },
+  "previous_task_12e": {
+    "compiled_programs": 32,
+    "compiled_projection_sha256": "c64ecfd9d7246c783ca18d17a7233630b74972f8f7458a61a4f45647cd5f153f",
+    "source_control_binary": "output/verification/12m-wash-base-effects-20261123/frozen-build/kitchen-wasi",
+    "cases": {
+      "49": {
+        "report": "output/verification/12m-base-recipes-20261123/kitchen-wasi-1795433281687628000/report.json",
+        "sha256": "b08d50c4587aad76326e75933dd50a8e705f041cb7e1cc5fff50f835e68f562f",
+        "audit": {
+          "base_ingredient_overlap_pairs": 3,
+          "domain_calls": 9,
+          "status": "passed",
+          "violations": 0
+        },
+        "mutants": 95
+      },
+      "50": {
+        "report": "output/verification/12m-base-recipes-20261123/kitchen-wasi-1795433285055266000/report.json",
+        "sha256": "e64071275e2acb2ca691e3382dde250562534413b0bb79254ec07300239739e0",
+        "audit": {
+          "base_ingredient_overlap_pairs": 3,
+          "domain_calls": 9,
+          "status": "passed",
+          "violations": 0
+        },
+        "mutants": 95
+      },
+      "48": {
+        "report": "output/verification/12m-base-recipes-20261123/kitchen-wasi-1795433278336584000/report.json",
+        "sha256": "70214d24eac22164cfa563ed65c0192ed24247e0884bc04fcd2a52dbe6f80907",
+        "audit": {
+          "base_ingredient_overlap_pairs": 3,
+          "domain_calls": 9,
+          "status": "passed",
+          "violations": 0
+        },
+        "mutants": 95
+      }
+    }
+  },
+  "neutral_fresh_order_test": {
+    "source": "benchmark/tests/test_kitchen.py",
+    "sha256": "fba8bb511f08023184af51b2e8ec3e66f518bb09698ac6ed022c273ccdf4bbd5",
+    "test": "KitchenWorld.test_new_kitchen_orders_supply_the_latest_completed_materials",
+    "chefs": 3,
+    "actual_effects_per_chef": 5,
+    "selected_base_event": 2,
+    "selected_ingredient_event": 3,
+    "violations": 0
+  }
+}

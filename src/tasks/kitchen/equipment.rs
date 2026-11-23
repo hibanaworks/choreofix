@@ -20,7 +20,7 @@ pub(super) fn preparation<
     const OP: u8,
     const O: u8,
     const S: u8,
->() -> impl Projectable {
+>() -> impl Projectable + Copy {
     let grants = g::par(
         g::send::<RACK, CHEF, Grant<OVEN, O>>(),
         g::send::<RACK, CHEF, Grant<STOVE, S>>(),
@@ -39,13 +39,14 @@ pub(super) fn preparation<
     )
 }
 
-pub(super) fn returns<const CHEF: u8>() -> impl Projectable {
+pub(super) fn returns<const CHEF: u8>() -> impl Projectable + Copy {
     g::par(
         g::send::<CHEF, RACK, Returned<OVEN>>(),
         g::send::<CHEF, RACK, Returned<STOVE>>(),
     )
 }
 
+#[cfg(test)]
 pub(super) fn joint<const FILE: u8, const CHEF: u8, const OP: u8, const O: u8, const S: u8>()
 -> impl Projectable {
     g::seq(

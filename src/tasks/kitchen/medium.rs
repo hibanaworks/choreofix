@@ -1,9 +1,13 @@
-//! The two recipes which consume both appliances in the 12M kitchen.
+//! 12M base recipes share one oven. Only the appetizer and main course also require the stove.
 use super::{equipment::*, global::*, imp};
 use crate::shell::{
     GUEST_MEMORY_BYTES, ShellError, ShellResult,
     global::{Exit, FileExit, file_metadata, private_io},
-    imp::{bus::Bus, private_fs::PrivateFs, service::PairedEffects},
+    imp::{
+        bus::Bus,
+        private_fs::PrivateFs,
+        service::{PairedEffects, ReceivedEffects},
+    },
     localside::{file_metadata, private_io},
 };
 use hibana::{
@@ -18,39 +22,61 @@ use hibana_wasip1_runtime::{ChoreoFsFile, ChoreoFsFiles, GuestMemory, HibanaWasi
 const SESSION: u32 = super::equipment::SESSION;
 
 fn source() -> impl Projectable {
-    let reply_a = g::send::<A, BASE_FILE_A, FileResult<0>>();
-    let reply_b = g::send::<B, BASE_FILE_B, FileResult<1>>();
-    let orders = g::route(
+    let dessert = g::seq(
+        g::send::<BASE_FILE_C, C, Submission<2>>(),
         g::seq(
-            preparation::<BASE_FILE_A, A, 0, 9, 10>(),
-            g::par(
-                reply_a,
-                g::seq(returns::<A>(), joint::<BASE_FILE_B, B, 1, 11, 12>()),
+            g::send::<RACK, C, Grant<OVEN, 13>>(),
+            g::seq(
+                g::send::<C, OVEN, Work<13, 2>>(),
+                g::send::<OVEN, C, Reply<OVEN>>(),
             ),
         ),
-        g::seq(
+    );
+    let orders = base_orders(
+        (
+            preparation::<BASE_FILE_A, A, 0, 9, 10>(),
+            g::send::<A, BASE_FILE_A, FileResult<0>>(),
+            returns::<A>(),
+        ),
+        (
             preparation::<BASE_FILE_B, B, 1, 11, 12>(),
-            g::par(
-                reply_b,
-                g::seq(returns::<B>(), joint::<BASE_FILE_A, A, 0, 9, 10>()),
-            ),
+            g::send::<B, BASE_FILE_B, FileResult<1>>(),
+            returns::<B>(),
+        ),
+        (
+            dessert,
+            g::send::<C, BASE_FILE_C, FileResult<2>>(),
+            g::send::<C, RACK, Returned<OVEN>>(),
         ),
     );
     let terminals = g::par(
-        g::seq(private_io::<A_VM, A_IO>(), g::send::<A_VM, A_IO, Exit>()),
-        g::seq(private_io::<B_VM, B_IO>(), g::send::<B_VM, B_IO, Exit>()),
+        g::par(
+            g::seq(private_io::<A_VM, A_IO>(), g::send::<A_VM, A_IO, Exit>()),
+            g::seq(private_io::<B_VM, B_IO>(), g::send::<B_VM, B_IO, Exit>()),
+        ),
+        g::seq(private_io::<C_VM, C_IO>(), g::send::<C_VM, C_IO, Exit>()),
     );
     let files = g::par(
-        g::seq(
-            file_metadata::<BASE_FILE_A, BASE_DATA_A>().roll(),
-            g::send::<BASE_FILE_A, BASE_DATA_A, FileExit>(),
+        g::par(
+            g::seq(
+                file_metadata::<BASE_FILE_A, BASE_DATA_A>().roll(),
+                g::send::<BASE_FILE_A, BASE_DATA_A, FileExit>(),
+            ),
+            g::seq(
+                file_metadata::<BASE_FILE_B, BASE_DATA_B>().roll(),
+                g::send::<BASE_FILE_B, BASE_DATA_B, FileExit>(),
+            ),
         ),
         g::seq(
-            file_metadata::<BASE_FILE_B, BASE_DATA_B>().roll(),
-            g::send::<BASE_FILE_B, BASE_DATA_B, FileExit>(),
+            file_metadata::<BASE_FILE_C, BASE_DATA_C>().roll(),
+            g::send::<BASE_FILE_C, BASE_DATA_C, FileExit>(),
         ),
     );
-    g::seq(base_files(), g::par(orders, g::par(files, terminals)))
+    let mounts = g::par(
+        base_files(),
+        g::send::<BASE_DATA_C, RACK, Loan<BASE_FILE_C>>(),
+    );
+    g::seq(mounts, g::par(orders, g::par(files, terminals)))
 }
 
 async fn chef_shell<'r, const VM: u8, const FILE: u8, const OP: u8>(
@@ -175,24 +201,29 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let p_rack = project::<RACK>(&source);
     let p_a = project::<A>(&source);
     let p_b = project::<B>(&source);
+    let p_c = project::<C>(&source);
     let p_oven = project::<OVEN>(&source);
     let p_stove = project::<STOVE>(&source);
     let p_data_a = project::<BASE_DATA_A>(&source);
     let p_data_b = project::<BASE_DATA_B>(&source);
+    let p_data_c = project::<BASE_DATA_C>(&source);
     let p_file_a = project::<BASE_FILE_A>(&source);
     let p_file_b = project::<BASE_FILE_B>(&source);
+    let p_file_c = project::<BASE_FILE_C>(&source);
     let p_vm_a = project::<A_VM>(&source);
     let p_vm_b = project::<B_VM>(&source);
+    let p_vm_c = project::<C_VM>(&source);
     let p_io_a = project::<A_IO>(&source);
     let p_io_b = project::<B_IO>(&source);
+    let p_io_c = project::<C_IO>(&source);
     let projection = json!({
         "type":"compiled_projection","format_version":1,"task":"12M","session":SESSION,
-        "roles":{"RACK":RACK,"CHEF_A":A,"CHEF_B":B,"OVEN":OVEN,"STOVE":STOVE,"BASE_DATA_A":BASE_DATA_A,"BASE_DATA_B":BASE_DATA_B,"BASE_FILE_A":BASE_FILE_A,"BASE_FILE_B":BASE_FILE_B,"A_VM":A_VM,"B_VM":B_VM,"A_IO":A_IO,"B_IO":B_IO},
+        "roles":{"RACK":RACK,"CHEF_A":A,"CHEF_B":B,"CHEF_C":C,"OVEN":OVEN,"STOVE":STOVE,"BASE_DATA_A":BASE_DATA_A,"BASE_DATA_B":BASE_DATA_B,"BASE_FILE_A":BASE_FILE_A,"BASE_FILE_B":BASE_FILE_B,"A_VM":A_VM,"B_VM":B_VM,"A_IO":A_IO,"B_IO":B_IO,"BASE_DATA_C":BASE_DATA_C,"BASE_FILE_C":BASE_FILE_C,"C_VM":C_VM,"C_IO":C_IO},
         "labels":{"BaseIntentA":Submission::<0>::LOGICAL_LABEL,"BaseIntentB":Submission::<1>::LOGICAL_LABEL,"BaseResultA":FileResult::<0>::LOGICAL_LABEL,"BaseResultB":FileResult::<1>::LOGICAL_LABEL,
         "OvenRequestA":Work::<9,0>::LOGICAL_LABEL,"StoveRequestA":Work::<10,0>::LOGICAL_LABEL,
         "OvenRequestB":Work::<11,1>::LOGICAL_LABEL,"StoveRequestB":Work::<12,1>::LOGICAL_LABEL,
-        "OvenReply":Reply::<OVEN>::LOGICAL_LABEL,"StoveReply":Reply::<STOVE>::LOGICAL_LABEL},
-        "programs":[rows(&p_rack),rows(&p_a),rows(&p_b),rows(&p_oven),rows(&p_stove),rows(&p_data_a),rows(&p_data_b),rows(&p_file_a),rows(&p_file_b),rows(&p_vm_a),rows(&p_vm_b),rows(&p_io_a),rows(&p_io_b)]
+        "BaseIntentC":Submission::<2>::LOGICAL_LABEL,"BaseResultC":FileResult::<2>::LOGICAL_LABEL,"OvenRequestC":Work::<13,2>::LOGICAL_LABEL,"OvenReply":Reply::<OVEN>::LOGICAL_LABEL,"StoveReply":Reply::<STOVE>::LOGICAL_LABEL},
+        "programs":[rows(&p_rack),rows(&p_a),rows(&p_b),rows(&p_oven),rows(&p_stove),rows(&p_data_a),rows(&p_data_b),rows(&p_file_a),rows(&p_file_b),rows(&p_vm_a),rows(&p_vm_b),rows(&p_io_a),rows(&p_io_b),rows(&p_c),rows(&p_data_c),rows(&p_file_c),rows(&p_vm_c),rows(&p_io_c)]
     });
     if path == "--projection" {
         println!("{projection}");
@@ -200,13 +231,14 @@ pub async fn run(path: &str) -> ShellResult<()> {
     }
     let module = std::fs::read(path)?;
     let id = SessionId::new(SESSION);
-    let (mut connection, mut io, [terminal_a, terminal_b]) = Bus::open(
-        [imp::CHEFS[0], imp::CHEFS[1]],
+    let (mut connection, mut io, [terminal_a, terminal_b, terminal_c]) = Bus::open(
+        imp::CHEFS,
         [
             (id, OVEN),
             (id, STOVE),
             (id, BASE_FILE_A),
             (id, BASE_FILE_B),
+            (id, BASE_FILE_C),
         ],
     );
     let (bus, effects) = connection.split();
@@ -222,26 +254,35 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut rack = rv.enter(id, &p_rack)?;
             let mut a = rv.enter(id, &p_a)?;
             let mut b = rv.enter(id, &p_b)?;
+            let mut c = rv.enter(id, &p_c)?;
             let mut oven = rv.enter(id, &p_oven)?;
             let mut stove = rv.enter(id, &p_stove)?;
             let mut data_a = rv.enter(id, &p_data_a)?;
             let mut data_b = rv.enter(id, &p_data_b)?;
+            let mut data_c = rv.enter(id, &p_data_c)?;
             let file_a = rv.enter(id, &p_file_a)?;
             let file_b = rv.enter(id, &p_file_b)?;
+            let file_c = rv.enter(id, &p_file_c)?;
             let vm_a = rv.enter(id, &p_vm_a)?;
             let vm_b = rv.enter(id, &p_vm_b)?;
+            let vm_c = rv.enter(id, &p_vm_c)?;
             let mut io_a = rv.enter(id, &p_io_a)?;
             let mut io_b = rv.enter(id, &p_io_b)?;
+            let mut io_c = rv.enter(id, &p_io_c)?;
             async {
                 file_metadata::run(&mut data_a, file_a, [FILES[0]]).await?;
             };
             async {
                 file_metadata::run(&mut data_b, file_b, [FILES[0]]).await?;
             };
-            let (file_a, file_b) = async {
-                let [mut a, mut b] = rack.par()?;
+            async {
+                file_metadata::run(&mut data_c, file_c, [FILES[0]]).await?;
+            };
+            let (file_a, file_b, file_c) = async {
+                let [mut a, mut b, mut c] = rack.par()?;
                 async { Ok::<_, ShellError>(a.recv::<Loan<BASE_FILE_A>>().await?) };
                 async { Ok::<_, ShellError>(b.recv::<Loan<BASE_FILE_B>>().await?) };
+                async { Ok::<_, ShellError>(c.recv::<Loan<BASE_FILE_C>>().await?) };
             }
             .await?;
             let objects = [FILES[0]];
@@ -258,7 +299,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 chef_shell::<B_VM, BASE_FILE_B, 1>(&module, vm_b, file_b).await?;
             };
             async {
-                for _ in 0..2 {
+                private_io::run(&mut io_c, PrivateFs::new(terminal_c, bus, &objects)).await?;
+            };
+            async {
+                chef_shell::<C_VM, BASE_FILE_C, 2>(&module, vm_c, file_c).await?;
+            };
+            async {
+                for _ in 0..3 {
                     let label = rack.offer().await?.label();
                     match label {
                         9 | 10 => {
@@ -287,6 +334,11 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             }
                             .await?;
                         }
+                        13 => {
+                            rack.send::<Grant<OVEN, 13>>(oven).await?;
+                            oven = rack.recv::<Returned<OVEN>>().await?;
+                            continue;
+                        }
                         _ => return Err(ShellError::message("unexpected appliance grant")),
                     }
                     (oven, stove) = async {
@@ -304,6 +356,50 @@ pub async fn run(path: &str) -> ShellResult<()> {
             async {
                 chef::<B, 11, 12>(&mut b, &effects).await?;
             };
+            async {
+                let admitted = c.recv::<Submission<2>>().await?;
+                let mut oven = c.recv::<Grant<OVEN, 13>>().await?;
+                let order = async {
+                    async {
+                        c.send::<Work<13, 2>>(&admitted).await?;
+                    };
+                    Ok::<_, ShellError>(oven.recv::<Work<13, 2>>().await?)
+                }
+                .await?;
+                if imp::decode(order.as_bytes())? != admitted.value() {
+                    return Err(ShellError::message(
+                        "oven request differs from the submitted dessert",
+                    ));
+                }
+                let actual = effects.apply(order).await?;
+                imp::completed(
+                    "prepare_base_dish",
+                    imp::CHEFS[2],
+                    &admitted.value(),
+                    &actual,
+                )?;
+                let reply = imp::encode(&actual)?;
+                async {
+                    async {
+                        oven.send::<Reply<OVEN>>(&reply.as_slice()).await?;
+                    };
+                    if c.recv::<Reply<OVEN>>().await? != reply.as_slice() {
+                        return Err(ShellError::message(
+                            "oven returned a different dessert result",
+                        ));
+                    }
+                    Ok::<(), ShellError>(())
+                }
+                .await?;
+                let [mut file, mut give_back] = c.par()?;
+                async {
+                    file.send::<FileResult<2>>(&reply.as_slice()).await?;
+                };
+                async {
+                    give_back.send::<Returned<OVEN>>(oven).await?;
+                };
+                Ok::<(), ShellError>(())
+            };
             Ok::<(), ShellError>(())
         },
         io.run(bus),
@@ -313,7 +409,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
     io.finish(
         bus,
         result,
-        Some("12M: two base dishes using both appliances"),
+        Some("12M: three base dishes using their assigned appliances"),
     )
     .await
 }

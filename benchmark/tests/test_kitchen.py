@@ -58,6 +58,18 @@ class KitchenWorld(unittest.IsolatedAsyncioTestCase):
                         self.assertFalse(result.success, (task, chef, dish))
                 self.assertFalse(sim.progress['base_prepared'][chef])
 
+    async def test_new_kitchen_orders_supply_the_latest_completed_materials(self):
+        for chef in range(3):
+            sim, registry = self.world('12M', 'KitchenAdvancedSim')
+            ingredient = 3 + (chef + 1) % 3
+            for operation in (chef, ingredient, chef, ingredient):
+                self.assertTrue((await self.operation(registry, operation)).success)
+            combined = await self.operation(registry, 6 + chef)
+            self.assertTrue(combined.success)
+            self.assertEqual((combined.data['base_event'], combined.data['ingredient_event']), (2, 3))
+            self.assertEqual(len(sim.events), 5)
+            self.assertEqual(sim.violations, [])
+
     async def test_ingredient_is_bound_to_its_producer_and_recipient(self):
         for task, name in WORLD_TYPES:
             sim, registry = self.world(task, name)

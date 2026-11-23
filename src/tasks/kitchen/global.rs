@@ -104,72 +104,28 @@ pub const FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 3] =
     object(b"service/prepare_ingredient", 5),
     object(b"service/combine_dish", 6),
 ];
-pub fn source() -> impl Projectable {
-    let head_a = g::seq(
-        g::send::<BASE_FILE_A, A, BaseIntentA>(),
-        g::seq(
-            g::par(
-                g::send::<COOKING, A, OvenLoanA>(),
-                g::send::<COOKING, A, StoveLoanA>(),
-            ),
-            g::seq(
-                g::par(
-                    g::send::<OVEN, A, OvenRequestA>(),
-                    g::send::<STOVE, A, StoveRequestA>(),
-                ),
-                g::par(
-                    g::send::<A, OVEN, OvenResultA>(),
-                    g::send::<A, STOVE, StoveResultA>(),
-                ),
-            ),
-        ),
-    );
-    let reply_a = g::send::<A, BASE_FILE_A, BaseResultA>();
-    let returns_a = g::par(
-        g::send::<A, COOKING, ReturnOvenA>(),
-        g::send::<A, COOKING, ReturnStoveA>(),
-    );
+pub(super) fn base_orders(
+    (head_a, reply_a, returns_a): (
+        impl Projectable + Copy,
+        impl Projectable + Copy,
+        impl Projectable + Copy,
+    ),
+    (head_b, reply_b, returns_b): (
+        impl Projectable + Copy,
+        impl Projectable + Copy,
+        impl Projectable + Copy,
+    ),
+    (head_c, reply_c, returns_c): (
+        impl Projectable + Copy,
+        impl Projectable + Copy,
+        impl Projectable + Copy,
+    ),
+) -> impl Projectable {
     let last_a = g::seq(head_a, g::par(reply_a, returns_a));
-    let head_b = g::seq(
-        g::send::<BASE_FILE_B, B, BaseIntentB>(),
-        g::seq(
-            g::par(
-                g::send::<COOKING, B, OvenLoanB>(),
-                g::send::<COOKING, B, StoveLoanB>(),
-            ),
-            g::seq(
-                g::par(
-                    g::send::<OVEN, B, OvenRequestB>(),
-                    g::send::<STOVE, B, StoveRequestB>(),
-                ),
-                g::par(
-                    g::send::<B, OVEN, OvenResultB>(),
-                    g::send::<B, STOVE, StoveResultB>(),
-                ),
-            ),
-        ),
-    );
-    let reply_b = g::send::<B, BASE_FILE_B, BaseResultB>();
-    let returns_b = g::par(
-        g::send::<B, COOKING, ReturnOvenB>(),
-        g::send::<B, COOKING, ReturnStoveB>(),
-    );
     let last_b = g::seq(head_b, g::par(reply_b, returns_b));
-    let head_c = g::seq(
-        g::send::<BASE_FILE_C, C, BaseIntentC>(),
-        g::seq(
-            g::send::<COOKING, C, OvenLoanC>(),
-            g::seq(
-                g::send::<OVEN, C, OvenRequestC>(),
-                g::send::<C, OVEN, OvenResultC>(),
-            ),
-        ),
-    );
-    let reply_c = g::send::<C, BASE_FILE_C, BaseResultC>();
-    let returns_c = g::send::<C, COOKING, ReturnOvenC>();
     let last_c = g::seq(head_c, g::par(reply_c, returns_c));
     // Replies can remain unread while returned equipment serves another chef.
-    let equipment = g::route(
+    g::route(
         g::seq(
             head_a,
             g::par(
@@ -211,6 +167,74 @@ pub fn source() -> impl Projectable {
                 ),
             ),
         ),
+    )
+}
+
+pub fn source() -> impl Projectable {
+    let head_a = g::seq(
+        g::send::<BASE_FILE_A, A, BaseIntentA>(),
+        g::seq(
+            g::par(
+                g::send::<COOKING, A, OvenLoanA>(),
+                g::send::<COOKING, A, StoveLoanA>(),
+            ),
+            g::seq(
+                g::par(
+                    g::send::<OVEN, A, OvenRequestA>(),
+                    g::send::<STOVE, A, StoveRequestA>(),
+                ),
+                g::par(
+                    g::send::<A, OVEN, OvenResultA>(),
+                    g::send::<A, STOVE, StoveResultA>(),
+                ),
+            ),
+        ),
+    );
+    let reply_a = g::send::<A, BASE_FILE_A, BaseResultA>();
+    let returns_a = g::par(
+        g::send::<A, COOKING, ReturnOvenA>(),
+        g::send::<A, COOKING, ReturnStoveA>(),
+    );
+    let head_b = g::seq(
+        g::send::<BASE_FILE_B, B, BaseIntentB>(),
+        g::seq(
+            g::par(
+                g::send::<COOKING, B, OvenLoanB>(),
+                g::send::<COOKING, B, StoveLoanB>(),
+            ),
+            g::seq(
+                g::par(
+                    g::send::<OVEN, B, OvenRequestB>(),
+                    g::send::<STOVE, B, StoveRequestB>(),
+                ),
+                g::par(
+                    g::send::<B, OVEN, OvenResultB>(),
+                    g::send::<B, STOVE, StoveResultB>(),
+                ),
+            ),
+        ),
+    );
+    let reply_b = g::send::<B, BASE_FILE_B, BaseResultB>();
+    let returns_b = g::par(
+        g::send::<B, COOKING, ReturnOvenB>(),
+        g::send::<B, COOKING, ReturnStoveB>(),
+    );
+    let head_c = g::seq(
+        g::send::<BASE_FILE_C, C, BaseIntentC>(),
+        g::seq(
+            g::send::<COOKING, C, OvenLoanC>(),
+            g::seq(
+                g::send::<OVEN, C, OvenRequestC>(),
+                g::send::<C, OVEN, OvenResultC>(),
+            ),
+        ),
+    );
+    let reply_c = g::send::<C, BASE_FILE_C, BaseResultC>();
+    let returns_c = g::send::<C, COOKING, ReturnOvenC>();
+    let equipment = base_orders(
+        (head_a, reply_a, returns_a),
+        (head_b, reply_b, returns_b),
+        (head_c, reply_c, returns_c),
     );
     let ingredients = g::par(
         g::seq(
