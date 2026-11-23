@@ -106,9 +106,14 @@ participant and specified no seating priority. All three chose to think
 once. A began eating before B started thinking, and the meals ran in A, C, B
 order. The simulator scored completion with zero violations. The audit
 matched all six effects and six fork returns and checked 1,574 EPF records.
-The trial took 24.23 seconds and used 258,545 inclusive tokens. The replay
-results, individual prompts, raw events and offline audit are under
-`output/verification/9e-actions-20261119/{final,live-choice-9e,live-choice-audit.json}`.
+The trial took 24.23 seconds and used 258,545 inclusive tokens. Under
+`output/verification/9e-actions-20261119/`, `final/upstream-actions/` holds
+the 90 original orders. The additional `abBacCaA` execution is in
+`typed-attempt/evidence/three-diner-orders/reconsider/`; its audit identifies
+the event journal by SHA-256
+`6d89b5dbc45932f07cd8a2e3f545c5215e76c2b383c55d47915116ea50132d40`.
+The live agents' prompts and journal are in `live-choice-9e/`, with the
+offline verdict in `live-choice-audit.json`.
 
 The November 19 five- and seven-diner globals allowed each participant to think again
 from the same shell. In the adversarial Wasm runs every diner corrected a
