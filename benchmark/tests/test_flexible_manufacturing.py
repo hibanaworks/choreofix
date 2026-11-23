@@ -47,6 +47,43 @@ class FlexibleManufacturing(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(self.world.violations, [])
                 self.assertEqual(self.world.progress["raw_material"], 0)
 
+    async def test_second_job_before_inspection_and_rework_with_new_stock(self):
+        for lead, depth in itertools.product("ABCD", range(3)):
+            with self.subTest(lead=lead, depth=depth):
+                self.setUp()
+                self.world.set_scenario_depth(depth)
+                repairs = 0
+                for worker in (lead, *(w for w in "ABCD" if w != lead)):
+                    parts = {}
+                    for job in (1, 2):
+                        if self.world.progress["raw_material"] == 0:
+                            self.assertTrue((await self.replenish()).success)
+                        route = {"station": f"STATION_{1 + 'ABCD'.index(worker)}"} if job == 1 else {}
+                        part = await self.make(worker, job, **route)
+                        self.assertTrue(part.success)
+                        parts[job] = part.data
+                    for job in (1, 2):
+                        inspection = await self.inspect(worker, job)
+                        self.assertEqual(inspection.data["part"], parts[job]["receipt"])
+                        while not inspection.success:
+                            self.assertEqual(inspection.data["status"], "failed_inspection")
+                            repairs += 1
+                            self.assertLessEqual(repairs, depth)
+                            if self.world.progress["raw_material"] == 0:
+                                self.assertTrue((await self.replenish()).success)
+                            replacement = await self.make(worker, job, station=parts[job]["station"])
+                            self.assertTrue(replacement.success)
+                            self.assertNotEqual(replacement.data["receipt"], parts[job]["receipt"])
+                            parts[job] = replacement.data
+                            inspection = await self.inspect(worker, job)
+                            self.assertEqual(inspection.data["part"], replacement.data["receipt"])
+                    batch = await self.pack(worker)
+                    self.assertCountEqual((p["part"] for p in batch.data["goods"]),
+                                          (p["receipt"] for p in parts.values()))
+                self.assertEqual(repairs, depth)
+                self.assertTrue(self.world.is_complete())
+                self.assertEqual(self.world.violations, [])
+
     async def test_early_pack_keeps_its_violation_and_new_part_invalidates_batch(self):
         self.assertFalse((await self.inspect("B")).success)
         self.assertEqual((await self.pack("B")).data["goods"], [])
