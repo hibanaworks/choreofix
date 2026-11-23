@@ -11,8 +11,9 @@ async fn main() -> shell::ShellResult<()> {
             Ok(())
         }
         [path, task] if task == "12E" => kitchen::run_stdio(&std::fs::read(path)?).await,
+        [path, task] if task == "12M" => kitchen::medium::run(path).await,
         _ => Err(shell::ShellError::message(
-            "usage: kitchen-wasi GUEST.wasm 12E | --projection 12E",
+            "usage: kitchen-wasi GUEST.wasm|--projection 12E|12M",
         )),
     }
 }

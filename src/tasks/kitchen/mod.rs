@@ -1,7 +1,9 @@
 //! Direct operation-file Endpoints and actual equipment/material flows.
+mod equipment;
 pub mod global;
 pub(crate) mod imp;
 pub mod localside;
+pub mod medium;
 #[cfg(test)]
 mod tests;
 use crate::shell::{ShellError, ShellResult};

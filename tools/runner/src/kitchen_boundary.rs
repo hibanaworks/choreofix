@@ -330,3 +330,173 @@ async fn all_equipment_and_recipe_input_orders_use_actual_wasm() -> Result<()> {
     )?;
     Ok(())
 }
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the 12M executable, wash guest and common simulator"]
+async fn two_appliance_dishes_finish_in_either_shell_order() -> Result<()> {
+    use crate::journal::{
+        Evidence,
+        ReceiptTime::{ReceivedBefore, SentAfter},
+    };
+    use std::collections::BTreeSet;
+    std::env::set_current_dir(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()?,
+    )?;
+    let binary = PathBuf::from(
+        std::env::var_os("CHOREOFIX_KITCHEN_WASI_BINARY").ok_or("kitchen executable")?,
+    )
+    .canonicalize()?;
+    let receipt = PathBuf::from(
+        std::env::var_os("CHOREOFIX_KITCHEN_BUILD_RECEIPT").ok_or("kitchen receipt")?,
+    );
+    let module = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
+    let directory = PathBuf::from(
+        std::env::var_os("CHOREOFIX_EVIDENCE_ROOT").ok_or("evidence root")?,
+    )
+    .join(format!(
+        "12m-paired-{}",
+        SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+    ));
+    fs::create_dir_all(&directory)?;
+    archive_build_receipt(&binary, &receipt, &directory)?;
+    for (case, order) in [
+        ("A-first", [0, 1]),
+        ("B-first", [1, 0]),
+        ("simultaneous", [0, 1]),
+    ] {
+        let output = directory.join(case);
+        fs::create_dir(&output)?;
+        let projection = crate::projection::archive(&binary, &output, "12M")?;
+        save(
+            &output.join("case.json"),
+            &json!({"task":"12M","shell_writes":case,"depth":0,
+            "runtime_binary_sha256":digest(&binary)?,"compiled_projection_sha256":digest(&output.join("projection.json"))?,
+            "guest_wasm_sha256":digest(module)?,"harness_binary_sha256":digest(&std::env::current_exe()?)?,
+            "build_receipt_sha256":digest(&directory.join("build-receipt.json"))?,"model_calls":0,"scored_benchmark":false}),
+        )?;
+        let events = output.join("events.jsonl");
+        let trace = Trace::create(&events)?;
+        let (world, fixture) = oracle::Simulator::new("12M", 0, 0.01, trace.clone(), &[])?;
+        let (guest, runtime) = process::guest(&binary, module, &["12M"], &output, trace, world)?;
+        let (answers,outcome) = hibana_runtime::race(async {
+            async {
+                for chef in order {
+                    let wrong = guest.command(CHEFS[chef],r#"echo '{"dish":"wrong"}' > /service/prepare_base_dish"#.into()).await?;
+                    assert!(wrong["stdout"].as_str().is_some_and(|out|out.contains("(os error 28)")), "{wrong}");
+                }
+                if case == "simultaneous" {
+                    async {
+                        async { write(&guest,0,"prepare_base_dish","").await?; };
+                        async { write(&guest,1,"prepare_base_dish","").await?; };
+                        Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
+                    }.await?;
+                } else {
+                    for chef in order {
+                        write(&guest,chef,"prepare_base_dish","").await?;
+                    }
+                }
+                // The first chef deliberately leaves their result unread until the other dish is ready.
+                let second = read(&guest,order[1],"prepare_base_dish").await?;
+                let first = read(&guest,order[0],"prepare_base_dish").await?;
+                for chef in order {
+                    let args = arguments(chef,"prepare_base_dish");
+                    let duplicate = guest.command(CHEFS[chef],format!("printf '%s' '{args}' | dd of=/service/prepare_base_dish oflag=nonblock")).await?;
+                    assert!(duplicate["stdout"].as_str().is_some_and(|out|out.contains("(os error 2)")), "{duplicate}");
+                    assert_eq!(guest.command(CHEFS[chef],"exit 0".into()).await?["exit_status"],0);
+                }
+                Ok::<_, Box<dyn std::error::Error+Send+Sync>>([first,second])
+            };
+            async { runtime.await };
+        },hibana_runtime::host::deadline(Duration::from_secs(45))).await?;
+        save(&output.join("runtime-result.json"), &outcome)?;
+        assert_eq!(outcome["runtime_exit_code"], 0);
+        assert_eq!(outcome["backend_errors"], json!([]));
+        assert_eq!(
+            outcome["protocol"],
+            json!({"type":"run_result","status":"complete","scope":"12M: two base dishes using both appliances"})
+        );
+        assert_eq!(outcome["score"]["complete"], false);
+        let evidence = Evidence::open(&events)?;
+        let (epf, labels) = crate::projection::audit(&projection, &evidence.rows)?;
+        let shells = fixture["fixtures"]
+            .as_array()
+            .ok_or("simulator chefs")?
+            .iter()
+            .filter(|p| p["agent"] == CHEFS[0] || p["agent"] == CHEFS[1])
+            .cloned()
+            .collect::<Vec<_>>();
+        let journal =
+            crate::journal::from_receipts(&evidence.rows, (&projection, labels), &shells, &epf)?;
+
+        let mut used = BTreeSet::new();
+        let calls = journal.issued_calls();
+        assert_eq!(calls.len(), 2);
+        let effect_order = calls.iter().map(|call| call.agent).collect::<Vec<_>>();
+        assert!(effect_order == [CHEFS[0], CHEFS[1]] || effect_order == [CHEFS[1], CHEFS[0]]);
+        if case != "simultaneous" {
+            assert_eq!(effect_order, order.map(|i| CHEFS[i]));
+        }
+        for (rank, call) in calls.iter().enumerate() {
+            let reader = order
+                .iter()
+                .position(|&i| CHEFS[i] == call.agent)
+                .ok_or("unknown cooking participant")?;
+            let chef = order[reader];
+            let cook = journal.role(CHEFS[chef])?;
+            let letter = ["A", "B"][chef];
+            let file = journal.role(&format!("BASE_FILE_{letter}"))?;
+            let args = arguments(chef, "prepare_base_dish");
+            assert_eq!(
+                (call.agent, call.tool, call.arguments),
+                (CHEFS[chef], "prepare_base_dish", &args)
+            );
+            assert_eq!(answers[reader], *call.result.1);
+            let score = &journal.scored_events[rank];
+            assert_eq!(
+                (&score["agent"], &score["args"], &score["result"]),
+                (&json!(call.agent), &args, &answers[reader]["data"])
+            );
+            assert_eq!(score["success"], true);
+            let label =
+                |key: &str| crate::projection::named_id(&projection["compiled"]["labels"], key);
+            ReceivedBefore(call.emitted).check_only(
+                journal.edge(file, cook, label(&format!("BaseIntent{letter}"))?),
+                &mut used,
+                &args,
+            )?;
+            for (role, request, reply) in [
+                ("OVEN", "OvenRequest", "OvenReply"),
+                ("STOVE", "StoveRequest", "StoveReply"),
+            ] {
+                let device = journal.role(role)?;
+                ReceivedBefore(call.emitted).check_only(
+                    journal.edge(cook, device, label(&format!("{request}{letter}"))?),
+                    &mut used,
+                    &args,
+                )?;
+                SentAfter(call.result.0).check_remaining(
+                    journal.edge(device, cook, label(reply)?),
+                    &mut used,
+                    call.result.1,
+                )?;
+            }
+            SentAfter(call.result.0).check_only(
+                journal.edge(cook, file, label(&format!("BaseResult{letter}"))?),
+                &mut used,
+                call.result.1,
+            )?;
+        }
+        assert_eq!(used.len(), 12);
+        save(
+            &output.join("checked.json"),
+            &json!({"task":"12M","scope":"paired base dishes","effect_order":effect_order,
+            "matched_effects":calls.len(),"matched_request_and_result_frames":used,"captured_records":epf["captured_records"],
+            "shell_results":answers,"common_score_violations":outcome["score"]["violations"],"events_sha256":evidence.events_hash,
+            "scored_comparison":false,"task_qualified":false}),
+        )?;
+    }
+    Ok(())
+}

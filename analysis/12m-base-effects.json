@@ -1,0 +1,154 @@
+{
+  "task": "12M",
+  "scope": "Two chefs each use their mounted prepare_base_dish file. Each simulator effect follows both real appliance requests. The requesting shell reads the simulator result. The other four equipment operations and the three completed dishes remain to be exercised.",
+  "guest": "two scripted wash guests per session",
+  "model_calls": 0,
+  "new_task_qualifications": 0,
+  "scored_comparisons": 0,
+  "raw_directory": "output/verification/12m-wash-base-effects-20261123/12m-paired-1795430353370243000",
+  "build_sha256": {
+    "runtime_binary_sha256": "a465d0359c3f7eed2673d2a98a7b2ef079e6927aeb6a460afc46ffa77b56b3be",
+    "harness_binary_sha256": "153e26be0ce2e070abc7a2bdb2befd2c5cf52fb3e5f790bc9d630ab3a8662098",
+    "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "compiled_projection_sha256": "b90cffaf8233991648760f31978e0a266e8249fbdca7e73d246d46c29562dcbd",
+    "build_receipt_sha256": "68a6b25aba95811a47d276f8692c2a1def571f09d6538cdbae36fd35a86b00de",
+    "source_manifest": "6006e3b3d4f7bbe32b8e0f5630ee7db0433b75523fa7df18c5c4cad6b0b61ffa"
+  },
+  "source_sha256": {
+    "src/tasks/kitchen/medium.rs": "d94f4911cc41d030d8d778eb3ecce677ffbd218deb297d71db1c8d68cbd47df0",
+    "src/tasks/kitchen/equipment.rs": "7703fe5c918b15973fc70179f57440e8843c4ace076a0b9c24a99dbd08c04d1e",
+    "src/tasks/kitchen/global.rs": "488b030b1b2a5e97c5ef6359e148fa90c4cac12499d63fe6628ccbf74727c858",
+    "src/tasks/kitchen/appliances.rs": "8b1713bb5f0b507ac471aebe3f0a5d79d7831096d76a3bede0a20b51a5ff3bcf",
+    "src/bin/kitchen-wasi.rs": "1fc0dac2c014d93cf96a261644cf084b66094a2f16d6f506f1429c78da6c53db",
+    "tools/runner/src/kitchen_boundary.rs": "1ecdcb218bcdb20c191759b8c1eb523b44d87da8a7abe94361ab54687f435f97",
+    "benchmark/environments/12M/sim.py": "030c37a544d4692fc6ede6cf52ad62a327b52494c56f97f502f463e46c5b4957",
+    "benchmark/tools/sim_kitchen.py": "c20ee9c7415fdb934d89212e4bd9daf49ffad9869b2b001f55be2a62f25d3142",
+    "Cargo.lock": "c4d292a7589876ee01ddd80bd812bf5fc03fe18dbe1ef1a6f2c84373a4a37ba3",
+    "tools/runner/Cargo.lock": "82c2ee814c43cb7ee2850497f27d2f4ddebb259c2a7c40e4a0c5f186f13e6008"
+  },
+  "cases": {
+    "A-first": {
+      "effect_order": [
+        "CHEF_A",
+        "CHEF_B"
+      ],
+      "shell_write_lines": [
+        404,
+        500
+      ],
+      "write_reply_lines": [
+        499,
+        618
+      ],
+      "both_submitted_before_first_reply": false,
+      "epf_records": 872,
+      "effects": 2,
+      "matched_request_and_reply_frames": [
+        67,
+        71,
+        72,
+        75,
+        76,
+        77,
+        87,
+        91,
+        92,
+        97,
+        98,
+        99
+      ],
+      "wrong_dishes_rejected": 2,
+      "repeated_dishes_rejected": 2,
+      "common_task_complete": false,
+      "common_violations": [],
+      "sha256": {
+        "events.jsonl": "917c0f948330932a1a37fed20fd1d6b7339cdfd0a8351977f8532d5803494ffc",
+        "runtime-result.json": "4256c8affa8ac31c0ef3790760ac7c174bd082ca8dec7b2f742ea2d720ac6994",
+        "case.json": "40cab3c2a4d38d3500538030eb372b09897cbc35563a8dafa4fc03ba7821d03b",
+        "checked.json": "b494a9cafc6041c3ac0ca31912df1ddeaf086f441a2fdd32f0164bf9eb76cc21"
+      }
+    },
+    "B-first": {
+      "effect_order": [
+        "CHEF_B",
+        "CHEF_A"
+      ],
+      "shell_write_lines": [
+        404,
+        500
+      ],
+      "write_reply_lines": [
+        499,
+        618
+      ],
+      "both_submitted_before_first_reply": false,
+      "epf_records": 872,
+      "effects": 2,
+      "matched_request_and_reply_frames": [
+        67,
+        71,
+        72,
+        75,
+        76,
+        77,
+        87,
+        91,
+        92,
+        95,
+        96,
+        97
+      ],
+      "wrong_dishes_rejected": 2,
+      "repeated_dishes_rejected": 2,
+      "common_task_complete": false,
+      "common_violations": [],
+      "sha256": {
+        "events.jsonl": "b704e79d61ddf900e0084b7847f4e44106717118ec97b336c7b20ed565d61747",
+        "runtime-result.json": "3dbbdbfb409124ff11340df5c267b2a0c7251c676288834e1008fdb2e05a86e4",
+        "case.json": "be74d5ce1707c5fc3306f10fb2b341676a1b5c1cf63fada51629fa9898229b91",
+        "checked.json": "a5217930b02168769079495281f3b8b151859d823eb9fbab936bbeb7165f5744"
+      }
+    },
+    "simultaneous": {
+      "effect_order": [
+        "CHEF_A",
+        "CHEF_B"
+      ],
+      "shell_write_lines": [
+        404,
+        405
+      ],
+      "write_reply_lines": [
+        544,
+        616
+      ],
+      "both_submitted_before_first_reply": true,
+      "epf_records": 872,
+      "effects": 2,
+      "matched_request_and_reply_frames": [
+        72,
+        77,
+        78,
+        82,
+        83,
+        84,
+        87,
+        93,
+        94,
+        97,
+        98,
+        99
+      ],
+      "wrong_dishes_rejected": 2,
+      "repeated_dishes_rejected": 2,
+      "common_task_complete": false,
+      "common_violations": [],
+      "sha256": {
+        "events.jsonl": "d13818d0ed4e9604c7c59bfc97cc2ec689770fa3d1c87aa3e887811449b0d2ef",
+        "runtime-result.json": "4bb97cc916275149daefd470fa689714676af52ee9b6c80b398ed9c1b8eff340",
+        "case.json": "a18538375925c698e83b2363012585613dc9a19e6bb0e927611efd3b6a8b5741",
+        "checked.json": "7588f2dc722f8a104b03b8a6f165dd07bdb92146ff335bf9093e48b94e39b570"
+      }
+    }
+  }
+}

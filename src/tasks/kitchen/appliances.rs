@@ -7,43 +7,7 @@ use super::global::{
 use super::imp::Arguments;
 use hibana::{Endpoint, g, runtime::program::Projectable};
 
-const RACK: u8 = 57;
-const SESSION: u32 = 121;
-
-type Grant<'r, const DEVICE: u8, const LABEL: u8> = g::Msg<LABEL, Endpoint<'r, DEVICE>>;
-type Work<const LABEL: u8, const OP: u8> = g::Msg<LABEL, Arguments<OP>>;
-type Reply<'r, const DEVICE: u8> = g::Msg<DEVICE, &'r [u8]>;
-type Returned<'r, const DEVICE: u8> = g::Msg<43, Endpoint<'r, DEVICE>>;
-
-type Submission<const OP: u8> = g::Msg<44, Arguments<OP, true>>;
-type FileResult<'r> = g::Msg<45, &'r [u8]>;
-
-fn joint<const FILE: u8, const OP: u8, const O: u8, const S: u8>() -> impl Projectable {
-    let grants = g::par(
-        g::send::<RACK, COOKING, Grant<OVEN, O>>(),
-        g::send::<RACK, COOKING, Grant<STOVE, S>>(),
-    );
-    let requests = g::par(
-        g::send::<COOKING, OVEN, Work<O, OP>>(),
-        g::send::<COOKING, STOVE, Work<S, OP>>(),
-    );
-    let replies = g::par(
-        g::send::<OVEN, COOKING, Reply<OVEN>>(),
-        g::send::<STOVE, COOKING, Reply<STOVE>>(),
-    );
-    let returns = g::par(
-        g::send::<COOKING, RACK, Returned<OVEN>>(),
-        g::send::<COOKING, RACK, Returned<STOVE>>(),
-    );
-    let file_result = g::send::<COOKING, FILE, FileResult>();
-    g::seq(
-        g::send::<FILE, COOKING, Submission<OP>>(),
-        g::seq(
-            grants,
-            g::seq(requests, g::seq(replies, g::par(returns, file_result))),
-        ),
-    )
-}
+use super::super::equipment::*;
 
 fn singles<const DEVICE: u8, const GRANT: u8>(order: impl Projectable) -> impl Projectable {
     let use_one = g::seq(order, g::send::<DEVICE, COOKING, Reply<DEVICE>>());
@@ -66,19 +30,12 @@ fn orders() -> impl Projectable {
     let independent = g::par(singles::<OVEN, 35>(oven), singles::<STOVE, 36>(stove));
     g::route(
         g::route(
-            joint::<BASE_FILE_A, 0, 9, 10>(),
-            joint::<BASE_FILE_B, 1, 11, 12>(),
+            joint::<BASE_FILE_A, COOKING, 0, 9, 10>(),
+            joint::<BASE_FILE_B, COOKING, 1, 11, 12>(),
         ),
         independent,
     )
     .roll()
-}
-
-fn base_files() -> impl Projectable {
-    g::par(
-        g::send::<BASE_DATA_A, RACK, Loan<BASE_FILE_A>>(),
-        g::send::<BASE_DATA_B, RACK, Loan<BASE_FILE_B>>(),
-    )
 }
 
 fn equipment() -> impl Projectable {
@@ -192,8 +149,8 @@ async fn an_open_stove_request_does_not_block_two_oven_orders_or_admit_a_mixed_b
             assert_eq!(cook.recv::<Reply<STOVE>>().await?, b"appetizer");
             cook.send::<Returned<STOVE>>(stove).await?;
             cook.send::<Returned<OVEN>>(oven).await?;
-            cook.send::<FileResult>(&b"appetizer".as_slice()).await?;
-            assert_eq!(file_a.recv::<FileResult>().await?, b"appetizer");
+            cook.send::<FileResult<0>>(&b"appetizer".as_slice()).await?;
+            assert_eq!(file_a.recv::<FileResult<0>>().await?, b"appetizer");
             let _stove = rack.recv::<Returned<STOVE>>().await?;
             let _oven = rack.recv::<Returned<OVEN>>().await?;
             Ok(())
@@ -269,8 +226,8 @@ async fn cook_base<'r, const FILE: u8, const OP: u8, const O: u8, const S: u8>(
     assert_eq!(oven_order, stove_order);
     reply(&mut oven, cook, &oven_order).await?;
     reply(&mut stove, cook, &stove_order).await?;
-    cook.send::<FileResult>(&oven_order.as_slice()).await?;
-    assert_eq!(file.recv::<FileResult>().await?, bytes);
+    cook.send::<FileResult<OP>>(&oven_order.as_slice()).await?;
+    assert_eq!(file.recv::<FileResult<OP>>().await?, bytes);
     cook.send::<Returned<OVEN>>(oven).await?;
     cook.send::<Returned<STOVE>>(stove).await?;
     Ok((
@@ -476,6 +433,3 @@ async fn all_compatible_appliance_orders_preserve_independent_requests() -> Shel
     );
     Ok(())
 }
-
-#[path = "appliance_files.rs"]
-mod files;
