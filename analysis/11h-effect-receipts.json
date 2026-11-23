@@ -31,6 +31,50 @@
         "package_goods": 4
       },
       "rework": []
+    },
+    {
+      "depth": 2,
+      "run": "output/verification/11h-effect-receipts-20261123/live-depth2",
+      "original_runner_sha256": "6d5e22a618f91b39243f0e69552051e4491ab93d3ea1cec3c0a3e93ce6df9c9f",
+      "auditor_sha256": "6d5e22a618f91b39243f0e69552051e4491ab93d3ea1cec3c0a3e93ce6df9c9f",
+      "guest_binary_sha256": "aaf6b67cffd1271f81428aafd1da2f162d4f5e1ceb5a0a5790bc4e77f4933a31",
+      "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "source_manifest_sha256": "be3f0fefcf017ca94e9ad6c6c2cc1436b7874d00c03dfce350e85c349693726a",
+      "assignment_sha256": "bcba16a1bcee845f037a0d4b01298e1cad2ccd734cb617b23d0eb1315ba13486",
+      "events_sha256": "3354a97ae25de6742be0028c58c5983dbb75b89e9f71c278438218b5bd81f8bb",
+      "audit_sha256": "b73f053159e1967e7dbcee350c0ed0fbcf9766eb8e47c90e17eef267095ec847",
+      "protocol": "passed",
+      "epf_records": 108036,
+      "audited_effects": 36,
+      "completed_participants": 7,
+      "elapsed_seconds": 214.454790417,
+      "inclusive_tokens": 3432055,
+      "score_complete": true,
+      "violations": 0,
+      "tool_calls": {
+        "do_job": 15,
+        "inspect_quality": 10,
+        "replenish_material": 7,
+        "package_goods": 4
+      },
+      "rework": [
+        {
+          "job": "job_d1",
+          "rejected_part": 1,
+          "failed_inspection": 4,
+          "replacement_part": 20,
+          "passed_inspection": 24,
+          "packed_in_receipt": 34
+        },
+        {
+          "job": "job_a1",
+          "rejected_part": 5,
+          "failed_inspection": 6,
+          "replacement_part": 19,
+          "passed_inspection": 23,
+          "packed_in_receipt": 32
+        }
+      ]
     }
   ],
   "scripted_real_wash": {
@@ -113,5 +157,33 @@
     }
   },
   "scored_comparisons": 0,
-  "depth_two_audit": "Pending; run, assignment and original common score are retained in the evidence directory."
+  "record_mutations": {
+    "baseline_case": "two-failed-specimens",
+    "trials": [
+      {
+        "name": "wrong-station",
+        "frame_id": 935,
+        "row": 6178,
+        "changed_field": "station",
+        "before": "STATION_2",
+        "after": "STATION_3",
+        "baseline_sha256": "b51eade2ebf18347b8137b3089b35fb575eb57833bc83025e1989f9b05a29cc7",
+        "mutant_sha256": "62dacb36ce84f87fc50dc17d8be9196248f7ba30189e19a54fb940805d82944c",
+        "result": "rejected",
+        "reason": "station selection differs from the submitted job"
+      },
+      {
+        "name": "wrong-packed-part",
+        "frame_id": 2131,
+        "row": 13987,
+        "changed_field": "data.goods[0].part",
+        "before": 16,
+        "after": 17,
+        "baseline_sha256": "b51eade2ebf18347b8137b3089b35fb575eb57833bc83025e1989f9b05a29cc7",
+        "mutant_sha256": "354e85fc24adb06f6026f543b0d4014f2e47137263b7b2b835de0663fd9cdf44",
+        "result": "rejected",
+        "reason": "inspection or packaging effect differs from its unique request and result"
+      }
+    ]
+  }
 }

@@ -1173,6 +1173,7 @@
       "10E",
       "10M",
       "11E",
+      "11H",
       "11M",
       "12E",
       "13E",
@@ -1212,9 +1213,9 @@
       "9H",
       "9M"
     ],
-    "count": 41,
-    "remaining": 7,
-    "qualified_direct_families": 33,
+    "count": 42,
+    "remaining": 6,
+    "qualified_direct_families": 34,
     "final_source_all_family_certification": false,
     "scored_comparisons": 0,
     "removed_legacy_adapters": {
@@ -1232,16 +1233,16 @@
     },
     "latest_source_bound_port": {
       "tasks": [
-        "8H"
+        "11H"
       ],
       "simulator_contract": "common-environment-v37",
-      "evidence": "analysis/8h-live-effect-audit.json",
-      "record": "qualified_live_depth_zero"
+      "evidence": "analysis/11h-effect-receipts.json",
+      "record": "qualified_live_depth_zero_and_two"
     },
     "direct_choreofs_boundary": {
       "status": "migration_in_progress",
-      "strengthened_boundary_qualified_tasks": 41,
-      "remaining_tasks": 7,
+      "strengthened_boundary_qualified_tasks": 42,
+      "remaining_tasks": 6,
       "unsafe_application_miri_required": false,
       "scored_runs": 0,
       "full_48_task_goal_unchanged": true,
@@ -1423,7 +1424,6 @@
     },
     "remaining_task_ids": [
       "10H",
-      "11H",
       "12H",
       "12M",
       "15H",
