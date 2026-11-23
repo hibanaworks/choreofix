@@ -43,7 +43,7 @@ const fn parts_file(bytes: &[u8]) -> ChoreoFsObject<'_> {
 }
 pub(super) const PARTS_FILE: ChoreoFsObject<'static> = parts_file(b"{}");
 
-const fn quality_file(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
+pub(super) const fn order_file(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
     ChoreoFsObject::read_write(
         path,
         ObjectId(fd as u32),
@@ -58,13 +58,22 @@ const fn quality_file(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
 }
 pub(super) const FILES: [ChoreoFsObject<'static>; 5] = [
     PARTS_FILE,
-    quality_file(b"service/inspect_quality/worker_a", 5),
-    quality_file(b"service/inspect_quality/worker_b", 6),
-    quality_file(b"service/inspect_quality/worker_c", 7),
-    quality_file(b"service/inspect_quality/worker_d", 8),
+    order_file(b"service/inspect_quality/worker_a", 5),
+    order_file(b"service/inspect_quality/worker_b", 6),
+    order_file(b"service/inspect_quality/worker_c", 7),
+    order_file(b"service/inspect_quality/worker_d", 8),
 ];
 
 pub(super) struct Sample<'a, const WORKER: u8>(&'a [u8]);
+impl<const WORKER: u8> Sample<'_, WORKER> {
+    pub(super) const JOBS: [&'static str; 2] = match WORKER {
+        WORKER_A => ["job_a1", "job_a2"],
+        WORKER_B => ["job_b1", "job_b2"],
+        WORKER_C => ["job_c1", "job_c2"],
+        WORKER_D => ["job_d1", "job_d2"],
+        _ => panic!("invalid workstation worker"),
+    };
+}
 impl<const WORKER: u8> WireEncode for Sample<'_, WORKER> {
     fn encode_into(&self, out: &mut [u8]) -> Result<usize, CodecError> {
         self.0.encode_into(out)
@@ -76,13 +85,7 @@ impl<const WORKER: u8> WirePayload for Sample<'_, WORKER> {
     fn validate_payload(input: Payload<'_>) -> Result<(), CodecError> {
         let args: Value =
             serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
-        let [first, second] = match WORKER {
-            WORKER_A => ["job_a1", "job_a2"],
-            WORKER_B => ["job_b1", "job_b2"],
-            WORKER_C => ["job_c1", "job_c2"],
-            WORKER_D => ["job_d1", "job_d2"],
-            _ => return Err(CodecError::Malformed),
-        };
+        let [first, second] = Self::JOBS;
         if args.as_object().is_some_and(|fields| fields.len() == 1)
             && args["job_id"]
                 .as_str()

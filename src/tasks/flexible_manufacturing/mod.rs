@@ -1,6 +1,8 @@
 use crate::{imp, shell};
 mod global;
 mod inspection;
+mod packing;
+use packing::{BATCHES, PACKAGER, PACKAGER_TERM, SHIPPING};
 mod plant;
 use global::*;
 use hibana::{
@@ -211,12 +213,13 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             let roles = [ $((stringify!($role), $role)),+ ]
                 .into_iter().collect::<std::collections::BTreeMap<_, _>>();
             let $export = serde_json::json!({
-                "type":"compiled_projection", "format_version":1, "task":"11H", "scope":"work_orders_and_material_supply",
+                "type":"compiled_projection", "format_version":1, "task":"11H", "scope":"flexible_production_line",
                 "session":SESSION, "roles":roles, "programs":[$(imp::projection::rows(&$value)),+]
             });
         };
     }
     project_roles!(projection;
+        packager: PACKAGER, packager_term: PACKAGER_TERM, shipping: SHIPPING, batches: BATCHES,
         inspector: INSPECTOR, inspector_term: INSPECTOR_TERM, parts: PARTS, bench: BENCH,
         handler: HANDLER, private_io: PRIVATE_IO, stockroom: STOCKROOM, supply: SUPPLY,
         worker_a: WORKER_A, term_a: TERM_A, data_a: DATA_A, request_a: REQUEST_A,
@@ -242,6 +245,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             c_terminal,
             d_terminal,
             inspector_terminal,
+            packager_terminal,
         ],
     ) = Bus::open(
         [
@@ -251,11 +255,12 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             "WORKER_C",
             "WORKER_D",
             "INSPECTOR",
+            "PACKAGER",
         ],
         [
             SUPPLY, REQUEST_A, REQUEST_B, REQUEST_C, REQUEST_D, MACHINE_1, MACHINE_2, MACHINE_3,
             MACHINE_4, TOOL_1, TOOL_2, TOOL_3, DRIVE_A, PORT_A, DRIVE_B, PORT_B, DRIVE_C, PORT_C,
-            DRIVE_D, PORT_D, DESK, PARTS,
+            DRIVE_D, PORT_D, DESK, PARTS, BATCHES,
         ]
         .map(|role| (session, role)),
     );
@@ -270,6 +275,9 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         let tap = rv.tap();
         let result = async {
             let mut handler = rv.enter(session, &handler)?;
+            let packager = rv.enter(session, &packager)?;
+            let mut packager_term = rv.enter(session, &packager_term)?;
+            let mut shipping = rv.enter(session, &shipping)?;
             let inspector = rv.enter(session, &inspector)?;
             let mut inspector_term = rv.enter(session, &inspector_term)?;
             let bench = rv.enter(session, &bench)?;
@@ -312,6 +320,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             let cabinet = rv.enter(session, &cabinet)?;
             let mut depot = rv.enter(session, &depot)?;
             let parts = rv.enter(session, &parts)?;
+            let batches = rv.enter(session, &batches)?;
             let machine_1 = rv.enter(session, &machine_1)?;
             let machine_2 = rv.enter(session, &machine_2)?;
             let machine_3 = rv.enter(session, &machine_3)?;
@@ -430,6 +439,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     { grant(TOOL_1, WORKER_A) },
                     { grant(TOOL_2, WORKER_A) },
                     { grant(TOOL_3, WORKER_A) },
+                    172,
+                    176,
                 >(drive_a, port_a, &simulator)
                 .await
             };
@@ -444,6 +455,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     { grant(TOOL_1, WORKER_B) },
                     { grant(TOOL_2, WORKER_B) },
                     { grant(TOOL_3, WORKER_B) },
+                    173,
+                    177,
                 >(drive_b, port_b, &simulator)
                 .await
             };
@@ -458,6 +471,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     { grant(TOOL_1, WORKER_C) },
                     { grant(TOOL_2, WORKER_C) },
                     { grant(TOOL_3, WORKER_C) },
+                    174,
+                    178,
                 >(drive_c, port_c, &simulator)
                 .await
             };
@@ -472,6 +487,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     { grant(TOOL_1, WORKER_D) },
                     { grant(TOOL_2, WORKER_D) },
                     { grant(TOOL_3, WORKER_D) },
+                    175,
+                    179,
                 >(drive_d, port_d, &simulator)
                 .await
             };
@@ -485,8 +502,18 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 .await
             };
             async { inspection::bench(bench).await };
+            async { packing::packager(packager, &wash).await };
+            async { file_metadata::serve(&mut shipping.borrow(&mut ()), packing::FILES).await };
+            async {
+                private_io::run(
+                    &mut packager_term,
+                    PrivateFs::new(packager_terminal, bus, &packing::FILES),
+                )
+                .await
+            };
             async {
                 depot.send::<Loan<PARTS>>(parts).await?;
+                depot.send::<Loan<BATCHES>>(batches).await?;
                 depot.send::<Loan<MACHINE_1>>(machine_1).await?;
                 depot.send::<Loan<MACHINE_2>>(machine_2).await?;
                 depot.send::<Loan<MACHINE_3>>(machine_3).await?;
@@ -507,6 +534,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 let _tool_2 = depot.recv::<Returned<TOOL_2>>().await?;
                 let _tool_3 = depot.recv::<Returned<TOOL_3>>().await?;
                 let _parts = depot.recv::<Returned<PARTS>>().await?;
+                let _batches = depot.recv::<Returned<BATCHES>>().await?;
                 depot.send::<DriveStop<DRIVE_A>>(&0).await?;
                 depot.send::<DriveStop<DRIVE_B>>(&0).await?;
                 depot.send::<DriveStop<DRIVE_C>>(&0).await?;
@@ -942,6 +970,6 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         result
     };
     let result = hibana_runtime::race(trial, io.run(bus)).await;
-    io.finish(bus, result, Some("work_orders_and_material_supply"))
+    io.finish(bus, result, Some("flexible_production_line"))
         .await
 }

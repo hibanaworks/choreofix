@@ -327,7 +327,7 @@ pub(super) fn global() -> impl Projectable {
     );
     let activity = g::par(
         g::par(files(), super::plant::equipment()),
-        super::inspection::global(),
+        g::par(super::inspection::global(), super::packing::global()),
     );
     g::seq(
         plant_inputs,

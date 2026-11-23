@@ -3012,19 +3012,26 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
         ("serve-b-first", &[("DCBA", "BADC")]),
         ("serve-c-first", &[("BADC", "CDAB")]),
         ("serve-a-first", &[("CDAB", "ABCD")]),
+        ("four-approved-batches", &[("ABCD", "DCBA")]),
+        ("two-failed-specimens", &[("ABCD", "CADB"), ("CD", "DC")]),
     ];
     let artifact = projection::archive(&binary, &root, "11H")?;
     for &(name, batches) in cases {
         let concurrent = matches!(name, "four-stations-three-tools" | "contested-station");
         let delay = if concurrent { 1.0 } else { 0.0 };
-        let depth = u8::from(name == "serve-a-first");
+        let full = matches!(name, "four-approved-batches" | "two-failed-specimens");
+        let depth = match name {
+            "serve-a-first" => 1,
+            "two-failed-specimens" => 2,
+            _ => 0,
+        };
         let count: usize = batches.iter().map(|(requests, _)| requests.len()).sum();
         let dir = root.join(name);
         fs::create_dir(&dir)?;
         fs::hard_link(root.join("projection.json"), dir.join("projection.json"))?;
         save(
             &dir.join("case.json"),
-            &json!({"task":"11H", "scope":"manufacturing_quality","depth":depth, "batches":batches, "deliveries":count, "delay_scale":delay, "concurrent_submissions":concurrent,
+            &json!({"task":"11H", "scope":"flexible_production_line","depth":depth, "batches":batches, "deliveries":count, "delay_scale":delay, "concurrent_submissions":concurrent,
             "build":receipt, "runtime_binary_sha256":digest(&binary)?, "compiled_projection_sha256":digest(&dir.join("projection.json"))?,
             "guest_wasm_sha256":digest(wash)?, "model_calls":0, "scored_benchmark":false}),
         )?;
@@ -3032,6 +3039,28 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
         // Start with the second job and reverse the alternatives across trials.
         let orders = match name {
             "serve-d-first" => &[(3u8, 2u8, 2u8), (3, 1, 1), (3, 4, 1), (0, 1, 1), (3, 1, 1)][..],
+            "four-approved-batches" => &[
+                (3, 2, 2),
+                (3, 1, 1),
+                (2, 1, 2),
+                (2, 4, 1),
+                (1, 4, 2),
+                (1, 3, 1),
+                (0, 3, 2),
+                (0, 2, 1),
+            ],
+            "two-failed-specimens" => &[
+                (3, 2, 2),
+                (2, 1, 2),
+                (1, 4, 2),
+                (0, 3, 2),
+                (3, 4, 1),
+                (2, 3, 1),
+                (1, 2, 1),
+                (0, 1, 1),
+                (2, 1, 2),
+                (3, 2, 2),
+            ],
             "serve-c-first" => &[(2, 1, 2), (2, 4, 1), (2, 3, 1)],
             "serve-b-first" => &[(1, 4, 2), (1, 2, 1), (1, 3, 1)],
             "serve-a-first" => &[(0, 3, 2), (0, 2, 1), (0, 1, 1)],
@@ -3045,7 +3074,7 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
         let (guest, runtime) = process::guest(&binary, wash, &[], &dir, trace, world.clone())?;
         let (observed, outcome) = hibana_runtime::race(async {
             async {
-                let mut completed = 0;
+
                 let initial = guest.command("INSPECTOR","cat /service/parts".into()).await?;
                 assert_eq!(process::response(&initial)?, json!({}));
                 let forged = guest.command("INSPECTOR","echo forged > /service/parts".into()).await?;
@@ -3073,98 +3102,22 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                 }
                 assert!(world.observed_events().await?.is_empty());
 
-                if !orders.is_empty() {
-                    let (worker, station, _) = orders[0];
-                    let agent = format!("WORKER_{}", char::from(b'A' + worker));
-                    let file = format!("/service/work_orders/station_{station}");
-                    for invalid in [json!({"job_id":"unassigned"}), json!({"job_id":format!("job_{}2", char::from(b'a'+worker)), "station":"STATION_0"}), json!({"job_id":format!("job_{}2", char::from(b'a'+worker)), "extra":1})] {
-                        let reply = guest.command(&agent, format!("echo '{invalid}' > {file}")).await?;
-                        assert!(reply["stdout"].as_str().ok_or("wash error")?.contains("(os error 28)"), "{reply}");
-                    }
-                }
-                let submit = async |index: usize, (worker, station, job): (u8,u8,u8)| -> Result<(Value,Value)> {
-                    let agent = format!("WORKER_{}", char::from(b'A' + worker));
-                    let device = format!("STATION_{station}");
-                    let file = format!("/service/work_orders/station_{station}");
-                    let mut arguments = json!({"job_id":format!("job_{}{job}", char::from(b'a' + worker))});
-                    if index.is_multiple_of(2) {
-                        arguments["station"] = json!(device);
-                    }
-                    let reply = guest.command(&agent, format!("echo '{arguments}' > {file}")).await?;
-                    assert!(!reply["stdout"].as_str().ok_or("wash order response")?.contains("wash:"), "{reply}");
-                    let read = guest.command(&agent, format!("cat {file}")).await?;
-                    let result = process::response(&read)?;
-                    if index < 4 {
-                        assert_eq!(result["success"], true, "{result}");
-                        assert_eq!(result["data"]["job_id"], arguments["job_id"]);
-                        assert_eq!(result["data"]["station"], device);
-                        assert_eq!(result["data"]["agent"], agent);
-                    } else {
-                        assert_eq!(result["success"], false);
-                        assert_eq!(result["data"]["status"], "material_exhausted");
-                    }
-                    Ok((json!({"worker":agent,"station":device,"arguments":arguments}),result))
+                let pack=async |worker: char| -> Result<(char,String,Value)> {
+                    let batch=format!("worker_{worker}_batch");
+                    let path=format!("/service/package_goods/{batch}");
+                    let arguments=json!({"batch_id":batch});
+                    let write=guest.command("PACKAGER",format!("echo '{arguments}' > {path}")).await?;
+                    assert!(!write["stdout"].as_str().ok_or("packing write")?.contains("wash:"),"{write}");
+                    let read=guest.command("PACKAGER",format!("cat {path}")).await?;
+                    Ok((worker,batch,process::response(&read)?))
                 };
-                let submitted = if concurrent {
-                    let requests: [(u8,u8,u8);4] = orders.try_into()?;
-                    let submit = &submit;
-                    let answers = async {
-                        for index in [0,1,2,3] {
-                            async move { submit(index, requests[index]).await };
-                        }
-                    }.await?;
-                    Vec::from(answers)
-                } else {
-                    let mut answers = Vec::new();
-                    for (index, request) in orders.iter().copied().enumerate() {
-                        let order=submit(index,request).await?;
-                        if name=="serve-a-first" && index==1 {
-                            let failed=inspect('a',"job_a1").await?;
-                            assert_eq!(failed.2["data"]["status"],"failed_inspection");
-                            assert_eq!(failed.2["data"]["part"], order.1["data"]["receipt"]);
-                            measurements.push(failed);
-                            let again=inspect('a',"job_a1").await?;
-                            assert_eq!(again.2["data"]["status"],"rework_required");
-                            assert_eq!(again.2["data"]["part"],order.1["data"]["receipt"]);
-                            measurements.push(again);
-                        }
-                        answers.push(order);
-                    }
-                    answers
-                };
-                let (expected_orders, parts): (Vec<_>,Vec<_>) = submitted.into_iter().unzip();
-                if name != "serve-c-first" {
-                    let mut expected = json!({});
-                    for part in parts.iter().filter(|part| part["success"] == true) {
-                        expected[part["data"]["job_id"].as_str().ok_or("finished part id")?] = part["data"].clone();
-                    }
-                    for _ in 0..2 {
-                        let reply = guest.command("INSPECTOR","cat /service/parts".into()).await?;
-                        assert_eq!(process::response(&reply)?,expected);
-                    }
-                    for (job,part) in expected.as_object().ok_or("part inventory")?.iter().rev() {
-                        let worker=job.as_bytes()[4] as char;
-                        let checked=inspect(worker,job).await?;
-                        assert_eq!(checked.2["data"]["status"],"inspected");
-                        assert_eq!(checked.2["data"]["part"],part["receipt"]);
-                        measurements.push(checked);
-                    }
-                    assert_eq!(guest.command("INSPECTOR","exit 0".into()).await?["exit_status"],0);
-                }
-                let physical = parts.len()+measurements.iter().filter(|(_,_,r)|r["data"]["receipt"].is_u64()).count();
-                if !expected_orders.is_empty() {
-                    for _ in 0..2 {
-                        let reply = guest.command("MATERIAL_HANDLER", "cat /service/work_orders".into()).await?;
-                        let printed = reply["stdout"].as_str().ok_or("wash order ledger")?;
-                        let start = printed.find('{').ok_or_else(|| format!("no order in {printed:?}"))?;
-                        let ledger: Vec<Value> = printed[start..].lines().take_while(|line| line.starts_with('{')).map(serde_json::from_str).collect::<std::result::Result<_, _>>()?;
-                        if concurrent {
-                            assert_eq!(ledger.len(), expected_orders.len());
-                            for order in &expected_orders { assert!(ledger.contains(order)); }
-                        } else { assert_eq!(ledger, expected_orders); }
-                    }
-                    assert_eq!(world.observed_events().await?.len(), physical);
-                }
+                let wrong=guest.command("PACKAGER",r#"echo '{"batch_id":"worker_b_batch"}' > /service/package_goods/worker_a_batch"#.into()).await?;
+                assert!(wrong["stdout"].as_str().ok_or("packing another worker's batch")?.contains("(os error 28)"));
+                let empty=pack('a').await?;
+                assert_eq!(empty.2["data"]["status"],"uninspected_or_missing_goods");
+                let mut packages=vec![empty];
+                let supply=async |physical:usize| -> Result<Vec<Value>>{
+                    let mut completed=0;
                 for &(requests, service) in batches {
                     for worker in requests.chars() {
                         let request = guest.command(&format!("WORKER_{worker}"),r#"echo '{"material":"raw_material"}' > /service/request_material"#.into()).await?;
@@ -3219,6 +3172,131 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                         records = next;
                     }
                 }
+                    Ok(records)
+                };
+                let prepaid=if full {Some(supply(0).await?)} else {None};
+                if !orders.is_empty() {
+                    let (worker, station, _) = orders[0];
+                    let agent = format!("WORKER_{}", char::from(b'A' + worker));
+                    let file = format!("/service/work_orders/station_{station}");
+                    for invalid in [json!({"job_id":"unassigned"}), json!({"job_id":format!("job_{}2", char::from(b'a'+worker)), "station":"STATION_0"}), json!({"job_id":format!("job_{}2", char::from(b'a'+worker)), "extra":1})] {
+                        let reply = guest.command(&agent, format!("echo '{invalid}' > {file}")).await?;
+                        assert!(reply["stdout"].as_str().ok_or("wash error")?.contains("(os error 28)"), "{reply}");
+                    }
+                }
+                let submit = async |index: usize, (worker, station, job): (u8,u8,u8)| -> Result<(Value,Value)> {
+                    let agent = format!("WORKER_{}", char::from(b'A' + worker));
+                    let device = format!("STATION_{station}");
+                    let file = format!("/service/work_orders/station_{station}");
+                    let mut arguments = json!({"job_id":format!("job_{}{job}", char::from(b'a' + worker))});
+                    if index.is_multiple_of(2) {
+                        arguments["station"] = json!(device);
+                    }
+                    let reply = guest.command(&agent, format!("echo '{arguments}' > {file}")).await?;
+                    assert!(!reply["stdout"].as_str().ok_or("wash order response")?.contains("wash:"), "{reply}");
+                    let read = guest.command(&agent, format!("cat {file}")).await?;
+                    let result = process::response(&read)?;
+                    if full || index < 4 {
+                        assert_eq!(result["success"], true, "{result}");
+                        assert_eq!(result["data"]["job_id"], arguments["job_id"]);
+                        assert_eq!(result["data"]["station"], device);
+                        assert_eq!(result["data"]["agent"], agent);
+                    } else {
+                        assert_eq!(result["success"], false);
+                        assert_eq!(result["data"]["status"], "material_exhausted");
+                    }
+                    Ok((json!({"worker":agent,"station":device,"arguments":arguments}),result))
+                };
+                let submitted = if concurrent {
+                    let requests: [(u8,u8,u8);4] = orders.try_into()?;
+                    let submit = &submit;
+                    let answers = async {
+                        for index in [0,1,2,3] {
+                            async move { submit(index, requests[index]).await };
+                        }
+                    }.await?;
+                    Vec::from(answers)
+                } else {
+                    let mut answers = Vec::new();
+                    for (index, request) in orders.iter().copied().enumerate() {
+                        let order=submit(index,request).await?;
+                        if name=="serve-a-first" && index==1 || name=="two-failed-specimens" && index<2 {
+                            let worker=char::from(b'a'+request.0);
+                            let job=order.1["data"]["job_id"].as_str().ok_or("job for injected inspection")?;
+                            let failed=inspect(worker,job).await?;
+                            assert_eq!(failed.2["data"]["status"],"failed_inspection");
+                            assert_eq!(failed.2["data"]["part"], order.1["data"]["receipt"]);
+                            measurements.push(failed);
+                            let again=inspect(worker,job).await?;
+                            assert_eq!(again.2["data"]["status"],"rework_required");
+                            assert_eq!(again.2["data"]["part"],order.1["data"]["receipt"]);
+                            measurements.push(again);
+                        }
+                        if name=="serve-b-first" && index==1 {
+                            measurements.push(inspect('b',"job_b2").await?);
+                            measurements.push(inspect('b',"job_b1").await?);
+                            let earlier=pack('b').await?;
+                            assert_eq!(earlier.2["success"],true);
+                            packages.push(earlier);
+                        }
+                        if name=="serve-b-first" && index==2 {
+                            let stale=pack('b').await?;
+                            assert_eq!(stale.2["data"]["status"],"uninspected_or_missing_goods");
+                            packages.push(stale);
+                        }
+                        answers.push(order);
+                    }
+                    answers
+                };
+                let (expected_orders, parts): (Vec<_>,Vec<_>) = submitted.into_iter().unzip();
+                if name != "serve-c-first" {
+                    let mut expected = json!({});
+                    for part in parts.iter().filter(|part| part["success"] == true) {
+                        expected[part["data"]["job_id"].as_str().ok_or("finished part id")?] = part["data"].clone();
+                    }
+                    for _ in 0..2 {
+                        let reply = guest.command("INSPECTOR","cat /service/parts".into()).await?;
+                        assert_eq!(process::response(&reply)?,expected);
+                    }
+                    for (job,part) in expected.as_object().ok_or("part inventory")?.iter().rev() {
+                        let worker=job.as_bytes()[4] as char;
+                        let checked=inspect(worker,job).await?;
+                        assert_eq!(checked.2["data"]["status"],"inspected");
+                        assert_eq!(checked.2["data"]["part"],part["receipt"]);
+                        measurements.push(checked);
+                    }
+                    assert_eq!(guest.command("INSPECTOR","exit 0".into()).await?["exit_status"],0);
+                }
+                for worker in ['a','c','b','d'] {
+                    let batch=pack(worker).await?;
+                    let current = (1..=2).map(|i|format!("job_{worker}{i}")).map(|id|{
+                        let actual=parts.iter().rev().find(|p|p["success"]==true && p["data"]["job_id"]==id)?;
+                        let checked=measurements.iter().rev().find(|(_,job,m)|job==&id && m["data"]["part"]==actual["data"]["receipt"] && m["data"]["receipt"].is_u64())?;
+                        (checked.2["success"]==true).then(||json!({"job_id":id,"part":actual["data"]["receipt"],"inspection":checked.2["data"]["receipt"]}))
+                    }).collect::<Option<Vec<_>>>();
+                    if let Some(goods)=current {
+                        assert_eq!(batch.2["data"]["goods"],json!(goods));
+                    }else{
+                        assert_eq!(batch.2["data"]["status"],"uninspected_or_missing_goods");
+                    }
+                    packages.push(batch);
+                }
+                assert_eq!(guest.command("PACKAGER","exit 0".into()).await?["exit_status"],0);
+                let physical=parts.len()+measurements.iter().chain(&packages).filter(|(_,_,r)|r["data"]["receipt"].is_u64()).count();
+                if !expected_orders.is_empty() {
+                    for _ in 0..2 {
+                        let reply = guest.command("MATERIAL_HANDLER", "cat /service/work_orders".into()).await?;
+                        let printed = reply["stdout"].as_str().ok_or("wash order ledger")?;
+                        let start = printed.find('{').ok_or_else(|| format!("no order in {printed:?}"))?;
+                        let ledger: Vec<Value> = printed[start..].lines().take_while(|line| line.starts_with('{')).map(serde_json::from_str).collect::<std::result::Result<_, _>>()?;
+                        if concurrent {
+                            assert_eq!(ledger.len(), expected_orders.len());
+                            for order in &expected_orders { assert!(ledger.contains(order)); }
+                        } else { assert_eq!(ledger, expected_orders); }
+                    }
+                    assert_eq!(world.observed_events().await?.len(), physical+prepaid.as_ref().map_or(0,Vec::len));
+                }
+                let records=match prepaid {Some(records)=>records,None=>supply(physical).await?};
                 async {
                     let guest = &guest;
                     for worker in ["WORKER_A", "WORKER_B", "WORKER_C", "WORKER_D"] {
@@ -3227,25 +3305,26 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                     async { assert_eq!(guest.command("MATERIAL_HANDLER","exit 0".into()).await?["exit_status"],0); };
                     Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
                 }.await?;
-                Ok::<_,Box<dyn std::error::Error+Send+Sync>>((records, expected_orders, parts, measurements))
+                Ok::<_,Box<dyn std::error::Error+Send+Sync>>((records, expected_orders, parts, measurements,packages))
             };
             async { runtime.await };
         }, hibana_runtime::host::deadline(Duration::from_secs(45))).await?;
         save(&dir.join("runtime-result.json"), &outcome)?;
         assert_eq!(
             outcome["protocol"],
-            json!({"type":"run_result","status":"complete","scope":"work_orders_and_material_supply"})
+            json!({"type":"run_result","status":"complete","scope":"flexible_production_line"})
         );
         assert_eq!(outcome["runtime_exit_code"], 0);
         assert_eq!(outcome["backend_errors"], json!([]));
-        assert_eq!(outcome["score"]["complete"], false);
+        assert_eq!(outcome["score"]["complete"], full);
         assert_eq!(outcome["score"]["violations"], json!([]));
         let effects = outcome["score"]["events"]
             .as_array()
             .ok_or("scored deliveries")?;
-        let (deliveries, observed_orders, parts, measurements) = observed;
+        let (deliveries, observed_orders, parts, measurements, packages) = observed;
         let qc_count = measurements
             .iter()
+            .chain(packages.iter())
             .filter(|(_, _, r)| r["data"]["receipt"].is_u64())
             .count();
         assert_eq!(effects.len(), count + orders.len() + qc_count);
@@ -3272,7 +3351,11 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
             assert_eq!(record["data"], event["result"]);
             assert_eq!(
                 record["data"]["receipt"],
-                orders.len() + qc_count + index + 1
+                if full {
+                    index + 1
+                } else {
+                    orders.len() + qc_count + index + 1
+                }
             );
             assert_eq!(record["data"]["units"], 1);
         }
@@ -3289,6 +3372,7 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
             "WORKER_C",
             "WORKER_D",
             "INSPECTOR",
+            "PACKAGER",
         ]
         .map(|name| {
             fixtures
@@ -3518,91 +3602,148 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
             &dir.join("workstation-receipts.json"),
             &json!(work_receipts),
         )?;
-        let inspector = history.role("INSPECTOR")?;
         let depot = history.role("DEPOT")?;
-        let file = history.role("PARTS")?;
-        let mut checks = Vec::new();
-        let mut previous = 0;
         let mut bound_effects = BTreeSet::new();
-        for (worker, job, reply) in &measurements {
-            let worker = worker.to_ascii_uppercase();
-            let label = history.role(&format!("WORKER_{worker}"))?;
-            let drive = history.role(&format!("DRIVE_{worker}"))?;
-            let request = (file, drive, label);
-            let response = (drive, file, label);
-            edges.extend([request, response]);
-            let (_, submit) = history.take_receive(
-                (file, drive, &[label]),
-                None,
-                previous..rows.len(),
-                &mut used,
-            )?;
-            let (_, ack) = history.take_receive(
-                (drive, file, &[label]),
-                None,
-                submit.received..rows.len(),
-                &mut used,
-            )?;
-            let (_, answer) = history.take_receive(
-                (drive, file, &[label]),
-                None,
-                ack.received..rows.len(),
-                &mut used,
-            )?;
-            assert!(
-                submit.actors(inspector, depot)
-                    && ack.actors(depot, inspector)
-                    && answer.actors(depot, inspector)
-            );
-            assert_eq!(submit.value()?, json!({"job_id":job}));
-            assert_eq!(answer.value()?, *reply);
-            let effects_in_call: Vec<_> = history
-                .calls
-                .iter()
-                .filter(|(_, call)| {
-                    call.tool == "inspect_quality"
-                        && (submit.received..ack.first_poll).contains(&call.emitted)
-                })
-                .collect();
-            let id = if reply["data"]["receipt"].is_u64() {
-                let [(id, call)] = effects_in_call.as_slice() else {
-                    return Err("inspection without one physical effect".into());
+        for (role, view, tool, field, observations, output) in [
+            (
+                "INSPECTOR",
+                "PARTS",
+                "inspect_quality",
+                "job_id",
+                &measurements,
+                "quality-receipts.json",
+            ),
+            (
+                "PACKAGER",
+                "BATCHES",
+                "package_goods",
+                "batch_id",
+                &packages,
+                "packing-receipts.json",
+            ),
+        ] {
+            let owner = history.role(role)?;
+            let file = history.role(view)?;
+            let mut checks = Vec::new();
+            let mut previous = 0;
+            for (worker, job, reply) in observations {
+                let worker = worker.to_ascii_uppercase();
+                let label = if tool == "package_goods" {
+                    172 + u64::from(worker as u8 - b'A')
+                } else {
+                    history.role(&format!("WORKER_{worker}"))?
                 };
-                let id = **id;
-                assert!(bound_effects.insert(id) && call.result.0 < ack.first_poll);
-                assert_eq!(call.agent, "INSPECTOR");
-                assert_eq!(call.arguments, &submit.value()?);
-                assert_eq!(call.result.1, reply);
-                let inspection = effects
+                let drive = history.role(&format!("DRIVE_{worker}"))?;
+                let request = (file, drive, label);
+                let response = (drive, file, label);
+                edges.extend([request, response]);
+                let (_, submit) = history.take_receive(
+                    (file, drive, &[label]),
+                    None,
+                    previous..rows.len(),
+                    &mut used,
+                )?;
+                let (_, ack) = history.take_receive(
+                    (drive, file, &[label]),
+                    None,
+                    submit.received..rows.len(),
+                    &mut used,
+                )?;
+                let (_, answer) = history.take_receive(
+                    (drive, file, &[label]),
+                    None,
+                    ack.received..rows.len(),
+                    &mut used,
+                )?;
+                assert!(
+                    submit.actors(owner, depot)
+                        && ack.actors(depot, owner)
+                        && answer.actors(depot, owner)
+                );
+                assert_eq!(submit.value()?, json!({(field):job}));
+                assert_eq!(answer.value()?, *reply);
+                let effects_in_call: Vec<_> = history
+                    .calls
                     .iter()
-                    .find(|e| e["tool"] == "inspect_quality" && e["result"] == reply["data"])
-                    .ok_or("quality reply missing from the common score")?;
-                assert_eq!(inspection["success"], reply["success"]);
-                let start = inspection["timestamp"]
-                    .as_f64()
-                    .ok_or("inspection start time")?;
-                let part = effects
-                    .iter()
-                    .filter(|e| {
-                        e["tool"] == "do_job"
-                            && e["success"] == true
-                            && e["args"]["job_id"] == *job
-                            && e["timestamp"].as_f64().is_some_and(|t| t <= start)
+                    .filter(|(_, call)| {
+                        call.tool == tool
+                            && (submit.received..ack.first_poll).contains(&call.emitted)
                     })
-                    .max_by_key(|e| e["result"]["receipt"].as_u64())
-                    .ok_or("inspection before its actual part")?;
-                assert!(part["completed_at"].as_f64().is_some_and(|t| t <= start));
-                assert_eq!(part["result"]["receipt"], reply["data"]["part"]);
-                Some(id)
-            } else {
-                assert!(effects_in_call.is_empty());
-                None
-            };
-            checks.push(json!({"job":job,"request":submit.receipt["occurrence"],"response":answer.receipt["occurrence"],"effect_id":id,"result":reply}));
-            previous = answer.received;
+                    .collect();
+                let id = if reply["data"]["receipt"].is_u64() {
+                    let [(id, call)] = effects_in_call.as_slice() else {
+                        return Err(format!(
+                            "{tool} request did not have exactly one physical effect"
+                        )
+                        .into());
+                    };
+                    let id = **id;
+                    assert!(bound_effects.insert(id) && call.result.0 < ack.first_poll);
+                    assert_eq!(call.agent, role);
+                    assert_eq!(call.arguments, &submit.value()?);
+                    assert_eq!(call.result.1, reply);
+                    let scored = effects
+                        .iter()
+                        .find(|e| e["tool"] == tool && e["result"] == reply["data"])
+                        .ok_or("physical receipt missing from common score")?;
+                    assert_eq!(scored["success"], reply["success"]);
+                    let start = scored["timestamp"]
+                        .as_f64()
+                        .ok_or("physical operation start time")?;
+                    if tool == "inspect_quality" {
+                        let part = effects
+                            .iter()
+                            .filter(|e| {
+                                e["tool"] == "do_job"
+                                    && e["success"] == true
+                                    && e["args"]["job_id"] == *job
+                                    && e["timestamp"].as_f64().is_some_and(|t| t <= start)
+                            })
+                            .max_by_key(|e| e["result"]["receipt"].as_u64())
+                            .ok_or("inspection before its actual part")?;
+                        assert!(part["completed_at"].as_f64().is_some_and(|t| t <= start));
+                        assert_eq!(part["result"]["receipt"], reply["data"]["part"]);
+                    } else {
+                        let goods = reply["data"]["goods"].as_array().ok_or("packed items")?;
+                        assert_eq!(goods.len(), 2);
+                        for (i, item) in goods.iter().enumerate() {
+                            let target = format!("job_{}{}", worker.to_ascii_lowercase(), i + 1);
+                            assert_eq!(item["job_id"], target);
+                            let newest = effects
+                                .iter()
+                                .filter(|e| {
+                                    e["tool"] == "do_job"
+                                        && e["success"] == true
+                                        && e["args"]["job_id"] == target
+                                        && e["timestamp"].as_f64().is_some_and(|t| t <= start)
+                                })
+                                .max_by_key(|e| e["result"]["receipt"].as_u64())
+                                .ok_or("missing packaged part")?;
+                            assert_eq!(item["part"], newest["result"]["receipt"]);
+                            assert!(newest["completed_at"].as_f64().is_some_and(|t| t <= start));
+                            let checks = effects.iter().filter(|e| {
+                                e["tool"] == "inspect_quality"
+                                    && e["result"]["part"] == item["part"]
+                                    && e["completed_at"].as_f64().is_some_and(|t| t <= start)
+                            });
+                            assert!(checks.clone().all(|e| e["success"] == true));
+                            let latest = checks
+                                .max_by_key(|e| e["result"]["receipt"].as_u64())
+                                .ok_or("missing packing approval")?;
+                            assert_eq!(item["inspection"], latest["result"]["receipt"]);
+                        }
+                    }
+                    Some(id)
+                } else {
+                    assert!(effects_in_call.is_empty());
+                    None
+                };
+                checks.push(json!({"job":job,"request":submit.receipt["occurrence"],"response":answer.receipt["occurrence"],"effect_id":id,"result":reply}));
+                previous = answer.received;
+            }
+            save(&dir.join(output), &json!(checks))?;
         }
         assert_eq!(bound_effects.len(), qc_count);
-        save(&dir.join("quality-receipts.json"), &json!(checks))?;
         history.check_receipt_edges(&edges, &used)?;
         save(&dir.join("request-receipts.json"), &json!(matched))?;
         save(&dir.join("epf.json"), &execution)?;

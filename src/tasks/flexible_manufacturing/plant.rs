@@ -345,6 +345,8 @@ pub(super) async fn drive<
     const T1: u8,
     const T2: u8,
     const T3: u8,
+    const PK: u8,
+    const PACK_END: u8,
 >(
     mut drive: Endpoint<'r, DRIVE>,
     mut port: Endpoint<'r, PORT>,
@@ -358,6 +360,39 @@ pub(super) async fn drive<
         let next = drive.offer().await?;
         let id = next.label();
         let machine = match id {
+            n if n == PK => {
+                let received = next.recv::<super::packing::Pack<PK, WORKER>>().await?;
+                let goods=super::inspection::Sample::<WORKER>::JOBS.map(|job|{
+                    let (part,measurement)=specimens.get(job)?;
+                    let approved=measurement.as_ref().filter(|r|r["success"]==true)?;
+                    Some(serde_json::json!({"job_id":job,"part":part,"inspection":approved["data"]["receipt"]}))
+                });
+                let result = if let [Some(first), Some(second)] = goods {
+                    let result = effects.apply(received).await?;
+                    if result["success"] != true
+                        || result["data"]["status"] != "packaged"
+                        || result["data"]["agent"] != "PACKAGER"
+                        || result["data"]["batch_id"] != super::packing::Batch::<WORKER>::NAME
+                        || result["data"]["goods"] != serde_json::json!([first, second])
+                        || !result["data"]["receipt"].is_u64()
+                    {
+                        return Err(ShellError::message(
+                            "packaged goods differ from the two inspected specimens",
+                        ));
+                    }
+                    result
+                } else {
+                    serde_json::json!({"success":false,"data":{"status":"uninspected_or_missing_goods","batch_id":super::packing::Batch::<WORKER>::NAME}})
+                };
+                drive.send::<Accepted<PK>>(&()).await?;
+                let bytes = result.to_string().into_bytes();
+                drive.send::<Part<PK>>(&bytes.as_slice()).await?;
+                continue;
+            }
+            n if n == PACK_END => {
+                next.recv::<super::packing::Closed<PACK_END>>().await?;
+                continue;
+            }
             n if n == WORKER => {
                 let received = next.recv::<super::inspection::Check<WORKER>>().await?;
                 let arguments: serde_json::Value = serde_json::from_slice(received.as_bytes())
