@@ -1,12 +1,20 @@
 //! The inspector can open the physical inventory while the workstations are running.
 use super::{
-    global::{Returned, STATION_1, STATION_2, STATION_3, STATION_4},
-    plant::{DEPOT, MACHINE_1, MACHINE_2, MACHINE_3, MACHINE_4, MachineIdle},
+    global::{
+        Accepted, Returned, STATION_1, STATION_2, STATION_3, STATION_4, WORKER_A, WORKER_B,
+        WORKER_C, WORKER_D,
+    },
+    plant::{
+        DEPOT, DRIVE_A, DRIVE_B, DRIVE_C, DRIVE_D, MACHINE_1, MACHINE_2, MACHINE_3, MACHINE_4,
+        MachineIdle, PORT_A, PORT_B, PORT_C, PORT_D, Part,
+    },
 };
 use crate::shell::{
     GUEST_MEMORY_BYTES, ShellError, ShellResult,
     global::{Exit, FileExit, Loan, file_metadata, private_io},
+    imp::service::SimulatorOperation,
 };
+use hibana::runtime::wire::{CodecError, Payload, ReceivedPayload, WireEncode, WirePayload};
 use hibana::{Endpoint, g, g::Message, runtime::program::Projectable};
 use hibana_wasip1_runtime::{
     ChoreoFsFile, ChoreoFsFiles, GuestMemory, HibanaWasiGuestStorage,
@@ -35,6 +43,78 @@ const fn parts_file(bytes: &[u8]) -> ChoreoFsObject<'_> {
 }
 pub(super) const PARTS_FILE: ChoreoFsObject<'static> = parts_file(b"{}");
 
+const fn quality_file(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
+    ChoreoFsObject::read_write(
+        path,
+        ObjectId(fd as u32),
+        FdSpec::new(fd, 66),
+        b"",
+        protocol::FdBinding {
+            read: Some(protocol::FdReadRow::Base),
+            write: Some(protocol::FdWriteRow::Object),
+            readdir: None,
+        },
+    )
+}
+pub(super) const FILES: [ChoreoFsObject<'static>; 5] = [
+    PARTS_FILE,
+    quality_file(b"service/inspect_quality/worker_a", 5),
+    quality_file(b"service/inspect_quality/worker_b", 6),
+    quality_file(b"service/inspect_quality/worker_c", 7),
+    quality_file(b"service/inspect_quality/worker_d", 8),
+];
+
+pub(super) struct Sample<'a, const WORKER: u8>(&'a [u8]);
+impl<const WORKER: u8> WireEncode for Sample<'_, WORKER> {
+    fn encode_into(&self, out: &mut [u8]) -> Result<usize, CodecError> {
+        self.0.encode_into(out)
+    }
+}
+impl<const WORKER: u8> WirePayload for Sample<'_, WORKER> {
+    const SCHEMA_ID: u32 = 0xac11_6000 + WORKER as u32;
+    type Decoded<'a> = ReceivedPayload<'a, Self>;
+    fn validate_payload(input: Payload<'_>) -> Result<(), CodecError> {
+        let args: Value =
+            serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
+        let [first, second] = match WORKER {
+            WORKER_A => ["job_a1", "job_a2"],
+            WORKER_B => ["job_b1", "job_b2"],
+            WORKER_C => ["job_c1", "job_c2"],
+            WORKER_D => ["job_d1", "job_d2"],
+            _ => return Err(CodecError::Malformed),
+        };
+        if args.as_object().is_some_and(|fields| fields.len() == 1)
+            && args["job_id"]
+                .as_str()
+                .is_some_and(|id| id == first || id == second)
+        {
+            Ok(())
+        } else {
+            Err(CodecError::Malformed)
+        }
+    }
+    fn decode_validated_payload<'a>(value: ReceivedPayload<'a, Self>) -> Self::Decoded<'a> {
+        value
+    }
+}
+impl<const WORKER: u8> SimulatorOperation for Sample<'_, WORKER> {
+    const RPC: (&'static str, &'static str) = ("INSPECTOR", "inspect_quality");
+}
+pub(super) type Check<'a, const WORKER: u8> = g::Msg<WORKER, Sample<'a, WORKER>>;
+pub(super) type InspectionClosed<const PORT: u8> = g::Msg<PORT, i32>;
+
+fn quality<const WORKER: u8, const DRIVE: u8, const PORT: u8>() -> impl Projectable {
+    let measure = g::seq(
+        g::send::<PARTS, DRIVE, Check<WORKER>>(),
+        g::seq(
+            g::send::<DRIVE, PARTS, Accepted<WORKER>>(),
+            g::send::<DRIVE, PARTS, Part<WORKER>>(),
+        ),
+    );
+    let end = g::send::<PARTS, DRIVE, InspectionClosed<PORT>>();
+    g::route(g::seq(measure.roll(), end), end)
+}
+
 pub(super) fn global() -> impl Projectable {
     let read = g::seq(
         g::send::<PARTS, BENCH, protocol::FdReadReqMsg>(),
@@ -46,7 +126,19 @@ pub(super) fn global() -> impl Projectable {
         g::send::<DEPOT, INSPECTOR, Loan<PARTS>>(),
         g::seq(
             g::par(
-                g::route(g::seq(file.roll(), close), close),
+                g::par(
+                    g::route(g::seq(file.roll(), close), close),
+                    g::par(
+                        g::par(
+                            quality::<WORKER_A, DRIVE_A, PORT_A>(),
+                            quality::<WORKER_B, DRIVE_B, PORT_B>(),
+                        ),
+                        g::par(
+                            quality::<WORKER_C, DRIVE_C, PORT_C>(),
+                            quality::<WORKER_D, DRIVE_D, PORT_D>(),
+                        ),
+                    ),
+                ),
                 g::seq(
                     private_io::<INSPECTOR, INSPECTOR_TERM>(),
                     g::send::<INSPECTOR, INSPECTOR_TERM, Exit>(),
@@ -62,7 +154,26 @@ pub(super) async fn inspector(
     wash: &[u8],
 ) -> ShellResult<()> {
     let parts = inspector.recv::<Loan<PARTS>>().await?;
-    let files = ChoreoFsFiles::new(inspector).file(ChoreoFsFile::new(PARTS_FILE, parts))?;
+    let [mut a, mut b, mut c, mut d] = [(); 4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+    let [mut ra, mut rb, mut rc, mut rd] = [(); 4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+    let file = ChoreoFsFile::new(PARTS_FILE, parts)
+        .file(FILES[1])?
+        .write_as::<Check<WORKER_A>>(&mut a)
+        .close_with::<Accepted<WORKER_A>>()
+        .read_as::<Part<WORKER_A>>(&mut ra)
+        .file(FILES[2])?
+        .write_as::<Check<WORKER_B>>(&mut b)
+        .close_with::<Accepted<WORKER_B>>()
+        .read_as::<Part<WORKER_B>>(&mut rb)
+        .file(FILES[3])?
+        .write_as::<Check<WORKER_C>>(&mut c)
+        .close_with::<Accepted<WORKER_C>>()
+        .read_as::<Part<WORKER_C>>(&mut rc)
+        .file(FILES[4])?
+        .write_as::<Check<WORKER_D>>(&mut d)
+        .close_with::<Accepted<WORKER_D>>()
+        .read_as::<Part<WORKER_D>>(&mut rd);
+    let files = ChoreoFsFiles::new(inspector).file(file)?;
     let mut memory = vec![0; GUEST_MEMORY_BYTES];
     let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
     let (exit, files) = storage
@@ -72,6 +183,10 @@ pub(super) async fn inspector(
     let status = exit.status() as i32;
     let (mut inspector, (file, ())) = files.into_parts();
     let mut parts = file.into_endpoint();
+    parts.send::<InspectionClosed<PORT_A>>(&status).await?;
+    parts.send::<InspectionClosed<PORT_B>>(&status).await?;
+    parts.send::<InspectionClosed<PORT_C>>(&status).await?;
+    parts.send::<InspectionClosed<PORT_D>>(&status).await?;
     parts.send::<FileExit>(&status).await?;
     inspector.send::<Exit>(&status).await?;
     inspector.send::<Returned<PARTS>>(parts).await?;
@@ -85,7 +200,9 @@ pub(super) async fn bench(mut bench: Endpoint<'_, BENCH>) -> ShellResult<()> {
     loop {
         let branch = bench.offer().await?;
         let label = branch.label();
-        let file = ChoreoFsObjectSet::new([parts_file(&opened)]);
+        let mut files = FILES;
+        files[0] = parts_file(&opened);
+        let file = ChoreoFsObjectSet::new(files);
         match label {
             STATION_1 => {
                 let status = branch.recv::<MachineIdle<STATION_1>>().await?;
@@ -141,8 +258,10 @@ pub(super) async fn bench(mut bench: Endpoint<'_, BENCH>) -> ShellResult<()> {
             }
             protocol::LABEL_WASI_PATH_OPEN => {
                 let request = branch.recv::<protocol::PathOpenReqMsg>().await?;
-                let reply = file.choreofs().path_open(request).opened_ret();
-                if reply.0.errno() == 0 {
+                let opened_file = file.choreofs().path_open(request);
+                let inventory = opened_file.fd() == Some(PARTS_FILE.fd().fd());
+                let reply = opened_file.opened_ret();
+                if inventory {
                     opened = serde_json::to_vec(&parts)
                         .map_err(|e| ShellError::message(e.to_string()))?;
                     offset = 0;
@@ -174,7 +293,9 @@ pub(super) async fn bench(mut bench: Endpoint<'_, BENCH>) -> ShellResult<()> {
                 let request = branch.recv::<protocol::PathFilestatGetReqMsg>().await?;
                 let bytes =
                     serde_json::to_vec(&parts).map_err(|e| ShellError::message(e.to_string()))?;
-                let current = ChoreoFsObjectSet::new([parts_file(&bytes)]);
+                let mut files = FILES;
+                files[0] = parts_file(&bytes);
+                let current = ChoreoFsObjectSet::new(files);
                 let reply = current.choreofs().path_filestat_get(request);
                 bench
                     .send::<protocol::PathFilestatGetRetMsg>(&reply)

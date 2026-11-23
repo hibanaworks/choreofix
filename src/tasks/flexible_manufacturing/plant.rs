@@ -153,7 +153,10 @@ pub(super) fn equipment() -> impl Projectable {
         ),
     );
     let retired_machines = g::seq(machines, g::send::<DEPOT, DESK, DeskStop>());
-    let retired_drives = g::par(
+    g::par(retired_machines, tools)
+}
+pub(super) fn retire_drives() -> impl Projectable {
+    g::par(
         g::par(
             g::send::<DEPOT, DRIVE_A, DriveStop<DRIVE_A>>(),
             g::send::<DEPOT, DRIVE_B, DriveStop<DRIVE_B>>(),
@@ -162,8 +165,7 @@ pub(super) fn equipment() -> impl Projectable {
             g::send::<DEPOT, DRIVE_C, DriveStop<DRIVE_C>>(),
             g::send::<DEPOT, DRIVE_D, DriveStop<DRIVE_D>>(),
         ),
-    );
-    g::seq(g::par(retired_machines, tools), retired_drives)
+    )
 }
 use crate::shell::{
     ShellError, ShellResult,
@@ -348,10 +350,61 @@ pub(super) async fn drive<
     mut port: Endpoint<'r, PORT>,
     effects: &impl PairedEffects,
 ) -> ShellResult<()> {
+    // This receiver owns the actual current specimens for its worker. A new cut
+    // replaces the specimen and its measurement together.
+    let mut specimens =
+        std::collections::BTreeMap::<String, (u64, Option<serde_json::Value>)>::new();
     loop {
         let next = drive.offer().await?;
         let id = next.label();
         let machine = match id {
+            n if n == WORKER => {
+                let received = next.recv::<super::inspection::Check<WORKER>>().await?;
+                let arguments: serde_json::Value = serde_json::from_slice(received.as_bytes())
+                    .map_err(|e| ShellError::message(e.to_string()))?;
+                let job = arguments["job_id"]
+                    .as_str()
+                    .ok_or_else(|| ShellError::message("missing inspection job"))?;
+                let result = match specimens.get_mut(job) {
+                    None => {
+                        serde_json::json!({"success":false,"data":{"status":"no_finished_part"}})
+                    }
+                    Some((part, Some(measurement))) if measurement["success"] == false => {
+                        serde_json::json!({"success":false,"data":{"status":"rework_required","part":part}})
+                    }
+                    Some((part, measurement)) => {
+                        let result = effects.apply(received).await?;
+                        if result["data"]["part"].as_u64() != Some(*part)
+                            || result["data"]["job_id"] != job
+                            || result["data"]["agent"] != "INSPECTOR"
+                            || result["data"]["receipt"].as_u64().is_none()
+                            || !matches!(
+                                (
+                                    result["success"].as_bool(),
+                                    result["data"]["status"].as_str()
+                                ),
+                                (Some(true), Some("inspected"))
+                                    | (Some(false), Some("failed_inspection"))
+                            )
+                        {
+                            return Err(ShellError::message(
+                                "quality result does not identify the current specimen",
+                            ));
+                        }
+                        *measurement = Some(result.clone());
+                        result
+                    }
+                };
+                drive.send::<Accepted<WORKER>>(&()).await?;
+                let bytes = result.to_string().into_bytes();
+                drive.send::<Part<WORKER>>(&bytes.as_slice()).await?;
+                continue;
+            }
+            n if n == PORT => {
+                next.recv::<super::inspection::InspectionClosed<PORT>>()
+                    .await?;
+                continue;
+            }
             n if n == FIRST => ResourceReceipt::retain(next.recv::<Run<FIRST, WORKER>>().await?),
             n if n == SECOND => ResourceReceipt::retain(next.recv::<Run<SECOND, WORKER>>().await?),
             n if n == FIXED => ResourceReceipt::retain(next.recv::<Run<FIXED, WORKER>>().await?),
@@ -399,6 +452,17 @@ pub(super) async fn drive<
             }
             label => return Err(ShellError::message(format!("unexpected tool loan {label}"))),
         };
+        let report: serde_json::Value =
+            serde_json::from_slice(&part).map_err(|e| ShellError::message(e.to_string()))?;
+        if report["success"] == true {
+            let job = report["data"]["job_id"]
+                .as_str()
+                .ok_or_else(|| ShellError::message("missing manufactured job"))?;
+            let number = report["data"]["receipt"]
+                .as_u64()
+                .ok_or_else(|| ShellError::message("missing manufactured part receipt"))?;
+            specimens.insert(job.to_owned(), (number, None));
+        }
         match id {
             n if n == FIRST => drive.send::<Part<FIRST>>(&part.as_slice()).await?,
             n if n == SECOND => drive.send::<Part<SECOND>>(&part.as_slice()).await?,

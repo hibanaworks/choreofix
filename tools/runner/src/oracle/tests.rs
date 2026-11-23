@@ -3017,13 +3017,14 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
     for &(name, batches) in cases {
         let concurrent = matches!(name, "four-stations-three-tools" | "contested-station");
         let delay = if concurrent { 1.0 } else { 0.0 };
+        let depth = u8::from(name == "serve-a-first");
         let count: usize = batches.iter().map(|(requests, _)| requests.len()).sum();
         let dir = root.join(name);
         fs::create_dir(&dir)?;
         fs::hard_link(root.join("projection.json"), dir.join("projection.json"))?;
         save(
             &dir.join("case.json"),
-            &json!({"task":"11H", "scope":"manufacturing_inspection_inventory", "batches":batches, "deliveries":count, "delay_scale":delay, "concurrent_submissions":concurrent,
+            &json!({"task":"11H", "scope":"manufacturing_quality","depth":depth, "batches":batches, "deliveries":count, "delay_scale":delay, "concurrent_submissions":concurrent,
             "build":receipt, "runtime_binary_sha256":digest(&binary)?, "compiled_projection_sha256":digest(&dir.join("projection.json"))?,
             "guest_wasm_sha256":digest(wash)?, "model_calls":0, "scored_benchmark":false}),
         )?;
@@ -3040,7 +3041,7 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
         };
         let events = dir.join("events.jsonl");
         let trace = Trace::create(&events)?;
-        let (world, _) = Simulator::new("11H", 0, delay, trace.clone(), &[])?;
+        let (world, _) = Simulator::new("11H", depth, delay, trace.clone(), &[])?;
         let (guest, runtime) = process::guest(&binary, wash, &[], &dir, trace, world.clone())?;
         let (observed, outcome) = hibana_runtime::race(async {
             async {
@@ -3049,6 +3050,19 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                 assert_eq!(process::response(&initial)?, json!({}));
                 let forged = guest.command("INSPECTOR","echo forged > /service/parts".into()).await?;
                 assert!(forged["stdout"].as_str().ok_or("wash read-only response")?.contains("os error"), "{forged}");
+                let inspect = async |worker:char, job:&str| -> Result<(char,String,Value)> {
+                    let path=format!("/service/inspect_quality/worker_{worker}");
+                    let args=json!({"job_id":job});
+                    let write=guest.command("INSPECTOR",format!("echo '{args}' > {path}")).await?;
+                    assert!(!write["stdout"].as_str().ok_or("quality write")?.contains("wash:"),"{write}");
+                    let read=guest.command("INSPECTOR",format!("cat {path}")).await?;
+                    Ok((worker,job.to_owned(),process::response(&read)?))
+                };
+                let wrong=guest.command("INSPECTOR",r#"echo '{"job_id":"job_b1"}' > /service/inspect_quality/worker_a"#.into()).await?;
+                assert!(wrong["stdout"].as_str().ok_or("wrong job")?.contains("(os error 28)"),"{wrong}");
+                let early=inspect('a',"job_a1").await?;
+                assert_eq!(early.2["data"]["status"],"no_finished_part");
+                let mut measurements=vec![early];
                 if name == "serve-c-first" {
                     assert_eq!(guest.command("INSPECTOR","exit 0".into()).await?["exit_status"],0);
                 }
@@ -3103,7 +3117,18 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                 } else {
                     let mut answers = Vec::new();
                     for (index, request) in orders.iter().copied().enumerate() {
-                        answers.push(submit(index,request).await?);
+                        let order=submit(index,request).await?;
+                        if name=="serve-a-first" && index==1 {
+                            let failed=inspect('a',"job_a1").await?;
+                            assert_eq!(failed.2["data"]["status"],"failed_inspection");
+                            assert_eq!(failed.2["data"]["part"], order.1["data"]["receipt"]);
+                            measurements.push(failed);
+                            let again=inspect('a',"job_a1").await?;
+                            assert_eq!(again.2["data"]["status"],"rework_required");
+                            assert_eq!(again.2["data"]["part"],order.1["data"]["receipt"]);
+                            measurements.push(again);
+                        }
+                        answers.push(order);
                     }
                     answers
                 };
@@ -3117,8 +3142,16 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                         let reply = guest.command("INSPECTOR","cat /service/parts".into()).await?;
                         assert_eq!(process::response(&reply)?,expected);
                     }
+                    for (job,part) in expected.as_object().ok_or("part inventory")?.iter().rev() {
+                        let worker=job.as_bytes()[4] as char;
+                        let checked=inspect(worker,job).await?;
+                        assert_eq!(checked.2["data"]["status"],"inspected");
+                        assert_eq!(checked.2["data"]["part"],part["receipt"]);
+                        measurements.push(checked);
+                    }
                     assert_eq!(guest.command("INSPECTOR","exit 0".into()).await?["exit_status"],0);
                 }
+                let physical = parts.len()+measurements.iter().filter(|(_,_,r)|r["data"]["receipt"].is_u64()).count();
                 if !expected_orders.is_empty() {
                     for _ in 0..2 {
                         let reply = guest.command("MATERIAL_HANDLER", "cat /service/work_orders".into()).await?;
@@ -3130,14 +3163,14 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                             for order in &expected_orders { assert!(ledger.contains(order)); }
                         } else { assert_eq!(ledger, expected_orders); }
                     }
-                    assert_eq!(world.observed_events().await?.len(), parts.len());
+                    assert_eq!(world.observed_events().await?.len(), physical);
                 }
                 for &(requests, service) in batches {
                     for worker in requests.chars() {
                         let request = guest.command(&format!("WORKER_{worker}"),r#"echo '{"material":"raw_material"}' > /service/request_material"#.into()).await?;
                         assert!(!request["stdout"].as_str().ok_or("worker output")?.contains("wash:"),"{request}");
                     }
-                    assert_eq!(world.observed_events().await?.len(), parts.len() + completed);
+                    assert_eq!(world.observed_events().await?.len(), physical + completed);
                     // This worker order also tests reading all demands before any delivery.
                     let read_ahead = name == "serve-a-first";
                     if read_ahead {
@@ -3157,21 +3190,21 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                             let wrong = guest.command("MATERIAL_HANDLER",format!(r#"echo '{{"material":"raw_material"}}' | dd of=/service/replenish_material/worker_{other} oflag=nonblock"#)).await?;
                             let diagnostic = wrong["stdout"].as_str().ok_or("wrong worker reply")?;
                             assert!(diagnostic.contains("(os error 2)") || diagnostic.contains("(os error 6)"),"{wrong}");
-                            assert_eq!(world.observed_events().await?.len(), parts.len());
+                            assert_eq!(world.observed_events().await?.len(), physical);
                         }
                         if completed == 0 {
                             let rejected = guest.command("MATERIAL_HANDLER",format!(r#"echo '{{"material":"scrap"}}' > /service/replenish_material/worker_{worker}"#)).await?;
                             assert!(rejected["stdout"].as_str().ok_or("missing wash diagnostics")?.contains("(os error 28)"),"{rejected}");
                         }
                         let path = format!("/service/replenish_material/worker_{worker}");
-                        assert_eq!(world.observed_events().await?.len(), parts.len() + completed);
+                        assert_eq!(world.observed_events().await?.len(), physical + completed);
                         let reply = guest.command("MATERIAL_HANDLER",format!(r#"echo '{{"material":"raw_material"}}' > {path}"#)).await?;
                         assert!(!reply["stdout"].as_str().ok_or("missing wash output")?.contains("wash:"),"{reply}");
                         completed += 1;
                         let duplicate = guest.command("MATERIAL_HANDLER",format!(r#"echo '{{"material":"raw_material"}}' | dd of={path} oflag=nonblock"#)).await?;
                         let text = duplicate["stdout"].as_str().ok_or("missing duplicate reply")?;
                         assert!(text.contains("(os error 2)") || text.contains("(os error 6)"),"{duplicate}");
-                        assert_eq!(world.observed_events().await?.len(), parts.len() + completed);
+                        assert_eq!(world.observed_events().await?.len(), physical + completed);
                     }
                 }
                 let mut records = Vec::new();
@@ -3194,7 +3227,7 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                     async { assert_eq!(guest.command("MATERIAL_HANDLER","exit 0".into()).await?["exit_status"],0); };
                     Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
                 }.await?;
-                Ok::<_,Box<dyn std::error::Error+Send+Sync>>((records, expected_orders, parts))
+                Ok::<_,Box<dyn std::error::Error+Send+Sync>>((records, expected_orders, parts, measurements))
             };
             async { runtime.await };
         }, hibana_runtime::host::deadline(Duration::from_secs(45))).await?;
@@ -3210,8 +3243,12 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
         let effects = outcome["score"]["events"]
             .as_array()
             .ok_or("scored deliveries")?;
-        assert_eq!(effects.len(), count + orders.len());
-        let (deliveries, observed_orders, parts) = observed;
+        let (deliveries, observed_orders, parts, measurements) = observed;
+        let qc_count = measurements
+            .iter()
+            .filter(|(_, _, r)| r["data"]["receipt"].is_u64())
+            .count();
+        assert_eq!(effects.len(), count + orders.len() + qc_count);
         let job_events: Vec<_> = effects.iter().filter(|e| e["tool"] == "do_job").collect();
         assert_eq!(job_events.len(), parts.len());
         for (record, result) in observed_orders.iter().zip(&parts) {
@@ -3233,7 +3270,10 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
             assert_eq!(event["success"], true);
             assert_eq!(event["args"], json!({"material":"raw_material"}));
             assert_eq!(record["data"], event["result"]);
-            assert_eq!(record["data"]["receipt"], orders.len() + index + 1);
+            assert_eq!(
+                record["data"]["receipt"],
+                orders.len() + qc_count + index + 1
+            );
             assert_eq!(record["data"]["units"], 1);
         }
         let rows = journal::records(&events)?;
@@ -3274,7 +3314,7 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
         let mut used = BTreeSet::new();
         let mut matched = Vec::new();
         let mut after = 0;
-        assert_eq!(history.calls.len(), count + orders.len());
+        assert_eq!(history.calls.len(), count + orders.len() + qc_count);
         for ((id, call), name) in history
             .calls
             .iter()
@@ -3478,6 +3518,91 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
             &dir.join("workstation-receipts.json"),
             &json!(work_receipts),
         )?;
+        let inspector = history.role("INSPECTOR")?;
+        let depot = history.role("DEPOT")?;
+        let file = history.role("PARTS")?;
+        let mut checks = Vec::new();
+        let mut previous = 0;
+        let mut bound_effects = BTreeSet::new();
+        for (worker, job, reply) in &measurements {
+            let worker = worker.to_ascii_uppercase();
+            let label = history.role(&format!("WORKER_{worker}"))?;
+            let drive = history.role(&format!("DRIVE_{worker}"))?;
+            let request = (file, drive, label);
+            let response = (drive, file, label);
+            edges.extend([request, response]);
+            let (_, submit) = history.take_receive(
+                (file, drive, &[label]),
+                None,
+                previous..rows.len(),
+                &mut used,
+            )?;
+            let (_, ack) = history.take_receive(
+                (drive, file, &[label]),
+                None,
+                submit.received..rows.len(),
+                &mut used,
+            )?;
+            let (_, answer) = history.take_receive(
+                (drive, file, &[label]),
+                None,
+                ack.received..rows.len(),
+                &mut used,
+            )?;
+            assert!(
+                submit.actors(inspector, depot)
+                    && ack.actors(depot, inspector)
+                    && answer.actors(depot, inspector)
+            );
+            assert_eq!(submit.value()?, json!({"job_id":job}));
+            assert_eq!(answer.value()?, *reply);
+            let effects_in_call: Vec<_> = history
+                .calls
+                .iter()
+                .filter(|(_, call)| {
+                    call.tool == "inspect_quality"
+                        && (submit.received..ack.first_poll).contains(&call.emitted)
+                })
+                .collect();
+            let id = if reply["data"]["receipt"].is_u64() {
+                let [(id, call)] = effects_in_call.as_slice() else {
+                    return Err("inspection without one physical effect".into());
+                };
+                let id = **id;
+                assert!(bound_effects.insert(id) && call.result.0 < ack.first_poll);
+                assert_eq!(call.agent, "INSPECTOR");
+                assert_eq!(call.arguments, &submit.value()?);
+                assert_eq!(call.result.1, reply);
+                let inspection = effects
+                    .iter()
+                    .find(|e| e["tool"] == "inspect_quality" && e["result"] == reply["data"])
+                    .ok_or("quality reply missing from the common score")?;
+                assert_eq!(inspection["success"], reply["success"]);
+                let start = inspection["timestamp"]
+                    .as_f64()
+                    .ok_or("inspection start time")?;
+                let part = effects
+                    .iter()
+                    .filter(|e| {
+                        e["tool"] == "do_job"
+                            && e["success"] == true
+                            && e["args"]["job_id"] == *job
+                            && e["timestamp"].as_f64().is_some_and(|t| t <= start)
+                    })
+                    .max_by_key(|e| e["result"]["receipt"].as_u64())
+                    .ok_or("inspection before its actual part")?;
+                assert!(part["completed_at"].as_f64().is_some_and(|t| t <= start));
+                assert_eq!(part["result"]["receipt"], reply["data"]["part"]);
+                Some(id)
+            } else {
+                assert!(effects_in_call.is_empty());
+                None
+            };
+            checks.push(json!({"job":job,"request":submit.receipt["occurrence"],"response":answer.receipt["occurrence"],"effect_id":id,"result":reply}));
+            previous = answer.received;
+        }
+        assert_eq!(bound_effects.len(), qc_count);
+        save(&dir.join("quality-receipts.json"), &json!(checks))?;
         history.check_receipt_edges(&edges, &used)?;
         save(&dir.join("request-receipts.json"), &json!(matched))?;
         save(&dir.join("epf.json"), &execution)?;

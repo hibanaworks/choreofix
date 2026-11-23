@@ -333,7 +333,10 @@ pub(super) fn global() -> impl Projectable {
         plant_inputs,
         g::seq(
             activity,
-            g::send::<DEPOT, { super::inspection::BENCH }, super::inspection::Retire>(),
+            g::par(
+                super::plant::retire_drives(),
+                g::send::<DEPOT, { super::inspection::BENCH }, super::inspection::Retire>(),
+            ),
         ),
     )
 }

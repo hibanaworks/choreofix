@@ -480,7 +480,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             async {
                 private_io::run(
                     &mut inspector_term,
-                    PrivateFs::new(inspector_terminal, bus, &[inspection::PARTS_FILE]),
+                    PrivateFs::new(inspector_terminal, bus, &inspection::FILES),
                 )
                 .await
             };
@@ -506,11 +506,11 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 let _tool_1 = depot.recv::<Returned<TOOL_1>>().await?;
                 let _tool_2 = depot.recv::<Returned<TOOL_2>>().await?;
                 let _tool_3 = depot.recv::<Returned<TOOL_3>>().await?;
+                let _parts = depot.recv::<Returned<PARTS>>().await?;
                 depot.send::<DriveStop<DRIVE_A>>(&0).await?;
                 depot.send::<DriveStop<DRIVE_B>>(&0).await?;
                 depot.send::<DriveStop<DRIVE_C>>(&0).await?;
                 depot.send::<DriveStop<DRIVE_D>>(&0).await?;
-                let _parts = depot.recv::<Returned<PARTS>>().await?;
                 depot.send::<Retire>(&()).await?;
                 Ok::<(), ShellError>(())
             };

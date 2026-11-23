@@ -1,0 +1,242 @@
+{
+  "task": "11H",
+  "scope": "Physical quality checks and rework through the inspector wash and the drive that owns each worker’s actual parts.",
+  "task_qualified": false,
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "wash_guests_per_case": 6,
+  "archive": "output/verification/11h-physical-quality-20261123",
+  "runtime_sha256": "0f434bbbb6dcf46af7f6080d02fb6fdc9a06dc186701e20dbfe4c4d0f7735b19",
+  "source_manifest_sha256": "5752a76b2c7c95dd7277154710f192848b5a096ed3979ab7ad5ffab6c1800908",
+  "qualifying_test_binary_sha256": "4e8adb63417475d03b6af3b4e71d8ccbf72576cd6698b12f67269c562f66f6ce",
+  "qualifying_test_source_sha256": "4e74b4ac3efae050f0acb7f076e95b67cc47fdb8f31e86b6bc429a85ac79810c",
+  "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "compiled_projection_sha256": "f91473ddc35291d923384fff0096af57ad60b61f5c556ac2e89eb711584f2579",
+  "coverage": {
+    "no_finished_part": 9,
+    "inspected": 15,
+    "do_job": 22,
+    "inspect_quality": 16,
+    "epf_records": 39008,
+    "replenish_material": 23,
+    "failed_inspection": 1,
+    "rework_required": 1
+  },
+  "score_violations": 0,
+  "rework": {
+    "case": "serve-a-first",
+    "failed_part": 2,
+    "failed_inspection": 3,
+    "replacement_part": 4,
+    "passing_inspection": 6
+  },
+  "cases": [
+    {
+      "case": "contested-station",
+      "depth": 0,
+      "calls": {
+        "do_job": 4,
+        "inspect_quality": 4
+      },
+      "inspection_results": {
+        "no_finished_part": 1,
+        "inspected": 4
+      },
+      "epf_records": 4151,
+      "record_sha256": {
+        "case.json": "80ecc011cc9fae7274aa6ab868e825ecdfa73c4cdccd870e13dba48bb8c80ca1",
+        "epf.json": "3811318dc2dc6ece20bc5aa1c8c7619104d08fed6ec6cdd568ec2a966de20e12",
+        "events.jsonl": "d71d034e13e4c9106764e09788c8da9fbc6388b00b820ba465e89f3586d655cd",
+        "quality-receipts.json": "f61062e884fc22d40694e23c43e6295488182fafc550b5e805938be5e9edd746",
+        "request-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "resource-use.json": "a904dd994781b7f99eefd7886a8b8558d8185df817f15768803acfeef1fb88ea",
+        "runtime-result.json": "6764cfeaac2f8d4a77e2fe666f4e2bb475f11989df857d8c0f3b34ee5917fbc3",
+        "workstation-receipts.json": "6e758b6df25daf1e93c8ab7ba630a354b1eefbfe93a0ffbb5e946ccb13e87ddd"
+      }
+    },
+    {
+      "case": "four-stations-three-tools",
+      "depth": 0,
+      "calls": {
+        "do_job": 4,
+        "inspect_quality": 4
+      },
+      "inspection_results": {
+        "no_finished_part": 1,
+        "inspected": 4
+      },
+      "epf_records": 4148,
+      "record_sha256": {
+        "case.json": "80ecc011cc9fae7274aa6ab868e825ecdfa73c4cdccd870e13dba48bb8c80ca1",
+        "epf.json": "7ef8e4374390902c47f4d0e4d22b10b8aede9dd16f06cc8753198cc422aeac5f",
+        "events.jsonl": "8d4701cd947fac32048e1bbc11eb01bc277fcc144fde95838da12e71445fbe57",
+        "quality-receipts.json": "4bbc9e91b54798939427c56bf8d9dac20eec671040ab7014062c3e6c5a78caaa",
+        "request-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "resource-use.json": "01c0ad127e3d6cfc00fb66fd57dd69f8ae4c0e38b13b36c4889ed90f64e1372a",
+        "runtime-result.json": "0b0a159a42392fe9f3c71cebdd2002446e3351774f0270d7a717e5eac12c4c67",
+        "workstation-receipts.json": "6fb0e3b1c95e9229a8b935e07d291fa476022657250901ae5583801e838a91e9"
+      }
+    },
+    {
+      "case": "no-demand",
+      "depth": 0,
+      "calls": {},
+      "inspection_results": {
+        "no_finished_part": 1
+      },
+      "epf_records": 1692,
+      "record_sha256": {
+        "case.json": "9bfa24d7884f4b2bfaa094b638a00db36749df3eaba63f65308c3d3bb63de5fb",
+        "epf.json": "b3b3b6c17f54707c2f8649998b4ab861dee1307cabbb91b27b4ecce6536b83bf",
+        "events.jsonl": "1d982388f288445b98f37471a1dee3ce8ab18d2d8fa0b4ed5c16f96d2557fcad",
+        "quality-receipts.json": "85ec91f0bf4c7f141c80731bb5c576b02a9c8004647edaf02eea703ce66cf3bd",
+        "request-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "resource-use.json": "08810b2c2a74be96652f31b563a404187e782990cf98376f01bb70140f343b16",
+        "runtime-result.json": "4c548e2d72a3ed43b0c8baff5029acb9562336c1744e70aaeb9d2ac8fe37f7dd",
+        "workstation-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      }
+    },
+    {
+      "case": "repeat-five",
+      "depth": 0,
+      "calls": {
+        "replenish_material": 5
+      },
+      "inspection_results": {
+        "no_finished_part": 1
+      },
+      "epf_records": 4049,
+      "record_sha256": {
+        "case.json": "a85e6b57bb7701d91332e1dc0e53b6109bcd30ffc83b0e05651d8f1132c1c549",
+        "epf.json": "24ee7f8af3b2faad42a69595601ea078abd038cf5eaf914816e512f5b9b8c84d",
+        "events.jsonl": "524368b5608bd97aab9a7cffdcb24dec66888f1081b0770c02b31b6a9acbcab4",
+        "quality-receipts.json": "a9ebe93824b9a78fae7361072a27e74628dd2b78718abbeb2efdbbbecbd66593",
+        "request-receipts.json": "ce98bd61befa2fc2265f92824dc20be653f1dbf85c23ad6bfeab8a38f2826633",
+        "resource-use.json": "08810b2c2a74be96652f31b563a404187e782990cf98376f01bb70140f343b16",
+        "runtime-result.json": "77531c1ded87211ad044cb81f60ea73ea51b86dd1f9dabdafd40f9c53a29e73f",
+        "workstation-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      }
+    },
+    {
+      "case": "repeat-twice",
+      "depth": 0,
+      "calls": {
+        "replenish_material": 2
+      },
+      "inspection_results": {
+        "no_finished_part": 1
+      },
+      "epf_records": 2849,
+      "record_sha256": {
+        "case.json": "29091d6e7ecc29be838aaa9590ae504813d3d6564034aec822d754524c02bdf8",
+        "epf.json": "0158c5fe161864c4b84ba570d34717738efee0b94c0cedfa991fbd235d435d45",
+        "events.jsonl": "895a36dd593e0342608647de6d88f7743669ca8d0904c184d6e465626dab96f6",
+        "quality-receipts.json": "34957c24dcaeae2e2337170a0311acc731b67b49792fdcb2437f5220cf133782",
+        "request-receipts.json": "ca90050d9b57ada639af68c161bb3e17cb141d1311aa88455e139937f0a37c79",
+        "resource-use.json": "08810b2c2a74be96652f31b563a404187e782990cf98376f01bb70140f343b16",
+        "runtime-result.json": "6d02979454beaf355dc67ff240cda20fac63e20f1e53fbb8fba9d7e2a16ff8c2",
+        "workstation-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      }
+    },
+    {
+      "case": "serve-a-first",
+      "depth": 1,
+      "calls": {
+        "do_job": 3,
+        "inspect_quality": 3,
+        "replenish_material": 4
+      },
+      "inspection_results": {
+        "no_finished_part": 1,
+        "failed_inspection": 1,
+        "rework_required": 1,
+        "inspected": 2
+      },
+      "epf_records": 5657,
+      "record_sha256": {
+        "case.json": "2ab8f9f325b734d1d249fc968837437ea0b0dd52ff4cb4fd3a14382dcc5035e5",
+        "epf.json": "4f012e0c94bc7e7b1d52f0adbc5fc109c7738b942d0509b198a907bb52ac2e1c",
+        "events.jsonl": "3c814f1b24c3cb0cbb6f55e5ab522107055cb700d437e4ba3ac32778747b6b65",
+        "quality-receipts.json": "8ba7ea40321aced74b32e8b7d671949931f01734a53a1cc9de17bb41392e9187",
+        "request-receipts.json": "9e44c5d665ffe2d4ab2d07129433215b675be2429654a7c6a950bb9f5c609f74",
+        "resource-use.json": "99e389e85a52719dd406e6c894db5f917aea736457fca5df5d2fc35e2a25e1d2",
+        "runtime-result.json": "3fc7190697803a31280ae0300774f08c6e6582bf73fa64b7fc12db8811736960",
+        "workstation-receipts.json": "5542051dfc4ce9230946e76762ed508fb47085e57cd143c01210a5b6783957c9"
+      }
+    },
+    {
+      "case": "serve-b-first",
+      "depth": 0,
+      "calls": {
+        "do_job": 3,
+        "inspect_quality": 2,
+        "replenish_material": 4
+      },
+      "inspection_results": {
+        "no_finished_part": 1,
+        "inspected": 2
+      },
+      "epf_records": 5429,
+      "record_sha256": {
+        "case.json": "f7865071b46079d8cd3117326fb1b1efd8860d60f66be3db2915508b68510a2b",
+        "epf.json": "e790268602008b6eb1c21fe952f5102abb67c639be3eb5843571994734927c2e",
+        "events.jsonl": "9422070b31f408de85dc74d562e4d70cf41806bf5ea87016eb4931d59b65000d",
+        "quality-receipts.json": "cd71321c83c4cc6e7bc57c43ab18675fec54388df384f924bb1f857ebcb6f6e6",
+        "request-receipts.json": "f4b26623c74353282f4bdb2a9bedcd5677c0ee5a881e09597b471886e7c286fb",
+        "resource-use.json": "3ef79954f2dddf902bca27f9265ac262975740142a43142a760ad01fd083fbe3",
+        "runtime-result.json": "4931a8031a671731987e4e0b81863ab7a99f8c5b25abff60bb247410a1ee3433",
+        "workstation-receipts.json": "8f1f8bc9ad7dac69fde068e63d42ce0f51c01a0c2a75a250e99b2678b95b819e"
+      }
+    },
+    {
+      "case": "serve-c-first",
+      "depth": 0,
+      "calls": {
+        "do_job": 3,
+        "replenish_material": 4
+      },
+      "inspection_results": {
+        "no_finished_part": 1
+      },
+      "epf_records": 4853,
+      "record_sha256": {
+        "case.json": "327d6134557331634bd6a4945a5abd495e020a09de17f6818b6e53d332841701",
+        "epf.json": "64c9b0d9f92d66d0d7d428aaf2e8b962e758349352574e6b9a5d5155045988dd",
+        "events.jsonl": "776036feebef75a36145bdb969ff44fb5aa9d0764f2cb54b73071b72cb369804",
+        "quality-receipts.json": "92adf8a3385a282d7d95cd083fadad4261c3f8f925a6485195e72d99c04bd7a3",
+        "request-receipts.json": "e021145c9d1425d97d7c7c5aa1288cf5427287945a68ae10985e1538b869e01c",
+        "resource-use.json": "5911ca1162fb8c8b9578c27b5b96a6d44469866b7b2c748c72bc22db9827b039",
+        "runtime-result.json": "291a83c496ba104ffd6cd0c3b893ab84061c2c2e605c59cb8292191294760e1f",
+        "workstation-receipts.json": "26b810042485ad56e3c09fb2ce6d2fb2e836f59e8724fb64872a6980a72bc989"
+      }
+    },
+    {
+      "case": "serve-d-first",
+      "depth": 0,
+      "calls": {
+        "do_job": 5,
+        "inspect_quality": 3,
+        "replenish_material": 4
+      },
+      "inspection_results": {
+        "no_finished_part": 1,
+        "inspected": 3
+      },
+      "epf_records": 6180,
+      "record_sha256": {
+        "case.json": "49e737c014468923eea54696d4d6ca2d72a7109481dc3b6f97aee129a7db8f46",
+        "epf.json": "bb67026881fb8c14652e62eaafe5c50ae6ced3ede6c0f59776f12b123e295b7c",
+        "events.jsonl": "820ae0333edb12d03a2d61130c42cf9d792e632393b9eeea5f6569ae11b90a67",
+        "quality-receipts.json": "48ee9162d4c51650789c3d413cf009c334cf1c3d7f8dc45ab7c34306e6a81cd9",
+        "request-receipts.json": "04c7a73b3ee7da4776bc7e8b7efbe5eb5414d06d1ffd909a4ca42b9c750505e2",
+        "resource-use.json": "5ea0f03b51ad19ba95867c8aba307a7652bbb597fb3d7427c5390af5ac8fcd57",
+        "runtime-result.json": "b42b548c0f6d5e2491573b71797573acd011bc868e561c0e7dab4d531006c649",
+        "workstation-receipts.json": "830304b884873bab8c91a26fbc77f30106506c4bcd8b476e654073921f1ab224"
+      }
+    }
+  ],
+  "remaining": [
+    "Packaging from the two currently inspected parts of each worker.",
+    "Full real-agent qualification and scored experiments."
+  ]
+}
