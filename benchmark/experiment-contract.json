@@ -434,7 +434,7 @@
     "qualification": "The Endpoint-bound path passes one production-receiver forgery test, three completed Wasm conditions at original depths 0/1/2, and one early-exit case with zero effects. Each completed record passes EPF, exact file/request/effect/result correspondence and common scoring; 3 x 16 record mutants are rejected. After retaining unsafe-deployment observations in the common scorer, unchanged Rust/SDK/runtime/runner evidence was carried forward, with one current-scorer ordinary Wasm case and its 16 mutants added. A fresh three-person Luna xhigh pilot on that final source passes independent run, EPF and effect/score audits: 32.079833 seconds, 386756 inclusive tokens, three effects, seven incoming messages and zero violations. The initial source-bound pilot remains separate. These are unscored finite qualifications, not all-family certification or matched comparisons. Evidence: output/experiments/cicd-direct-projection-20261113/qualification-summary.json."
   },
   "simulator": {
-    "contract": "common-environment-v36",
+    "contract": "common-environment-v37",
     "source": "benchmark",
     "manifest": "benchmark/simulator-manifest.json",
     "base_upstream_revision": "36b4bd108fcd74f7efb17613aebbe3fdf55499a9",
@@ -443,6 +443,7 @@
       "10H",
       "10M",
       "11E",
+      "11H",
       "11M",
       "12E",
       "12H",
@@ -507,10 +508,19 @@
       "Version 23 replaces the 1E/1M/1H design/implementation/commit/test done maps with completed design text, content-bound synthetic source, actual committed module snapshots and test receipts. Calls remain free to every method and later inputs cannot validate earlier work. The 1H repair consumes an actual completed negative test diagnostic and is committed before retesting; no workflow cursor or expected-next-call is used. Identical content preserves matching evidence; later failures invalidate older passing receipts. Original failure profiles and physical module conflicts remain. This is a synthetic content world, not a real compiler. Other 45 worlds, all 48 interfaces and 825 checklist items are unchanged. Existing qualifications retain their exact earlier world sources.",
       "Version 24 adds both current module/shared-library content identities to every 4M refactor response, including invalid and idempotent calls. This is factual world data available to every method. Tool arguments, free mechanical calls, code transformations, outcome scoring, physical resources, the other 47 worlds and all 825 checklist items remain unchanged. Earlier qualifications retain their exact simulator sources.",
       "Version 26 moves 3H to the shared document world. Section reviews cite completed current drafts, references and figures derived from each author's research. A major rejection requires changed draft content. The editor needs completed reviews for the current four sections before finalizing and combining. Figure insertion uses the actual target section's exclusive resource. Each chapter can progress independently, figure creation can precede a draft after its source research, and all methods use the same tool inputs and scorer. Earlier qualifications retain their exact simulator sources.",
-      "Version 27 scores 8M from completed schema, interface, implementation, review and test occurrences. Out-of-order calls remain observable. Schema and interface changes invalidate their affected evidence. The six existing tools and resource bindings remain intact; the other 47 simulator sources are unchanged."
+      "Version 27 scores 8M from completed schema, interface, implementation, review and test occurrences. Out-of-order calls remain observable. Schema and interface changes invalidate their affected evidence. The six existing tools and resource bindings remain intact; the other 47 simulator sources are unchanged.",
+      "11H uses one consumed unit per job and one delivered unit per replenishment. Inspections and packages name physical part receipts. Completed orders can freely interleave different workers; station observations and pooled tool occupancy are common to every method."
     ],
     "earlier_results": "Earlier qualifications retain their exact recorded simulator source/hash, including intermediate common-environment snapshots. No result is relabeled as another source.",
     "task_revision": "Version 29 scores 16M from completed build, registry, workspace, QA, and deployment occurrences. Unit and QA results name the artifact versions they actually tested; smoke results name the deployment occurrence. Independent component builds, QA suites, and release preparation can be reordered. A real deployment without matching prior evidence retains a violation and cannot be certified after the fact. All methods share these tools, evidence, and resource bindings.",
+    "flexible_manufacturing_world": {
+      "contract": "common-environment-v37",
+      "task": "11H",
+      "source": "benchmark/environments/11H/sim.py",
+      "tests": "benchmark/tests/test_flexible_manufacturing.py",
+      "observed_routes": "All methods may supply the same optional station argument. A fixed-station job implies its station. Missing flexible choices stay unobserved and cannot establish actual station exclusion.",
+      "qualification": "Common simulator controls only; no real agent, Wasm or scored comparison."
+    },
     "build_pipeline_world": {
       "contract": "common-environment-v36",
       "task": "10H",

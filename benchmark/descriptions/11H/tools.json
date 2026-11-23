@@ -17,6 +17,16 @@
           "job_id": {
             "type": "string",
             "description": "Job ID"
+          },
+          "station": {
+            "type": "string",
+            "enum": [
+              "STATION_1",
+              "STATION_2",
+              "STATION_3",
+              "STATION_4"
+            ],
+            "description": "Workstation actually used for this job. A job with a single eligible station implies that station."
           }
         },
         "required": [

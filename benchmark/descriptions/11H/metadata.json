@@ -10,8 +10,18 @@
     "WORKER_C": ["RAW_MATERIAL", "STATION_1", "STATION_3", "STATION_4", "TOOL_SUPPLY"],
     "WORKER_D": ["RAW_MATERIAL", "STATION_1", "STATION_2", "STATION_4", "TOOL_SUPPLY"]
   },
+  "job_stations": {
+    "job_a1": ["STATION_1", "STATION_2"],
+    "job_a2": ["STATION_3"],
+    "job_b1": ["STATION_2", "STATION_3"],
+    "job_b2": ["STATION_4"],
+    "job_c1": ["STATION_3", "STATION_4"],
+    "job_c2": ["STATION_1"],
+    "job_d1": ["STATION_4", "STATION_1"],
+    "job_d2": ["STATION_2"]
+  },
   "tool_resource_map": {
-    "do_job": [],
+    "do_job": ["TOOL_SUPPLY"],
     "inspect_quality": [],
     "package_goods": [],
     "replenish_material": []
