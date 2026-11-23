@@ -511,7 +511,7 @@ Submitting the same rejected material again produced no additional review
 effect. Across the two trials all four simulator reviews matched the committed
 file requests, the subjects delivered to the service and the replies returned
 to the shell. These trials and ten input-order cases cover service A on one
-executable. Full 8H qualification and scored comparisons remain open.
+executable. At this stage the live-agent qualification was still open.
 See \path{analysis/8h-service-review.json}.
 
 Adding a sixth scripted Wasm guest let us test whether service A's integration
@@ -619,8 +619,18 @@ rollback receipt again after a duplicate request produced no further effect.
 A developer could exit with unread results while the remaining participants
 continued. Nineteen trials accounted for 223 simulator effects and 122,095
 EPF observations. One trial registered all three services. The others tested
-specific orders and recovery paths. Live 8H qualification remains open.
+specific orders and recovery paths.
 See \path{analysis/8h-outcome-deliveries.json}.
+
+On the executable that qualified 8H, the reviewer could read the published
+build history without making the developers wait for that read. Seven live
+agents completed the depth-zero task in 222.89 seconds. In its own shell,
+the reviewer read each candidate before requesting review of that build.
+DevOps registered the two backends and the frontend. EPF replay checked
+22,378 observations. The effect audit matched 19 effects to accepted requests
+and replies, and the common simulator scored the task complete with zero
+violations. This pilot contributes one source-bound qualification. Scored
+comparisons remain open. See \path{analysis/8h-live-effect-audit.json}.
 
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid

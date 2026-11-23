@@ -17,7 +17,7 @@
     "first_technical_gate": "T3/T4: compose unique resource ownership and its remaining protocol with actual effects; define the adapter trust boundary and test old owners, duplicate transfers and argument substitution before scored comparisons",
     "theorem_scope_and_milestones": "plan.md",
     "effect_boundary_contract_and_inventory": "benchmark/effect-boundaries.md",
-    "effect_boundary_status": "The migration_status inventory records 39 source-bound task qualifications across 31 families, with 9 tasks open. The 19 November inventory selects 43 qualified task/depth runs; the 7H and 15E depth-zero pilots and the 11M depth-two pilot are recorded separately. These records establish the direct boundary on their own sources. Final all-family certification and formal benchmark scoring remain open.",
+    "effect_boundary_status": "The migration_status inventory lists the qualified tasks, family count and remaining tasks. The 19 November inventory selects 43 qualified task/depth runs; the 7H and 15E depth-zero pilots and the 11M depth-two pilot are recorded separately. These records establish the direct boundary on their own sources. Final all-family certification and formal benchmark scoring remain open.",
     "minimum_handoff_case": {
       "source": "src/tasks/handoff",
       "scope": "Native hibana-runtime mechanism fixture with two independent runtimes and the application's actual Endpoint transport; not a remote-network, Wasm or model experiment",
@@ -1206,14 +1206,15 @@
       "7H",
       "7M",
       "8E",
+      "8H",
       "8M",
       "9E",
       "9H",
       "9M"
     ],
-    "count": 40,
-    "remaining": 8,
-    "qualified_direct_families": 32,
+    "count": 41,
+    "remaining": 7,
+    "qualified_direct_families": 33,
     "final_source_all_family_certification": false,
     "scored_comparisons": 0,
     "removed_legacy_adapters": {
@@ -1231,16 +1232,16 @@
     },
     "latest_source_bound_port": {
       "tasks": [
-        "4H"
+        "8H"
       ],
-      "simulator_contract": "common-environment-v35",
-      "evidence": "analysis/4h-live-registration.json",
-      "record": "live_depth_zero"
+      "simulator_contract": "common-environment-v37",
+      "evidence": "analysis/8h-live-effect-audit.json",
+      "record": "qualified_live_depth_zero"
     },
     "direct_choreofs_boundary": {
       "status": "migration_in_progress",
-      "strengthened_boundary_qualified_tasks": 40,
-      "remaining_tasks": 8,
+      "strengthened_boundary_qualified_tasks": 41,
+      "remaining_tasks": 7,
       "unsafe_application_miri_required": false,
       "scored_runs": 0,
       "full_48_task_goal_unchanged": true,
@@ -1427,8 +1428,7 @@
       "12M",
       "15H",
       "15M",
-      "16H",
-      "8H"
+      "16H"
     ]
   },
   "shared_build_procedure": {
