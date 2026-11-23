@@ -1,9 +1,7 @@
 //! Exact admitted inputs and actual RPC results; no custody or workflow state.
 use crate::shell::{ShellError, ShellResult, imp::service::SimulatorOperation};
-use hibana::runtime::resolver::{DecisionArm, ResolverError};
 use hibana::runtime::wire::{CodecError, Payload, ReceivedPayload, WireEncode, WirePayload};
 use serde_json::{Value, json};
-use std::cell::Cell;
 
 pub const AGENTS: [&str; 3] = ["WORKER_A", "WORKER_B", "WORKER_C"];
 pub const JOBS: [&str; 6] = [
@@ -230,15 +228,6 @@ impl WirePayload for FailureItem<'_> {
 pub fn submission<const JOB: u8>(arguments: Value) -> Value {
     json!({"agent":AGENTS[usize::from(JOB) % AGENTS.len()], "arguments":arguments})
 }
-pub fn admitted<const JOB: u8>(received: ReceivedPayload<JobArguments<JOB>>) -> ShellResult<Value> {
-    Ok(submission::<JOB>(decode(received.as_bytes())?))
-}
-pub fn agent(admitted: &Value) -> ShellResult<&'static str> {
-    AGENTS
-        .into_iter()
-        .find(|agent| admitted["agent"] == *agent)
-        .ok_or_else(|| ShellError::message("admitted worker missing"))
-}
 /// The inspection inbox accepts material from every workstation. Each bench
 /// input additionally binds the specimen to the producing job.
 const ANY_JOB: u8 = u8::MAX;
@@ -435,70 +424,6 @@ pub fn encode(value: &Value) -> ShellResult<Vec<u8>> {
 pub fn decode(bytes: &[u8]) -> ShellResult<Value> {
     serde_json::from_slice(bytes).map_err(|error| ShellError::message(error.to_string()))
 }
-pub fn worker_a(input: &Cell<Value>) -> Result<DecisionArm, ResolverError> {
-    let value = input.take();
-    let result = match value["agent"].as_str() {
-        Some("WORKER_A") => Ok(DecisionArm::Left),
-        Some("WORKER_B" | "WORKER_C") => Ok(DecisionArm::Right),
-        _ => Err(ResolverError::reject()),
-    };
-    input.set(value);
-    result
-}
-
-pub fn worker_b(input: &Cell<Value>) -> Result<DecisionArm, ResolverError> {
-    let value = input.take();
-    let result = match value["agent"].as_str() {
-        Some("WORKER_B") => Ok(DecisionArm::Left),
-        Some("WORKER_C") => Ok(DecisionArm::Right),
-        _ => Err(ResolverError::reject()),
-    };
-    input.set(value);
-    result
-}
-pub fn next(input: &(&Cell<Value>, &Cell<Value>)) -> Result<DecisionArm, ResolverError> {
-    let first = input.0.take();
-    let second = input.1.take();
-    let result = match (first["agent"].as_str(), second["agent"].as_str()) {
-        (Some("WORKER_A"), Some("WORKER_B"))
-        | (Some("WORKER_B"), Some("WORKER_A"))
-        | (Some("WORKER_C"), Some("WORKER_A")) => Ok(DecisionArm::Left),
-        (Some("WORKER_A" | "WORKER_B"), Some("WORKER_C"))
-        | (Some("WORKER_C"), Some("WORKER_B")) => Ok(DecisionArm::Right),
-        _ => Err(ResolverError::reject()),
-    };
-    input.0.set(first);
-    input.1.set(second);
-    result
-}
-pub fn arrival(input: &Cell<Value>) -> Result<DecisionArm, ResolverError> {
-    let value = input.take();
-    let result = if value["tool_name"] == "do_job" {
-        Ok(DecisionArm::Left)
-    } else if AGENTS.into_iter().any(|agent| value["agent"] == agent)
-        && value["arguments"].is_object()
-    {
-        Ok(DecisionArm::Right)
-    } else {
-        Err(ResolverError::reject())
-    };
-    input.set(value);
-    result
-}
-pub fn finished(input: &Cell<Value>) -> Result<DecisionArm, ResolverError> {
-    let value = input.take();
-    let result = match (
-        value["resource"].as_u64(),
-        value["result"]["tool_name"].as_str(),
-    ) {
-        (Some(4), Some("do_job")) => Ok(DecisionArm::Left),
-        (Some(5), Some("do_job")) => Ok(DecisionArm::Right),
-        _ => Err(ResolverError::reject()),
-    };
-    input.set(value);
-    result
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

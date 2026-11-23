@@ -18,12 +18,6 @@ pub const TOOL_1: u8 = 5;
 pub const ALPHA: u8 = 6;
 pub const BETA: u8 = 7;
 pub const GAMMA: u8 = 8;
-pub const FIRST_A: u16 = 940;
-pub const FIRST_B: u16 = 941;
-pub const NEXT: u16 = 942;
-pub const ARRIVAL_0: u16 = 943;
-pub const ARRIVAL_1: u16 = 944;
-pub const FINISHED_FIRST: u16 = 945;
 pub const QUALITY_FIRST: u16 = 946;
 pub const SESSION: u32 = 112;
 pub const ALPHA_C: u8 = 28;
@@ -59,18 +53,8 @@ pub const GAMMA_DRIVE: u8 = 48;
 pub type MachineRequest<const JOB: u8> = g::Msg<JOB, super::imp::JobArguments<JOB>>;
 
 pub type StationJob<const WORKER: u8> = g::Msg<35, super::imp::JobArguments<WORKER>>;
-pub type Intent<const WORKER: u8> = g::Msg<10, super::imp::JobArguments<WORKER>>;
-pub type Loan0<'r> = g::Msg<1, Endpoint<'r, TOOL_0>>;
-pub type Loan1<'r> = g::Msg<2, Endpoint<'r, TOOL_1>>;
-pub type Request0<const WORKER: u8> = g::Msg<3, super::imp::JobArguments<WORKER, DO_JOB>>;
-pub type Request1<const WORKER: u8> = g::Msg<4, super::imp::JobArguments<WORKER, DO_JOB>>;
-pub type Reply0<'a> = g::Msg<5, &'a [u8]>;
-pub type Reply1<'a> = g::Msg<6, &'a [u8]>;
-pub type Return0<'r> = g::Msg<7, Endpoint<'r, TOOL_0>>;
-pub type Return1<'r> = g::Msg<8, Endpoint<'r, TOOL_1>>;
 pub type JobIntent<const JOB: u8> = g::Msg<20, super::imp::JobArguments<JOB, DO_JOB>>;
 pub type JobResult<'a> = g::Msg<21, &'a [u8]>;
-pub type StationResult<'a, const FILE: u8> = g::Msg<FILE, &'a [u8]>;
 pub type FinishedPart<'a> = g::Msg<22, super::imp::Part<'a>>;
 pub type Sample<'a, const FILE: u8, const JOB: u8> = g::Msg<FILE, super::imp::Part<'a, JOB>>;
 pub type CheckPart<const JOB: u8> = g::Msg<JOB, super::imp::JobArguments<JOB, INSPECT_QUALITY>>;
@@ -199,12 +183,6 @@ pub fn job_quality<const JOB: u8, const WORKER: u8, const CAP: u8>(
     )
 }
 
-pub(crate) fn begin0<const WORKER: u8>() -> impl Projectable + Copy {
-    g::seq(
-        g::send::<DEPOT, WORKER, Loan0>(),
-        g::send::<TOOL_0, DEPOT, Request0<WORKER>>(),
-    )
-}
 fn workstation<
     const MACHINE: u8,
     const OWNER: u8,
