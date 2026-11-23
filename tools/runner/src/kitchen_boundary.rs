@@ -385,46 +385,84 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         let trace = Trace::create(&events)?;
         let (world, fixture) = oracle::Simulator::new("12M", 0, 0.01, trace.clone(), &[])?;
         let (guest, runtime) = process::guest(&binary, module, &["12M"], &output, trace, world)?;
-        let (answers,outcome) = hibana_runtime::race(async {
+        let (answers, outcome) = hibana_runtime::race(
             async {
-                for chef in order {
-                    let wrong = guest.command(CHEFS[chef],r#"echo '{"dish":"wrong"}' > /service/prepare_base_dish"#.into()).await?;
-                    assert!(wrong["stdout"].as_str().is_some_and(|out|out.contains("(os error 28)")), "{wrong}");
-                }
-                let finish_first = matches!(case, "ABC" | "BCA" | "CAB");
-                let first_reply = if finish_first {
-                    write(&guest,order[0],"prepare_base_dish","").await?;
-                    Some(read(&guest,order[0],"prepare_base_dish").await?)
-                } else { None };
-                if case == "simultaneous" {
-                    async {
-                        async { write(&guest,0,"prepare_base_dish","").await?; };
-                        async { write(&guest,1,"prepare_base_dish","").await?; };
-                        async { write(&guest,2,"prepare_base_dish","").await?; };
-                        Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
-                    }.await?;
-                } else {
-                    for &chef in &order[usize::from(finish_first)..] {
-                        write(&guest,chef,"prepare_base_dish","").await?;
+                async {
+                    for chef in order {
+                        let wrong = guest
+                            .command(
+                                CHEFS[chef],
+                                r#"echo '{"dish":"wrong"}' > /service/prepare_base_dish"#.into(),
+                            )
+                            .await?;
+                        assert!(
+                            wrong["stdout"]
+                                .as_str()
+                                .is_some_and(|out| out.contains("(os error 28)")),
+                            "{wrong}"
+                        );
                     }
-                }
-                // Remaining shells receive in reverse input order.
-                let third = read(&guest,order[2],"prepare_base_dish").await?;
-                let second = read(&guest,order[1],"prepare_base_dish").await?;
-                let first = match first_reply {
-                    Some(answer) => answer,
-                    None => read(&guest,order[0],"prepare_base_dish").await?,
+                    let finish_first = matches!(case, "ABC" | "BCA" | "CAB");
+                    let first_reply = if finish_first {
+                        write(&guest, order[0], "prepare_base_dish", "").await?;
+                        Some(read(&guest, order[0], "prepare_base_dish").await?)
+                    } else {
+                        None
+                    };
+                    if case == "simultaneous" {
+                        async {
+                            async {
+                                write(&guest, 0, "prepare_base_dish", "").await?;
+                            };
+                            async {
+                                write(&guest, 1, "prepare_base_dish", "").await?;
+                            };
+                            async {
+                                write(&guest, 2, "prepare_base_dish", "").await?;
+                            };
+                            Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
+                        }
+                        .await?;
+                    } else {
+                        for &chef in &order[usize::from(finish_first)..] {
+                            write(&guest, chef, "prepare_base_dish", "").await?;
+                        }
+                    }
+                    // Remaining shells receive in reverse input order.
+                    let third = read(&guest, order[2], "prepare_base_dish").await?;
+                    let second = read(&guest, order[1], "prepare_base_dish").await?;
+                    let first = match first_reply {
+                        Some(answer) => answer,
+                        None => read(&guest, order[0], "prepare_base_dish").await?,
+                    };
+                    for chef in order {
+                        // Reading a result again must never issue another cooking effect.
+                        // A fresh write, even with identical arguments, is a new order.
+                        let reread = guest
+                            .command(
+                                CHEFS[chef],
+                                "dd if=/service/prepare_base_dish iflag=nonblock".into(),
+                            )
+                            .await?;
+                        let stdout = reread["stdout"].as_str().ok_or("missing shell output")?;
+                        if stdout.contains("wash:") {
+                            assert!(
+                                stdout.contains("(os error 2)") || stdout.contains("(os error 6)"),
+                                "{reread}"
+                            );
+                        }
+                        assert_eq!(
+                            guest.command(CHEFS[chef], "exit 0".into()).await?["exit_status"],
+                            0
+                        );
+                    }
+                    Ok::<_, Box<dyn std::error::Error + Send + Sync>>([first, second, third])
                 };
-                for chef in order {
-                    let args = arguments(chef,"prepare_base_dish");
-                    let duplicate = guest.command(CHEFS[chef],format!("printf '%s' '{args}' | dd of=/service/prepare_base_dish oflag=nonblock")).await?;
-                    assert!(duplicate["stdout"].as_str().is_some_and(|out|out.contains("(os error 2)")), "{duplicate}");
-                    assert_eq!(guest.command(CHEFS[chef],"exit 0".into()).await?["exit_status"],0);
-                }
-                Ok::<_, Box<dyn std::error::Error+Send+Sync>>([first,second,third])
-            };
-            async { runtime.await };
-        },hibana_runtime::host::deadline(Duration::from_secs(45))).await?;
+                async { runtime.await };
+            },
+            hibana_runtime::host::deadline(Duration::from_secs(45)),
+        )
+        .await?;
         save(&output.join("runtime-result.json"), &outcome)?;
         assert_eq!(outcome["runtime_exit_code"], 0);
         assert_eq!(outcome["backend_errors"], json!([]));

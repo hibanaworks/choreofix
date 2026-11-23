@@ -1,0 +1,149 @@
+{
+  "task": "12M",
+  "qualified": false,
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "checked_application": {
+    "evidence": "output/verification/12m-repeat-orders-20261123/12m-bases-1795435212234758000",
+    "executable_sha256": "05825a301b2ae5fb25388d173b37a6e81ce19aa0030377c50f632b65aba27125",
+    "scope": "Three base recipes; each shell attempts another read without submitting another order.",
+    "cases": {
+      "ABC": {
+        "read_attempts_without_new_order": 3,
+        "actual_effects": 3,
+        "effect_order": [
+          "CHEF_A",
+          "CHEF_B",
+          "CHEF_C"
+        ],
+        "epf_records": 1291,
+        "events_sha256": "30f2f74acd2e032bdc4f3ddb830a55df8b8270dc411973dc698ef3bf2a23f425",
+        "checked_sha256": "16bfbf6d4e9271931f59cb10bd4d9d05624c47b83e63124170f3298c44819c7f"
+      },
+      "ACB": {
+        "read_attempts_without_new_order": 3,
+        "actual_effects": 3,
+        "effect_order": [
+          "CHEF_A",
+          "CHEF_C",
+          "CHEF_B"
+        ],
+        "epf_records": 1291,
+        "events_sha256": "f268be5c5ecb819580935905e2b3c1c122dc1188b89f93379af0da0f021a652e",
+        "checked_sha256": "7ff093b76675ea485a0f5f955b0af39aa88e1f81ef428c1f7ce5967aa3e1353f"
+      },
+      "BAC": {
+        "read_attempts_without_new_order": 3,
+        "actual_effects": 3,
+        "effect_order": [
+          "CHEF_B",
+          "CHEF_A",
+          "CHEF_C"
+        ],
+        "epf_records": 1291,
+        "events_sha256": "47ab52ce2876bced01909c656c032c7550b8eaf9bf27890bb878a25bdcfd5ec3",
+        "checked_sha256": "f2b0fac0fcc1db51bf8d5b1b5fdbe99ecfae57bbed9a91f7e305ac8dbd4ed438"
+      },
+      "BCA": {
+        "read_attempts_without_new_order": 3,
+        "actual_effects": 3,
+        "effect_order": [
+          "CHEF_B",
+          "CHEF_C",
+          "CHEF_A"
+        ],
+        "epf_records": 1291,
+        "events_sha256": "00ef69d03aa4cb184b83de701bcb882390da47490dcb5ac76765268c65acc55e",
+        "checked_sha256": "d3bb88c90d49d58fb9122e080bad45962cc2037dc680fb18671f4a84102435da"
+      },
+      "CAB": {
+        "read_attempts_without_new_order": 3,
+        "actual_effects": 3,
+        "effect_order": [
+          "CHEF_C",
+          "CHEF_A",
+          "CHEF_B"
+        ],
+        "epf_records": 1291,
+        "events_sha256": "cf42082f251404e6b51e847db70647560e70db5670a3bf0d186486843130de82",
+        "checked_sha256": "7dbc70513e7992e3a5cd7f3742e1a911eacaa2702c526825ef4a77bea47f8dc3"
+      },
+      "CBA": {
+        "read_attempts_without_new_order": 3,
+        "actual_effects": 3,
+        "effect_order": [
+          "CHEF_C",
+          "CHEF_B",
+          "CHEF_A"
+        ],
+        "epf_records": 1291,
+        "events_sha256": "32aed627f5e95be15ed32a98b3e51dcbbd77d5f6c4e05fad23e116efdc04e008",
+        "checked_sha256": "b8b8060271566cadd8037b2dfe43d90f80c3969a900becdae1b5caffe92c8d8c"
+      },
+      "simultaneous": {
+        "read_attempts_without_new_order": 3,
+        "actual_effects": 3,
+        "effect_order": [
+          "CHEF_A",
+          "CHEF_C",
+          "CHEF_B"
+        ],
+        "epf_records": 1291,
+        "events_sha256": "c405d9094ff09aaabeea12785a567c24903590f4c98addda25882d300ed9fa81",
+        "checked_sha256": "57303ab6e77e36da9bb10c57d97ed8ab8ad7d5a1cd9db7358c2666fd555d2ded"
+      }
+    },
+    "harness_sha256": "b5ae53ffa99e98e1b178d10b8448b108c4a74011aaefac96cb1ab21dbea595a3",
+    "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "build_receipt_sha256": "b5cd05a9ef4f54db7796ed02b32a2a441a796d084131505820f6140f145ba389"
+  },
+  "rejected_candidate": {
+    "disposition": "Not adopted. This alternative roll placed the next order behind receipt of an unrelated completed dish. Two early-exit probes also failed during shutdown.",
+    "build_receipt": "output/verification/12m-repeat-orders-20261123/initial/kitchen-build-receipt.json",
+    "build_receipt_sha256": "6972f714c9948aecca041b2716712f584a8eb2cebd428033c3b2b144c4b406c0",
+    "binary_sha256": "3b26c22da64cb72a75830f8c0e1d715f1d00322c81bea97fae58272acbc18543",
+    "probe_source_sha256": "47ddc795311c9cc14198dc0efbd0886b775b99c76f96b039add978bd31bdb1ba",
+    "probe_binary_sha256": "18b8e34885734ff68e1efdad54005df0efbfed3f9ee6d7af0909021ec5909349",
+    "cases": {
+      "no-orders": {
+        "events": "output/verification/12m-repeat-orders-20261123/no-orders/events.jsonl",
+        "sha256": "6e2ce53f1a7844617e6024775666935f7ebb750f5088ace3f674095a6e58aa70",
+        "actual_cooks": [],
+        "completed_shell_reads": 0,
+        "harness_passed": false,
+        "shutdown_error": "Error: Endpoint(EndpointError { operation: \"offer\", kind: SessionFault(EndpointDropped) })"
+      },
+      "same-chef-twice": {
+        "events": "output/verification/12m-repeat-orders-20261123/same-chef-twice/events.jsonl",
+        "sha256": "1fbaf628207f39785ebd933bf91687f6b1313fada5428e56aa382fae8a94586e",
+        "actual_cooks": [
+          "CHEF_A",
+          "CHEF_A"
+        ],
+        "completed_shell_reads": 2,
+        "harness_passed": false,
+        "shutdown_error": "Error: Endpoint(EndpointError { operation: \"offer\", kind: SessionFault(EndpointDropped) })"
+      },
+      "unread": {
+        "events": "output/verification/12m-repeat-orders-20261123/unread/events.jsonl",
+        "sha256": "7083b599a62e426e4c8a7ff1b6cd6adc19d5ff41a9a7202b8f5381ef10530547",
+        "actual_cooks": [
+          "CHEF_A",
+          "CHEF_B",
+          "CHEF_C"
+        ],
+        "completed_shell_reads": 3,
+        "harness_passed": false,
+        "c_write_before_b_read": "wash: nonblocking output /service/prepare_base_dish: Resource temporarily unavailable (os error 6)\nwash> ",
+        "runtime_reported_complete": true,
+        "epf": "Not certified: this diagnostic probe supplied no mechanism-case receipt."
+      }
+    },
+    "blocking_existing_schedule": {
+      "outcome": "45 s deadline; C submitted before B read, and no C cooking effect occurred",
+      "events": "output/verification/12m-repeat-orders-20261123/12m-bases-1795434519886650000/ABC/events.jsonl",
+      "sha256": "8ecaac2b24596421b98ae5d9d71f940e4499f507035de03b53ec5984faa458e9"
+    },
+    "probe_source": "output/verification/12m-repeat-orders-20261123/probe.rs"
+  }
+}
