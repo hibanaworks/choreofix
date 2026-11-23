@@ -855,7 +855,12 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         <Closed<REVIEW_SERVICE>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<REVIEW_SERVICE>>().await?;
-                            reviews.send::<Closed<REVIEW_SERVICE>>(&()).await?;
+                            async {
+                                let [mut author, mut remaining] = reviews.par()?;
+                                async { author.send::<Closed<A_NOTICE_DATA>>(&()).await?; };
+                                async { remaining.send::<Closed<REVIEW_SERVICE>>(&()).await?; };
+                                Ok::<(), ShellError>(())
+                            }.await?;
                             break;
                         }
                         label => return Err(ShellError::message(format!("unexpected 8H review {label}"))),
@@ -1610,6 +1615,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         <Closed<DEPENDENT_REVIEW>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<DEPENDENT_REVIEW>>().await?;
                             builder_b.send::<Closed<DEPENDENT_REVIEW>>(&()).await?;
+                            builder_b.send::<Closed<B_NOTICE_DATA>>(&()).await?;
                             continue;
                         }
                         <Closed<BUILDER_B>>::LOGICAL_LABEL => {
@@ -1737,6 +1743,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         <Closed<UI_REVIEW_CLOSED>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<UI_REVIEW_CLOSED>>().await?;
                             builder_ui.send::<Closed<UI_REVIEW_CLOSED>>(&()).await?;
+                            builder_ui.send::<Closed<UI_NOTICE_DATA>>(&()).await?;
                             continue;
                         }
                         UiRegistryReturned::LOGICAL_LABEL => {

@@ -888,7 +888,10 @@ pub(super) fn global() -> impl Projectable {
             g::send::<BUILDER_A, API_STORE, Closed<REVIEW_SERVICE>>(),
             g::seq(
                 g::send::<API_STORE, REVIEW_SERVICE, Closed<REVIEW_SERVICE>>(),
-                g::send::<REVIEW_SERVICE, INBOX_DATA, Closed<REVIEW_SERVICE>>(),
+                g::par(
+                    g::send::<REVIEW_SERVICE, A_NOTICE_DATA, Closed<A_NOTICE_DATA>>(),
+                    g::send::<REVIEW_SERVICE, INBOX_DATA, Closed<REVIEW_SERVICE>>(),
+                ),
             ),
         ),
     );
@@ -1244,7 +1247,10 @@ pub(super) fn global() -> impl Projectable {
             g::send::<API_STORE, BUILDER_B, Closed<DEPENDENT_REVIEW>>(),
             g::seq(
                 g::send::<BUILDER_B, DEPENDENT_REVIEW, Closed<DEPENDENT_REVIEW>>(),
-                g::send::<DEPENDENT_REVIEW, INBOX_DATA, Closed<DEPENDENT_REVIEW>>(),
+                g::par(
+                    g::send::<BUILDER_B, B_NOTICE_DATA, Closed<B_NOTICE_DATA>>(),
+                    g::send::<DEPENDENT_REVIEW, INBOX_DATA, Closed<DEPENDENT_REVIEW>>(),
+                ),
             ),
         ),
     );
@@ -1254,7 +1260,10 @@ pub(super) fn global() -> impl Projectable {
             g::send::<API_STORE, BUILDER_UI, Closed<UI_REVIEW_CLOSED>>(),
             g::seq(
                 g::send::<BUILDER_UI, DEPENDENT_REVIEW, Closed<UI_REVIEW_CLOSED>>(),
-                g::send::<DEPENDENT_REVIEW, INBOX_DATA, Closed<UI_REVIEW_CLOSED>>(),
+                g::par(
+                    g::send::<BUILDER_UI, UI_NOTICE_DATA, Closed<UI_NOTICE_DATA>>(),
+                    g::send::<DEPENDENT_REVIEW, INBOX_DATA, Closed<UI_REVIEW_CLOSED>>(),
+                ),
             ),
         ),
     );
