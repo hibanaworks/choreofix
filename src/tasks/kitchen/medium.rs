@@ -1,4 +1,4 @@
-//! 12M base recipes share one oven. Only the appetizer and main course also require the stove.
+//! 12M base and glaze preparation, and finishing the main course from its two real materials.
 use super::{equipment::*, global::*, imp};
 use crate::shell::{
     GUEST_MEMORY_BYTES, ShellError, ShellResult,
@@ -23,6 +23,8 @@ use hibana_wasip1_runtime::protocol;
 use hibana_wasip1_runtime::{ChoreoFsFile, ChoreoFsFiles, GuestMemory, HibanaWasiGuestStorage};
 
 type Stored<const OP: u8> = g::Msg<OP, ()>;
+type SampleBase = g::Msg<60, ()>;
+type SampleGlaze = g::Msg<61, ()>;
 
 fn stored<const DATA: u8, const FILE: u8, const OP: u8>() -> impl Projectable {
     g::seq(
@@ -116,6 +118,30 @@ fn source() -> impl Projectable {
         ),
     );
     let orders = g::route(g::seq(order.roll(), retire), retire);
+    let combine = g::seq(
+        g::send::<COMBINE_FILE_B, FINISH, CombineB>(),
+        g::seq(
+            g::par(
+                g::seq(
+                    g::send::<FINISH, BASE_DATA_B, SampleBase>(),
+                    g::send::<BASE_DATA_B, FINISH, BaseResultB>(),
+                ),
+                g::seq(
+                    g::send::<FINISH, INGREDIENT_DATA_C, SampleGlaze>(),
+                    g::send::<INGREDIENT_DATA_C, FINISH, GlazePrepared>(),
+                ),
+            ),
+            g::seq(
+                g::send::<FINISH, COMBINE_DATA_B, FileResult<7>>(),
+                g::send::<COMBINE_DATA_B, COMBINE_FILE_B, Stored<7>>(),
+            ),
+        ),
+    );
+    let close_plate = g::seq(
+        g::send::<COMBINE_FILE_B, FINISH, FileExit>(),
+        g::send::<FINISH, COMBINE_DATA_B, FileExit>(),
+    );
+    let plate = g::route(g::seq(combine.roll(), close_plate), close_plate);
     let terminals = g::par(
         g::par(
             g::seq(private_io::<A_VM, A_IO>(), g::send::<A_VM, A_IO, Exit>()),
@@ -126,7 +152,10 @@ fn source() -> impl Projectable {
     let files = g::par(
         metadata::<BASE_FILE_A, BASE_DATA_A>(),
         g::par(
-            metadata::<BASE_FILE_B, BASE_DATA_B>(),
+            g::par(
+                metadata::<BASE_FILE_B, BASE_DATA_B>(),
+                metadata::<COMBINE_FILE_B, COMBINE_DATA_B>(),
+            ),
             g::par(
                 metadata::<BASE_FILE_C, BASE_DATA_C>(),
                 metadata::<INGREDIENT_FILE_C, INGREDIENT_DATA_C>(),
@@ -136,7 +165,10 @@ fn source() -> impl Projectable {
     let mounts = g::par(
         g::par(
             mount::<A_VM, BASE_FILE_A, BASE_DATA_A>(),
-            mount::<B_VM, BASE_FILE_B, BASE_DATA_B>(),
+            g::seq(
+                mount::<B_VM, BASE_FILE_B, BASE_DATA_B>(),
+                mount::<B_VM, COMBINE_FILE_B, COMBINE_DATA_B>(),
+            ),
         ),
         g::seq(
             mount::<C_VM, BASE_FILE_C, BASE_DATA_C>(),
@@ -145,7 +177,10 @@ fn source() -> impl Projectable {
     );
     g::seq(
         mounts,
-        g::seq(stock, g::par(orders, g::par(files, terminals))),
+        g::seq(
+            stock,
+            g::par(g::par(orders, plate), g::par(files, terminals)),
+        ),
     )
 }
 
@@ -154,6 +189,7 @@ fn source() -> impl Projectable {
 async fn contents<'run, const DATA: u8, const OP: u8>(
     data: &mut Endpoint<'run, DATA>,
 ) -> ShellResult<()> {
+    use hibana::g::Message;
     let object = FILES[usize::from(OP / 3)];
     let mut bytes = Vec::new();
     let mut offset = 0;
@@ -171,6 +207,14 @@ async fn contents<'run, const DATA: u8, const OP: u8>(
             },
         )]);
         match next.label() {
+            SampleBase::LOGICAL_LABEL => {
+                next.recv::<SampleBase>().await?;
+                data.send::<BaseResultB>(&bytes.as_slice()).await?;
+            }
+            SampleGlaze::LOGICAL_LABEL => {
+                next.recv::<SampleGlaze>().await?;
+                data.send::<GlazePrepared>(&bytes.as_slice()).await?;
+            }
             label if label == OP => {
                 let completed = next.recv::<FileResult<OP>>().await?;
                 bytes.clear();
@@ -253,26 +297,6 @@ async fn contents<'run, const DATA: u8, const OP: u8>(
     }
 }
 
-async fn chef_shell<'r, const VM: u8, const FILE: u8, const OP: u8>(
-    module: &[u8],
-    root: Endpoint<'r, VM>,
-    file: Endpoint<'r, FILE>,
-) -> ShellResult<(Endpoint<'r, VM>, Endpoint<'r, FILE>, i32)> {
-    let mut request = vec![0; GUEST_MEMORY_BYTES];
-    let mount = ChoreoFsFile::new(FILES[0], file)
-        .write_as::<Submission<OP>>(&mut request)
-        .close_with::<Stored<OP>>();
-    let files = ChoreoFsFiles::new(root).file(mount)?;
-    let mut memory = vec![0; GUEST_MEMORY_BYTES];
-    let mut storage = HibanaWasiGuestStorage::uninit();
-    let guest = storage.init(module, GuestMemory::new(&mut memory), files)?;
-    let (exit, files) = guest.run().await?;
-    let (mut root, (file, ())) = files.into_parts();
-    let status = exit.status() as i32;
-    root.send::<Exit>(&status).await?;
-    Ok((root, file.into_endpoint(), status))
-}
-
 #[hibana_runtime::scope]
 pub async fn run(path: &str) -> ShellResult<()> {
     use crate::imp::projection::rows;
@@ -289,6 +313,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let p_file_a = project::<BASE_FILE_A>(&source);
     let p_file_b = project::<BASE_FILE_B>(&source);
     let p_file_c = project::<BASE_FILE_C>(&source);
+    let p_finish = project::<FINISH>(&source);
+    let p_plate = project::<COMBINE_FILE_B>(&source);
+    let p_plate_data = project::<COMBINE_DATA_B>(&source);
     let p_glaze = project::<INGREDIENT_FILE_C>(&source);
     let p_glaze_data = project::<INGREDIENT_DATA_C>(&source);
     let p_vm_a = project::<A_VM>(&source);
@@ -299,12 +326,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let p_io_c = project::<C_IO>(&source);
     let projection = json!({
         "type":"compiled_projection","format_version":1,"task":"12M","session":SESSION,
-        "roles":{"RACK":RACK,"COOKING":COOKING,"OVEN":OVEN,"STOVE":STOVE,"BASE_DATA_A":BASE_DATA_A,"BASE_DATA_B":BASE_DATA_B,"BASE_FILE_A":BASE_FILE_A,"BASE_FILE_B":BASE_FILE_B,"A_VM":A_VM,"B_VM":B_VM,"A_IO":A_IO,"B_IO":B_IO,"BASE_DATA_C":BASE_DATA_C,"BASE_FILE_C":BASE_FILE_C,"INGREDIENT_FILE_C":INGREDIENT_FILE_C,"INGREDIENT_DATA_C":INGREDIENT_DATA_C,"C_VM":C_VM,"C_IO":C_IO},
-        "labels":{"Stock":Loan::<OVEN>::LOGICAL_LABEL,"BaseIntentA":Submission::<0>::LOGICAL_LABEL,"BaseIntentB":Submission::<1>::LOGICAL_LABEL,"BaseResultA":FileResult::<0>::LOGICAL_LABEL,"BaseResultB":FileResult::<1>::LOGICAL_LABEL,
+        "roles":{"FINISH":FINISH,"COMBINE_FILE_B":COMBINE_FILE_B,"COMBINE_DATA_B":COMBINE_DATA_B,"RACK":RACK,"COOKING":COOKING,"OVEN":OVEN,"STOVE":STOVE,"BASE_DATA_A":BASE_DATA_A,"BASE_DATA_B":BASE_DATA_B,"BASE_FILE_A":BASE_FILE_A,"BASE_FILE_B":BASE_FILE_B,"A_VM":A_VM,"B_VM":B_VM,"A_IO":A_IO,"B_IO":B_IO,"BASE_DATA_C":BASE_DATA_C,"BASE_FILE_C":BASE_FILE_C,"INGREDIENT_FILE_C":INGREDIENT_FILE_C,"INGREDIENT_DATA_C":INGREDIENT_DATA_C,"C_VM":C_VM,"C_IO":C_IO},
+        "labels":{"CombineB":CombineB::LOGICAL_LABEL,"DishB":FileResult::<7>::LOGICAL_LABEL,"SampleBase":SampleBase::LOGICAL_LABEL,"SampleGlaze":SampleGlaze::LOGICAL_LABEL,"SampledBase":BaseResultB::LOGICAL_LABEL,"SampledGlaze":GlazePrepared::LOGICAL_LABEL,"Stock":Loan::<OVEN>::LOGICAL_LABEL,"BaseIntentA":Submission::<0>::LOGICAL_LABEL,"BaseIntentB":Submission::<1>::LOGICAL_LABEL,"BaseResultA":FileResult::<0>::LOGICAL_LABEL,"BaseResultB":FileResult::<1>::LOGICAL_LABEL,
         "BaseOvenRequestA":Work::<9,0>::LOGICAL_LABEL,"BaseStoveRequestA":Work::<10,0>::LOGICAL_LABEL,
         "BaseOvenRequestB":Work::<11,1>::LOGICAL_LABEL,"BaseStoveRequestB":Work::<12,1>::LOGICAL_LABEL,
         "BaseIntentC":Submission::<2>::LOGICAL_LABEL,"BaseResultC":FileResult::<2>::LOGICAL_LABEL,"BaseOvenRequestC":Work::<13,2>::LOGICAL_LABEL,"IngredientIntentC":Submission::<5>::LOGICAL_LABEL,"IngredientResultC":FileResult::<5>::LOGICAL_LABEL,"IngredientOvenRequestC":Work::<14,5>::LOGICAL_LABEL,"OvenReply":Reply::<OVEN>::LOGICAL_LABEL,"StoveReply":Reply::<STOVE>::LOGICAL_LABEL},
-        "programs":[rows(&p_rack),rows(&p_cook),rows(&p_oven),rows(&p_stove),rows(&p_data_a),rows(&p_data_b),rows(&p_file_a),rows(&p_file_b),rows(&p_vm_a),rows(&p_vm_b),rows(&p_io_a),rows(&p_io_b),rows(&p_data_c),rows(&p_file_c),rows(&p_glaze),rows(&p_glaze_data),rows(&p_vm_c),rows(&p_io_c)]
+        "programs":[rows(&p_finish),rows(&p_plate),rows(&p_plate_data),rows(&p_rack),rows(&p_cook),rows(&p_oven),rows(&p_stove),rows(&p_data_a),rows(&p_data_b),rows(&p_file_a),rows(&p_file_b),rows(&p_vm_a),rows(&p_vm_b),rows(&p_io_a),rows(&p_io_b),rows(&p_data_c),rows(&p_file_c),rows(&p_glaze),rows(&p_glaze_data),rows(&p_vm_c),rows(&p_io_c)]
     });
     if path == "--projection" {
         println!("{projection}");
@@ -325,6 +352,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
             (id, BASE_DATA_C),
             (id, INGREDIENT_FILE_C),
             (id, INGREDIENT_DATA_C),
+            (id, COMBINE_FILE_B),
+            (id, COMBINE_DATA_B),
         ],
     );
     let (bus, effects) = connection.split();
@@ -350,12 +379,15 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let file_a = rv.enter(id, &p_file_a)?;
             let file_b = rv.enter(id, &p_file_b)?;
             let file_c = rv.enter(id, &p_file_c)?;
+            let mut finish = rv.enter(id, &p_finish)?;
+            let plate = rv.enter(id, &p_plate)?;
+            let plate_data = rv.enter(id, &p_plate_data)?;
             let glaze = rv.enter(id, &p_glaze)?;
             let glaze_data = rv.enter(id, &p_glaze_data)?;
             let mut io_a = rv.enter(id, &p_io_a)?;
             let mut io_b = rv.enter(id, &p_io_b)?;
             let mut io_c = rv.enter(id, &p_io_c)?;
-            let ((file_a, data_a), (file_b, data_b), (file_c, data_c, glaze, mut glaze_data)) =
+            let ((file_a, data_a), (file_b, data_b, plate, mut plate_data), (file_c, data_c, glaze, mut glaze_data)) =
                 async {
                     let [mut rack_a, mut rack_b, mut rack_c] = rack.par()?;
                     async {
@@ -368,7 +400,11 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         vm_b.send::<Loan<BASE_FILE_B>>(file_b).await?;
                         let file = rack_b.recv::<Loan<BASE_FILE_B>>().await?;
                         vm_b.send::<Loan<BASE_DATA_B>>(data_b).await?;
-                        Ok::<_, ShellError>((file, rack_b.recv::<Loan<BASE_DATA_B>>().await?))
+                        let data = rack_b.recv::<Loan<BASE_DATA_B>>().await?;
+                        vm_b.send::<Loan<COMBINE_FILE_B>>(plate).await?;
+                        let plate = rack_b.recv::<Loan<COMBINE_FILE_B>>().await?;
+                        vm_b.send::<Loan<COMBINE_DATA_B>>(plate_data).await?;
+                        Ok::<_, ShellError>((file, data, plate, rack_b.recv::<Loan<COMBINE_DATA_B>>().await?))
                     };
                     async {
                         vm_c.send::<Loan<BASE_FILE_C>>(file_c).await?;
@@ -388,38 +424,135 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 }
                 .await?;
             let (mut data_a, mut data_b, mut data_c) = (data_a, data_b, data_c);
-            async {
-                contents::<BASE_DATA_A, 0>(&mut data_a).await?;
-            };
-            async {
-                contents::<BASE_DATA_B, 1>(&mut data_b).await?;
-            };
-            async {
-                contents::<BASE_DATA_C, 2>(&mut data_c).await?;
-            };
-
-            async {
-                contents::<INGREDIENT_DATA_C, 5>(&mut glaze_data).await?;
-            };
             let objects = [FILES[0]];
-            async {
-                private_io::run(&mut io_a, PrivateFs::new(terminal_a, bus, &objects)).await?;
-            };
-            async {
-                private_io::run(&mut io_b, PrivateFs::new(terminal_b, bus, &objects)).await?;
-            };
-            async {
-                private_io::run(&mut io_c, PrivateFs::new(terminal_c, bus, &FILES[..2])).await?;
-            };
+            let b_objects = [FILES[0], FILES[2]];
             let _owners = async {
                 async {
-                    let ((root_a, mut a, sa), (root_b, mut b, sb), (root_c, mut c, mut glaze, sc)) =
+                    contents::<BASE_DATA_A, 0>(&mut data_a).await?;
+                };
+                async {
+                    contents::<BASE_DATA_B, 1>(&mut data_b).await?;
+                };
+                async {
+                    contents::<BASE_DATA_C, 2>(&mut data_c).await?;
+                };
+
+                async {
+                    contents::<INGREDIENT_DATA_C, 5>(&mut glaze_data).await?;
+                };
+                async {
+                    contents::<COMBINE_DATA_B, 7>(&mut plate_data).await?;
+                };
+                async {
+                    loop {
+                        let request = finish.offer().await?;
+                        match request.label() {
+                            CombineB::LOGICAL_LABEL => {
+                                let received = request.recv::<CombineB>().await?;
+                                let args = imp::decode(received.as_bytes())?;
+                                // Keep the unpolled effect while the two reads borrow this Endpoint.
+                                let combine = effects.apply(received);
+                                let (base, glaze) = async {
+                                    let [mut b, mut g] = finish.par()?;
+                                    async {
+                                        b.send::<SampleBase>(&()).await?;
+                                        Ok::<_, ShellError>(b.recv::<BaseResultB>().await?.to_vec())
+                                    };
+                                    async {
+                                        g.send::<SampleGlaze>(&()).await?;
+                                        Ok::<_, ShellError>(g.recv::<GlazePrepared>().await?.to_vec())
+                                    };
+                                }
+                                .await?;
+                                let result = if base.is_empty() || glaze.is_empty() {
+                                    json!({"success":false,"tool_name":"combine_dish","data":{"reason":"missing_prerequisite","dish":args["dish"],"ingredient":args["ingredient"]}})
+                                } else {
+                                    imp::completed(
+                                        "prepare_base_dish",
+                                        imp::CHEFS[1],
+                                        &imp::expected(1).expect("main course"),
+                                        &imp::decode(&base)?,
+                                    )?;
+                                    imp::completed(
+                                        "prepare_ingredient",
+                                        imp::CHEFS[2],
+                                        &imp::expected(5).expect("glaze"),
+                                        &imp::decode(&glaze)?,
+                                    )?;
+                                    let result = combine.await?;
+                                    imp::completed("combine_dish", imp::CHEFS[1], &args, &result)?;
+                                    result
+                                };
+                                let reply = imp::encode(&result)?;
+                                finish.send::<FileResult<7>>(&reply.as_slice()).await?;
+                            }
+                            FileExit::LOGICAL_LABEL => {
+                                let status = request.recv::<FileExit>().await?;
+                                finish.send::<FileExit>(&status).await?;
+                                break;
+                            }
+                            other => {
+                                return Err(ShellError::message(format!(
+                                    "unexpected plate operation {other}"
+                                )));
+                            }
+                        }
+                    }
+                    Ok::<(), ShellError>(())
+                };
+                async {
+                    private_io::run(&mut io_a, PrivateFs::new(terminal_a, bus, &objects)).await?;
+                };
+                async {
+                    private_io::run(&mut io_b, PrivateFs::new(terminal_b, bus, &b_objects)).await?;
+                };
+                async {
+                    private_io::run(&mut io_c, PrivateFs::new(terminal_c, bus, &FILES[..2])).await?;
+                };
+                async {
+                    let ((root_a, mut a, sa), (root_b, mut b, mut plate, sb), (root_c, mut c, mut glaze, sc)) =
                         async {
                             async {
-                                chef_shell::<A_VM, BASE_FILE_A, 0>(&module, vm_a, file_a).await
+                                let mut request = vec![0; GUEST_MEMORY_BYTES];
+                                let mount = ChoreoFsFile::new(FILES[0], file_a)
+                                    .write_as::<Submission<0>>(&mut request)
+                                    .close_with::<Stored<0>>();
+                                let files = ChoreoFsFiles::new(vm_a).file(mount)?;
+                                let mut memory = vec![0; GUEST_MEMORY_BYTES];
+                                let mut storage = HibanaWasiGuestStorage::uninit();
+                                let (exit, files) = storage
+                                    .init(&module, GuestMemory::new(&mut memory), files)?
+                                    .run()
+                                    .await?;
+                                let (mut root, (file, ())) = files.into_parts();
+                                let status = exit.status() as i32;
+                                root.send::<Exit>(&status).await?;
+                                Ok::<_, ShellError>((root, file.into_endpoint(), status))
                             };
                             async {
-                                chef_shell::<B_VM, BASE_FILE_B, 1>(&module, vm_b, file_b).await
+                                let mut base_request = vec![0; GUEST_MEMORY_BYTES];
+                                let mut plate_request = vec![0; GUEST_MEMORY_BYTES];
+                                let files = ChoreoFsFiles::new(vm_b)
+                                    .file(
+                                        ChoreoFsFile::new(FILES[0], file_b)
+                                            .write_as::<Submission<1>>(&mut base_request)
+                                            .close_with::<Stored<1>>(),
+                                    )?
+                                    .file(
+                                        ChoreoFsFile::new(FILES[2], plate)
+                                            .write_as::<CombineB>(&mut plate_request)
+                                            .close_with::<Stored<7>>(),
+                                    )?;
+                                let mut memory = vec![0; GUEST_MEMORY_BYTES];
+                                let mut storage = HibanaWasiGuestStorage::uninit();
+                                let (exit, files) = storage
+                                    .init(&module, GuestMemory::new(&mut memory), files)?
+                                    .run()
+                                    .await?;
+                                let (mut root, (plate, (base, ()))) = files.into_parts();
+                                let status = exit.status() as i32;
+                                root.send::<Exit>(&status).await?;
+                                Ok::<_, ShellError>((root, base.into_endpoint(), plate.into_endpoint(), status))
                             };
                             async {
                                 let mut base_request = vec![0; GUEST_MEMORY_BYTES];
@@ -437,18 +570,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                     )?;
                                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                                 let mut storage = HibanaWasiGuestStorage::uninit();
-                                let guest =
-                                    storage.init(&module, GuestMemory::new(&mut memory), files)?;
+                                let guest = storage.init(&module, GuestMemory::new(&mut memory), files)?;
                                 let (exit, files) = guest.run().await?;
                                 let (mut root, (glaze, (base, ()))) = files.into_parts();
                                 let status = exit.status() as i32;
                                 root.send::<Exit>(&status).await?;
-                                Ok::<_, ShellError>((
-                                    root,
-                                    base.into_endpoint(),
-                                    glaze.into_endpoint(),
-                                    status,
-                                ))
+                                Ok::<_, ShellError>((root, base.into_endpoint(), glaze.into_endpoint(), status))
                             };
                         }
                         .await?;
@@ -460,6 +587,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             b.send::<FileExit>(&sb).await?;
                         };
                         async {
+                            plate.send::<FileExit>(&sb).await?;
+                        };
+                        async {
                             c.send::<FileExit>(&sc).await?;
                         };
                         async {
@@ -468,7 +598,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         Ok::<(), ShellError>(())
                     }
                     .await?;
-                    Ok::<_, ShellError>((root_a, root_b, root_c, a, b, c, glaze))
+                    Ok::<_, ShellError>((root_a, root_b, root_c, a, b, c, glaze, plate))
                 };
                 async {
                     let (mut oven, mut stove) = async {
@@ -560,12 +690,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                 let admitted = cook.recv::<Submission<0>>().await?;
                                 let (mut oven, mut stove) = async {
                                     let [mut o, mut s] = cook.par()?;
-                                    async {
-                                        Ok::<_, ShellError>(o.recv::<Grant<OVEN, 9>>().await?)
-                                    };
-                                    async {
-                                        Ok::<_, ShellError>(s.recv::<Grant<STOVE, 10>>().await?)
-                                    };
+                                    async { Ok::<_, ShellError>(o.recv::<Grant<OVEN, 9>>().await?) };
+                                    async { Ok::<_, ShellError>(s.recv::<Grant<STOVE, 10>>().await?) };
                                 }
                                 .await?;
                                 let actual = {
@@ -627,8 +753,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                 }
                                 .await?;
                                 async {
-                                    let [mut file, mut oven_return, mut stove_return] =
-                                        cook.par()?;
+                                    let [mut file, mut oven_return, mut stove_return] = cook.par()?;
                                     async {
                                         file.send::<FileResult<0>>(&reply.as_slice()).await?;
                                     };
@@ -646,12 +771,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                 let admitted = cook.recv::<Submission<1>>().await?;
                                 let (mut oven, mut stove) = async {
                                     let [mut o, mut s] = cook.par()?;
-                                    async {
-                                        Ok::<_, ShellError>(o.recv::<Grant<OVEN, 11>>().await?)
-                                    };
-                                    async {
-                                        Ok::<_, ShellError>(s.recv::<Grant<STOVE, 12>>().await?)
-                                    };
+                                    async { Ok::<_, ShellError>(o.recv::<Grant<OVEN, 11>>().await?) };
+                                    async { Ok::<_, ShellError>(s.recv::<Grant<STOVE, 12>>().await?) };
                                 }
                                 .await?;
                                 let actual = {
@@ -713,8 +834,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                 }
                                 .await?;
                                 async {
-                                    let [mut file, mut oven_return, mut stove_return] =
-                                        cook.par()?;
+                                    let [mut file, mut oven_return, mut stove_return] = cook.par()?;
                                     async {
                                         file.send::<FileResult<1>>(&reply.as_slice()).await?;
                                     };
@@ -826,12 +946,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                 let [mut o, mut s] = cook.par()?;
                                 break Ok::<_, ShellError>(
                                     async {
-                                        async {
-                                            Ok::<_, ShellError>(o.recv::<Loan<OVEN>>().await?)
-                                        };
-                                        async {
-                                            Ok::<_, ShellError>(s.recv::<Loan<STOVE>>().await?)
-                                        };
+                                        async { Ok::<_, ShellError>(o.recv::<Loan<OVEN>>().await?) };
+                                        async { Ok::<_, ShellError>(s.recv::<Loan<STOVE>>().await?) };
                                     }
                                     .await?,
                                 );
@@ -850,6 +966,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
     )
     .await;
     bus.checkpoint(SESSION, producer.checkpoint());
-    io.finish(bus, result, Some("12M: three base dishes and oven glaze"))
-        .await
+    io.finish(
+        bus,
+        result,
+        Some("12M: three base dishes, oven glaze and main-course finish"),
+    )
+    .await
 }

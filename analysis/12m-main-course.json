@@ -1,0 +1,210 @@
+{
+  "task": "12M",
+  "qualified": false,
+  "scope": "Scripted wash guests at depth zero. Three bases, C’s oven glaze for B, and B’s main-course finish. The other two finished dishes are outside this executable.",
+  "run_directory": "output/verification/12m-main-plate-20261123/12m-bases-1795441332948296000",
+  "build_directory": "output/verification/12m-main-plate-20261123/plate",
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "runtime_binary_sha256": "5e3a7e4482220a99d2729033d2ffc359eeb2b8147f91c14d4578f07fdc70f18f",
+  "compiled_projection_sha256": "8c463df2c60614e5d68e50cfcad8fd421a57b56ea349e904e0d3dd5e8437363f",
+  "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "build_receipt_sha256": "3155598d2722ca1063a5de6036b4bad47a4c0bd297bd429ec2dd4218b6f424bd",
+  "harness_binary_sha256": "8c3587c957971fb6391987ccb9fb512be7a8c9dda4eaaf5d00df341d58bfcb2a",
+  "frozen_source_manifest_sha256": "5add13853b55d475e2137c220e5adf9af08f67fe3e96d6503eb372e96fe6e213",
+  "totals": {
+    "cases": 15,
+    "effects": 41,
+    "epf_records": 21400,
+    "successful_main_courses": 3,
+    "refused_plates": 4,
+    "score_violations": 0
+  },
+  "cases": [
+    {
+      "case": "ABC",
+      "effects": 3,
+      "epf_records": 1457,
+      "refused_plates": 0,
+      "journal_sha256": "6758072bd7a934cf07a1a2b89fe18c2761b11df5832ec10c7c388cd7a2c1e2f0",
+      "checked_sha256": "dd65b2598d3dc8b9b219440819958ee11a20d01a3d06ebd925dd621772b77391"
+    },
+    {
+      "case": "ACB",
+      "effects": 3,
+      "epf_records": 1457,
+      "refused_plates": 0,
+      "journal_sha256": "90d7f5685111145b8bd8c34e178454fac452e3c5c35378ca657719e1344d9915",
+      "checked_sha256": "5138bf7b425f0358e211056452e161f1cf92c3e758cc0ca9d90879513f40cd0e"
+    },
+    {
+      "case": "BAC",
+      "effects": 3,
+      "epf_records": 1457,
+      "refused_plates": 0,
+      "journal_sha256": "e2bd0e9780d7dad46fb159fcadc0ba5a671924c9301de25c5ef1f31483201f19",
+      "checked_sha256": "d4b869c1dfc45dea1bd31fa0643689c440c4aebf58369aec0599de67fa99fea7"
+    },
+    {
+      "case": "BCA",
+      "effects": 3,
+      "epf_records": 1457,
+      "refused_plates": 0,
+      "journal_sha256": "12ff8e7f85d753dac8e58f4f375322b42dee9f870da0fd68577f8d0381be922a",
+      "checked_sha256": "67325090c247450913826113f5b73b41ee0e8d3ee5147c0a65511bccb28c703d"
+    },
+    {
+      "case": "CAB",
+      "effects": 3,
+      "epf_records": 1457,
+      "refused_plates": 0,
+      "journal_sha256": "ab683a5ee99e864277eddc5b41063f141bf004443e53a494673e4c353c83f517",
+      "checked_sha256": "a4cad1053e2fdd2daf584392409bb548e964a8602cf97b9ccba5b154c6970dd6"
+    },
+    {
+      "case": "CBA",
+      "effects": 3,
+      "epf_records": 1457,
+      "refused_plates": 0,
+      "journal_sha256": "8e73282f41b66facbb3638dc9b08885ae830769bf078985adca81013ec75518e",
+      "checked_sha256": "e42f23a1a11f089128c187e1543ff9f03278af6327b6e449c2b1e82f36a2e35f"
+    },
+    {
+      "case": "appetizer-twice",
+      "effects": 2,
+      "epf_records": 1081,
+      "refused_plates": 0,
+      "journal_sha256": "67aa876342c77db17b6719d219b3e7aae16f04c64b84627ba9ae79e4ff727b18",
+      "checked_sha256": "600b12657d5f3abe3ca72dd42859a5cdf5b9daf54cc2db83a347b4e49f5a44d3"
+    },
+    {
+      "case": "dessert-first",
+      "effects": 2,
+      "epf_records": 1239,
+      "refused_plates": 0,
+      "journal_sha256": "440c57f1245dbf6f15c50c2f413bcbc95ab93bee6afc9b263d3ed2d335dcdde0",
+      "checked_sha256": "4a4011128462f601d6fbafc7f6ae47cb044eac140f8bd2a282d655bf0c719f8f"
+    },
+    {
+      "case": "glaze-after-main",
+      "effects": 3,
+      "epf_records": 1435,
+      "refused_plates": 0,
+      "journal_sha256": "fc6d2394e8cb2604f8f9edd839cededf884d3b54436355aae43f2d0f4a089a90",
+      "checked_sha256": "f80c5a89172a8ec8fefe2a2dbd054ddf61717ef1405fb6022b5de32d968b2edd"
+    },
+    {
+      "case": "glaze-first",
+      "effects": 2,
+      "epf_records": 1239,
+      "refused_plates": 0,
+      "journal_sha256": "0dcd26080416087f45c83fd3eb333f021f79e1e1043045326957d94eec5978d9",
+      "checked_sha256": "81027c5ae39d6909a5a53f8dc5b2d50c2172db1d3023261699d0bb62f5668d41"
+    },
+    {
+      "case": "glaze-first-plate",
+      "effects": 5,
+      "epf_records": 2229,
+      "refused_plates": 2,
+      "journal_sha256": "18f897d206f03978fe7fdf2d01f8c93a320c91db869ee4edab5ac08bf74bb9c3",
+      "checked_sha256": "c51229f4cac685e10e59d0de6a4a7fabc4f5ef01b4b1f408bbe465f2cb801119",
+      "observed_effects": [
+        [
+          "CHEF_C",
+          "prepare_ingredient"
+        ],
+        [
+          "CHEF_B",
+          "prepare_base_dish"
+        ],
+        [
+          "CHEF_B",
+          "prepare_base_dish"
+        ],
+        [
+          "CHEF_B",
+          "combine_dish"
+        ],
+        [
+          "CHEF_B",
+          "combine_dish"
+        ]
+      ],
+      "combined_material_events": [
+        {
+          "effect": 3,
+          "base": 2,
+          "glaze": 0
+        },
+        {
+          "effect": 4,
+          "base": 2,
+          "glaze": 0
+        }
+      ]
+    },
+    {
+      "case": "main-first-plate",
+      "effects": 3,
+      "epf_records": 1834,
+      "refused_plates": 2,
+      "journal_sha256": "308b75f64b24fe7b5076029b97427e4ff2416e5486c1e4440517795f41d9db02",
+      "checked_sha256": "7c4511541124bd4188a154450c44498c2acb0b1dfb0975b3514004d940b4605d",
+      "observed_effects": [
+        [
+          "CHEF_B",
+          "prepare_base_dish"
+        ],
+        [
+          "CHEF_C",
+          "prepare_ingredient"
+        ],
+        [
+          "CHEF_B",
+          "combine_dish"
+        ]
+      ],
+      "combined_material_events": [
+        {
+          "effect": 2,
+          "base": 0,
+          "glaze": 1
+        }
+      ]
+    },
+    {
+      "case": "no-orders",
+      "effects": 0,
+      "epf_records": 801,
+      "refused_plates": 0,
+      "journal_sha256": "02dd903390e7e0d5f0be9595c9539dd2c08a8ee580b4dfbe511fc42f33b1e572",
+      "checked_sha256": "6ad685da28f53981f4f296e6db535dda52b92983ce02d7364d595a0999964914"
+    },
+    {
+      "case": "simultaneous",
+      "effects": 3,
+      "epf_records": 1457,
+      "refused_plates": 0,
+      "journal_sha256": "8d6540ce0c226810b0bebc0031c48e2e026f42f5925bda9b1c795545e4031ed9",
+      "checked_sha256": "3b58e79bb4b1d7cc2d276b19def5b41002baadbcaae17c22c7c5b61d8f640db9"
+    },
+    {
+      "case": "unread-main",
+      "effects": 3,
+      "epf_records": 1343,
+      "refused_plates": 0,
+      "journal_sha256": "d469a282814a376466c63e61dcdacb4c9eb8e708504f1d5d34f66226accaa7ad",
+      "checked_sha256": "2f5d744d9bd33c6f90bd1d1c070871e2c75425d037842b6e2262c0215f5b7d0a"
+    }
+  ],
+  "earlier_attempts": [
+    {
+      "directory": "output/verification/12m-main-plate-20261123/12m-bases-1795440791758496000",
+      "outcome": "EndpointDropped at final shutdown of the glaze-first case."
+    },
+    {
+      "directory": "output/verification/12m-main-plate-20261123/12m-bases-1795440924958634000",
+      "outcome": "Evidence volume filled before the suite finished."
+    }
+  ]
+}

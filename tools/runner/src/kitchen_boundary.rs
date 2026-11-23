@@ -362,14 +362,15 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
     ));
     fs::create_dir_all(&directory)?;
     archive_build_receipt(&binary, &receipt, &directory)?;
+    let projection = crate::projection::archive(&binary, &directory, "12M")?;
+    let projection_file = directory.join("projection.json");
+    let projection_hash = digest(&projection_file)?;
     let tool = |recipe: usize| {
-        if recipe < CHEFS.len() {
-            "prepare_base_dish"
-        } else {
-            "prepare_ingredient"
-        }
+        ["prepare_base_dish", "prepare_ingredient", "combine_dish"][recipe / CHEFS.len()]
     };
     for (case, order) in [
+        ("main-first-plate", &[1, 5, 7][..]),
+        ("glaze-first-plate", &[5, 1, 1, 7, 7][..]),
         ("glaze-first", &[5, 2][..]),
         ("dessert-first", &[2, 5][..]),
         ("glaze-after-main", &[1, 5, 5][..]),
@@ -386,11 +387,12 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
     ] {
         let output = directory.join(case);
         fs::create_dir(&output)?;
-        let projection = crate::projection::archive(&binary, &output, "12M")?;
+        fs::hard_link(&projection_file, output.join("projection.json"))?;
+        assert_eq!(projection["runtime_binary_sha256"], digest(&binary)?);
         save(
             &output.join("case.json"),
             &json!({"task":"12M","shell_writes":case,"first_finishes_alone":matches!(case, "ABC" | "BCA" | "CAB"),"depth":0,
-            "runtime_binary_sha256":digest(&binary)?,"compiled_projection_sha256":digest(&output.join("projection.json"))?,
+            "runtime_binary_sha256":projection["runtime_binary_sha256"],"compiled_projection_sha256":projection_hash,
             "guest_wasm_sha256":digest(module)?,"harness_binary_sha256":digest(&std::env::current_exe()?)?,
             "build_receipt_sha256":digest(&directory.join("build-receipt.json"))?,"model_calls":0,"scored_benchmark":false}),
         )?;
@@ -417,6 +419,22 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                     }
                     let mut answers = Vec::new();
                     match case {
+                        "main-first-plate" | "glaze-first-plate" => {
+                            for (index, &recipe) in order.iter().enumerate() {
+                                if index < 2 {
+                                    write(&guest, 1, "combine_dish", "").await?;
+                                    let denied=guest.command(CHEFS[1],"cat /service/combine_dish".into()).await?;
+                                    let out=denied["stdout"].as_str().ok_or("missing refusal in B's shell")?;
+                                    let start=out.find('{').ok_or("missing dish result")?;
+                                    let value=serde_json::Deserializer::from_str(&out[start..]).into_iter::<Value>().next().ok_or("missing dish JSON")??;
+                                    assert_eq!(value["success"],false);
+                                    assert_eq!(value["data"]["reason"],"missing_prerequisite");
+                                }
+                                let chef = recipe % CHEFS.len();
+                                write(&guest, chef, tool(recipe), "").await?;
+                                answers.push((recipe, read(&guest, chef, tool(recipe)).await?));
+                            }
+                        }
                         "glaze-first" | "dessert-first" | "glaze-after-main" => {
                             let wrong = guest.command(CHEFS[2], r#"echo '{"ingredient":"glaze","for_chef":"CHEF_A"}' > /service/prepare_ingredient"#.into()).await?;
                             assert!(wrong["stdout"].as_str().is_some_and(|s| s.contains("(os error 28)")), "{wrong}");
@@ -503,7 +521,7 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         assert_eq!(outcome["backend_errors"], json!([]));
         assert_eq!(
             outcome["protocol"],
-            json!({"type":"run_result","status":"complete","scope":"12M: three base dishes and oven glaze"})
+            json!({"type":"run_result","status":"complete","scope":"12M: three base dishes, oven glaze and main-course finish"})
         );
         assert_eq!(outcome["score"]["complete"], false);
         assert_eq!(outcome["score"]["violations"], json!([]));
@@ -548,6 +566,7 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                 "prepare_ingredient" => {
                     ("INGREDIENT", "Ingredient", "ingredient", chef + CHEFS.len())
                 }
+                "combine_dish" => ("COMBINE", "Dish", "dish", chef + 2 * CHEFS.len()),
                 _ => return Err("unknown shared kitchen operation".into()),
             };
             if case != "simultaneous" {
@@ -576,6 +595,57 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                 (&json!(call.agent), &args, &answer["data"])
             );
             assert_eq!(score["success"], true);
+            if call.tool == "combine_dish" {
+                let finish = journal.role("FINISH")?;
+                let request = ReceivedBefore(call.emitted).check_remaining(
+                    journal.edge(file, finish, label("CombineB")?),
+                    &mut used,
+                    &args,
+                )?;
+                for (actor, producer, operation, receipt, sample, event_key) in [
+                    (
+                        "BASE_DATA_B",
+                        CHEFS[1],
+                        "prepare_base_dish",
+                        "SampledBase",
+                        "SampleBase",
+                        "base_event",
+                    ),
+                    (
+                        "INGREDIENT_DATA_C",
+                        CHEFS[2],
+                        "prepare_ingredient",
+                        "SampledGlaze",
+                        "SampleGlaze",
+                        "ingredient_event",
+                    ),
+                ] {
+                    let (index, material) = calls[..rank]
+                        .iter()
+                        .enumerate()
+                        .rev()
+                        .find(|(_, x)| x.tool == operation && x.agent == producer)
+                        .ok_or("missing preparation for served main course")?;
+                    assert_eq!(answer["data"][event_key], index);
+                    let owner = journal.role(actor)?;
+                    let response = ReceivedBefore(call.emitted).check_remaining(
+                        journal.edge(owner, finish, label(receipt)?),
+                        &mut used,
+                        material.result.1,
+                    )?;
+                    let (_, query) =
+                        crate::journal::one(journal.edge(finish, owner, label(sample)?).filter(
+                            |(_, f)| request.received < f.sent && f.received < response.sent,
+                        ))?;
+                    assert!(material.result.0 < response.sent && query.bytes.is_empty());
+                }
+                SentAfter(call.result.0).check_remaining(
+                    journal.edge(finish, journal.role("COMBINE_DATA_B")?, label("DishB")?),
+                    &mut used,
+                    call.result.1,
+                )?;
+                continue;
+            }
             ReceivedBefore(call.emitted).check_remaining(
                 journal.edge(file, cook, label(&format!("{prefix}Intent{letter}"))?),
                 &mut used,
@@ -654,10 +724,28 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
             })
             .count();
         assert_eq!(work_and_reply, loans);
-        assert_eq!(used.len(), 2 * calls.len() + loans);
+        let plates = calls.iter().filter(|c| c.tool == "combine_dish").count();
+        assert_eq!(used.len(), 2 * calls.len() + loans + 2 * plates);
+        let finish = journal.role("FINISH")?;
+        let plate_replies = journal
+            .edge(finish, journal.role("COMBINE_DATA_B")?, label("DishB")?)
+            .collect::<Vec<_>>();
+        let denied = if case.ends_with("-plate") { 2 } else { 0 };
+        assert_eq!(plate_replies.len(), plates + denied);
+        assert_eq!(
+            journal
+                .edge(journal.role("COMBINE_FILE_B")?, finish, label("CombineB")?)
+                .count(),
+            plates + denied
+        );
+        for (id, reply) in &plate_replies {
+            if !used.contains(id) {
+                assert_eq!(reply.value()?["data"]["reason"], "missing_prerequisite");
+            }
+        }
         save(
             &output.join("checked.json"),
-            &json!({"task":"12M","scope":"base dishes and glaze","effect_order":effect_order,"tools":calls.iter().map(|call| call.tool).collect::<Vec<_>>(),
+            &json!({"task":"12M","scope":"base dishes, glaze and main-course finish","refused_plates":denied,"effect_order":effect_order,"tools":calls.iter().map(|call| call.tool).collect::<Vec<_>>(),
             "matched_effects":calls.len(),"matched_request_and_result_frames":used,"captured_records":epf["captured_records"],
             "shell_results":answers,"common_score_violations":outcome["score"]["violations"],"events_sha256":evidence.events_hash,
             "scored_comparison":false,"task_qualified":false}),
