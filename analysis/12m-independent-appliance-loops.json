@@ -1,0 +1,255 @@
+{
+  "task": "12M",
+  "qualified": false,
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "question": "Can four alternating single-appliance cooks overlap from either start while retaining single-appliance retirement and a subsequent two-appliance order?",
+  "protocols": {
+    "retained": "Existing kitchen choreography at daa0940d; the same localsides, wash and common-world scorer were used for the experimental source.",
+    "candidate": "Use g::par(oven_orders, stove_orders) for the single-appliance arm; both loops require an initial visit. All paired orders and the zero-order retirement arm are kept.",
+    "candidate_source_manifest_sha256": "82b0dd5c0a7ad9a8cf9acc58e24dcf4cc68b88bbc58f2a162cd1f62c8b65afea",
+    "candidate_diff_sha256": "de59862d59c0823ad45ad042211f6d4147e15ecbf95bfc732460254c13918da7"
+  },
+  "retained_four_orders": {
+    "source": "analysis/12m-paired-rendezvous.json",
+    "cases": {
+      "crossover-oven-first": {
+        "checked": "output/verification/12m-paired-rendezvous-20261124/current-crossover/12m-bases-1795463015187457000/crossover-oven-first/checked.json",
+        "journal_sha256": "e7faf40b66a2d688d53a3cf271a44fb1b436b2eb304874faafec08a60c495a06",
+        "adjacent_effect_overlaps_s": [
+          1.1283380420000002,
+          0.6812627500000001,
+          -0.0524249999999995
+        ]
+      },
+      "crossover-stove-first": {
+        "checked": "output/verification/12m-paired-rendezvous-20261124/current-crossover/12m-bases-1795463015187457000/crossover-stove-first/checked.json",
+        "journal_sha256": "0cb36d43b39eb6b4a8814ed72f93dd4235274c8d8593e56eeceae627ac71a799",
+        "adjacent_effect_overlaps_s": [
+          1.134627917,
+          0.6635271250000003,
+          -0.05636887500000043
+        ]
+      }
+    }
+  },
+  "candidate_four_orders": [
+    {
+      "case": "crossover-oven-first",
+      "directory": "output/verification/12m-independent-appliance-source-20261124/independent/12m-bases-1795464458122718000/crossover-oven-first",
+      "journal_sha256": "0a1d2b7cf508a4a2945de04ffcad04ba480aa88df45c40d2baf17771c5b57f61",
+      "runtime_sha256": "03002ca1e96ab8b6bd99f8f4d44ec8b2283cc1339a038e5d0f0c454d15b46375",
+      "harness_sha256": "26421b20e2fe7a189c64b374a4fa7d50153174ee94e0d015d5e588e8ac756025",
+      "projection_sha256": "199ccd20246632b20c3601f97be151ad2cb558458712cb6ae83058d3eacedb14",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "audit_sha256": "1c9503988dc8ef69522ba4981143f210b6d4c89d7b0731906b046a72e05d65f3",
+      "verified_effects": 4,
+      "epf_records": 1580,
+      "score_complete": false,
+      "violations": [],
+      "consecutive_order_overlap_seconds": [
+        1.167597042,
+        0.7290480829999999,
+        1.1705850420000004
+      ]
+    },
+    {
+      "case": "crossover-stove-first",
+      "directory": "output/verification/12m-independent-appliance-source-20261124/independent/12m-bases-1795464458122718000/crossover-stove-first",
+      "journal_sha256": "8eca962973109234fc9af137272a7d3982729b50378254f1bc05146c901c06a4",
+      "runtime_sha256": "03002ca1e96ab8b6bd99f8f4d44ec8b2283cc1339a038e5d0f0c454d15b46375",
+      "harness_sha256": "26421b20e2fe7a189c64b374a4fa7d50153174ee94e0d015d5e588e8ac756025",
+      "projection_sha256": "199ccd20246632b20c3601f97be151ad2cb558458712cb6ae83058d3eacedb14",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "audit_sha256": "d97b35d91e11a56aedb3dd0656c94410825db10a941454b9ca1e7bf4b59e7ee2",
+      "verified_effects": 4,
+      "epf_records": 1580,
+      "score_complete": false,
+      "violations": [],
+      "consecutive_order_overlap_seconds": [
+        1.176978834,
+        0.7167767079999998,
+        1.1820014589999999
+      ]
+    }
+  ],
+  "candidate_pairs_after_both_appliances": [
+    {
+      "case": "paired-appetizer-after-singles",
+      "directory": "output/verification/12m-independent-appliance-source-20261124/paired/12m-bases-1795464518687179000/paired-appetizer-after-singles",
+      "journal_sha256": "0d56f724dc08a888fc88e2b7eba74efd8adac59f5854aabab0e63faa11f4e1b4",
+      "runtime_sha256": "03002ca1e96ab8b6bd99f8f4d44ec8b2283cc1339a038e5d0f0c454d15b46375",
+      "harness_sha256": "26421b20e2fe7a189c64b374a4fa7d50153174ee94e0d015d5e588e8ac756025",
+      "projection_sha256": "199ccd20246632b20c3601f97be151ad2cb558458712cb6ae83058d3eacedb14",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "audit_sha256": "71e13011e48adce1b4f2c8398a6fec61b27b941d8e220340ba7c0897e19a012d",
+      "verified_effects": 3,
+      "epf_records": 1521,
+      "score_complete": false,
+      "violations": [],
+      "effect_overlap_seconds": 2.002471958
+    },
+    {
+      "case": "paired-main-after-singles",
+      "directory": "output/verification/12m-independent-appliance-source-20261124/paired/12m-bases-1795464518687179000/paired-main-after-singles",
+      "journal_sha256": "1a6252d10503de648afd36fbe0b71f38ab8eb1c0ab5b516ee2b2b0aac8031887",
+      "runtime_sha256": "03002ca1e96ab8b6bd99f8f4d44ec8b2283cc1339a038e5d0f0c454d15b46375",
+      "harness_sha256": "26421b20e2fe7a189c64b374a4fa7d50153174ee94e0d015d5e588e8ac756025",
+      "projection_sha256": "199ccd20246632b20c3601f97be151ad2cb558458712cb6ae83058d3eacedb14",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "audit_sha256": "0b2b544b2da25c724b8b528af66c8ff88f30d4088e7a9172ec00bbcb77ad7e08",
+      "verified_effects": 3,
+      "epf_records": 1522,
+      "score_complete": false,
+      "violations": [],
+      "effect_overlap_seconds": 2.002470958
+    }
+  ],
+  "candidate_controls_until_first_timeout": [
+    {
+      "case": "contended-stove",
+      "directory": "output/verification/12m-independent-appliance-source-20261124/regression/12m-bases-1795464529196906000/contended-stove",
+      "journal_sha256": "5e108b219145a671ac47b80d62dde53afe44d30fcc0b1a5eae66dcf540245992",
+      "runtime_sha256": "03002ca1e96ab8b6bd99f8f4d44ec8b2283cc1339a038e5d0f0c454d15b46375",
+      "harness_sha256": "26421b20e2fe7a189c64b374a4fa7d50153174ee94e0d015d5e588e8ac756025",
+      "projection_sha256": "199ccd20246632b20c3601f97be151ad2cb558458712cb6ae83058d3eacedb14",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "outcome": "test deadline, no final audit",
+      "observed_effects": [
+        [
+          "CHEF_B",
+          "prepare_ingredient",
+          true
+        ],
+        [
+          "CHEF_A",
+          "prepare_ingredient",
+          true
+        ]
+      ],
+      "guest_exits": {
+        "CHEF_A": 0,
+        "CHEF_B": 0,
+        "CHEF_C": 0
+      },
+      "last_shell_command": "exit 0"
+    },
+    {
+      "case": "disjoint-garnish-dessert",
+      "directory": "output/verification/12m-independent-appliance-source-20261124/regression/12m-bases-1795464529196906000/disjoint-garnish-dessert",
+      "journal_sha256": "4ae13a31ab57827918ba8c5ede57480ffcb3612a7f2f1f60e1b422b35eb4fbd9",
+      "runtime_sha256": "03002ca1e96ab8b6bd99f8f4d44ec8b2283cc1339a038e5d0f0c454d15b46375",
+      "harness_sha256": "26421b20e2fe7a189c64b374a4fa7d50153174ee94e0d015d5e588e8ac756025",
+      "projection_sha256": "199ccd20246632b20c3601f97be151ad2cb558458712cb6ae83058d3eacedb14",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "audit_sha256": "175a5e6fe81aa2c06261a1f9eb9b5530063ac8382a53ca34acd75641c0d08312",
+      "verified_effects": 2,
+      "epf_records": 1228,
+      "score_complete": false,
+      "violations": [],
+      "effect_overlap_seconds": 0.252366709
+    },
+    {
+      "case": "disjoint-garnish-glaze",
+      "directory": "output/verification/12m-independent-appliance-source-20261124/regression/12m-bases-1795464529196906000/disjoint-garnish-glaze",
+      "journal_sha256": "bceab6178f95ed97758d871922ac85ab371366cf2dda4857352d9f16c4afcc04",
+      "runtime_sha256": "03002ca1e96ab8b6bd99f8f4d44ec8b2283cc1339a038e5d0f0c454d15b46375",
+      "harness_sha256": "26421b20e2fe7a189c64b374a4fa7d50153174ee94e0d015d5e588e8ac756025",
+      "projection_sha256": "199ccd20246632b20c3601f97be151ad2cb558458712cb6ae83058d3eacedb14",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "audit_sha256": "336e9729772edf9d7a07ef2d7b73fb08ef91a49010378e164356245c6d5dfe03",
+      "verified_effects": 2,
+      "epf_records": 1227,
+      "score_complete": false,
+      "violations": [],
+      "effect_overlap_seconds": 0.25230854199999997
+    },
+    {
+      "case": "disjoint-sauce-dessert",
+      "directory": "output/verification/12m-independent-appliance-source-20261124/regression/12m-bases-1795464529196906000/disjoint-sauce-dessert",
+      "journal_sha256": "f86e09caaf3032692fbcb04f019cd94e545711030fb5f1d4181f39343aa10bb3",
+      "runtime_sha256": "03002ca1e96ab8b6bd99f8f4d44ec8b2283cc1339a038e5d0f0c454d15b46375",
+      "harness_sha256": "26421b20e2fe7a189c64b374a4fa7d50153174ee94e0d015d5e588e8ac756025",
+      "projection_sha256": "199ccd20246632b20c3601f97be151ad2cb558458712cb6ae83058d3eacedb14",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "audit_sha256": "615dcf0157e4d24935c7eea2e6ec5bdb7eb512001fc3dd78587364b375fb9c17",
+      "verified_effects": 2,
+      "epf_records": 1228,
+      "score_complete": false,
+      "violations": [],
+      "effect_overlap_seconds": 0.25241220799999997
+    },
+    {
+      "case": "disjoint-sauce-glaze",
+      "directory": "output/verification/12m-independent-appliance-source-20261124/regression/12m-bases-1795464529196906000/disjoint-sauce-glaze",
+      "journal_sha256": "9a8ab3de3755f4089cce908c4cfd797e1ac8fbfb90e75671b6ac92003d86dfe9",
+      "runtime_sha256": "03002ca1e96ab8b6bd99f8f4d44ec8b2283cc1339a038e5d0f0c454d15b46375",
+      "harness_sha256": "26421b20e2fe7a189c64b374a4fa7d50153174ee94e0d015d5e588e8ac756025",
+      "projection_sha256": "199ccd20246632b20c3601f97be151ad2cb558458712cb6ae83058d3eacedb14",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "audit_sha256": "b445ed652090e1b1d130ed4508e193014c815f650246a09bda52812bb55cc9a4",
+      "verified_effects": 2,
+      "epf_records": 1227,
+      "score_complete": false,
+      "violations": [],
+      "effect_overlap_seconds": 0.252366125
+    }
+  ],
+  "candidate_pair_after_one_appliance": [
+    {
+      "case": "stove-to-pair",
+      "directory": "output/verification/12m-independent-appliance-source-20261124/one-to-pair-candidate/12m-bases-1795465062751859000/stove-to-pair",
+      "journal_sha256": "f9435aea4911b2ea9bb0ab36959e88c41a69420abf3fbf1e20488ef53c3b427e",
+      "runtime_sha256": "03002ca1e96ab8b6bd99f8f4d44ec8b2283cc1339a038e5d0f0c454d15b46375",
+      "harness_sha256": "d16cab7c7adceaa8c4f9f70775bfcf0e0f80fe2e8afa245ce069742dc2d9e190",
+      "projection_sha256": "199ccd20246632b20c3601f97be151ad2cb558458712cb6ae83058d3eacedb14",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "outcome": "test deadline, no final audit",
+      "observed_effects": [
+        [
+          "CHEF_A",
+          "prepare_ingredient",
+          true
+        ],
+        [
+          "CHEF_B",
+          "prepare_ingredient",
+          true
+        ]
+      ],
+      "guest_exits": {},
+      "last_shell_command": "printf '%s' '{\"dish\":\"appetizer\"}' > /service/prepare_base_dish"
+    }
+  ],
+  "retained_pair_after_one_appliance": [
+    {
+      "case": "oven-to-pair",
+      "directory": "output/verification/12m-independent-appliance-source-20261124/one-to-pair-retained/12m-bases-1795465268052213000/oven-to-pair",
+      "journal_sha256": "6960a8256236b376a72d288a5f73779f7e70bfa5f90815d4e1d9c9279e9e32e6",
+      "runtime_sha256": "326f5ace1389e1984048847836a96f43759a285d36d392ad4230189e4a0aee97",
+      "harness_sha256": "d16cab7c7adceaa8c4f9f70775bfcf0e0f80fe2e8afa245ce069742dc2d9e190",
+      "projection_sha256": "afc5d3b09a988abc59a3e8250e7617886fbb13b7f445c6391fda31d5dfc83a93",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "audit_sha256": "d99479ff4e8024f911764830946676655d3d80bbf7f34aa2348312d19c34a2ef",
+      "verified_effects": 3,
+      "epf_records": 1625,
+      "score_complete": false,
+      "violations": []
+    },
+    {
+      "case": "stove-to-pair",
+      "directory": "output/verification/12m-independent-appliance-source-20261124/one-to-pair-retained/12m-bases-1795465268052213000/stove-to-pair",
+      "journal_sha256": "7945e7c1ea85e405cd78e232b41f38d7cc1a57584bc34eb4aad7e3b31b427ed0",
+      "runtime_sha256": "326f5ace1389e1984048847836a96f43759a285d36d392ad4230189e4a0aee97",
+      "harness_sha256": "d16cab7c7adceaa8c4f9f70775bfcf0e0f80fe2e8afa245ce069742dc2d9e190",
+      "projection_sha256": "afc5d3b09a988abc59a3e8250e7617886fbb13b7f445c6391fda31d5dfc83a93",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "audit_sha256": "1917ad0bee150c5102017537e44d462f3ecd9f393c4e082018516abb013d4f5b",
+      "verified_effects": 3,
+      "epf_records": 1624,
+      "score_complete": false,
+      "violations": []
+    }
+  ],
+  "interpretation": "Independent loops admit all three measured overlaps but can require an unused device to receive a first order. On the stove-only run both effects and all three shell exits succeeded; the application did not finish. When a paired appetizer followed two stove-only orders it produced no third effect before the deadline. The retained choreography completed both directional transitions. These partial-meal tests do not qualify 12M. The pinned TraceFix artifact provides no 12M protocol for a direct comparison."
+}

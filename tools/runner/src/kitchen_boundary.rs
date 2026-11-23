@@ -401,6 +401,13 @@ async fn a_paired_order_waits_for_both_single_appliance_cooks() -> Result<()> {
     .await
 }
 
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires three wash guests, the real appliance loans and the common simulator"]
+async fn a_paired_order_can_follow_work_on_only_one_appliance() -> Result<()> {
+    check_medium_orders(&[("stove-to-pair", &[3, 4, 0]), ("oven-to-pair", &[2, 5, 1])]).await
+}
+
 #[hibana_runtime::scope]
 async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
     use crate::journal::Evidence;
@@ -644,7 +651,7 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
                             }
                         }
                         "sauce-first" | "garnish-first" | "glaze-first" | "dessert-first"
-                        | "glaze-after-main" => {
+                        | "glaze-after-main" | "stove-to-pair" | "oven-to-pair" => {
                             let recipe = order
                                 .iter()
                                 .copied()
