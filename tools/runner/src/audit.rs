@@ -444,6 +444,7 @@ pub(crate) fn task_audit(task: &str) -> Result<(&'static str, &'static str, Effe
         "11M" => manufacturing_rework_audit,
         "11H" => manufacturing_audit::flexible,
         "12E" => kitchen_audit,
+        "12M" => kitchen_audit::medium,
         "13E" => lab_audit,
         "13M" => lab_quality_audit,
         "13H" => lab_cascading_audit,

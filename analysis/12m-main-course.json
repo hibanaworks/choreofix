@@ -2,6 +2,41 @@
   "task": "12M",
   "qualified": false,
   "scope": "Scripted wash guests at depth zero. Three bases, C’s oven glaze for B, and B’s main-course finish. The other two finished dishes are outside this executable.",
+  "concurrent_serving": {
+    "run_directory": "output/verification/12m-appliance-effect-audit-20261123/12m-bases-1795446004322054000",
+    "scripted_wasm_cases": 16,
+    "matched_effects": 45,
+    "epf_records": 23170,
+    "refused_incomplete_plates": 4,
+    "common_score_violations": 0,
+    "full_task_completions": 0,
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "case": "serve-while-cooking",
+    "appliance_effect": "CHEF_A prepare_base_dish",
+    "independent_effect": "CHEF_B combine_dish",
+    "test_delay_seconds_per_operation": 0.25,
+    "scorer_overlap_seconds": 0.2507247496396303,
+    "harness_binary_sha256": "65fcb522d23d3a88179d57c30062251f2dadc3941f0343ca7fccb22557f0846f",
+    "case_hashes": {
+      "events.jsonl": "0d520d0563a5d84c6170d4b84a1faba46c2b8a5fa66392f5aebb022e81be7aa9",
+      "checked.json": "b3fdd89614dddd6817008a42910afadf0e8eb7a9f7a778c3a59b7aeadcc78cbd",
+      "runtime-result.json": "805bbcd61d2a2a0107e4013859834e0070b3d8c3fbb22c24a1e585e16ce1989c"
+    },
+    "default_timing_attempt": {
+      "file": "output/verification/12m-appliance-effect-audit-20261123/12m-bases-1795445917642474000/serve-while-cooking/runtime-result.json",
+      "overlap_observed": false,
+      "sha256": "81fffc55f662a715494cc7d5ee1389788dd2f9ce6f7e288d102362f3b9ff1c85"
+    },
+    "saved_journal_reaudit": {
+      "conditions": 15,
+      "appliance_transfers": 118,
+      "negative_case": "glaze-first-plate",
+      "mutations_rejected": 149,
+      "manifest": "output/verification/12m-appliance-effect-audit-20261123/glaze-first-plate-mutations/result.json",
+      "sha256": "ce2cb7dbf2f1a9ea0e8f36b12dacded0bea3b8268de61fe5a442b1fe5576290f"
+    }
+  },
   "run_directory": "output/verification/12m-main-plate-20261123/12m-bases-1795441332948296000",
   "build_directory": "output/verification/12m-main-plate-20261123/plate",
   "model_calls": 0,
