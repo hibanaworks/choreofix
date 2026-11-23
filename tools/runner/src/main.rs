@@ -342,7 +342,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
                 "/service/implement_frontend, /service/define_api. Read schema, test_result/<service> or rollback_result/<service> under /service"
             }
             "REVIEWER" => {
-                "/service/code_review/<service>. Read /service/candidate/service_a or /service/api_edits for delivered updates"
+                "/service/code_review/<service>. Read /service/candidates for builds from all three developers and /service/api_edits for API revisions. Reopening either file reads its available history"
             }
             "TESTER" => {
                 "/service/run_integration_tests/<service>. The read-only /service/reviews file contains delivered results for all services; reviews_closed names a service whose reviewer has finished"

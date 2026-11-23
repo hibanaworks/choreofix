@@ -49,7 +49,7 @@ programs!(database: DATABASE, migrator: MIGRATOR, a_file: A_FILE, builder: BUILD
           ui_file: UI_FILE, ui_vm: UI_VM, ui_io: UI_IO, ui_data: UI_DATA,
           gateway: API_GATEWAY, store: API_STORE, owner: GATEWAY_OWNER,
           review_file: REVIEW_FILE, review_vm: REVIEW_VM, review_io: REVIEW_IO, review_data: REVIEW_DATA,
-          review_service: REVIEW_SERVICE, candidate_feed: CANDIDATE_FEED, api_feed: API_FEED,
+          review_service: REVIEW_SERVICE,
           review_request: REVIEW_REQUEST, request_data: REQUEST_DATA,
           test_env: TEST_ENV, test_vm: TEST_VM, test_io: TEST_IO, test_data: TEST_DATA, test_lab: TEST_LAB, test_inbox: TEST_INBOX, inbox_data: INBOX_DATA,
           staging_env: STAGING_ENV, ops_vm: OPS_VM, ops_io: OPS_IO, stage_data: STAGE_DATA, staging_service: STAGING_SERVICE,
@@ -205,8 +205,6 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             (session, UI_FILE),
             (session, API_GATEWAY),
             (session, REVIEW_FILE),
-            (session, CANDIDATE_FEED),
-            (session, API_FEED),
             (session, REVIEW_REQUEST),
             (session, TEST_ENV),
             (session, TEST_INBOX),
@@ -265,7 +263,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             let mut db_io = rv.enter(session, &programs.db_io)?;
             let mut a_vm = rv.enter(session, &programs.a_vm)?;
             let mut a_io = rv.enter(session, &programs.a_io)?;
-            let mut review_data = rv.enter(session, &programs.review_data)?;
+            let review_data = rv.enter(session, &programs.review_data)?;
             let review_file = rv.enter(session, &programs.review_file)?;
             let inbox_data = rv.enter(session, &programs.inbox_data)?;
             let test_inbox = rv.enter(session, &programs.test_inbox)?;
@@ -289,8 +287,6 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             let mut request_data = rv.enter(session, &programs.request_data)?;
             let review_request = rv.enter(session, &programs.review_request)?;
             let mut review_vm = rv.enter(session, &programs.review_vm)?;
-            let candidate_feed = rv.enter(session, &programs.candidate_feed)?;
-            let api_feed = rv.enter(session, &programs.api_feed)?;
             let mut review_io = rv.enter(session, &programs.review_io)?;
             let mut reviews = rv.enter(session, &programs.review_service)?;
 
@@ -313,7 +309,6 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 Ok::<(), ShellError>(())
             };
             async {
-                let mut feed = builder.recv::<Loan<CANDIDATE_FEED>>().await?;
                 let mut schema = None;
                 let mut build = None;
                 loop {
@@ -385,20 +380,11 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             build = Some(result["data"]["receipt"].as_u64().filter(|id| *id > 0)
                                 .ok_or_else(|| ShellError::message("8H missing build receipt"))?);
                             let bytes = encode(&result)?;
-                            async {
-                                async {
-                                    builder.send::<Implemented>(&bytes.as_slice()).await?;
-                                };
-                                async {
-                                    feed.send::<Candidate>(&bytes.as_slice()).await?;
-                                };
-                                Ok::<(), ShellError>(())
-                            }
-                            .await?;
+                            builder.send::<Candidate>(&bytes.as_slice()).await?;
                         }
                         <Closed<BUILD_CLOSED>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<BUILD_CLOSED>>().await?;
-                            feed.send::<Candidate>(&[].as_slice()).await?;
+                            builder.send::<Closed<BUILD_CLOSED>>(&()).await?;
                         }
                         label => {
                             return Err(ShellError::message(format!(
@@ -410,7 +396,6 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 Ok::<(), ShellError>(())
             };
             async {
-                let mut feed = store.recv::<Loan<API_FEED>>().await?;
                 store.send::<Loan<API_GATEWAY>>(gateway).await?;
                 let mut installed_a = None;
                 let mut installed_b = None;
@@ -731,7 +716,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         <Closed<API_STORE>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<API_STORE>>().await?;
-                            feed.send::<ApiRevision>(&[].as_slice()).await?;
+                            store.send::<Closed<API_STORE>>(&()).await?;
                             continue;
                         }
                         label => {
@@ -756,16 +741,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             .ok_or_else(|| ShellError::message("8H API result lacks method"))?.to_owned());
                     }
                     let bytes = encode(&reply)?;
-                    async {
-                        async {
-                            store.send::<Stored>(&bytes.as_slice()).await?;
-                        };
-                        async {
-                            feed.send::<ApiRevision>(&bytes.as_slice()).await?;
-                        };
-                        Ok::<(), ShellError>(())
-                    }
-                    .await?;
+                    store.send::<ApiRevision>(&bytes.as_slice()).await?;
                 }
                 Ok::<(), ShellError>(())
             };
@@ -893,13 +869,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 Ok::<(), ShellError>(())
             };
             async {
-                async {
-                    let [mut builds, mut api] = review_data.par()?;
-                    async { builds.send::<Loan<CANDIDATE_FEED>>(candidate_feed).await?; };
-                    async { api.send::<Loan<API_FEED>>(api_feed).await?; };
-                    Ok::<(), ShellError>(())
-                }.await?;
-                file_metadata::run(&mut review_data, review_file, [REVIEW_FILES[0], REVIEW_FILES[1]]).await
+                notices::reviewer(review_data, review_file).await
             };
             async {
                 file_metadata::run(&mut request_data, review_request, [REVIEW_FILES[2], REVIEW_FILES[3], REVIEW_FILES[4]]).await?;
@@ -933,12 +903,9 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             async {
                 let file = review_vm.recv::<Loan<REVIEW_FILE>>().await?;
                 let review_request = review_vm.recv::<Loan<REVIEW_REQUEST>>().await?;
-                let [mut candidate, mut edits, mut request, mut result] = [(); 4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let [mut request, mut result] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
                 let [mut b_request, mut b_result, mut ui_request, mut ui_result] = [(); 4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
-                let inbox = ChoreoFsFile::new(REVIEW_FILES[0], file)
-                    .read_as::<Candidate>(&mut candidate)
-                    .file(REVIEW_FILES[1])?
-                    .read_as::<ApiRevision>(&mut edits);
+                let inbox = ChoreoFsFile::new(REVIEW_FILES[0], file).file(REVIEW_FILES[1])?;
                 let review = ChoreoFsFile::new(REVIEW_FILES[2], review_request)
                     .write_as::<Review>(&mut request)
                     .read_as::<Reviewed>(&mut result)
@@ -959,21 +926,6 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 request.send::<FileExit>(&status).await?;
                 let mut inbox = inbox.into_endpoint();
                 inbox.send::<FileExit>(&status).await?;
-                async {
-                    loop {
-                        let branch = inbox.offer().await?;
-                        match branch.label() {
-                            Candidate::LOGICAL_LABEL => { branch.recv::<Candidate>().await?; }
-                            ApiRevision::LOGICAL_LABEL => { branch.recv::<ApiRevision>().await?; }
-                            ReviewInputsClosed::LOGICAL_LABEL => {
-                                branch.recv::<ReviewInputsClosed>().await?;
-                                break;
-                            }
-                            label => return Err(ShellError::message(format!("unexpected review input {label}"))),
-                        }
-                    }
-                    Ok::<(), ShellError>(())
-                };
                 vm.send::<Exit>(&status).await?;
                 vm.send::<Loan<REVIEW_REQUEST>>(request).await?;
                 Ok::<(), ShellError>(())
@@ -1660,6 +1612,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         <Closed<BUILDER_B>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<BUILDER_B>>().await?;
+                            builder_b.send::<Closed<BUILDER_B>>(&()).await?;
                             continue;
                         }
                         <Closed<API_STORE>>::LOGICAL_LABEL => {
@@ -1668,7 +1621,8 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         label => return Err(ShellError::message(format!("unexpected 8H backend B operation {label}"))),
                     };
-                    builder_b.send::<BuiltB>(&encode(&result)?.as_slice()).await?;
+                    let bytes = encode(&result)?;
+                    builder_b.send::<CandidateB>(&bytes.as_slice()).await?;
                 }
                 Ok::<(),ShellError>(())
             };
@@ -1774,6 +1728,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         <Closed<UI_BUILD_CLOSED>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<UI_BUILD_CLOSED>>().await?;
+                            builder_ui.send::<Closed<UI_BUILD_CLOSED>>(&()).await?;
                             continue;
                         }
                         <Closed<UI_REVIEW_CLOSED>>::LOGICAL_LABEL => {
@@ -1787,7 +1742,8 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         label => return Err(ShellError::message(format!("unexpected 8H frontend build operation {label}"))),
                     };
-                    builder_ui.send::<BuiltUi>(&encode(&result)?.as_slice()).await?;
+                    let bytes = encode(&result)?;
+                    builder_ui.send::<CandidateUi>(&bytes.as_slice()).await?;
                 }
                 Ok::<(),ShellError>(())
             };

@@ -44,8 +44,6 @@ pub(super) const REVIEW_IO: u8 = 23;
 pub(super) const REVIEW_DATA: u8 = 24;
 
 pub(super) const REVIEW_SERVICE: u8 = 25;
-pub(super) const CANDIDATE_FEED: u8 = 26;
-pub(super) const API_FEED: u8 = 27;
 pub(super) const REVIEW_REQUEST: u8 = 28;
 pub(super) const REQUEST_DATA: u8 = 29;
 pub(super) const TEST_ENV: u8 = 30;
@@ -557,6 +555,8 @@ pub(super) type SchemaReady<'a> = g::Msg<3, &'a [u8]>;
 pub(super) type Implement = g::Msg<4, Arguments<A_FILE>>;
 pub(super) type Implemented<'a> = g::Msg<5, &'a [u8]>;
 pub(super) type SchemaNotice<'a> = g::Msg<6, &'a [u8]>;
+pub(super) type CandidateB<'a> = g::Msg<194, &'a [u8]>;
+pub(super) type CandidateUi<'a> = g::Msg<195, &'a [u8]>;
 pub(super) type Candidate<'a> = g::Msg<7, &'a [u8]>;
 pub(super) type ApiRevision<'a> = g::Msg<8, &'a [u8]>;
 
@@ -720,20 +720,8 @@ pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 4] = [
     operation(b"service/run_integration_tests/frontend_dev", 7),
 ];
 pub(super) const REVIEW_FILES: [ChoreoFsObject<'static>; 5] = [
-    ChoreoFsObject::readable(
-        b"service/candidate/service_a",
-        ObjectId(4),
-        FdSpec::new(4, 2),
-        b"",
-        FdBinding::read(FdReadRow::Base),
-    ),
-    ChoreoFsObject::readable(
-        b"service/api_edits",
-        ObjectId(5),
-        FdSpec::new(5, 2),
-        b"",
-        FdBinding::read(FdReadRow::Base),
-    ),
+    material(b"service/candidates", 4),
+    material(b"service/api_edits", 5),
     operation(b"service/code_review/service_a", 6),
     operation(b"service/code_review/service_b", 7),
     operation(b"service/code_review/frontend_dev", 8),
@@ -805,9 +793,9 @@ pub(super) fn global() -> impl Projectable {
     let rollback_ui_reports = g::send::<STAGING_SERVICE, UI_NOTICE_DATA, RollbackUiForUi>();
     let build_a = g::seq(
         g::send::<A_FILE, BUILDER_A, Implement>(),
-        g::par(
-            g::send::<CANDIDATE_FEED, REVIEW_FILE, Candidate>(),
-            g::send::<BUILDER_A, A_FILE, Implemented>(),
+        g::seq(
+            g::send::<BUILDER_A, REVIEW_DATA, Candidate>(),
+            g::send::<REVIEW_DATA, A_FILE, Implemented>(),
         ),
     );
     let prepare = g::seq(
@@ -837,26 +825,19 @@ pub(super) fn global() -> impl Projectable {
                 g::send::<API_GATEWAY, API_STORE, Apply<UI_FILE>>(),
             ),
         ),
-        g::par(
-            g::send::<API_STORE, API_GATEWAY, Stored>(),
-            g::send::<API_FEED, REVIEW_FILE, ApiRevision>(),
+        g::seq(
+            g::send::<API_STORE, REVIEW_DATA, ApiRevision>(),
+            g::send::<REVIEW_DATA, API_GATEWAY, Stored>(),
         ),
     );
     let retire = g::seq(
         g::send::<API_GATEWAY, API_STORE, Closed<API_STORE>>(),
-        g::send::<API_FEED, REVIEW_FILE, ApiRevision>(),
+        g::send::<API_STORE, REVIEW_DATA, Closed<API_STORE>>(),
     );
     let edits = g::route(g::seq(write.roll(), retire), retire);
     let db_exit = g::send::<DATABASE, DB_DATA, FileExit>();
-    let review_exit = g::send::<REVIEW_FILE, REVIEW_DATA, FileExit>();
     let review_io = g::par(
-        g::route(
-            g::seq(
-                file_metadata::<REVIEW_FILE, REVIEW_DATA>().roll(),
-                review_exit,
-            ),
-            review_exit,
-        ),
+        notice_metadata::<REVIEW_FILE, REVIEW_DATA>(),
         g::seq(
             private_io::<REVIEW_VM, REVIEW_IO>(),
             g::send::<REVIEW_VM, REVIEW_IO, Exit>(),
@@ -1158,13 +1139,19 @@ pub(super) fn global() -> impl Projectable {
             ),
             g::par(
                 g::send::<BUILDER_B, API_STORE, BuildBSampled>(),
-                g::send::<BUILDER_B, B_FILE, BuiltB>(),
+                g::seq(
+                    g::send::<BUILDER_B, REVIEW_DATA, CandidateB>(),
+                    g::send::<REVIEW_DATA, B_FILE, BuiltB>(),
+                ),
             ),
         ),
     );
     let end_b = g::seq(
         g::send::<B_FILE, API_STORE, Closed<BUILDER_B>>(),
-        g::send::<API_STORE, BUILDER_B, Closed<BUILDER_B>>(),
+        g::seq(
+            g::send::<API_STORE, BUILDER_B, Closed<BUILDER_B>>(),
+            g::send::<BUILDER_B, REVIEW_DATA, Closed<BUILDER_B>>(),
+        ),
     );
     let build_ui = g::seq(
         g::send::<UI_FILE, API_STORE, BuildUi>(),
@@ -1175,13 +1162,19 @@ pub(super) fn global() -> impl Projectable {
             ),
             g::par(
                 g::send::<BUILDER_UI, API_STORE, BuildUiSampled>(),
-                g::send::<BUILDER_UI, UI_FILE, BuiltUi>(),
+                g::seq(
+                    g::send::<BUILDER_UI, REVIEW_DATA, CandidateUi>(),
+                    g::send::<REVIEW_DATA, UI_FILE, BuiltUi>(),
+                ),
             ),
         ),
     );
     let end_ui = g::seq(
         g::send::<UI_FILE, API_STORE, Closed<UI_BUILD_CLOSED>>(),
-        g::send::<API_STORE, BUILDER_UI, Closed<UI_BUILD_CLOSED>>(),
+        g::seq(
+            g::send::<API_STORE, BUILDER_UI, Closed<UI_BUILD_CLOSED>>(),
+            g::send::<BUILDER_UI, REVIEW_DATA, Closed<UI_BUILD_CLOSED>>(),
+        ),
     );
     let review_b = g::seq(
         g::send::<REVIEW_REQUEST, API_STORE, ReviewB>(),
@@ -1277,7 +1270,7 @@ pub(super) fn global() -> impl Projectable {
                 g::send::<A_VM, A_DATA, Loan<A_FILE>>(),
                 g::seq(
                     g::send::<A_DATA, BUILDER_A, Closed<BUILD_CLOSED>>(),
-                    g::send::<CANDIDATE_FEED, REVIEW_FILE, Candidate>(),
+                    g::send::<BUILDER_A, REVIEW_DATA, Closed<BUILD_CLOSED>>(),
                 ),
             ),
         ),
@@ -1331,101 +1324,92 @@ pub(super) fn global() -> impl Projectable {
         ),
     );
     let grants = g::par(notice_grants, grants);
-    let publishers = g::par(
-        g::send::<REVIEW_DATA, BUILDER_A, Loan<CANDIDATE_FEED>>(),
-        g::send::<REVIEW_DATA, API_STORE, Loan<API_FEED>>(),
-    );
     let platform = g::seq(
-        publishers,
+        g::par(
+            g::par(
+                g::par(
+                    grants,
+                    g::seq(
+                        g::seq(
+                            g::send::<STAGE_DATA, STAGING_SERVICE, Loan<A_ROLLBACK_RESULTS>>(),
+                            g::seq(
+                                g::send::<STAGE_DATA, STAGING_SERVICE, Loan<B_ROLLBACK_RESULTS>>(),
+                                g::send::<STAGE_DATA, OPS_VM, Loan<STAGING_ENV>>(),
+                            ),
+                        ),
+                        g::send::<REGISTRY_DATA, OPS_VM, Loan<REGISTRY_FILE>>(),
+                    ),
+                ),
+                g::seq(
+                    g::send::<REVIEW_DATA, REVIEW_VM, Loan<REVIEW_FILE>>(),
+                    g::send::<REQUEST_DATA, REVIEW_VM, Loan<REVIEW_REQUEST>>(),
+                ),
+            ),
+            g::par(
+                g::send::<API_STORE, GATEWAY_OWNER, Loan<API_GATEWAY>>(),
+                g::seq(
+                    g::seq(
+                        g::send::<TEST_DATA, TEST_LAB, Loan<A_TEST_RESULTS>>(),
+                        g::seq(
+                            g::send::<TEST_DATA, TEST_LAB, Loan<B_TEST_RESULTS>>(),
+                            g::seq(
+                                g::send::<TEST_DATA, TEST_LAB, Loan<UI_TEST_RESULTS>>(),
+                                g::send::<TEST_DATA, TEST_VM, Loan<TEST_ENV>>(),
+                            ),
+                        ),
+                    ),
+                    g::send::<INBOX_DATA, TEST_VM, Loan<TEST_INBOX>>(),
+                ),
+            ),
+        ),
         g::seq(
             g::par(
                 g::par(
                     g::par(
-                        grants,
-                        g::seq(
-                            g::seq(
-                                g::send::<STAGE_DATA, STAGING_SERVICE, Loan<A_ROLLBACK_RESULTS>>(),
-                                g::seq(
-                                    g::send::<STAGE_DATA, STAGING_SERVICE, Loan<B_ROLLBACK_RESULTS>>(
-                                    ),
-                                    g::send::<STAGE_DATA, OPS_VM, Loan<STAGING_ENV>>(),
-                                ),
-                            ),
-                            g::send::<REGISTRY_DATA, OPS_VM, Loan<REGISTRY_FILE>>(),
+                        edits,
+                        g::par(
+                            inbox_files,
+                            g::par(g::par(staging, registry), g::par(tester, inbox)),
                         ),
                     ),
-                    g::seq(
-                        g::send::<REVIEW_DATA, REVIEW_VM, Loan<REVIEW_FILE>>(),
-                        g::send::<REQUEST_DATA, REVIEW_VM, Loan<REVIEW_REQUEST>>(),
+                    g::par(
+                        review_io,
+                        g::par(request_io, g::par(reviews, dependent_reviews)),
                     ),
                 ),
-                g::par(
-                    g::send::<API_STORE, GATEWAY_OWNER, Loan<API_GATEWAY>>(),
-                    g::seq(
-                        g::seq(
-                            g::send::<TEST_DATA, TEST_LAB, Loan<A_TEST_RESULTS>>(),
-                            g::seq(
-                                g::send::<TEST_DATA, TEST_LAB, Loan<B_TEST_RESULTS>>(),
-                                g::seq(
-                                    g::send::<TEST_DATA, TEST_LAB, Loan<UI_TEST_RESULTS>>(),
-                                    g::send::<TEST_DATA, TEST_VM, Loan<TEST_ENV>>(),
-                                ),
-                            ),
-                        ),
-                        g::send::<INBOX_DATA, TEST_VM, Loan<TEST_INBOX>>(),
-                    ),
+                g::seq(
+                    guests,
+                    g::send::<A_DATA, GATEWAY_OWNER, Closed<GATEWAY_OWNER>>(),
                 ),
             ),
-            g::seq(
-                g::par(
-                    g::par(
-                        g::par(
-                            edits,
+            g::par(
+                g::seq(
+                    g::send::<OPS_VM, A_DATA, Loan<REGISTRY_FILE>>(),
+                    g::seq(
+                        g::send::<A_DATA, GATEWAY_OWNER, Closed<REGISTRY_DATA>>(),
+                        g::seq(
+                            g::send::<GATEWAY_OWNER, API_STORE, Loan<API_GATEWAY>>(),
                             g::par(
-                                inbox_files,
-                                g::par(g::par(staging, registry), g::par(tester, inbox)),
+                                g::send::<API_STORE, BUILDER_B, Closed<API_STORE>>(),
+                                g::send::<API_STORE, BUILDER_UI, UiRegistryReturned>(),
                             ),
                         ),
-                        g::par(
-                            review_io,
-                            g::par(request_io, g::par(reviews, dependent_reviews)),
-                        ),
-                    ),
-                    g::seq(
-                        guests,
-                        g::send::<A_DATA, GATEWAY_OWNER, Closed<GATEWAY_OWNER>>(),
                     ),
                 ),
-                g::par(
-                    g::seq(
-                        g::send::<OPS_VM, A_DATA, Loan<REGISTRY_FILE>>(),
-                        g::seq(
-                            g::send::<A_DATA, GATEWAY_OWNER, Closed<REGISTRY_DATA>>(),
+                g::seq(
+                    g::par(
+                        g::send::<REVIEW_VM, REQUEST_DATA, Loan<REVIEW_REQUEST>>(),
+                        g::par(
+                            g::send::<TEST_VM, REQUEST_DATA, Loan<TEST_ENV>>(),
                             g::seq(
-                                g::send::<GATEWAY_OWNER, API_STORE, Loan<API_GATEWAY>>(),
-                                g::par(
-                                    g::send::<API_STORE, BUILDER_B, Closed<API_STORE>>(),
-                                    g::send::<API_STORE, BUILDER_UI, UiRegistryReturned>(),
-                                ),
+                                g::send::<OPS_VM, STAGING_SERVICE, Loan<STAGING_ENV>>(),
+                                g::send::<STAGING_SERVICE, REQUEST_DATA, Closed<STAGING_SERVICE>>(),
                             ),
                         ),
                     ),
                     g::seq(
-                        g::par(
-                            g::send::<REVIEW_VM, REQUEST_DATA, Loan<REVIEW_REQUEST>>(),
-                            g::par(
-                                g::send::<TEST_VM, REQUEST_DATA, Loan<TEST_ENV>>(),
-                                g::seq(
-                                    g::send::<OPS_VM, STAGING_SERVICE, Loan<STAGING_ENV>>(),
-                                    g::send::<STAGING_SERVICE, REQUEST_DATA, Closed<STAGING_SERVICE>>(
-                                    ),
-                                ),
-                            ),
-                        ),
-                        g::seq(
-                            g::send::<REQUEST_DATA, BUILDER_A, Closed<REQUEST_DATA>>(),
-                            g::send::<BUILDER_A, TEST_LAB, Closed<REQUEST_DATA>>(),
-                        ),
+                        g::send::<REQUEST_DATA, BUILDER_A, Closed<REQUEST_DATA>>(),
+                        g::send::<BUILDER_A, TEST_LAB, Closed<REQUEST_DATA>>(),
                     ),
                 ),
             ),
@@ -1435,7 +1419,7 @@ pub(super) fn global() -> impl Projectable {
         platform,
         g::par(
             g::par(
-                g::send::<REQUEST_DATA, REVIEW_FILE, ReviewInputsClosed>(),
+                g::send::<REQUEST_DATA, REVIEW_DATA, ReviewInputsClosed>(),
                 g::send::<REQUEST_DATA, INBOX_DATA, TestInputsClosed>(),
             ),
             g::par(

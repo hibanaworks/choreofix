@@ -246,7 +246,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
             Some(service),
             (file, gather, build),
             (!first).then_some(("API_STORE", builder, build + 1)),
-            (builder, file, if first { 5 } else { build + 4 }),
+            ("REVIEW_DATA", file, if first { 5 } else { build + 4 }),
             None,
         )?;
         let publisher = if first { "API_STORE" } else { builder };

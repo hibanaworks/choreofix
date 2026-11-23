@@ -425,5 +425,42 @@
       "runtime_sha256": "2e44ca0e95d36155467acc632fdf6aa54e84c96c4a45e023ab0e03fd5aaddebe",
       "reason": "Prioritize the revised 8H Wasm and tester delivery checks. The old run already failed the common task score; its complete event capture is retained for replay."
     }
+  },
+  "reviewer_candidate_history": {
+    "directory": "output/verification/8h-reviewer-candidates-20261123/cases",
+    "runtime_binary_sha256": "c47eea845c7ac3737861e78099383278a17ec90067a551f050872b553e80f067",
+    "source_manifest_sha256": "c4ab5e4ce2d5b2dddb624d2c51f754e89f321a5a8caabd087b0f865169276dd0",
+    "scripted_wasm": {
+      "cases": 20,
+      "effects": 226,
+      "recoverable_refusals": 200,
+      "epf_records": 177616,
+      "violations": 0,
+      "completed_full_task": 1,
+      "model_calls": 0
+    },
+    "published_results_matching_author_replies": {
+      "BUILDER_A/success": 40,
+      "BUILDER_A/refused": 0,
+      "BUILDER_B/success": 6,
+      "BUILDER_B/refused": 11,
+      "BUILDER_UI/success": 6,
+      "BUILDER_UI/refused": 4,
+      "API_STORE/success": 59,
+      "API_STORE/refused": 0
+    },
+    "producer_closures": 80,
+    "publications": "The file owner receives each actual build or gateway result, appends successful receipts, and returns the same bytes to its requester. Reading or leaving the reviewer shell never acknowledges another participant’s result.",
+    "shell_cases": [
+      "Both histories can be read before the first publication. Reopening shows retained receipts.",
+      "The three editors submitted API edits in every possible order.",
+      "The reviewer read the A closure and both A candidates while the B and frontend editors remained active.",
+      "The release cases compare the actual B and frontend build results with the rows read by the reviewer."
+    ],
+    "records": {
+      "author-publications.json": "e55706da25aaf09a27508dcb429009b8c9f97082e0ef525c39e9bba44c66488d",
+      "scripted-summary.json": "eb43353696960b31a85946e546d7bfaa31f3af850c994cde047012a51f1adbb8"
+    },
+    "scored_comparison": false
   }
 }
