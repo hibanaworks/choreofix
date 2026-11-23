@@ -2,7 +2,7 @@
   "task": "12M",
   "common_environment": "common-environment-v37",
   "comparison_scope": "No pinned 12M TraceFix procedure is available. The four-order application trials use three real wash guests with scripted shell input. The common-world control calls the same task operations directly. Each device takes two seconds; the other chef starts 750 ms after the first starts. Each chef submits its next order after receiving the previous result.",
-  "model_calls": 0,
+  "scripted_cases_model_calls": 0,
   "scored_comparisons": 0,
   "task_qualified": false,
   "common_world": {
@@ -289,6 +289,68 @@
     "protocol_sha256": "813f1e989585e2b6179ff2d43acad8d375722eb14c70c9adf6e31ace695f0146",
     "capture_sha256": "d3167cc202e69afb70a40a71230fd46e88ec120ebe1068d58c6ce7a73c2c1021",
     "epf_sha256": "e2d7d5a45dc5b6e7abfc6ee185592319ff07db2fa9c3ed88ac4eb9483a1bbe48"
+  },
+  "fourth_order_source": {
+    "binary_sha256": "35df6e5939f094ad6ebc7e0351b9940d7fd6854e9f21bdccac44cdf1845ad742",
+    "outer_order_roll_scope": 8198,
+    "oven_first": {
+      "submission_source_events": [42, 48, 57, 234],
+      "third_order_inner_roll_scope": 8220,
+      "fourth_order_outer_reentry_producer_ordinals": [1027, 1032]
+    },
+    "stove_first": {
+      "submission_source_events": [234, 240, 249, 42],
+      "third_order_inner_roll_scope": 8304,
+      "fourth_order_outer_reentry_producer_ordinals": [1018, 1028]
+    },
+    "interpretation": "In both captured runs the third submission uses the inner roll for the first appliance. The fourth uses an event outside that inner roll. The sending file view and the cook record reentry of the outer order roll at that event after the third effect ends."
+  },
+  "live_depth_0": {
+    "path": "output/verification/12m-appliance-turnover-20261124/live-current-depth0",
+    "checkout_head": "fef9bf0b36a8c8b20105a4a48bb236b240d931d4",
+    "source_manifest_sha256": "fd54bbaf19d5ef53c400f95867ba38903927c04d20929dfed85f2232b7c6449b",
+    "port_report_sha256_at_launch": "24ccbc2d09634cd4b12417c9cf82af8dd0f13867affadb6fffb74855d306430b",
+    "events_sha256": "17dd3cf0207e3aaaf4547552f5e037561ab4c9625a11ecda21fb61cc46fa0cec",
+    "result_sha256": "acfa96d27e070232a0a5ce54c521baaf17306987dda1ec6f3862d2032611a74b",
+    "audit_sha256": "95caf91f7dfb847cff6f4d17eac42a438101c2f6bb1ac3c68e1f96305447a332",
+    "mutation_result_sha256": "409acbc3c1e80cdb13adf072afa6fb259e0e0685d0a4b0a717fe10d1bc814464",
+    "runtime_sha256": "35df6e5939f094ad6ebc7e0351b9940d7fd6854e9f21bdccac44cdf1845ad742",
+    "runner_sha256": "121b860ebe274c9cd33a391d998fb1db73ba71412350d7009cdebd45ca0ac4e3",
+    "participants": 3,
+    "model": "gpt-6-luna",
+    "reasoning_effort": "xhigh",
+    "elapsed_seconds": 24.774342083,
+    "inclusive_tokens": 481542,
+    "dish_completion_order": ["CHEF_B", "CHEF_A", "CHEF_C"],
+    "effects": 9,
+    "epf_records": 2341,
+    "score_complete": true,
+    "score_violations": 0,
+    "rejected_record_mutations": 173,
+    "scored_comparison": false
+  },
+  "live_depth_2": {
+    "path": "output/verification/12m-appliance-turnover-20261124/live-published",
+    "source_revision": "fef9bf0b36a8c8b20105a4a48bb236b240d931d4",
+    "source_manifest_sha256": "f464282edf90eb51f490b109aa3756686f2d9a93ab60deeb038c3150bb53771e",
+    "events_sha256": "f1e12d94caa883ddb2cb5856c88e8be64101bb119eda695ff42c72b9ce5fd03c",
+    "result_sha256": "77f9672958f5b69df37357de54434e28abe2815a32358a9b91e89459c7cffab2",
+    "audit_sha256": "ee197e761490866c41be939e2ce58b44ebe5fe8134061f6678397ea6b775370b",
+    "mutation_result_sha256": "de66234ba37aab1431dfc12923cfca57cc588af6f8fcfd35e06016cee983668e",
+    "participants": 3,
+    "model": "gpt-6-luna",
+    "reasoning_effort": "xhigh",
+    "elapsed_seconds": 24.739267041,
+    "inclusive_tokens": 365423,
+    "dish_completion_order": ["CHEF_A", "CHEF_B", "CHEF_C"],
+    "effects": 9,
+    "epf_records": 3090,
+    "score_complete": true,
+    "score_violations": 0,
+    "rejected_record_mutations": 173,
+    "scored_comparison": false,
+    "earlier_launch": "output/verification/12m-appliance-turnover-20261124/live/harness-error.json",
+    "earlier_launch_scope": "The only changed input in the previous build manifest was benchmark/ports/12M.md. Source verification stopped the earlier launch before the participants started."
   },
   "finding": "On the independent-returns build the cook returns either original peer appliance and its chef reads the result and submits another shell order while the third order is cooking. The fourth effect still starts after the third ends in both directions. The common world and isolated real Endpoints admit the overlap. Both crossover tests remain failing and 12M is unqualified."
 }

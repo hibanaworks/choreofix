@@ -58,6 +58,10 @@ fn from_metadata(root: &Path, metadata: &Value) -> Result<BTreeMap<PathBuf, Path
     ] {
         files(&root.join(directory), &mut paths)?;
     }
+    // Port reports are archived at trial start. Publishing a result does not
+    // change the binary used to obtain it.
+    let port_reports = root.join("benchmark/ports");
+    paths.retain(|p| !(p.starts_with(&port_reports) && p.extension().is_some_and(|e| e == "md")));
     paths.extend(
         [
             "Cargo.toml",
@@ -324,6 +328,14 @@ mod tests {
                     .into());
             }
             let original = hashes(&inputs(&app)?)?;
+            fs::create_dir_all(app.join("benchmark/ports"))?;
+            fs::write(app.join("benchmark/ports/12M.md"), "Measured order overlap")?;
+            assert_eq!(hashes(&inputs(&app)?)?, original);
+            let prompt = app.join("benchmark/descriptions/12M/description.md");
+            fs::create_dir_all(prompt.parent().unwrap())?;
+            fs::write(&prompt, "Describe the required dishes")?;
+            assert_ne!(hashes(&inputs(&app)?)?, original);
+            fs::remove_file(prompt)?;
             let application = app.join("src/lib.rs");
             fs::write(&application, "pub fn changed_application() {}\n")?;
             assert_ne!(hashes(&inputs(&app)?)?, original);
