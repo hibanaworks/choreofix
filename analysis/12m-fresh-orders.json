@@ -286,5 +286,212 @@
         "audit_sha256": "2928ff5493b8daf6938c3da202a967f968ae396f8dcc9cfc6d776ddfcb89ff0f"
       }
     }
+  },
+  "glaze_wasm": {
+    "scope": "C prepared B's glaze and C's dessert in either order through separate files in one wash guest. An order addressed to A was rejected and the guest could retry. Repeated glaze orders yielded distinct effects. The four available recipes all use the oven. Independent stove-only cooking, the three final combinations and live agents remain open.",
+    "qualified": false,
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "cases": 13,
+    "actual_effects": 33,
+    "epf_records": 17012,
+    "build_receipt_sha256": "9b400a327231116b3782336fdb1a37d870ad020910f9a05ed383849ce2ebfd2a",
+    "binary_sha256": "af804e0fbcf56d91ee5c58d83fbfd6a77db26ae348f155f4842acc4a96f27a12",
+    "harness_sha256": "63a2f2bcad1a6a84024bb5252ac6eab22b4605bbec9d7f4d64077d1c4e5c6b64",
+    "wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "projection_sha256": "f75f01288dd30cb2688b2f229d8dba174961b55f2284258dbc9168fbf684e992",
+    "raw": "output/verification/12m-glaze-orders-20261123/12m-bases-1795439968572088000",
+    "observations": {
+      "ABC": {
+        "agents": [
+          "CHEF_A",
+          "CHEF_B",
+          "CHEF_C"
+        ],
+        "effects": [
+          "prepare_base_dish",
+          "prepare_base_dish",
+          "prepare_base_dish"
+        ],
+        "epf_records": 1432,
+        "journal_sha256": "a1f1b5d23a17dcbb394424afaca7daa159f332dec3ea34666ade65d3fe8f6f18",
+        "audit_sha256": "5f4fbd8c8a87eb970490434e0f8677ee51608f52b9d74894f4ecb1307f88a2f7"
+      },
+      "ACB": {
+        "agents": [
+          "CHEF_A",
+          "CHEF_C",
+          "CHEF_B"
+        ],
+        "effects": [
+          "prepare_base_dish",
+          "prepare_base_dish",
+          "prepare_base_dish"
+        ],
+        "epf_records": 1432,
+        "journal_sha256": "943f4f66d2b13ca2e7c2c4c146252eb78cdfc9f0ed133a642e65d6c890f56967",
+        "audit_sha256": "d17de8ed2fa384b360a9cc0c462e8675cf35f07b7ed5bbba41c34714f639c024"
+      },
+      "BAC": {
+        "agents": [
+          "CHEF_B",
+          "CHEF_A",
+          "CHEF_C"
+        ],
+        "effects": [
+          "prepare_base_dish",
+          "prepare_base_dish",
+          "prepare_base_dish"
+        ],
+        "epf_records": 1432,
+        "journal_sha256": "333c6c2d387ec6ec01db5a203b33ee54ae65aeb3c844133c47b3df2724effbcf",
+        "audit_sha256": "c291c6c44024894e3fcb017eb87aabb1a4db2adcae133583c287add77ae80bbf"
+      },
+      "BCA": {
+        "agents": [
+          "CHEF_B",
+          "CHEF_C",
+          "CHEF_A"
+        ],
+        "effects": [
+          "prepare_base_dish",
+          "prepare_base_dish",
+          "prepare_base_dish"
+        ],
+        "epf_records": 1432,
+        "journal_sha256": "807f87f841560a84fb66a4c57da0eb7a05b04bda5645504621a978a42ce36e71",
+        "audit_sha256": "9335db73fbe1bf154033a94858a4d69e07ce546040f0cebb56070d589f1f487f"
+      },
+      "CAB": {
+        "agents": [
+          "CHEF_C",
+          "CHEF_A",
+          "CHEF_B"
+        ],
+        "effects": [
+          "prepare_base_dish",
+          "prepare_base_dish",
+          "prepare_base_dish"
+        ],
+        "epf_records": 1432,
+        "journal_sha256": "47a749e4c06e203f82295f31a17780ea10b312d60c15e80191c85b7f8f82c0af",
+        "audit_sha256": "7c881cb16aaf3572c7e52b63c68d6925802090cb47b526bdc8c5cbb77645d742"
+      },
+      "CBA": {
+        "agents": [
+          "CHEF_C",
+          "CHEF_B",
+          "CHEF_A"
+        ],
+        "effects": [
+          "prepare_base_dish",
+          "prepare_base_dish",
+          "prepare_base_dish"
+        ],
+        "epf_records": 1432,
+        "journal_sha256": "2162e5b9bcb45817bce0cfcdd6c67d37c9321b38718e02799a4ff1e88b026e90",
+        "audit_sha256": "54df15cdeaaea1a3d3ed58a9c3ecffb20cab9142cc5526f140fc34053bcc5238"
+      },
+      "appetizer-twice": {
+        "agents": [
+          "CHEF_A",
+          "CHEF_A"
+        ],
+        "effects": [
+          "prepare_base_dish",
+          "prepare_base_dish"
+        ],
+        "epf_records": 1056,
+        "journal_sha256": "e40e8371bb3c74cc815516e2f31170a79fd6df47fb8c1712ca5fcc96964122d7",
+        "audit_sha256": "08aa7c738ab9d2f13ecf4c02a4b41f483e0aae3b14f66326bbe79e3598a06d4a"
+      },
+      "dessert-first": {
+        "agents": [
+          "CHEF_C",
+          "CHEF_C"
+        ],
+        "effects": [
+          "prepare_base_dish",
+          "prepare_ingredient"
+        ],
+        "epf_records": 1214,
+        "journal_sha256": "569d3e2950b4c0675424c992a279ca5fec7cc18ab1e53714dc7cff52d64b8563",
+        "audit_sha256": "2d16642d4aba75b10ba8a89c8a2f72f25722f28d3712d30e0a44803b721f9754"
+      },
+      "glaze-after-main": {
+        "agents": [
+          "CHEF_B",
+          "CHEF_C",
+          "CHEF_C"
+        ],
+        "effects": [
+          "prepare_base_dish",
+          "prepare_ingredient",
+          "prepare_ingredient"
+        ],
+        "epf_records": 1410,
+        "journal_sha256": "3140ec61eb1b0b8de5439ed740a2917f9cf4cacaa84afa742e841092583ef345",
+        "audit_sha256": "0a7f428dd156a61172f5bc06445782a9247208d85c241f3338e4ca6a8506b7aa"
+      },
+      "glaze-first": {
+        "agents": [
+          "CHEF_C",
+          "CHEF_C"
+        ],
+        "effects": [
+          "prepare_ingredient",
+          "prepare_base_dish"
+        ],
+        "epf_records": 1214,
+        "journal_sha256": "995b5a3a03eb089b8390d6f93d3d3181a3ecbf990facc0468a4df8f49497f3be",
+        "audit_sha256": "670dc5f5857a700fad7c44379a35c1c460306d719256c0ca5d12ad0e08605324"
+      },
+      "no-orders": {
+        "agents": [
+
+        ],
+        "effects": [
+
+        ],
+        "epf_records": 776,
+        "journal_sha256": "f9fef1afdb3e8cd8c11ab547f3694a33d2d47719a729e85dab8e869ca16202c3",
+        "audit_sha256": "fecc458343c698aeb8b822c4baffd185ccc23b0daa1f3327db293e84f3496ef1"
+      },
+      "simultaneous": {
+        "agents": [
+          "CHEF_C",
+          "CHEF_A",
+          "CHEF_B"
+        ],
+        "effects": [
+          "prepare_base_dish",
+          "prepare_base_dish",
+          "prepare_base_dish"
+        ],
+        "epf_records": 1432,
+        "journal_sha256": "2b36032d95651518e4f250a6a535391bb601a933556cc450e584089f226bb2cd",
+        "audit_sha256": "0c44d5a51f81c196850f277404ea691b5e3f07866078c83e68ade71b19e362eb"
+      },
+      "unread-main": {
+        "agents": [
+          "CHEF_B",
+          "CHEF_C",
+          "CHEF_C"
+        ],
+        "effects": [
+          "prepare_base_dish",
+          "prepare_base_dish",
+          "prepare_base_dish"
+        ],
+        "epf_records": 1318,
+        "journal_sha256": "f650579a9b4bec3d4809f8d6ac27b1d514839cc46c688bc28aa316f0cf2f08b3",
+        "audit_sha256": "5ed9ae6995906ef0f8d368dbafded8fb22e95261f8d6acf6dd875f51b43bc636"
+      }
+    },
+    "previous_attempts": [
+      "output/verification/12m-ingredients-20261123/12m-bases-1795439204499729000",
+      "output/verification/12m-ingredients-20261123/12m-bases-1795439854416646000"
+    ],
+    "attempt_note": "The earlier suite completed 12 cases. The first 13-case run exhausted disk space during evidence capture. The counts above come exclusively from the complete retry."
   }
 }

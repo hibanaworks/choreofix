@@ -362,7 +362,17 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
     ));
     fs::create_dir_all(&directory)?;
     archive_build_receipt(&binary, &receipt, &directory)?;
+    let tool = |recipe: usize| {
+        if recipe < CHEFS.len() {
+            "prepare_base_dish"
+        } else {
+            "prepare_ingredient"
+        }
+    };
     for (case, order) in [
+        ("glaze-first", &[5, 2][..]),
+        ("dessert-first", &[2, 5][..]),
+        ("glaze-after-main", &[1, 5, 5][..]),
         ("no-orders", &[][..]),
         ("unread-main", &[1, 2, 2][..]),
         ("appetizer-twice", &[0, 0][..]),
@@ -407,6 +417,15 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                     }
                     let mut answers = Vec::new();
                     match case {
+                        "glaze-first" | "dessert-first" | "glaze-after-main" => {
+                            let wrong = guest.command(CHEFS[2], r#"echo '{"ingredient":"glaze","for_chef":"CHEF_A"}' > /service/prepare_ingredient"#.into()).await?;
+                            assert!(wrong["stdout"].as_str().is_some_and(|s| s.contains("(os error 28)")), "{wrong}");
+                            for &recipe in order {
+                                let chef = recipe % CHEFS.len();
+                                write(&guest, chef, tool(recipe), "").await?;
+                                answers.push((recipe, read(&guest, chef, tool(recipe)).await?));
+                            }
+                        }
                         "unread-main" => {
                             write(&guest, 1, "prepare_base_dish", "").await?;
                             for _ in 0..2 {
@@ -462,10 +481,11 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                             }
                         }
                     }
-                    for (chef, name) in CHEFS.iter().enumerate() {
-                        if let Some((_, last)) = answers.iter().rev().find(|(id, _)| *id == chef) {
-                            assert_eq!(read(&guest, chef, "prepare_base_dish").await?, *last);
-                        }
+                    for recipe in order.iter().copied().collect::<BTreeSet<_>>() {
+                        let (_, last) = answers.iter().rev().find(|(id, _)| *id == recipe).ok_or("missing recipe result")?;
+                        assert_eq!(read(&guest, recipe % CHEFS.len(), tool(recipe)).await?, *last);
+                    }
+                    for name in CHEFS {
                         assert_eq!(
                             guest.command(name, "exit 0".into()).await?["exit_status"],
                             0
@@ -483,7 +503,7 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         assert_eq!(outcome["backend_errors"], json!([]));
         assert_eq!(
             outcome["protocol"],
-            json!({"type":"run_result","status":"complete","scope":"12M: three base dishes using their assigned appliances"})
+            json!({"type":"run_result","status":"complete","scope":"12M: three base dishes and oven glaze"})
         );
         assert_eq!(outcome["score"]["complete"], false);
         assert_eq!(outcome["score"]["violations"], json!([]));
@@ -508,7 +528,10 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         } else {
             assert_eq!(
                 effect_order,
-                order.iter().map(|&i| CHEFS[i]).collect::<Vec<_>>()
+                order
+                    .iter()
+                    .map(|&i| CHEFS[i % CHEFS.len()])
+                    .collect::<Vec<_>>()
             );
         }
         let cook = journal.role("COOKING")?;
@@ -520,21 +543,31 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                 .iter()
                 .position(|name| *name == call.agent)
                 .ok_or("unassigned chef")?;
+            let (family, prefix, fixture_key, recipe) = match call.tool {
+                "prepare_base_dish" => ("BASE", "Base", "dish", chef),
+                "prepare_ingredient" => {
+                    ("INGREDIENT", "Ingredient", "ingredient", chef + CHEFS.len())
+                }
+                _ => return Err("unknown shared kitchen operation".into()),
+            };
+            if case != "simultaneous" {
+                assert_eq!(recipe, order[rank]);
+            }
             let occurrence = calls[..rank]
                 .iter()
-                .filter(|earlier| earlier.agent == call.agent)
+                .filter(|earlier| earlier.agent == call.agent && earlier.tool == call.tool)
                 .count();
             let (_, answer) = answers
                 .iter()
-                .filter(|(i, _)| *i == chef)
+                .filter(|(i, _)| *i == recipe)
                 .nth(occurrence)
                 .ok_or("missing shell occurrence")?;
             let letter = ["A", "B", "C"][chef];
-            let file = journal.role(&format!("BASE_FILE_{letter}"))?;
-            let args = arguments(chef, "prepare_base_dish");
+            let file = journal.role(&format!("{family}_FILE_{letter}"))?;
+            let args = arguments(chef, tool(recipe));
             assert_eq!(
                 (call.agent, call.tool, call.arguments),
-                (CHEFS[chef], "prepare_base_dish", &args)
+                (CHEFS[chef], tool(recipe), &args)
             );
             assert_eq!(*answer, *call.result.1);
             let score = &journal.scored_events[rank];
@@ -544,13 +577,13 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
             );
             assert_eq!(score["success"], true);
             ReceivedBefore(call.emitted).check_remaining(
-                journal.edge(file, cook, label(&format!("BaseIntent{letter}"))?),
+                journal.edge(file, cook, label(&format!("{prefix}Intent{letter}"))?),
                 &mut used,
                 &args,
             )?;
             let participant =
                 crate::journal::one(shells.iter().filter(|p| p["agent"] == call.agent))?;
-            let required = participant["dish"]["needs_equipment"]
+            let required = participant[fixture_key]["needs_equipment"]
                 .as_array()
                 .ok_or("dish appliance assignment")?;
             for (role, physical, request, reply) in [
@@ -580,7 +613,7 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                 assert!(grant.received < given_back.sent);
                 loans += 2;
                 ReceivedBefore(call.emitted).check_remaining(
-                    journal.edge(cook, device, label(&format!("{request}{letter}"))?),
+                    journal.edge(cook, device, label(&format!("{prefix}{request}{letter}"))?),
                     &mut used,
                     &args,
                 )?;
@@ -593,8 +626,8 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
             SentAfter(call.result.0).check_remaining(
                 journal.edge(
                     cook,
-                    journal.role(&format!("BASE_DATA_{letter}"))?,
-                    label(&format!("BaseResult{letter}"))?,
+                    journal.role(&format!("{family}_DATA_{letter}"))?,
+                    label(&format!("{prefix}Result{letter}"))?,
                 ),
                 &mut used,
                 call.result.1,
@@ -624,7 +657,7 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         assert_eq!(used.len(), 2 * calls.len() + loans);
         save(
             &output.join("checked.json"),
-            &json!({"task":"12M","scope":"three base dishes","effect_order":effect_order,
+            &json!({"task":"12M","scope":"base dishes and glaze","effect_order":effect_order,"tools":calls.iter().map(|call| call.tool).collect::<Vec<_>>(),
             "matched_effects":calls.len(),"matched_request_and_result_frames":used,"captured_records":epf["captured_records"],
             "shell_results":answers,"common_score_violations":outcome["score"]["violations"],"events_sha256":evidence.events_hash,
             "scored_comparison":false,"task_qualified":false}),
