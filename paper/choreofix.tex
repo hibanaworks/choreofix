@@ -427,6 +427,18 @@ simulator scored completion with zero violations. This unscored result shows
 that the port preserves the choice of winner in these runs. It does not
 measure fairness under simultaneous requests.
 
+Inspection in 11M illustrates a different choice. In the published TraceFix
+model, a worker chooses which part to make first, then waits for its inspection
+before starting the other part. ChoreoFix lets the worker submit its first
+part and use the other workstation while the inspector is busy. Inspection
+and rework still refer to the actual part produced. In 28 of 30 scripted Wasm
+trials, at least one worker finished its second part before inspection of its
+first part began. We observed 52 such pairs. In each pair the first job
+needed no cabinet tool. All 30 trials passed EPF replay, the request/effect
+audit and the common task score. This gives a concrete additional order on
+11M. The 9E trace-inclusion result above has a narrower, exhaustively
+enumerated action alphabet.
+
 Can the agent choose again after a failure? In two five-guest Wasm runs of
 10M, the same executable built modules A, B and C in that order. All three
 needed another build. We held the failure injections and initial build order
