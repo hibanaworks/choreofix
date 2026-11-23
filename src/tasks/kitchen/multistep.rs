@@ -1,6 +1,6 @@
 //! Independent preparation and cooking in the 12H multi-step kitchen.
 use super::global::{A, A_IO, A_VM, B, B_IO, B_VM, C, C_IO, C_VM, OVEN, STOVE, object};
-use super::imp::{CHEFS, DISHES, INGREDIENTS, decode, encode};
+use super::imp::{Arguments, CHEFS, DISHES, INGREDIENTS, RECEIVED, RECIPIENTS, decode, encode};
 use crate::shell::{
     GUEST_MEMORY_BYTES, ShellError, ShellResult,
     global::{Exit, FileExit, Loan, file_metadata, private_io},
@@ -44,7 +44,20 @@ const FILE: ChoreoFsObject<'static> = object(b"service/prep_mise_en_place", 4);
 
 const OVEN_FILE: ChoreoFsObject<'static> = object(b"service/cook_in_oven", 5);
 const STOVE_FILE: ChoreoFsObject<'static> = object(b"service/cook_on_stovetop", 6);
-const FILES: [ChoreoFsObject<'static>; 3] = [FILE, OVEN_FILE, STOVE_FILE];
+const INGREDIENT_FILE: ChoreoFsObject<'static> = object(b"service/prepare_ingredient", 7);
+const INCOMING: ChoreoFsObject<'static> = ChoreoFsObject::readable(
+    b"service/received_ingredient",
+    hibana_wasip1_runtime::choreofs::ObjectId(8),
+    hibana_wasip1_runtime::choreofs::FdSpec::new(8, 2),
+    b"",
+    protocol::FdBinding {
+        read: Some(protocol::FdReadRow::Base),
+        write: None,
+        readdir: None,
+    },
+);
+const FILES: [ChoreoFsObject<'static>; 5] =
+    [FILE, OVEN_FILE, INGREDIENT_FILE, INCOMING, STOVE_FILE];
 const OVEN_REPLY: u8 = 64;
 const STOVE_REPLY: u8 = 68;
 
@@ -129,6 +142,10 @@ type Cook<'a, const LABEL: u8, const CHEF: u8, const APPLIANCE: u8> =
 type Material<'a, const APPLIANCE: u8> = g::Msg<APPLIANCE, &'a [u8]>;
 type CookResult<'a, const REPLY: u8> = g::Msg<REPLY, &'a [u8]>;
 type CookStored<const REPLY: u8> = g::Msg<REPLY, ()>;
+type Ingredient<const RECIPE: u8> = g::Msg<RECIPE, Arguments<RECIPE>>;
+type Delivery<'a> = g::Msg<70, &'a [u8]>;
+type IngredientResult<'a> = g::Msg<71, &'a [u8]>;
+type IngredientStored = g::Msg<72, ()>;
 type CookExit = g::Msg<66, i32>;
 
 struct MiseEnPlace<'a, const CHEF: u8, const SUBMISSION: bool = false>(&'a [u8]);
@@ -216,6 +233,25 @@ fn cooking<
     )
 }
 
+fn ingredient<
+    const RECIPE: u8,
+    const FILE_ROLE: u8,
+    const PRODUCER: u8,
+    const RECIPIENT: u8,
+    const EQUIPMENT: u8,
+>() -> impl Projectable + Copy {
+    g::seq(
+        g::send::<FILE_ROLE, EQUIPMENT, Ingredient<RECIPE>>(),
+        g::seq(
+            g::send::<EQUIPMENT, RECIPIENT, Delivery>(),
+            g::seq(
+                g::send::<EQUIPMENT, PRODUCER, IngredientResult>(),
+                g::send::<PRODUCER, FILE_ROLE, IngredientStored>(),
+            ),
+        ),
+    )
+}
+
 fn mount<const VM: u8, const OBJECT: u8, const DATA: u8>() -> impl Projectable {
     g::seq(
         g::send::<VM, RACK, Loan<OBJECT>>(),
@@ -263,6 +299,14 @@ fn source() -> impl Projectable + Copy {
         cooking::<A, 50, FILE_A, DATA_A, STOVE, STOVE_REPLY>(),
         cooking::<B, 51, FILE_B, DATA_B, STOVE, STOVE_REPLY>(),
     );
+    let baking = g::route(baking, ingredient::<5, FILE_C, DATA_C, DATA_B, OVEN>());
+    let frying = g::route(
+        frying,
+        g::route(
+            ingredient::<3, FILE_A, DATA_A, DATA_C, STOVE>(),
+            ingredient::<4, FILE_B, DATA_B, DATA_A, STOVE>(),
+        ),
+    );
     let close_oven = g::send::<FILE_A, OVEN, CookExit>();
     let close_stove = g::send::<FILE_B, STOVE, CookExit>();
     let close = g::seq(
@@ -307,11 +351,24 @@ async fn materials<const CHEF: u8, const DATA: u8>(
     effects: &impl ReceivedEffects,
 ) -> ShellResult<()> {
     let mut prepared: [Option<Value>; 2] = [None, None];
-    let mut contents = [Vec::new(), Vec::new(), Vec::new()];
+    let mut contents: [Vec<u8>; FILES.len()] = core::array::from_fn(|_| Vec::new());
     let mut offsets = [0; FILES.len()];
     loop {
         let next = data.offer().await?;
         let descriptors = core::array::from_fn::<_, { FILES.len() }, _>(|i| {
+            if FILES[i].object() == INCOMING.object() {
+                return ChoreoFsObject::readable(
+                    INCOMING.path(),
+                    INCOMING.object(),
+                    INCOMING.fd(),
+                    &contents[i],
+                    protocol::FdBinding {
+                        read: Some(protocol::FdReadRow::Base),
+                        write: None,
+                        readdir: None,
+                    },
+                );
+            }
             ChoreoFsObject::read_write(
                 FILES[i].path(),
                 FILES[i].object(),
@@ -325,7 +382,7 @@ async fn materials<const CHEF: u8, const DATA: u8>(
             )
         });
         let objects = ChoreoFsObjectSet::new(if CHEF == C {
-            &descriptors[..2]
+            &descriptors[..4]
         } else {
             &descriptors[..]
         });
@@ -356,6 +413,32 @@ async fn materials<const CHEF: u8, const DATA: u8>(
                 offsets[0] = 0;
                 data.send::<Prepared>(&contents[0].as_slice()).await?;
                 data.send::<Stored>(&()).await?;
+            }
+            Delivery::LOGICAL_LABEL => {
+                let receipt = next.recv::<Delivery>().await?;
+                let result = decode(receipt)?;
+                if result["data"]["for_chef"] != CHEFS[CHEF as usize]
+                    || result["data"]["ingredient"] != RECEIVED[CHEF as usize]
+                {
+                    return Err(ShellError::message(
+                        "ingredient delivered to the wrong kitchen",
+                    ));
+                }
+                if result["success"] == true {
+                    contents[3] = receipt.to_vec();
+                    offsets[3] = 0;
+                }
+            }
+            IngredientResult::LOGICAL_LABEL => {
+                let receipt = next.recv::<IngredientResult>().await?;
+                if decode(receipt)?["data"]["chef"] != CHEFS[CHEF as usize] {
+                    return Err(ShellError::message(
+                        "ingredient reply for the wrong producer",
+                    ));
+                }
+                contents[2] = receipt.to_vec();
+                offsets[2] = 0;
+                data.send::<IngredientStored>(&()).await?;
             }
             OVEN | STOVE => {
                 let request = if label == OVEN {
@@ -390,7 +473,7 @@ async fn materials<const CHEF: u8, const DATA: u8>(
                         .ok_or_else(|| ShellError::message("unknown cooked target"))?;
                     prepared[slot].get_or_insert_with(|| result["material"].take());
                 }
-                let file = if label == OVEN_REPLY { 1 } else { 2 };
+                let file = if label == OVEN_REPLY { 1 } else { 4 };
                 contents[file] = encode(&result["reply"])?;
                 offsets[file] = 0;
                 if label == OVEN_REPLY {
@@ -488,19 +571,31 @@ async fn materials<const CHEF: u8, const DATA: u8>(
     }
 }
 
-async fn shell<'r, const CHEF: u8, const VM: u8, const OBJECT: u8, const BAKE: u8>(
+async fn shell<
+    'r,
+    const CHEF: u8,
+    const VM: u8,
+    const OBJECT: u8,
+    const BAKE: u8,
+    const RECIPE: u8,
+>(
     module: &[u8],
     vm: Endpoint<'r, VM>,
     file: Endpoint<'r, OBJECT>,
 ) -> ShellResult<(Endpoint<'r, VM>, Endpoint<'r, OBJECT>, i32)> {
     let mut request = vec![0; GUEST_MEMORY_BYTES];
     let mut oven_request = vec![0; GUEST_MEMORY_BYTES];
+    let mut ingredient_request = vec![0; GUEST_MEMORY_BYTES];
     let file = ChoreoFsFile::new(FILE, file)
         .write_as::<Order<CHEF>>(&mut request)
         .close_with::<Stored>()
         .file(OVEN_FILE)?
         .write_as::<Cook<BAKE, CHEF, OVEN>>(&mut oven_request)
-        .close_with::<CookStored<OVEN_REPLY>>();
+        .close_with::<CookStored<OVEN_REPLY>>()
+        .file(INGREDIENT_FILE)?
+        .write_as::<Ingredient<RECIPE>>(&mut ingredient_request)
+        .close_with::<IngredientStored>()
+        .file(INCOMING)?;
     let mut memory = vec![0; GUEST_MEMORY_BYTES];
     let (exit, root, file) = if CHEF == C {
         let mut storage = HibanaWasiGuestStorage::uninit();
@@ -544,7 +639,46 @@ async fn appliance<const APPLIANCE: u8, const REPLY: u8>(
     };
     loop {
         let choice = equipment.offer().await?;
-        let (order, material, outcome) = match choice.label() {
+        let label = choice.label();
+        if let 3..=5 = label {
+            let (chef, reply) = match label {
+                3 => (
+                    A,
+                    effects.apply(choice.recv::<Ingredient<3>>().await?).await?,
+                ),
+                4 => (
+                    B,
+                    effects.apply(choice.recv::<Ingredient<4>>().await?).await?,
+                ),
+                5 => (
+                    C,
+                    effects.apply(choice.recv::<Ingredient<5>>().await?).await?,
+                ),
+                _ => unreachable!(),
+            };
+            let i = usize::from(chef);
+            if reply["tool_name"] != "prepare_ingredient"
+                || reply["data"]["chef"] != CHEFS[i]
+                || reply["data"]["ingredient"] != INGREDIENTS[i]
+                || reply["data"]["for_chef"] != RECIPIENTS[i]
+                || match reply["success"].as_bool() {
+                    Some(true) => reply["data"]["status"] != "ingredient prepared",
+                    Some(false) => reply["data"]["status"] != "preparation_failed",
+                    None => true,
+                }
+            {
+                return Err(ShellError::message(
+                    "ingredient reply differs from the received recipe",
+                ));
+            }
+            let receipt = encode(&reply)?;
+            equipment.send::<Delivery>(&receipt.as_slice()).await?;
+            equipment
+                .send::<IngredientResult>(&receipt.as_slice())
+                .await?;
+            continue;
+        }
+        let (order, material, outcome) = match label {
             50 => {
                 let request = choice.recv::<Cook<50, A, APPLIANCE>>().await?;
                 let order = request.as_bytes().to_vec();
@@ -655,7 +789,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let projection = json!({
         "type":"compiled_projection","format_version":1,"task":"12H","session":SESSION,
         "roles":{"STOVE":STOVE,"FRYING":FRYING,"BAKING":BAKING,"OVEN":OVEN,"RACK":RACK,"PREPARATION":PREPARATION,"PREP_STATION":PREP_STATION,"FILE_A":FILE_A,"FILE_B":FILE_B,"FILE_C":FILE_C,"DATA_A":DATA_A,"DATA_B":DATA_B,"DATA_C":DATA_C,"A_VM":A_VM,"B_VM":B_VM,"C_VM":C_VM,"A_IO":A_IO,"B_IO":B_IO,"C_IO":C_IO},
-        "labels":{"BakeA":Cook::<50,A,OVEN>::LOGICAL_LABEL,"BakeB":Cook::<51,B,OVEN>::LOGICAL_LABEL,"BakeC":Cook::<52,C,OVEN>::LOGICAL_LABEL,"TakeMaterial":OVEN,"Material":OVEN,"OvenResult":OVEN_REPLY,"OvenStored":OVEN_REPLY,"OvenExit":CookExit::LOGICAL_LABEL,"StoveA":Cook::<50,A,STOVE>::LOGICAL_LABEL,"StoveB":Cook::<51,B,STOVE>::LOGICAL_LABEL,"StoveMaterial":STOVE,"StoveResult":STOVE_REPLY,"StoveStored":STOVE_REPLY,"StoveExit":CookExit::LOGICAL_LABEL,"OrderA":Order::<A>::LOGICAL_LABEL,"OrderB":Order::<B>::LOGICAL_LABEL,"OrderC":Order::<C>::LOGICAL_LABEL,"Prepare":Prepare::<A>::LOGICAL_LABEL,"Prepared":Prepared::LOGICAL_LABEL,"Stored":Stored::LOGICAL_LABEL},
+        "labels":{"Sauce":Ingredient::<3>::LOGICAL_LABEL,"Garnish":Ingredient::<4>::LOGICAL_LABEL,"Glaze":Ingredient::<5>::LOGICAL_LABEL,"Delivery":Delivery::LOGICAL_LABEL,"IngredientResult":IngredientResult::LOGICAL_LABEL,"IngredientStored":IngredientStored::LOGICAL_LABEL,"BakeA":Cook::<50,A,OVEN>::LOGICAL_LABEL,"BakeB":Cook::<51,B,OVEN>::LOGICAL_LABEL,"BakeC":Cook::<52,C,OVEN>::LOGICAL_LABEL,"TakeMaterial":OVEN,"Material":OVEN,"OvenResult":OVEN_REPLY,"OvenStored":OVEN_REPLY,"OvenExit":CookExit::LOGICAL_LABEL,"StoveA":Cook::<50,A,STOVE>::LOGICAL_LABEL,"StoveB":Cook::<51,B,STOVE>::LOGICAL_LABEL,"StoveMaterial":STOVE,"StoveResult":STOVE_REPLY,"StoveStored":STOVE_REPLY,"StoveExit":CookExit::LOGICAL_LABEL,"OrderA":Order::<A>::LOGICAL_LABEL,"OrderB":Order::<B>::LOGICAL_LABEL,"OrderC":Order::<C>::LOGICAL_LABEL,"Prepare":Prepare::<A>::LOGICAL_LABEL,"Prepared":Prepared::LOGICAL_LABEL,"Stored":Stored::LOGICAL_LABEL},
         "programs":[rows(&p_frying),rows(&p_stove),rows(&p_baking),rows(&p_oven),rows(&p_rack),rows(&p_preparation),rows(&p_prep_station),rows(&p_file_a),rows(&p_file_b),rows(&p_file_c),rows(&p_data_a),rows(&p_data_b),rows(&p_data_c),rows(&p_a_vm),rows(&p_b_vm),rows(&p_c_vm),rows(&p_a_io),rows(&p_b_io),rows(&p_c_io)]
     });
     if path == "--projection" {
@@ -795,7 +929,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     materials::<C, DATA_C>(data_c, &effects).await?;
                 };
                 async {
-                    terminal::run(&mut io_c, PrivateFs::new(term_c, bus, &FILES[..2])).await?;
+                    terminal::run(&mut io_c, PrivateFs::new(term_c, bus, &FILES[..4])).await?;
                 };
                 async {
                     loop {
@@ -822,9 +956,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         (root_b, mut file_b, sb),
                         (root_c, mut file_c, sc),
                     ) = async {
-                        async { shell::<A, A_VM, FILE_A, 50>(&module, vm_a, file_a).await };
-                        async { shell::<B, B_VM, FILE_B, 51>(&module, vm_b, file_b).await };
-                        async { shell::<C, C_VM, FILE_C, 52>(&module, vm_c, file_c).await };
+                        async { shell::<A, A_VM, FILE_A, 50, 3>(&module, vm_a, file_a).await };
+                        async { shell::<B, B_VM, FILE_B, 51, 4>(&module, vm_b, file_b).await };
+                        async { shell::<C, C_VM, FILE_C, 52, 5>(&module, vm_c, file_c).await };
                     }
                     .await?;
                     async {

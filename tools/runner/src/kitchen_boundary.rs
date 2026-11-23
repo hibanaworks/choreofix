@@ -1160,13 +1160,14 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
     let prep = "prep_mise_en_place";
     let oven = "cook_in_oven";
     let stove = "cook_on_stovetop";
-    let failures = [oven, stove]
+    let ingredient = "prepare_ingredient";
+    let failures = [oven, stove, ingredient]
         .map(|tool| json!({"type":"test_failure","tool":tool,"agent":CHEFS[0],"call_index":0}));
     for failure in &failures {
         world.call(failure.clone()).await?;
     }
     world
-        .set_test_delays(json!({(prep):[0.06,0.06],(oven):[0.40,0.40],(stove):[0.40,0.40]}))
+        .set_test_delays(json!({(prep):[0.06,0.06],(oven):[0.40,0.40],(stove):[0.40,0.40],(ingredient):[0.20,0.20]}))
         .await?;
     save(
         &dir.join("case.json"),
@@ -1190,6 +1191,58 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
         async {
             async {
                 let mut answers = Vec::new();
+                let incoming = "received_ingredient";
+                let forged = guest
+                    .command(
+                        CHEFS[2],
+                        "echo forged > /service/received_ingredient".into(),
+                    )
+                    .await?;
+                assert!(
+                    forged["stdout"]
+                        .as_str()
+                        .ok_or("write diagnostic")?
+                        .contains("wash:"),
+                    "{forged}"
+                );
+                let wrong = guest
+                    .command(
+                        CHEFS[0],
+                        format!(
+                            "echo '{}' > /service/{ingredient}",
+                            arguments(1, ingredient)
+                        ),
+                    )
+                    .await?;
+                assert!(
+                    wrong["stdout"]
+                        .as_str()
+                        .ok_or("recipe diagnostic")?
+                        .contains("wash:"),
+                    "{wrong}"
+                );
+                let first = submit(0, ingredient, arguments(0, ingredient)).await?;
+                assert_eq!(first["data"]["status"], "preparation_failed");
+                answers.push(first);
+                let empty = guest
+                    .command(CHEFS[2], format!("cat /service/{incoming}"))
+                    .await?;
+                let bytes = empty["stdout"].as_str().ok_or("incoming material")?;
+                assert!(
+                    !bytes.contains('{') && !bytes.contains("forged") && !bytes.contains("wash:"),
+                    "{empty}"
+                );
+                let (glaze, sauce) = async {
+                    async { submit(2, ingredient, arguments(2, ingredient)).await };
+                    async { submit(0, ingredient, arguments(0, ingredient)).await };
+                }
+                .await?;
+                let garnish = submit(1, ingredient, arguments(1, ingredient)).await?;
+                for (recipient, actual) in [(0, garnish), (1, glaze), (2, sauce)] {
+                    assert_eq!(actual["data"]["status"], "ingredient prepared");
+                    assert_eq!(read_reply(&guest, recipient, incoming).await?, actual);
+                    answers.push(actual);
+                }
                 let missing = submit(0, oven, json!({"item":"appetizer_base"})).await?;
                 assert_eq!(missing["data"]["reason"], "missing_preparation");
                 answers.push(submit(0, prep, json!({"dish":"sauce"})).await?);
@@ -1298,8 +1351,8 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
         &execution,
     )?;
     let calls = journal.issued_calls();
-    assert_eq!(calls.len(), 18);
-    assert_eq!(journal.scored_events.len(), 18);
+    assert_eq!(calls.len(), 22);
+    assert_eq!(journal.scored_events.len(), 22);
     let mut replies = answers;
     for call in &calls {
         let pos = replies
@@ -1324,6 +1377,48 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
         crate::projection::named_id(&compiled[group], name).map(u64::from)
     };
     let mut used = EffectFrames::new(&journal);
+    let ingredients: Vec<_> = calls
+        .iter()
+        .copied()
+        .filter(|c| c.tool == ingredient)
+        .collect();
+    assert_eq!(ingredients.len(), 4);
+    let sauce = ingredients
+        .iter()
+        .find(|c| c.agent == CHEFS[0] && c.result.1["success"] == true)
+        .ok_or("second sauce attempt")?;
+    let glaze = ingredients
+        .iter()
+        .find(|c| c.agent == CHEFS[2])
+        .ok_or("glaze")?;
+    let ingredient_overlap =
+        sauce.ended.1.min(glaze.ended.1) - sauce.started.1.max(glaze.started.1);
+    assert!(
+        ingredient_overlap > 0.0,
+        "independent ingredient effects did not overlap"
+    );
+    for (i, (recipe, recipient, device)) in [
+        ("Sauce", "C", "STOVE"),
+        ("Garnish", "A", "STOVE"),
+        ("Glaze", "B", "OVEN"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let equipment = named("roles", device)?;
+        let file = named("roles", &format!("FILE_{}", ["A", "B", "C"][i]))?;
+        let producer = named("roles", &format!("DATA_{}", ["A", "B", "C"][i]))?;
+        let target = named("roles", &format!("DATA_{recipient}"))?;
+        let mut prior = None;
+        for call in ingredients.iter().copied().filter(|c| c.agent == CHEFS[i]) {
+            used.request((file, equipment, named("labels", recipe)?), prior, call)?;
+            used.reply((equipment, target, named("labels", "Delivery")?), call)?;
+            prior = Some(used.reply(
+                (equipment, producer, named("labels", "IngredientResult")?),
+                call,
+            )?);
+        }
+    }
     for (role, operations, owner_labels, material_label, result_label, count) in [
         (
             "OVEN",
@@ -1435,7 +1530,7 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
     assert!(recovered["prep_event"].as_u64() > failed["prep_event"].as_u64());
     save(
         &dir.join("checked.json"),
-        &json!({"task":"12H","scope":"preparation, oven and stovetop","events_sha256":evidence.events_hash,"captured_records":execution["captured_records"],"matched_guest_effect_results":calls.len(),"oven_calls":bakes.len(),"stove_calls":fries.len(),"mixed_appliance_overlap_seconds":mixed_overlaps,"missing_material_refusals":4,"unmounted_stove_refusals":1,"distinct_equipment_overlap_seconds":overlap,"failed_preparation_index":failed["prep_event"],"recovered_preparation_index":recovered["prep_event"],"common_score_complete":outcome["score"]["complete"],"violations":outcome["score"]["violations"],"model_calls":0,"task_qualified":false}),
+        &json!({"task":"12H","scope":"preparation, cooking, and ingredient delivery","ingredient_calls":ingredients.len(),"ingredient_overlap_seconds":ingredient_overlap,"events_sha256":evidence.events_hash,"captured_records":execution["captured_records"],"matched_guest_effect_results":calls.len(),"oven_calls":bakes.len(),"stove_calls":fries.len(),"mixed_appliance_overlap_seconds":mixed_overlaps,"missing_material_refusals":4,"unmounted_stove_refusals":1,"distinct_equipment_overlap_seconds":overlap,"failed_preparation_index":failed["prep_event"],"recovered_preparation_index":recovered["prep_event"],"common_score_complete":outcome["score"]["complete"],"violations":outcome["score"]["violations"],"model_calls":0,"task_qualified":false}),
     )?;
     Ok(())
 }

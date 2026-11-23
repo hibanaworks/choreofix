@@ -1,0 +1,143 @@
+{
+  "task": "12H",
+  "build_receipt": "output/verification/12h-ingredients-20261124/final-build/kitchen-build-receipt.json",
+  "source_manifest_sha256": "19cd70488047b742473e1828f5a3c7b1dd4a171cf8c16aee6087db31151e7f39",
+  "runtime_binary_sha256": "66f7a31d427c5088ad2687d91ffb1d3b83acf824126f9838907dfda1b54f20b1",
+  "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "harness_binary_sha256": "f16cc1f905565e3bf27e8eb4e82375e46cc6d0caec4a0c1a713d2568df8b667f",
+  "harness_source_sha256": "1c0c1b8718b62c3cf9a7e4384ed94dbd3d241c847696343d4a79db7b2818c25b",
+  "compiled_projection_sha256": "b99b01e5c6068bf0ad2806eb8bb304feda60ee894acd8758d82610a22d69e415",
+  "trial": "output/verification/12h-ingredients-20261124/final-wash/12h-cooking-1795471149610379000",
+  "failure_overrides": [
+    {
+      "agent": "CHEF_A",
+      "call_index": 0,
+      "tool": "cook_in_oven",
+      "type": "test_failure"
+    },
+    {
+      "agent": "CHEF_A",
+      "call_index": 0,
+      "tool": "cook_on_stovetop",
+      "type": "test_failure"
+    },
+    {
+      "agent": "CHEF_A",
+      "call_index": 0,
+      "tool": "prepare_ingredient",
+      "type": "test_failure"
+    }
+  ],
+  "captured_records": 5817,
+  "common_score_complete": false,
+  "distinct_equipment_overlap_seconds": 0.0624501249999998,
+  "events_sha256": "3d2f542f52f96ad6808d17c16a4b7b77f34649fc2e9d5bb937b6a973cf3f01b8",
+  "failed_preparation_index": 5,
+  "ingredient_calls": 4,
+  "ingredient_overlap_seconds": 0.202438958,
+  "matched_guest_effect_results": 22,
+  "missing_material_refusals": 4,
+  "mixed_appliance_overlap_seconds": [
+    0.4020872090000003,
+    0.4021144579999998
+  ],
+  "model_calls": 0,
+  "oven_calls": 8,
+  "recovered_preparation_index": 17,
+  "scope": "preparation, cooking, and ingredient delivery",
+  "stove_calls": 4,
+  "task_qualified": false,
+  "unmounted_stove_refusals": 1,
+  "violations": [],
+  "ingredient_paths": [
+    {
+      "producer": "A",
+      "equipment": "STOVETOP",
+      "ingredient": "sauce",
+      "recipient": "C"
+    },
+    {
+      "producer": "B",
+      "equipment": "STOVETOP",
+      "ingredient": "garnish",
+      "recipient": "A"
+    },
+    {
+      "producer": "C",
+      "equipment": "OVEN",
+      "ingredient": "glaze",
+      "recipient": "B"
+    }
+  ],
+  "regression_12h_prep": [
+    {
+      "chef_order": [
+        0,
+        1,
+        2
+      ],
+      "matched_effects": 6,
+      "events_sha256": "3016bcbbd299268cd317cae0f349dd9f39c1fb7f341b28257741d8b4ca7f7119"
+    },
+    {
+      "chef_order": [
+        0,
+        2,
+        1
+      ],
+      "matched_effects": 6,
+      "events_sha256": "95d7200f8ff6f2efefa3862af5e93eb9a759e7333c527debcdb16f81a4ddb1ef"
+    },
+    {
+      "chef_order": [
+        1,
+        0,
+        2
+      ],
+      "matched_effects": 6,
+      "events_sha256": "f43d2b75043c74bc7505e047eb9e1600ff37230e016422ba11a9ff6ec74477ad"
+    },
+    {
+      "chef_order": [
+        1,
+        2,
+        0
+      ],
+      "matched_effects": 6,
+      "events_sha256": "1c798cfdca90f047ad325c32f568d287b01f9be24153d5fb14a8ecb2ac182dfe"
+    },
+    {
+      "chef_order": [
+        2,
+        0,
+        1
+      ],
+      "matched_effects": 6,
+      "events_sha256": "4a4e948c6843034f8419734fb9fe055eff960157dcc204a7e0a63b91708d5854"
+    },
+    {
+      "chef_order": [
+        2,
+        1,
+        0
+      ],
+      "matched_effects": 6,
+      "events_sha256": "de2ddcf5983dd7db49fd7eab3350810d7a36b4715f3debe18521a712a1b1a9d2"
+    }
+  ],
+  "other_same_binary_checks": {
+    "12E": [
+      "case0"
+    ],
+    "12M": [
+      "oven-to-pair",
+      "stove-to-pair"
+    ]
+  },
+  "initial_fixture_correction": "The first harness submitted its failure-injection sequence twice and expected the second group to see a first-call failure. The duplicate was removed. The final build and run include the corrected harness.",
+  "initial_records": "output/verification/12h-ingredients-20261124/initial",
+  "remaining": [
+    "plating",
+    "live agents completing all three dishes"
+  ]
+}
