@@ -8,7 +8,7 @@
 \lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,keepspaces=true,frame=single}
 \title{ChoreoFix: Enforcing Multi-Agent Coordination from Global Protocols}
 \author{Hayato Ohhashi}
-\date{20 November 2026\\Research draft, comparative evaluation incomplete}
+\date{24 November 2026\\Research draft, comparative evaluation incomplete}
 \begin{document}
 \maketitle
 \begin{abstract}
@@ -438,6 +438,20 @@ needed no cabinet tool. All 30 trials passed EPF replay, the request/effect
 audit and the common task score. This gives a concrete additional order on
 11M. The 9E trace-inclusion result above has a narrower, exhaustively
 enumerated action alphabet.
+
+Seven live agents exercised both orders in 11H on the same ChoreoFix
+executable. The pinned TraceFix fixture requires worker B to receive the
+first inspection result before starting its second job. In the fault-free
+ChoreoFix run, B finished its second part before the inspector started
+checking the first. In the run with two failed inspections elsewhere, the
+inspector finished checking B's first part before B attempted its second.
+In both runs the packager used the two actual parts and their passing
+inspection receipts. Both completed all four batches with zero violations
+under the common score. EPF checked the recorded communications, and the
+effect audit matched 28 and 36 calls, respectively. This comparison covers
+the order of manufacture and inspection for B; the two runs do not measure
+comparative completion rates. The journal hashes and event positions are
+in \path{analysis/11h-effect-receipts.json}.
 
 Can the agent choose again after a failure? In two five-guest Wasm runs of
 10M, the same executable built modules A, B and C in that order. All three
