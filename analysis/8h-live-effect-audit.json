@@ -141,6 +141,22 @@
     }
   },
   "candidate_stream_end": {
+    "live_after_change": {
+      "directory": "output/verification/8h-producer-closure-20261123/live-depth0",
+      "source_revision": "f170dfae60aff1019542d2bee819925d0fbaef57",
+      "runtime_sha256": "ab6e55f402be8cd4cada54fcd62315fa67a31ac5491525d3107bfb0fcc98fc10",
+      "events_sha256": "0028ee8efc2b575c978528a5420e7acb645106e99c8b4c84c61781e49d1d98f8",
+      "result_sha256": "9d376bcbf86a85c58bf1e2cfa7f8f6968456c15d7f6fbe42a477bde422518c9b",
+      "depth": 0,
+      "elapsed_seconds": 1800.096396708,
+      "completed_participants": ["DB_ADMIN", "BACKEND_A", "BACKEND_B", "DEV_OPS", "FRONTEND_DEV"],
+      "timed_out_participants": ["REVIEWER", "TESTER"],
+      "effects": 4,
+      "simulator_complete": false,
+      "violations": [],
+      "record_audit": "Rejected the failed trial before certification.",
+      "observed": "The reviewer received candidate event 700 on lane 22 at 22.329 s. After A returned its implementation Endpoint, the publisher sent the empty event 703 on lane 20 at 37.522 s. The reviewer received it at 60.067 s. On reopening the candidate file a nonblocking read returned EAGAIN. Blocking cat (command 135, 639.113 s) did not return before the deadline. The tester's read of the A review result (command 62) also remained outstanding. These two incoming events use distinct FIFO lanes."
+    },
     "preceding_live_trial": {
       "directory": "output/verification/8h-concurrent-inbox-close-20261123/live-depth0",
       "source_revision": "cee7ca41e14581e1dd6abaa32d5c16b05047a417",

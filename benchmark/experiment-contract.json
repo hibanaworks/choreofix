@@ -434,7 +434,7 @@
     "qualification": "The Endpoint-bound path passes one production-receiver forgery test, three completed Wasm conditions at original depths 0/1/2, and one early-exit case with zero effects. Each completed record passes EPF, exact file/request/effect/result correspondence and common scoring; 3 x 16 record mutants are rejected. After retaining unsafe-deployment observations in the common scorer, unchanged Rust/SDK/runtime/runner evidence was carried forward, with one current-scorer ordinary Wasm case and its 16 mutants added. A fresh three-person Luna xhigh pilot on that final source passes independent run, EPF and effect/score audits: 32.079833 seconds, 386756 inclusive tokens, three effects, seven incoming messages and zero violations. The initial source-bound pilot remains separate. These are unscored finite qualifications, not all-family certification or matched comparisons. Evidence: output/experiments/cicd-direct-projection-20261113/qualification-summary.json."
   },
   "simulator": {
-    "contract": "common-environment-v35",
+    "contract": "common-environment-v36",
     "source": "benchmark",
     "manifest": "benchmark/simulator-manifest.json",
     "base_upstream_revision": "36b4bd108fcd74f7efb17613aebbe3fdf55499a9",
@@ -511,6 +511,13 @@
     ],
     "earlier_results": "Earlier qualifications retain their exact recorded simulator source/hash, including intermediate common-environment snapshots. No result is relabeled as another source.",
     "task_revision": "Version 29 scores 16M from completed build, registry, workspace, QA, and deployment occurrences. Unit and QA results name the artifact versions they actually tested; smoke results name the deployment occurrence. Independent component builds, QA suites, and release preparation can be reordered. A real deployment without matching prior evidence retains a violation and cannot be certified after the fact. All methods share these tools, evidence, and resource bindings.",
+    "build_pipeline_world": {
+      "contract": "common-environment-v36",
+      "task": "10H",
+      "source": "benchmark/tools/sim_build.py",
+      "tests": "benchmark/tests/test_build_causality.py",
+      "scope": "Checklist O1 requires a qualifying test to start after successful validation of the same build object. All methods can test speculatively and can overlap checks of different modules. The score records the receipts that qualified the objects at link time. Builder and rebuild order remain free within the shared resource and input constraints."
+    },
     "multi_service_api_world": {
       "contract": "common-environment-v35",
       "task": "8H",

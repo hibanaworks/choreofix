@@ -175,7 +175,7 @@ class CascadingBuildInputs(unittest.IsolatedAsyncioTestCase):
         sim._delay_multiplier = 0
         return sim, load_tools(task, sim=sim)
 
-    async def test_every_initial_build_order_recovers_and_both_check_orders_are_valid(self):
+    async def test_every_initial_build_order_recovers_and_only_ordered_checks_certify_10h(self):
         for task, letters in [('10M', 'ABC'), ('10H', 'ABCD')]:
             for order in itertools.permutations(letters):
                 for checks in [('run_build_tests',)] if task == '10M' else [
@@ -199,8 +199,56 @@ class CascadingBuildInputs(unittest.IsolatedAsyncioTestCase):
                     result = await registry.call('link_modules', agent_id='INTEGRATOR',
                                                  modules=','.join(f'module_{l.lower()}' for l in reversed(order)))
                     self.assertTrue(result.success)
-                    self.assertTrue(sim.is_complete(), (task, order, checks))
-                    self.assertEqual(sim.violations, [])
+                    if task == '10H' and checks[0] == 'run_build_tests':
+                        self.assertFalse(sim.is_complete(), (task, order, checks))
+                        self.assertEqual(set(result.data['issues']), {
+                            f'test started before validation of this object: module_{letter.lower()}'
+                            for letter in order})
+                        self.assertEqual([v.violation_type for v in sim.violations], ['uncertified_link'])
+                    else:
+                        self.assertTrue(sim.is_complete(), (task, order, checks))
+                        self.assertEqual(sim.violations, [])
+
+    async def test_10h_can_link_the_original_objects_whose_inputs_stayed_current(self):
+        config = importlib.import_module('benchmark.environments.10H.sim')._METADATA
+        physical = config['tool_resource_map']['compile_module']['values']
+        inputs = {b: set(physical[f'module_{b.lower()}']) - {'BUILD_SLOTS'} for b in 'ABCD'}
+        for order in itertools.permutations('ABCD'):
+            stale = [b for i, b in enumerate(order) if any(inputs[b] & inputs[later]
+                                                           for later in order[i + 1:])]
+            kept = [b for b in order if b not in stale]
+            for repair in itertools.permutations(stale):
+                sim, registry = self.world('10H')
+                objects, materials = {}, {}
+                for b in order:
+                    result = await registry.call('compile_module', agent_id=f'BUILDER_{b}',
+                                                 module_name=f'module_{b.lower()}')
+                    self.assertTrue(result.success)
+                    objects[b] = result.data['object']
+                    materials.update(result.data['shared_outputs'])
+                self.assertEqual(set(stale), {b for b, obj in objects.items()
+                                              if any(materials[k] != v for k, v in obj['inputs'].items())})
+                for b in [*kept, *repair]:
+                    module = f'module_{b.lower()}'
+                    if b in repair:
+                        rebuilt = await registry.call('compile_module', agent_id=f'BUILDER_{b}', module_name=module)
+                        self.assertTrue(rebuilt.success)
+                        self.assertFalse(rebuilt.data['artifacts_modified'])
+                        self.assertNotEqual(objects[b]['content_sha256'], rebuilt.data['object']['content_sha256'])
+                        objects[b] = rebuilt.data['object']
+                    for tool, actor, arguments in (
+                        ('validate_artifact', 'VALIDATOR', {'artifact': f'{module}_artifact'}),
+                        ('run_build_tests', 'TEST_RUNNER', {'module_name': module}),
+                    ):
+                        check = await registry.call(tool, agent_id=actor, **arguments)
+                        self.assertTrue(check.success)
+                        self.assertEqual(check.data['input_object'], objects[b])
+                link = await registry.call('link_modules', agent_id='INTEGRATOR',
+                                           modules='module_d,module_c,module_b,module_a')
+                self.assertTrue(link.success)
+                self.assertEqual(link.data['inputs'], {obj['module']: obj for obj in objects.values()})
+                self.assertTrue(sim.is_complete(), (order, repair))
+                self.assertEqual(sim.violations, [])
 
     async def test_dependency_changes_invalidate_real_objects_and_old_test_receipts(self):
         sim, registry = self.world('10M')
@@ -303,6 +351,29 @@ class CascadingBuildInputs(unittest.IsolatedAsyncioTestCase):
         await registry.call('link_modules', agent_id='INTEGRATOR', modules='module_a,module_b,module_c,module_d')
         self.assertTrue(sim.is_complete())
 
+    async def test_same_object_needs_validation_completed_before_its_qualifying_test(self):
+        sim, registry = self.world('10H')
+        await registry.call('compile_module', agent_id='BUILDER_A', module_name='module_a')
+        sim._delay_multiplier = 1
+        sim.tool_delay = lambda tool, **kw: (0.02, 0.02) if tool == 'validate_artifact' else (0, 0)
+        validation = asyncio.create_task(registry.call('validate_artifact', agent_id='VALIDATOR',
+                                                       artifact='module_a_artifact'))
+        await asyncio.sleep(0)
+        early = await registry.call('run_build_tests', agent_id='TEST_RUNNER', module_name='module_a')
+        first = await validation
+        self.assertTrue(early.success and first.success)
+        self.assertGreater(sim.events[-2].completed_at, sim.events[-1].timestamp)
+        linked = await registry.call('link_modules', agent_id='INTEGRATOR', modules='module_a')
+        self.assertEqual(linked.data['issues'], ['test started before validation of this object: module_a'])
+
+        tested = await registry.call('run_build_tests', agent_id='TEST_RUNNER', module_name='module_a')
+        later = await registry.call('validate_artifact', agent_id='VALIDATOR', artifact='module_a_artifact')
+        self.assertTrue(tested.success and later.success)
+        linked = await registry.call('link_modules', agent_id='INTEGRATOR', modules='module_a')
+        self.assertEqual(linked.data['issues'], [])
+        self.assertEqual(linked.data['checks']['module_a'], {
+            'validate_artifact': first.data['receipt'], 'run_build_tests': tested.data['receipt']})
+
     async def test_distinct_builds_overlap_in_both_slots_without_inventing_slot_contents(self):
         sim, registry = self.world('10H')
         sim._delay_multiplier = 1
@@ -354,6 +425,9 @@ class CascadingBuildInputs(unittest.IsolatedAsyncioTestCase):
             for letter in 'ABCD':
                 await registry.call('compile_module', agent_id=f'BUILDER_{letter}',
                                     module_name=f'module_{letter.lower()}')
+        validated_a = await registry.call('validate_artifact', agent_id='VALIDATOR',
+                                          artifact='module_a_artifact')
+        self.assertTrue(validated_a.success)
         sim._delay_multiplier = 1
         sim.tool_delay = lambda tool, **kw: (0.02, 0.02)
         results = await asyncio.gather(
@@ -362,6 +436,9 @@ class CascadingBuildInputs(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(result.success for result in results))
         self.assertLess(max(e.timestamp for e in sim.events[-2:]),
                         min(e.completed_at for e in sim.events[-2:]))
+        linked = await registry.call('link_modules', agent_id='INTEGRATOR', modules='module_a')
+        self.assertEqual(linked.data['issues'], [])
+        self.assertEqual(linked.data['checks']['module_a']['validate_artifact'], validated_a.data['receipt'])
         self.assertEqual(sim.violations, [])
 
     async def test_another_caller_name_cannot_create_a_second_physical_test_worker(self):

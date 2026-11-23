@@ -133,7 +133,7 @@ class BuildSim(SimContext):
         return copy.deepcopy(obj), issues
 
     def _proofs(self, module, obj):
-        receipts, issues = {}, []
+        checks, issues = {}, []
         for tool, steps in (("run_build_tests", self._build_test_steps),
                             ("validate_artifact", self._validate_steps)):
             for step in steps:
@@ -148,8 +148,23 @@ class BuildSim(SimContext):
                         or event.result["input_object"] != obj):
                     issues.append(f"missing current completed {tool}: {module}")
                 else:
-                    receipts[tool] = event.result["receipt"]
-        return receipts, issues
+                    checks[tool] = event
+
+        validation = checks.get("validate_artifact")
+        test = checks.get("run_build_tests")
+        if validation is not None and test is not None and validation.completed_at > test.timestamp:
+            # A later revalidation can coexist with a properly tested object.
+            # Cite the actual validation the tester could have used.
+            prior = next((entry for entry in reversed(self.events)
+                          if entry.tool == validation.tool and entry.agent == validation.agent
+                          and entry.success and entry.result["input_object"] == obj
+                          and entry.completed_at is not None and entry.completed_at <= test.timestamp), None)
+            if prior is None:
+                issues.append(f"test started before validation of this object: {module}")
+                del checks["run_build_tests"]
+            else:
+                checks["validate_artifact"] = prior
+        return {tool: event.result["receipt"] for tool, event in checks.items()}, issues
 
     def compile_module(self, agent_id, **kwargs):
         module = self._normalize_module(kwargs.get("module_name"))
