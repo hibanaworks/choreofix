@@ -3023,7 +3023,7 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
         fs::hard_link(root.join("projection.json"), dir.join("projection.json"))?;
         save(
             &dir.join("case.json"),
-            &json!({"task":"11H", "scope":"work_orders_and_material_supply", "batches":batches, "deliveries":count, "delay_scale":delay, "concurrent_submissions":concurrent,
+            &json!({"task":"11H", "scope":"manufacturing_inspection_inventory", "batches":batches, "deliveries":count, "delay_scale":delay, "concurrent_submissions":concurrent,
             "build":receipt, "runtime_binary_sha256":digest(&binary)?, "compiled_projection_sha256":digest(&dir.join("projection.json"))?,
             "guest_wasm_sha256":digest(wash)?, "model_calls":0, "scored_benchmark":false}),
         )?;
@@ -3045,6 +3045,13 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
         let (observed, outcome) = hibana_runtime::race(async {
             async {
                 let mut completed = 0;
+                let initial = guest.command("INSPECTOR","cat /service/parts".into()).await?;
+                assert_eq!(process::response(&initial)?, json!({}));
+                let forged = guest.command("INSPECTOR","echo forged > /service/parts".into()).await?;
+                assert!(forged["stdout"].as_str().ok_or("wash read-only response")?.contains("os error"), "{forged}");
+                if name == "serve-c-first" {
+                    assert_eq!(guest.command("INSPECTOR","exit 0".into()).await?["exit_status"],0);
+                }
                 for worker in ["a","b","c","d"] {
                     let early = guest.command("MATERIAL_HANDLER",format!(r#"echo '{{"material":"raw_material"}}' | dd of=/service/replenish_material/worker_{worker} oflag=nonblock"#)).await?;
                     let text = early["stdout"].as_str().ok_or("missing early supply response")?;
@@ -3101,6 +3108,17 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                     answers
                 };
                 let (expected_orders, parts): (Vec<_>,Vec<_>) = submitted.into_iter().unzip();
+                if name != "serve-c-first" {
+                    let mut expected = json!({});
+                    for part in parts.iter().filter(|part| part["success"] == true) {
+                        expected[part["data"]["job_id"].as_str().ok_or("finished part id")?] = part["data"].clone();
+                    }
+                    for _ in 0..2 {
+                        let reply = guest.command("INSPECTOR","cat /service/parts".into()).await?;
+                        assert_eq!(process::response(&reply)?,expected);
+                    }
+                    assert_eq!(guest.command("INSPECTOR","exit 0".into()).await?["exit_status"],0);
+                }
                 if !expected_orders.is_empty() {
                     for _ in 0..2 {
                         let reply = guest.command("MATERIAL_HANDLER", "cat /service/work_orders".into()).await?;
@@ -3230,6 +3248,7 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
             "WORKER_B",
             "WORKER_C",
             "WORKER_D",
+            "INSPECTOR",
         ]
         .map(|name| {
             fixtures
@@ -3397,7 +3416,23 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                 &mut used,
             )?;
             assert_eq!(returned.value()?, *result);
-            work_receipts.push(json!({"order":record, "effect_id":effect_id, "submit":sent.receipt["occurrence"], "post":posted.receipt["occurrence"], "ack":ack.receipt["occurrence"],"machine":machine_receipt.receipt["occurrence"],"tool":tool_receipt.receipt["occurrence"],"result":returned.receipt["occurrence"]}));
+            let bench = history.role("BENCH")?;
+            let (_, deposit) = history.take_receive(
+                (machine, bench, &[machine]),
+                None,
+                call.result.0..returned.first_poll,
+                &mut used,
+            )?;
+            let (_, recorded) = history.take_receive(
+                (bench, machine, &[machine]),
+                None,
+                deposit.received..returned.first_poll,
+                &mut used,
+            )?;
+            assert_eq!(deposit.value()?, *result);
+            assert!(deposit.actors(station, bench) && recorded.actors(bench, station));
+            edges.extend([(machine, bench, machine), (bench, machine, machine)]);
+            work_receipts.push(json!({"order":record, "effect_id":effect_id, "submit":sent.receipt["occurrence"], "post":posted.receipt["occurrence"], "ack":ack.receipt["occurrence"],"machine":machine_receipt.receipt["occurrence"],"tool":tool_receipt.receipt["occurrence"],"deposited":deposit.receipt["occurrence"],"recorded":recorded.receipt["occurrence"],"result":returned.receipt["occurrence"]}));
             previous[usize::from(index)] = returned.received;
         }
         let mut peak = 0;

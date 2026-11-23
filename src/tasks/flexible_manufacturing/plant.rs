@@ -45,11 +45,22 @@ fn cut<const MACHINE: u8, const DRIVE: u8, const WORKER: u8, const ID: u8>() -> 
 }
 
 fn workstation<const MACHINE: u8, const STATION: u8>(jobs: impl Projectable) -> impl Projectable {
-    let stop = g::send::<MACHINE, DEPOT, MachineIdle<MACHINE>>();
+    use super::inspection::{BENCH, CutResult, Recorded};
+    let deposited = g::seq(
+        jobs,
+        g::seq(
+            g::send::<MACHINE, BENCH, CutResult<MACHINE>>(),
+            g::send::<BENCH, MACHINE, Recorded<MACHINE>>(),
+        ),
+    );
+    let stop = g::seq(
+        g::send::<MACHINE, BENCH, MachineIdle<STATION>>(),
+        g::send::<BENCH, DEPOT, MachineIdle<MACHINE>>(),
+    );
     g::seq(
         g::send::<DEPOT, STATION, Loan<MACHINE>>(),
         g::seq(
-            g::route(g::seq(jobs.roll(), stop), stop),
+            g::route(g::seq(deposited.roll(), stop), stop),
             g::send::<STATION, DEPOT, Returned<MACHINE>>(),
         ),
     )

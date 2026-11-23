@@ -1,0 +1,217 @@
+{
+  "task": "11H",
+  "scope": "Inspector reads current physical part receipts from a read-only ChoreoFS file while manufacturing and stock replenishment continue.",
+  "task_qualified": false,
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "wash_guests_per_case": 6,
+  "archive": "output/verification/11h-inspection-inventory-20261123",
+  "runtime_sha256": "b57af930500d9306f3bbd001bbff15df0e4ee24b722e7d6c06fd315586432643",
+  "source_manifest_sha256": "620b58bbd55581ff38549efb404cdc1d9eaafe04f82bc9878f83dfa2f089a0d4",
+  "qualifying_test_binary_sha256": "2dbb04922bce81c05df8d7ce5e35f7bca7073dc500dce392f68fa44beea406f3",
+  "qualifying_test_source_sha256": "90f8e5def66fa0189708bf7ee56b75d26cbab0344faf92679bf50120872a4751",
+  "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "compiled_projection_sha256": "6dea3915464ce29d788d61ecbd33bf25073f8cd81b58e34557d73bf228fbe594",
+  "coverage": {
+    "worker_station_pairs": 12,
+    "manufacturing_calls": 22,
+    "completed_parts": 21,
+    "material_exhausted": 1,
+    "replenishments": 23,
+    "epf_records": 33988,
+    "score_violations": 0
+  },
+  "observations": [
+    "All nine cases opened the empty inventory and attempted to overwrite it. In eight cases the inspector reopened the inventory twice and the returned inventory equalled the latest successful part for every submitted job.",
+    "In serve-d-first job_d1 was manufactured at station 1 (receipt 2) and again at station 4 (receipt 3). A later material-exhausted attempt did not replace receipt 3.",
+    "In serve-c-first the inspector exited before any manufacturing order. Three parts were then produced."
+  ],
+  "cases": [
+    {
+      "case": "contested-station",
+      "manufacturing_calls": 4,
+      "completed_parts": 4,
+      "manufacturing_failures": [],
+      "replenishments": 0,
+      "simulator_peak": 3,
+      "tool_peak": 3,
+      "epf_records": 3266,
+      "inspector_exited_before_production": false,
+      "record_sha256": {
+        "case.json": "3bcdfe732426134e908d05a738eaa1bbae9bf2905b6273a7b01549b0f1f4ba44",
+        "epf.json": "25dc8622c8f12dfca417a4055c1f20a2ea8e634bfaa4464baf724cf2b435e77c",
+        "events.jsonl": "3680cd0ab5f25f7f2f62fccae04834f750c0ec4b517b34873becb697451699ad",
+        "request-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "resource-use.json": "5d1b37608ff871672f1fca73944024e8bbab5acfde10361bb8ee67dc17754dc8",
+        "runtime-result.json": "408c07370fa21bd238b3ef2d876dbcefb0733aee2e72c4870e44865d3006a7e8",
+        "workstation-receipts.json": "892d4364ea446c11cfba85675bf7a640d6ad5896333e780ea898a3e747d0322c"
+      }
+    },
+    {
+      "case": "four-stations-three-tools",
+      "manufacturing_calls": 4,
+      "completed_parts": 4,
+      "manufacturing_failures": [],
+      "replenishments": 0,
+      "simulator_peak": 3,
+      "tool_peak": 3,
+      "epf_records": 3263,
+      "inspector_exited_before_production": false,
+      "record_sha256": {
+        "case.json": "3bcdfe732426134e908d05a738eaa1bbae9bf2905b6273a7b01549b0f1f4ba44",
+        "epf.json": "eeca2e66440e7cdd93d206911342c208c5730466ad8bd0145da9c2c527f3c98d",
+        "events.jsonl": "9e2218bcc19a63ffbfefec122f4484332759fe62735005fbfa72436d2e28c635",
+        "request-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "resource-use.json": "690bcd5d58207a20567961d4a710fa0f367c520f47e387529763501cddc903f9",
+        "runtime-result.json": "9ba11817cff5fb68584d9c310eb598689b20d084198bbe3bbbeaa252b0ba659d",
+        "workstation-receipts.json": "f91dbc68c7a655a3c88e1eca4091a6faca3a44a2076b7b2290470977423f2a4c"
+      }
+    },
+    {
+      "case": "no-demand",
+      "manufacturing_calls": 0,
+      "completed_parts": 0,
+      "manufacturing_failures": [],
+      "replenishments": 0,
+      "simulator_peak": 0,
+      "tool_peak": 0,
+      "epf_records": 1429,
+      "inspector_exited_before_production": false,
+      "record_sha256": {
+        "case.json": "9db45a636567a5078b460e0888b3a08099dc98ac67d3385f82b6d7c52909a738",
+        "epf.json": "6bbf3d5442e4a6b9c63616b52f7c050f1780fe7792113ca131e8ef5f8c1a4609",
+        "events.jsonl": "7290bea23b53da233f291382f9f6c12ffe982a4911cfc957486cb10f406feed5",
+        "request-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "resource-use.json": "08810b2c2a74be96652f31b563a404187e782990cf98376f01bb70140f343b16",
+        "runtime-result.json": "4c548e2d72a3ed43b0c8baff5029acb9562336c1744e70aaeb9d2ac8fe37f7dd",
+        "workstation-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      }
+    },
+    {
+      "case": "repeat-five",
+      "manufacturing_calls": 0,
+      "completed_parts": 0,
+      "manufacturing_failures": [],
+      "replenishments": 5,
+      "simulator_peak": 0,
+      "tool_peak": 0,
+      "epf_records": 3786,
+      "inspector_exited_before_production": false,
+      "record_sha256": {
+        "case.json": "a9149f0a33edb802a805f426a194989b40eed012df348dfab60a38ec26967dd4",
+        "epf.json": "ea8f3189e742c0e5dd829ce70a7da53b76d5e995681e939de1c2a94708259af9",
+        "events.jsonl": "381858a72d08b51fcc86bfa643a8429a4d3e7ffd273f4541fa141cacd06e9ff7",
+        "request-receipts.json": "3353bc7e9428aaf905bddce20b2d0f78835003c28e97996a701a9cecfb83e340",
+        "resource-use.json": "08810b2c2a74be96652f31b563a404187e782990cf98376f01bb70140f343b16",
+        "runtime-result.json": "42312485b4d90bb4a3ba762912048153f9871886322d9032d2586be4822bba24",
+        "workstation-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      }
+    },
+    {
+      "case": "repeat-twice",
+      "manufacturing_calls": 0,
+      "completed_parts": 0,
+      "manufacturing_failures": [],
+      "replenishments": 2,
+      "simulator_peak": 0,
+      "tool_peak": 0,
+      "epf_records": 2586,
+      "inspector_exited_before_production": false,
+      "record_sha256": {
+        "case.json": "60b3caeed734d26f431bc3e36ac0ca760fc9805dc831d0d41e18c8bc5e136539",
+        "epf.json": "bf08c8c094c6d095b5209bf6e86fea69d639cf749db5d74a3f50c9c7a47eb9b8",
+        "events.jsonl": "2e79c5a5f360761e20a92d4abcacc73c2fceab4559102513a51b85022e3bf4d8",
+        "request-receipts.json": "dcc34dfe6125d335bc801c47a078047871f8bc86525cd727f5361854b16669f8",
+        "resource-use.json": "08810b2c2a74be96652f31b563a404187e782990cf98376f01bb70140f343b16",
+        "runtime-result.json": "6468c1bdf3539e1c25944109f8cb0d13c20e831c5116150694c8506b098d293b",
+        "workstation-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      }
+    },
+    {
+      "case": "serve-a-first",
+      "manufacturing_calls": 3,
+      "completed_parts": 3,
+      "manufacturing_failures": [],
+      "replenishments": 4,
+      "simulator_peak": 1,
+      "tool_peak": 1,
+      "epf_records": 4766,
+      "inspector_exited_before_production": false,
+      "record_sha256": {
+        "case.json": "94939ca2df14ab0909f89c253d66db6e7a521d90c85b7c5e654e1e47f892f498",
+        "epf.json": "5dcb6aaa234f4a71a8f1438675fdc5c725d7df05415f3fd6edd96040bd16a02c",
+        "events.jsonl": "cf8a8af2c5795b55d6f8370a436c461464da7f553a236d4b1a895c63cd88cc3d",
+        "request-receipts.json": "6a6d5fae42eee9907f178d1a65013a9830b140f5e3ecb341fb7f7bd0c507d574",
+        "resource-use.json": "6577fe37b300b0e92cf14b1d0298442bb372ffa380e85853cd4ae73ea40fbe5f",
+        "runtime-result.json": "b548af5c89199c58431cbcba8d78c6654b35ac6eaa453b2bd79cd62fc62fc030",
+        "workstation-receipts.json": "80db220e4553e296ac12d2d9853084b53851948e3a4aa011cde3a2c2de9a9436"
+      }
+    },
+    {
+      "case": "serve-b-first",
+      "manufacturing_calls": 3,
+      "completed_parts": 3,
+      "manufacturing_failures": [],
+      "replenishments": 4,
+      "simulator_peak": 1,
+      "tool_peak": 1,
+      "epf_records": 4854,
+      "inspector_exited_before_production": false,
+      "record_sha256": {
+        "case.json": "2702a0b0079723c26c109b79665529300e9d28ed895b4b16c6d9e38096b3f2af",
+        "epf.json": "9046ee51a88ba22a2f789b0c0568e5e50a6bf30777f4f46e17dde0a3b9f17a35",
+        "events.jsonl": "21fed94c8f34800a5add68ac2c073e606b96688f0e31668c06806714ed0e0036",
+        "request-receipts.json": "3ea5930f98c17db54040a3b04a1a012716be21ce22da6fcca0525c4fe58fd2b7",
+        "resource-use.json": "7ac3bdde642638d7eae0bc77e386a9da061f6daa7fb14258afb57d5520943cc3",
+        "runtime-result.json": "9f684fe937b1e4dd923e058e28667c83fdd9ab52edae132c2f5c388c8d5e2ebf",
+        "workstation-receipts.json": "0f17a953d4133ab5f7a362da3352203280d8886448e630d4717e4769b195d187"
+      }
+    },
+    {
+      "case": "serve-c-first",
+      "manufacturing_calls": 3,
+      "completed_parts": 3,
+      "manufacturing_failures": [],
+      "replenishments": 4,
+      "simulator_peak": 1,
+      "tool_peak": 1,
+      "epf_records": 4590,
+      "inspector_exited_before_production": true,
+      "record_sha256": {
+        "case.json": "a8f41ae40333c9968f07219980e3942725d25a4551f4e780dbc50b77ccd98177",
+        "epf.json": "2bd84098807df7cda2b0da808dfed3f7c7a36ee10dae2b72002734c1108dd7e1",
+        "events.jsonl": "2755fbf0385feab8d8ba725ce6b8428303dd079cbe2c6bf7a2c2dc2bc0814eca",
+        "request-receipts.json": "2085332a52f49a61dbfa31a66669eb0b16aaa4498db49e9d5e7bbed2385fc2fd",
+        "resource-use.json": "cda0b6f2d23244fdc83c6054a5d3a908fb1bd7224a264b002c994752f29cabaa",
+        "runtime-result.json": "5ef2147e7f2d7ceb79355765a0faca363e24003a709ed0b2ee927e334b363a16",
+        "workstation-receipts.json": "6662fe2e6723277d63f59350ae633f7c8a0fd9b9f8ca602e7a76c093bd382f2a"
+      }
+    },
+    {
+      "case": "serve-d-first",
+      "manufacturing_calls": 5,
+      "completed_parts": 4,
+      "manufacturing_failures": [
+        "material_exhausted"
+      ],
+      "replenishments": 4,
+      "simulator_peak": 1,
+      "tool_peak": 1,
+      "epf_records": 5448,
+      "inspector_exited_before_production": false,
+      "record_sha256": {
+        "case.json": "eeabc977ba38f93704a475e037713dcf6bfbf644c0a6636184faff3036108ad6",
+        "epf.json": "ffc79b894ac1fe68e44be1f8af18d0bed399f773a079f066b034dfe1bcab2b81",
+        "events.jsonl": "0185f3af27c91f208d88b67f09c4b8005eed699bd4ecda7497454a19f114d09a",
+        "request-receipts.json": "f46279ba608fc9d43d3d7b16917a811c7532f846ae374157caa88131d8fbc98f",
+        "resource-use.json": "5acf97fc7af5d192829940cda9d2aaec4dfdcda377f00936c8a5a0afe5cd4b64",
+        "runtime-result.json": "72895f058eda7b96b0d4bab853c83b293662df4b2876c657aaabe845a5db22b2",
+        "workstation-receipts.json": "2de9ae39c0804b92c7c7866fbae77116d9f4c7b21bf88de853487318cec5f381"
+      }
+    }
+  ],
+  "remaining": [
+    "Inspect actual parts, expose real quality feedback and rework, and package under the original score.",
+    "Run live agents across the completed task."
+  ]
+}

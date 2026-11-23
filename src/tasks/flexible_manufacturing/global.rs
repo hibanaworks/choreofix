@@ -325,7 +325,17 @@ pub(super) fn global() -> impl Projectable {
             ),
         ),
     );
-    g::seq(plant_inputs, g::par(files(), super::plant::equipment()))
+    let activity = g::par(
+        g::par(files(), super::plant::equipment()),
+        super::inspection::global(),
+    );
+    g::seq(
+        plant_inputs,
+        g::seq(
+            activity,
+            g::send::<DEPOT, { super::inspection::BENCH }, super::inspection::Retire>(),
+        ),
+    )
 }
 fn files() -> impl Projectable {
     let read = g::seq(
