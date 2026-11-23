@@ -920,3 +920,193 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
     );
     Ok(())
 }
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "uses the source-qualified 12H preparation counter and three real wash guests"]
+async fn any_chef_can_prepare_first_then_compete_for_the_same_counter() -> Result<()> {
+    use crate::journal::{Evidence, from_receipts, submission::EffectFrames};
+    std::env::set_current_dir(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()?,
+    )?;
+    let binary = PathBuf::from(
+        std::env::var_os("CHOREOFIX_KITCHEN_WASI_BINARY").ok_or("kitchen executable")?,
+    )
+    .canonicalize()?;
+    let receipt = PathBuf::from(
+        std::env::var_os("CHOREOFIX_KITCHEN_BUILD_RECEIPT").ok_or("kitchen receipt")?,
+    );
+    let root = PathBuf::from(std::env::var_os("CHOREOFIX_EVIDENCE_ROOT").ok_or("evidence root")?)
+        .join(format!(
+            "12h-counter-{}",
+            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+        ));
+    fs::create_dir_all(&root)?;
+    archive_build_receipt(&binary, &receipt, &root)?;
+    let projection = crate::projection::archive(&binary, &root, "12H")?;
+    let projection_hash = digest(&root.join("projection.json"))?;
+    let module = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
+    let prep = "prep_mise_en_place";
+    for order in KITCHEN_ORDERS {
+        let dir = root.join(format!("{}{}{}", order[0], order[1], order[2]));
+        fs::create_dir(&dir)?;
+        fs::hard_link(root.join("projection.json"), dir.join("projection.json"))?;
+        save(
+            &dir.join("case.json"),
+            &json!({"task":"12H","scope":"preparation counter","first_orders":order,"model_calls":0,"scored_benchmark":false,"runtime_binary_sha256":projection["runtime_binary_sha256"],"build_receipt_sha256":digest(&root.join("build-receipt.json"))?,"compiled_projection_sha256":projection_hash,"guest_wasm_sha256":digest(module)?,"harness_binary_sha256":digest(&std::env::current_exe()?)?}),
+        )?;
+        let events = dir.join("events.jsonl");
+        let trace = Trace::create(&events)?;
+        let (world, _) = oracle::Simulator::new("12H", 0, 1.0, trace.clone(), &[])?;
+        world
+            .set_test_delays(json!({"prep_mise_en_place":[0.15,0.15]}))
+            .await?;
+        let (guest, runtime) = process::guest(&binary, module, &["12H"], &dir, trace, world)?;
+        let (answers, outcome) = hibana_runtime::race(
+            async {
+                async {
+                    let mut answers = Vec::new();
+                    for i in order {
+                        let cmd = |dish: &str| {
+                            format!("echo '{{\"dish\":\"{dish}\"}}' > /service/{prep}")
+                        };
+                        let wrong = guest.command(CHEFS[i], cmd(DISHES[(i + 1) % 3])).await?;
+                        assert!(
+                            wrong["stdout"]
+                                .as_str()
+                                .is_some_and(|s| s.contains("(os error 28)")),
+                            "{wrong}"
+                        );
+                        let reply = guest.command(CHEFS[i], cmd(DISHES[i])).await?;
+                        assert!(
+                            !reply["stdout"]
+                                .as_str()
+                                .ok_or("shell output")?
+                                .contains("wash:"),
+                            "{reply}"
+                        );
+                        answers.push(read(&guest, i, prep).await?);
+                    }
+                    async {
+                        let guest = &guest;
+                        for i in order {
+                            async move {
+                                let reply = guest
+                                    .command(
+                                        CHEFS[i],
+                                        format!(
+                                            "echo '{{\"dish\":\"{}\"}}' > /service/{prep}",
+                                            INGREDIENTS[i]
+                                        ),
+                                    )
+                                    .await?;
+                                assert!(
+                                    !reply["stdout"]
+                                        .as_str()
+                                        .ok_or("shell output")?
+                                        .contains("wash:"),
+                                    "{reply}"
+                                );
+                                Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
+                            };
+                        }
+                        Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
+                    }
+                    .await?;
+                    for i in order {
+                        let result = read(&guest, i, prep).await?;
+                        assert_eq!(result, read(&guest, i, prep).await?);
+                        answers.push(result);
+                    }
+                    for chef in CHEFS {
+                        assert_eq!(
+                            guest.command(chef, "exit 0".into()).await?["exit_status"],
+                            0
+                        );
+                    }
+                    Ok::<_, Box<dyn std::error::Error + Send + Sync>>(answers)
+                };
+                async { runtime.await };
+            },
+            hibana_runtime::host::deadline(Duration::from_secs(30)),
+        )
+        .await?;
+        save(&dir.join("runtime-result.json"), &outcome)?;
+        assert_eq!(outcome["runtime_exit_code"], 0, "{outcome}");
+        assert_eq!(outcome["backend_errors"], json!([]));
+        assert_eq!(outcome["score"]["complete"], false);
+        assert_eq!(outcome["score"]["violations"], json!([]));
+        let evidence = Evidence::open(&events)?;
+        let (execution, frames) = crate::projection::audit(&evidence.projection, &evidence.rows)?;
+        let actors = evidence.rows[0]["message"]["fixtures"]
+            .as_array()
+            .ok_or("fixture participants")?;
+        let journal = from_receipts(
+            &evidence.rows,
+            (&evidence.projection, frames),
+            actors,
+            &execution,
+        )?;
+        let calls = journal.issued_calls();
+        assert_eq!(calls.len(), 6);
+        assert_eq!(journal.scored_events.len(), 6);
+        assert_eq!(
+            calls[..3].iter().map(|call| call.agent).collect::<Vec<_>>(),
+            order.map(|i| CHEFS[i])
+        );
+        let mut used = EffectFrames::new(&journal);
+        let names = &projection["compiled"];
+        let named = |group: &str, name: &str| {
+            crate::projection::named_id(&names[group], name).map(u64::from)
+        };
+        let station = named("roles", "PREP_STATION")?;
+        let preparation = named("roles", "PREPARATION")?;
+        for (n, (call, event)) in calls.iter().zip(journal.scored_events).enumerate() {
+            let i = CHEFS.iter().position(|a| *a == call.agent).ok_or("chef")?;
+            let suffix = ["A", "B", "C"][i];
+            let file = named("roles", &format!("FILE_{suffix}"))?;
+            let data = named("roles", &format!("DATA_{suffix}"))?;
+            let order_label = named("labels", &format!("Order{suffix}"))?;
+            let issued = used.value((file, preparation, order_label), call.arguments, |f| {
+                f.received < call.emitted
+            })?;
+            used.request(
+                (station, data, named("labels", "Prepare")?),
+                Some(issued),
+                call,
+            )?;
+            used.reply((data, preparation, named("labels", "Prepared")?), call)?;
+            let next = calls[n + 1..]
+                .iter()
+                .find(|other| other.agent == call.agent)
+                .map_or(evidence.rows.len(), |other| other.emitted);
+            used.take((data, file, named("labels", "Stored")?), |frame| {
+                frame.bytes.is_empty() && call.result.0 < frame.sent && frame.received < next
+            })?;
+            assert_eq!(call.tool, prep);
+            assert_eq!(
+                call.arguments,
+                &json!({"dish":if n<3 {DISHES[i]} else {INGREDIENTS[i]}})
+            );
+            assert_eq!(event["agent"], call.agent);
+            assert_eq!(event["tool"], call.tool);
+            assert_eq!(&event["args"], call.arguments);
+            assert_eq!(event["result"], call.result.1["data"]);
+            assert!(answers.contains(call.result.1));
+            if n > 0 {
+                assert!(
+                    calls[n - 1].ended.1 <= call.started.1,
+                    "two effects occupied the same preparation counter"
+                );
+            }
+        }
+        used.finish(&journal)?;
+        save(
+            &dir.join("checked.json"),
+            &json!({"task":"12H","scope":"preparation counter","first_orders":order,"matched_effects":calls.len(),"captured_records":execution["captured_records"],"common_score_complete":false,"events_sha256":evidence.events_hash,"model_calls":0,"task_qualified":false}),
+        )?;
+    }
+    Ok(())
+}

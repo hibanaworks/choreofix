@@ -79,7 +79,7 @@ pub type CombineC = g::Msg<38, Arguments<8>>;
 pub type DishA<'a> = g::Msg<39, &'a [u8]>;
 pub type DishB<'a> = g::Msg<40, &'a [u8]>;
 pub type DishC<'a> = g::Msg<41, &'a [u8]>;
-const fn object(
+pub(super) const fn object(
     path: &'static [u8],
     fd: u8,
 ) -> hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static> {

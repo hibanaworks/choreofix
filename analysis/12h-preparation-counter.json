@@ -1,0 +1,158 @@
+{
+  "task": "12H",
+  "scope": "One preparation station, three real wash guests, each chef's dish and outgoing ingredient.",
+  "evidence": "output/verification/12h-preparation-counter-20261124/verified-wash/12h-counter-1795467405075838000",
+  "build_receipt": "output/verification/12h-preparation-counter-20261124/verified-build/kitchen-build-receipt.json",
+  "source_manifest_sha256": "3dada19afe333efa0929aa43ca20707358033d5ead7a0d0a73729c6431d05dfe",
+  "runtime_binary_sha256": "e974ee6db93589756950099b78f1458a2dfd3890e5ac4caa5af4a9dba20a4add",
+  "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "harness_binary_sha256": "b731c12e34da32d9d1b8f7e286143c9aee888c4c1ffbefdffe603bff11d453cf",
+  "cases": [
+    {
+      "order": [
+        0,
+        1,
+        2
+      ],
+      "dish_order": [
+        "CHEF_A",
+        "CHEF_B",
+        "CHEF_C"
+      ],
+      "contending_ingredient_order": [
+        "CHEF_B",
+        "CHEF_C",
+        "CHEF_A"
+      ],
+      "effects": 6,
+      "overlapping_effect_pairs": 0,
+      "epf_records": 1944,
+      "events_sha256": "81be78f1bc13ba5452ac91c2c907778e4ed289ce6c7be9d9f1186ec420ff4c89",
+      "checked_sha256": "a90c8159fe218f708c6fc796ccfa175bf51cdbf5134882ecb8b3c1e4a2f20b9f"
+    },
+    {
+      "order": [
+        0,
+        2,
+        1
+      ],
+      "dish_order": [
+        "CHEF_A",
+        "CHEF_C",
+        "CHEF_B"
+      ],
+      "contending_ingredient_order": [
+        "CHEF_B",
+        "CHEF_C",
+        "CHEF_A"
+      ],
+      "effects": 6,
+      "overlapping_effect_pairs": 0,
+      "epf_records": 1944,
+      "events_sha256": "f0889a8942df117a0615385c975b60dfdf02bb38f4c5bf7a997b4c120d956f8b",
+      "checked_sha256": "8c22e1f009417afee873fa46e68eda585f7185217a2f88b9cdb23d452e1cc9dc"
+    },
+    {
+      "order": [
+        1,
+        0,
+        2
+      ],
+      "dish_order": [
+        "CHEF_B",
+        "CHEF_A",
+        "CHEF_C"
+      ],
+      "contending_ingredient_order": [
+        "CHEF_B",
+        "CHEF_C",
+        "CHEF_A"
+      ],
+      "effects": 6,
+      "overlapping_effect_pairs": 0,
+      "epf_records": 1944,
+      "events_sha256": "3fced18d3f1d4b859c762a3cd64f5adc0093440b84cfe925d882cfef2d82c150",
+      "checked_sha256": "b2253980d8d7bf2c8fcccc00e5c4c9cb3881c3a11bc077fbe96797ac2988bbe0"
+    },
+    {
+      "order": [
+        1,
+        2,
+        0
+      ],
+      "dish_order": [
+        "CHEF_B",
+        "CHEF_C",
+        "CHEF_A"
+      ],
+      "contending_ingredient_order": [
+        "CHEF_B",
+        "CHEF_C",
+        "CHEF_A"
+      ],
+      "effects": 6,
+      "overlapping_effect_pairs": 0,
+      "epf_records": 1944,
+      "events_sha256": "3e5a171dde62b97fd805803dc415da8736c2ada97d7f95b3111a639f5a84f608",
+      "checked_sha256": "c4d9ecdbb30926d081969d2c9fd83bb399394536cf26c893fd90a69fff540de8"
+    },
+    {
+      "order": [
+        2,
+        0,
+        1
+      ],
+      "dish_order": [
+        "CHEF_C",
+        "CHEF_A",
+        "CHEF_B"
+      ],
+      "contending_ingredient_order": [
+        "CHEF_B",
+        "CHEF_C",
+        "CHEF_A"
+      ],
+      "effects": 6,
+      "overlapping_effect_pairs": 0,
+      "epf_records": 1944,
+      "events_sha256": "b4b50c076f73679b85ca45f153a7d7a317ece3e2747a76d553cc68d7138a8a6d",
+      "checked_sha256": "774cf7f9a26a17e2fc716b576537c02b5c82bd47614c7f0b2f677ad9b0e7b823"
+    },
+    {
+      "order": [
+        2,
+        1,
+        0
+      ],
+      "dish_order": [
+        "CHEF_C",
+        "CHEF_B",
+        "CHEF_A"
+      ],
+      "contending_ingredient_order": [
+        "CHEF_B",
+        "CHEF_C",
+        "CHEF_A"
+      ],
+      "effects": 6,
+      "overlapping_effect_pairs": 0,
+      "epf_records": 1944,
+      "events_sha256": "89a7ddaa499950e2fe673bcbb5615c3c2bbdf4681388bcac31bc8f9bc9e224a9",
+      "checked_sha256": "601a8b6c220d14c30fd6d64b60821ca9456be8b8437bf447b22b8cc86c85db26"
+    }
+  ],
+  "wrong_target_writes_rejected": 18,
+  "matched_effects": 36,
+  "epf_records": 11664,
+  "overlapping_effect_pairs": 0,
+  "common_score_violations": 0,
+  "model_calls": 0,
+  "scored_runs": 0,
+  "task_qualified": false,
+  "remaining": [
+    "cooking on assigned appliances",
+    "fresh preparation after a failed cook",
+    "ingredient delivery and plating",
+    "end-to-end live-agent qualification"
+  ]
+}
