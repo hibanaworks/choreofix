@@ -56,5 +56,77 @@
     "hibana": "27c7a8f4ad597843761013f6ace8d0a7fcdbe9b1",
     "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
     "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5"
+  },
+  "wash_ingredient_orders": {
+    "run_directory": "output/verification/12m-stove-files-20261124/12m-bases-1795447243420573000",
+    "build_receipt": "output/verification/12m-stove-files-20261124/build/kitchen-build-receipt.json",
+    "runtime_binary_sha256": "125a818915950813f2bc1f59dabdaffb597cc2ae6c69af0b61f88422f95f1d53",
+    "build_receipt_sha256": "e57a406ad27bc71532af2ad232ed810a88a992cf2bbdefd5b0ff15f12cb4ae58",
+    "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "harness_binary_sha256": "3739481eb6ddf877484b5602266a4e29942a0f83e40b25f0c3c6e4e62dfd2ba5",
+    "scripted_wasm_cases": 18,
+    "matched_effects": 53,
+    "epf_records": 27245,
+    "refused_incomplete_plates": 4,
+    "score_violations": 0,
+    "complete_task_runs": 0,
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "ingredient_orders": {
+      "sauce-first": {
+        "operations": [
+          [
+            "CHEF_A",
+            "sauce"
+          ],
+          [
+            "CHEF_B",
+            "garnish"
+          ],
+          [
+            "CHEF_A",
+            "sauce"
+          ],
+          [
+            "CHEF_C",
+            "dessert"
+          ]
+        ],
+        "wall_clock_scheduling": "serial guest submissions in this case",
+        "epf_records": 1734,
+        "sha256": {
+          "events.jsonl": "3116e16798bebfd946ec42141323f7f3a4c1e65a7a7a115d2550f99c85bb7bfc",
+          "checked.json": "6f49843f089445a75ba4887d4062ff0d3757a79ac1179827968926dd9e7d83f8",
+          "runtime-result.json": "6326cfa54d1129d508f47a92581a25ac5365078de8a8983932cb21354a8038d9"
+        }
+      },
+      "garnish-first": {
+        "operations": [
+          [
+            "CHEF_B",
+            "garnish"
+          ],
+          [
+            "CHEF_C",
+            "glaze"
+          ],
+          [
+            "CHEF_B",
+            "garnish"
+          ],
+          [
+            "CHEF_A",
+            "sauce"
+          ]
+        ],
+        "wall_clock_scheduling": "serial guest submissions in this case",
+        "epf_records": 1733,
+        "sha256": {
+          "events.jsonl": "78ca490c1a82a657f6963fefb0c7982d58d753a7f55e572a5034702707ccf16d",
+          "checked.json": "351aec152efa336c2ff4fe57dd3c0bde2995092bc5890bf054086499bb9bff20",
+          "runtime-result.json": "cd74c77fec8aebf8920a2c59075ec98d88ef244bbd22daf5b861591ee7e74881"
+        }
+      }
+    }
   }
 }

@@ -462,7 +462,7 @@ pub(crate) mod medium {
         used.insert(journal.exit(finish, data, 241)?);
         journal.check_application_data(|id, _| used.contains(&id))?;
         Ok(
-            json!({"scope":"three bases, oven glaze and B's main course", "refused_plates":refused,
+            json!({"scope":"appliance loans, preparation results and B's main course", "refused_plates":refused,
             "appliance_transfers":used_loans, "matched_request_and_result_frames":used}),
         )
     }

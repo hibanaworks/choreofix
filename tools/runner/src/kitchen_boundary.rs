@@ -366,6 +366,8 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         ["prepare_base_dish", "prepare_ingredient", "combine_dish"][recipe / CHEFS.len()]
     };
     for (case, order) in [
+        ("sauce-first", &[3, 4, 3, 2][..]),
+        ("garnish-first", &[4, 5, 4, 3][..]),
         ("serve-while-cooking", &[1, 5, 0, 7][..]),
         ("main-first-plate", &[1, 5, 7][..]),
         ("glaze-first-plate", &[5, 1, 1, 7, 7][..]),
@@ -445,28 +447,55 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                                     write(&guest, 1, "combine_dish", "").await?;
                                     read(&guest, 1, "combine_dish").await
                                 };
-                            }.await?;
+                            }
+                            .await?;
                             answers.extend([(0, base), (7, plate)]);
                         }
                         "main-first-plate" | "glaze-first-plate" => {
                             for (index, &recipe) in order.iter().enumerate() {
                                 if index < 2 {
                                     write(&guest, 1, "combine_dish", "").await?;
-                                    let denied=guest.command(CHEFS[1],"cat /service/combine_dish".into()).await?;
-                                    let out=denied["stdout"].as_str().ok_or("missing refusal in B's shell")?;
-                                    let start=out.find('{').ok_or("missing dish result")?;
-                                    let value=serde_json::Deserializer::from_str(&out[start..]).into_iter::<Value>().next().ok_or("missing dish JSON")??;
-                                    assert_eq!(value["success"],false);
-                                    assert_eq!(value["data"]["reason"],"missing_prerequisite");
+                                    let denied = guest
+                                        .command(CHEFS[1], "cat /service/combine_dish".into())
+                                        .await?;
+                                    let out = denied["stdout"]
+                                        .as_str()
+                                        .ok_or("missing refusal in B's shell")?;
+                                    let start = out.find('{').ok_or("missing dish result")?;
+                                    let value = serde_json::Deserializer::from_str(&out[start..])
+                                        .into_iter::<Value>()
+                                        .next()
+                                        .ok_or("missing dish JSON")??;
+                                    assert_eq!(value["success"], false);
+                                    assert_eq!(value["data"]["reason"], "missing_prerequisite");
                                 }
                                 let chef = recipe % CHEFS.len();
                                 write(&guest, chef, tool(recipe), "").await?;
                                 answers.push((recipe, read(&guest, chef, tool(recipe)).await?));
                             }
                         }
-                        "glaze-first" | "dessert-first" | "glaze-after-main" => {
-                            let wrong = guest.command(CHEFS[2], r#"echo '{"ingredient":"glaze","for_chef":"CHEF_A"}' > /service/prepare_ingredient"#.into()).await?;
-                            assert!(wrong["stdout"].as_str().is_some_and(|s| s.contains("(os error 28)")), "{wrong}");
+                        "sauce-first" | "garnish-first" | "glaze-first" | "dessert-first"
+                        | "glaze-after-main" => {
+                            let recipe = order
+                                .iter()
+                                .copied()
+                                .find(|i| tool(*i) == "prepare_ingredient")
+                                .ok_or("missing ingredient in the scripted order")?;
+                            let chef = recipe % CHEFS.len();
+                            let mut wrong = arguments(chef, "prepare_ingredient");
+                            wrong["for_chef"] = json!(CHEFS[chef]);
+                            let refused = guest
+                                .command(
+                                    CHEFS[chef],
+                                    format!("echo '{wrong}' > /service/prepare_ingredient"),
+                                )
+                                .await?;
+                            assert!(
+                                refused["stdout"]
+                                    .as_str()
+                                    .is_some_and(|s| s.contains("(os error 28)")),
+                                "{refused}"
+                            );
                             for &recipe in order {
                                 let chef = recipe % CHEFS.len();
                                 write(&guest, chef, tool(recipe), "").await?;
@@ -529,8 +558,15 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                         }
                     }
                     for recipe in order.iter().copied().collect::<BTreeSet<_>>() {
-                        let (_, last) = answers.iter().rev().find(|(id, _)| *id == recipe).ok_or("missing recipe result")?;
-                        assert_eq!(read(&guest, recipe % CHEFS.len(), tool(recipe)).await?, *last);
+                        let (_, last) = answers
+                            .iter()
+                            .rev()
+                            .find(|(id, _)| *id == recipe)
+                            .ok_or("missing recipe result")?;
+                        assert_eq!(
+                            read(&guest, recipe % CHEFS.len(), tool(recipe)).await?,
+                            *last
+                        );
                     }
                     for name in CHEFS {
                         assert_eq!(
@@ -550,7 +586,7 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         assert_eq!(outcome["backend_errors"], json!([]));
         assert_eq!(
             outcome["protocol"],
-            json!({"type":"run_result","status":"complete","scope":"12M: three base dishes, oven glaze and main-course finish"})
+            json!({"type":"run_result","status":"complete","scope":"12M: three bases, three ingredients and main-course finish"})
         );
         assert_eq!(outcome["score"]["complete"], false);
         assert_eq!(outcome["score"]["violations"], json!([]));
@@ -615,7 +651,7 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         assert_eq!(audit["refused_plates"], denied);
         save(
             &output.join("checked.json"),
-            &json!({"task":"12M","scope":"base dishes, glaze and main-course finish","refused_plates":denied,"effect_order":effect_order,"tools":tools,
+            &json!({"task":"12M","scope":"three bases, three ingredients and main-course finish","refused_plates":denied,"effect_order":effect_order,"tools":tools,
             "matched_effects":audit["domain_calls"],"matched_request_and_result_frames":audit["matched_request_and_result_frames"],"captured_records":audit["dynamic_protocol"]["captured_records"],
             "shell_results":answers,"common_score_violations":outcome["score"]["violations"],"events_sha256":evidence.events_hash,
             "scored_comparison":false,"task_qualified":false}),
