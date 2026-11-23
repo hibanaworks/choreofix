@@ -256,7 +256,17 @@ impl Simulator {
         let mut inputs = json!(inputs);
         if matches!(
             task,
-            "4H" | "7H" | "8M" | "8H" | "11H" | "11M" | "14H" | "15E" | "15M" | "16M"
+            "4H" | "7H"
+                | "8M"
+                | "8H"
+                | "11H"
+                | "11M"
+                | "12M"
+                | "12H"
+                | "14H"
+                | "15E"
+                | "15M"
+                | "16M"
         ) {
             inputs["tool_schemas"] = serde_json::from_slice(&fs::read(
                 source.join(format!("benchmark/descriptions/{task}/tools.json")),
@@ -704,7 +714,7 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
             actors.push(actor);
             continue;
         }
-        if matches!(task, "11H" | "11M" | "16M") {
+        if matches!(task, "11H" | "11M" | "12M" | "12H" | "14H" | "16M") {
             let name = agent.as_str().ok_or("participant name")?;
             let resources = metadata["agent_resources"][name]
                 .as_array()
@@ -720,7 +730,7 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
                         .is_some_and(|ids| ids.contains(agent))
                 })
                 .collect::<Vec<_>>();
-            if (operations.is_empty() && name != "BUILD_MASTER")
+            if (operations.is_empty() && !(task == "16M" && name == "BUILD_MASTER"))
                 || resources.iter().any(|resource| !resource.is_string())
             {
                 return Err("participant lacks its declared inputs".into());
@@ -735,32 +745,24 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
                 actor["batches"] =
                     json!(inputs["_BATCHES"].as_object().ok_or("11H batch contents")?);
             }
-            actors.push(actor);
-            continue;
-        }
-        if task == "14H" {
-            let name = agent.as_str().ok_or("scientist name")?;
-            let resources = metadata["agent_resources"][name]
-                .as_array()
-                .ok_or("scientist resource metadata")?;
-            let operations = inputs["tool_schemas"]
-                .as_array()
-                .ok_or("scientific domain schemas")?
-                .iter()
-                .map(|tool| &tool["function"])
-                .filter(|tool| {
-                    tool["agent_ids"]
+            if matches!(task, "12M" | "12H") {
+                for (field, table, owner) in [
+                    ("dish", "_DISHES", "chef_id"),
+                    ("ingredient", "_INGREDIENTS", "producer"),
+                ] {
+                    let mut entries = inputs[table]
                         .as_array()
-                        .is_some_and(|ids| ids.contains(agent))
-                })
-                .cloned()
-                .collect::<Vec<_>>();
-            if operations.is_empty() || resources.iter().any(|resource| !resource.is_string()) {
-                return Err("scientist lacks its original operations or resources".into());
+                        .ok_or("missing kitchen material catalogue")?
+                        .iter()
+                        .filter(|entry| entry[owner] == *agent);
+                    let assignment = entries.next().ok_or("missing chef material assignment")?;
+                    if entries.next().is_some() {
+                        return Err("ambiguous chef material assignment".into());
+                    }
+                    actor[field] = assignment.clone();
+                }
             }
-            // This world has dynamic materials and free operation choices, not
-            // a static _STEPS recipe. Record the original schemas unchanged.
-            actors.push(json!({"agent":agent,"resources":resources,"operations":operations}));
+            actors.push(actor);
             continue;
         }
         let step = |table: &str, key: &str| -> Result<Value> {

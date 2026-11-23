@@ -189,6 +189,60 @@ fn kitchen_fixtures_describe_the_original_materials_and_physical_resources() {
     assert!(fixture("12E", &metadata, &missing).is_err());
 }
 
+#[hibana_runtime::main]
+#[test]
+async fn advanced_kitchen_assigns_materials_without_an_action_order() -> Result<()> {
+    std::env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
+    let dir = std::env::temp_dir().join(format!("kitchen-assignments-{}", std::process::id()));
+    fs::create_dir(&dir)?;
+    for task in ["12M", "12H"] {
+        let trace = Trace::create(&dir.join(format!("{task}.jsonl")))?;
+        let (world, snapshot) = Simulator::new(task, 0, 0.0, trace, &[])?;
+        let metadata = serde_json::from_slice(&fs::read(format!(
+            "benchmark/descriptions/{task}/metadata.json"
+        ))?)?;
+        let schemas = serde_json::from_slice(&fs::read(format!(
+            "benchmark/descriptions/{task}/tools.json"
+        ))?)?;
+        crate::audit::check_assignments(task, &snapshot, &metadata, &schemas)?;
+        let chefs = snapshot["fixtures"].as_array().ok_or("assigned chefs")?;
+        assert_eq!(chefs.len(), 3);
+        for (name, recipient, ingredient, appliance) in [
+            ("CHEF_A", "CHEF_C", "sauce", "STOVETOP"),
+            ("CHEF_B", "CHEF_A", "garnish", "STOVETOP"),
+            ("CHEF_C", "CHEF_B", "glaze", "OVEN"),
+        ] {
+            let chef = chefs.iter().find(|row| row["agent"] == name).ok_or(name)?;
+            assert!(chef.get("calls").is_none());
+            assert_eq!(chef["ingredient"]["producer"], name);
+            assert_eq!(chef["ingredient"]["consumer"], recipient);
+            assert_eq!(chef["ingredient"]["name"], ingredient);
+            assert_eq!(chef["ingredient"]["needs_equipment"], json!([appliance]));
+            assert_eq!(chef["dish"]["chef_id"], name);
+            assert_eq!(
+                chef["dish"]["needs_equipment"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("PREP_STATION")),
+                task == "12H"
+            );
+        }
+        // B can prepare A's garnish before any chef starts a base dish.
+        assert!(world.observed_events().await?.is_empty());
+        let reply = world
+            .call(json!({"type":"execute","id":1,"agent":"CHEF_B",
+            "tool":"prepare_ingredient","arguments":{"ingredient":"garnish","for_chef":"CHEF_A"}}))
+            .await?;
+        assert_eq!(reply["result"]["success"], true, "{reply}");
+        let events = world.observed_events().await?;
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["agent"], "CHEF_B");
+        assert_eq!(events[0]["args"]["ingredient"], "garnish");
+    }
+    fs::remove_dir_all(dir)?;
+    Ok(())
+}
+
 #[test]
 fn cross_calibration_resources_follow_the_actual_measuring_engineer() -> Result<()> {
     let metadata: Value = serde_json::from_str(include_str!(
