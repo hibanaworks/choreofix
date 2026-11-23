@@ -345,7 +345,7 @@ pub(crate) mod medium {
                 plates.insert(request.received, (call, reply.sent));
                 continue;
             }
-            ReceivedBefore(call.emitted).check_remaining(
+            let order = ReceivedBefore(call.emitted).check_remaining(
                 journal.edge(file, cook, label(&format!("{prefix}Intent{letter}"))?),
                 &mut used,
                 &args,
@@ -353,21 +353,26 @@ pub(crate) mod medium {
             let required = recipe["needs_equipment"]
                 .as_array()
                 .ok_or("required kitchen equipment")?;
+            let result_label = label(&format!("{prefix}Result{letter}"))?;
+            let mut stored_at = None;
             for name in required {
                 let &(device, _, edge) = one(appliances
                     .iter()
                     .filter(|(_, name_on_rack, _)| name == *name_on_rack))?;
+                let work_label = label(&format!("{prefix}{edge}Request{letter}"))?;
+                let (sender, effect_owner) = one([(device, data), (cook, device)]
+                    .into_iter()
+                    .filter(|&(from, to)| edges.contains(&(from, to, work_label))))?;
                 let work = ReceivedBefore(call.emitted).check_remaining(
-                    journal.edge(
-                        cook,
-                        device,
-                        label(&format!("{prefix}{edge}Request{letter}"))?,
-                    ),
+                    journal.edge(sender, effect_owner, work_label),
                     &mut used,
                     &args,
                 )?;
+                if order.received >= work.sent {
+                    return Err("appliance work precedes its file order".into());
+                }
                 let reply = SentAfter(call.result.0).check_remaining(
-                    journal.edge(device, cook, label(&format!("{edge}Reply"))?),
+                    journal.edge(effect_owner, cook, label(&format!("{edge}Reply"))?),
                     &mut used,
                     call.result.1,
                 )?;
@@ -378,14 +383,23 @@ pub(crate) mod medium {
                 if !used_loans.insert(grant_id) || !used_loans.insert(return_id) {
                     return Err("appliance loan reused across kitchen orders".into());
                 }
+                if effect_owner == data && stored_at.replace(reply.sent).is_some() {
+                    return Err("multiple publications of the same kitchen result".into());
+                }
             }
-            let result = SentAfter(call.result.0).check_remaining(
-                journal.edge(cook, data, label(&format!("{prefix}Result{letter}"))?),
-                &mut used,
-                call.result.1,
-            )?;
-            stored(data, file, result.logical_label, result.received, &mut used)?;
-            materials.insert((data, result.received), (index, call.result.1));
+            if edges.contains(&(cook, data, result_label)) {
+                let result = SentAfter(call.result.0).check_remaining(
+                    journal.edge(cook, data, result_label),
+                    &mut used,
+                    call.result.1,
+                )?;
+                if stored_at.replace(result.received).is_some() {
+                    return Err("multiple publications of the same kitchen result".into());
+                }
+            }
+            let at = stored_at.ok_or("missing kitchen material result")?;
+            stored(data, file, result_label, at, &mut used)?;
+            materials.insert((data, at), (index, call.result.1));
         }
         if used_loans.len() != 2 * loans.len() {
             return Err("unused kitchen appliance loan".into());

@@ -365,7 +365,15 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
     let tool = |recipe: usize| {
         ["prepare_base_dish", "prepare_ingredient", "combine_dish"][recipe / CHEFS.len()]
     };
+    let mut missed_overlap = Vec::new();
     for (case, order) in [
+        ("disjoint-sauce-dessert", &[3, 2][..]),
+        ("disjoint-sauce-glaze", &[3, 5][..]),
+        ("disjoint-garnish-dessert", &[4, 2][..]),
+        ("disjoint-garnish-glaze", &[4, 5][..]),
+        ("contended-stove", &[3, 4][..]),
+        ("contended-oven", &[0, 2][..]),
+        ("contended-pair", &[0, 1][..]),
         ("appetizer-alone-plate", &[4, 0, 6, 2, 3, 8, 1, 5, 7][..]),
         ("main-alone-plate", &[1, 5, 7, 0, 4, 6, 2, 3, 8][..]),
         ("dessert-alone-plate", &[3, 2, 8, 1, 5, 7, 4, 0, 6][..]),
@@ -388,6 +396,8 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         ("CBA", &[2, 1, 0]),
         ("simultaneous", &[0, 1, 2]),
     ] {
+        let appliance_pair = case.starts_with("disjoint-") || case.starts_with("contended-");
+        let timed = appliance_pair || case == "serve-while-cooking";
         let output = directory.join(case);
         fs::create_dir(&output)?;
         fs::hard_link(&projection_file, output.join("projection.json"))?;
@@ -401,13 +411,9 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         )?;
         let events = output.join("events.jsonl");
         let trace = Trace::create(&events)?;
-        let delay = if case == "serve-while-cooking" {
-            1.0
-        } else {
-            0.01
-        };
+        let delay = if timed { 1.0 } else { 0.01 };
         let (world, _) = oracle::Simulator::new("12M", 0, delay, trace.clone(), &[])?;
-        if case == "serve-while-cooking" {
+        if timed {
             // The ordinary kitchen simulator has zero tool delay. Keep all
             // three operations in flight for the same measurable interval.
             world
@@ -435,24 +441,28 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                     }
                     let mut answers = Vec::new();
                     match case {
-                        "serve-while-cooking" => {
-                            for &recipe in &order[..2] {
+                        _ if timed => {
+                            let (setup, pair) = order.split_at(order.len() - 2);
+                            for &recipe in setup {
                                 let chef = recipe % CHEFS.len();
                                 write(&guest, chef, tool(recipe), "").await?;
                                 answers.push((recipe, read(&guest, chef, tool(recipe)).await?));
                             }
-                            let (base, plate) = async {
-                                async {
-                                    write(&guest, 0, "prepare_base_dish", "").await?;
-                                    read(&guest, 0, "prepare_base_dish").await
-                                };
-                                async {
-                                    write(&guest, 1, "combine_dish", "").await?;
-                                    read(&guest, 1, "combine_dish").await
-                                };
+                            let guest = &guest;
+                            let completed = async {
+                                for recipe in [pair[0], pair[1]] {
+                                    async move {
+                                        let chef = recipe % CHEFS.len();
+                                        write(guest, chef, tool(recipe), "").await?;
+                                        Ok::<_, Box<dyn std::error::Error + Send + Sync>>((
+                                            recipe,
+                                            read(guest, chef, tool(recipe)).await?,
+                                        ))
+                                    };
+                                }
                             }
                             .await?;
-                            answers.extend([(0, base), (7, plate)]);
+                            answers.extend(completed);
                         }
                         case if case.ends_with("-plate") => {
                             let finisher = order
@@ -606,71 +616,84 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         );
         assert_eq!(outcome["score"]["violations"], json!([]));
         let evidence = Evidence::open(&events)?;
-        let (audit, effect_order, tools) = evidence.audit_with("12M", |journal, audit| {
-            let calls = journal.issued_calls();
-            assert_eq!(calls.len(), order.len());
-            assert_eq!(answers.len(), calls.len());
-            let mut seen = [0; 9];
-            for call in &calls {
-                let chef = CHEFS
+        let (audit, effect_order, tools, overlap) =
+            evidence.audit_with("12M", |journal, audit| {
+                let calls = journal.issued_calls();
+                assert_eq!(calls.len(), order.len());
+                assert_eq!(answers.len(), calls.len());
+                let mut seen = [0; 9];
+                for call in &calls {
+                    let chef = CHEFS
+                        .iter()
+                        .position(|name| *name == call.agent)
+                        .ok_or("unassigned chef")?;
+                    let recipe = (chef..9)
+                        .step_by(CHEFS.len())
+                        .find(|&i| tool(i) == call.tool)
+                        .ok_or("unknown recipe")?;
+                    let (_, answer) = answers
+                        .iter()
+                        .filter(|(i, _)| *i == recipe)
+                        .nth(seen[recipe])
+                        .ok_or("missing shell occurrence")?;
+                    assert_eq!(*answer, *call.result.1);
+                    seen[recipe] += 1;
+                }
+                let actual = calls
                     .iter()
-                    .position(|name| *name == call.agent)
-                    .ok_or("unassigned chef")?;
-                let recipe = (chef..9)
-                    .step_by(CHEFS.len())
-                    .find(|&i| tool(i) == call.tool)
-                    .ok_or("unknown recipe")?;
-                let (_, answer) = answers
+                    .map(|call| (call.agent, call.tool))
+                    .collect::<Vec<_>>();
+                let expected = order
                     .iter()
-                    .filter(|(i, _)| *i == recipe)
-                    .nth(seen[recipe])
-                    .ok_or("missing shell occurrence")?;
-                assert_eq!(*answer, *call.result.1);
-                seen[recipe] += 1;
-            }
-            let actual = calls
-                .iter()
-                .map(|call| (call.agent, call.tool))
-                .collect::<Vec<_>>();
-            let expected = order
-                .iter()
-                .map(|&i| (CHEFS[i % CHEFS.len()], tool(i)))
-                .collect::<Vec<_>>();
-            if case == "serve-while-cooking" {
-                assert_eq!(actual[..2], expected[..2]);
-                assert_eq!(
-                    actual[2..].iter().collect::<BTreeSet<_>>(),
-                    expected[2..].iter().collect::<BTreeSet<_>>()
-                );
-                let a = calls[2];
-                let b = calls[3];
-                assert!(
-                    a.started.1.max(b.started.1) < a.ended.1.min(b.ended.1),
-                    "independent cooking and serving did not overlap in the simulator"
-                );
-            } else if case == "simultaneous" {
-                assert_eq!(
-                    actual.iter().collect::<BTreeSet<_>>(),
-                    expected.iter().collect::<BTreeSet<_>>()
-                );
-            } else {
-                assert_eq!(actual, expected);
-            }
-            Ok((
-                audit,
-                json!(actual.iter().map(|(agent, _)| agent).collect::<Vec<_>>()),
-                json!(actual.iter().map(|(_, tool)| tool).collect::<Vec<_>>()),
-            ))
-        })?;
+                    .map(|&i| (CHEFS[i % CHEFS.len()], tool(i)))
+                    .collect::<Vec<_>>();
+                let overlap = if timed {
+                    let end = order.len() - 2;
+                    assert_eq!(actual[..end], expected[..end]);
+                    assert_eq!(
+                        actual[end..].iter().collect::<BTreeSet<_>>(),
+                        expected[end..].iter().collect::<BTreeSet<_>>()
+                    );
+                    let a = calls[end];
+                    let b = calls[end + 1];
+                    Some((a.ended.1.min(b.ended.1) - a.started.1.max(b.started.1)).max(0.0))
+                } else if case == "simultaneous" {
+                    assert_eq!(
+                        actual.iter().collect::<BTreeSet<_>>(),
+                        expected.iter().collect::<BTreeSet<_>>()
+                    );
+                    None
+                } else {
+                    assert_eq!(actual, expected);
+                    None
+                };
+                Ok((
+                    audit,
+                    json!(actual.iter().map(|(agent, _)| agent).collect::<Vec<_>>()),
+                    json!(actual.iter().map(|(_, tool)| tool).collect::<Vec<_>>()),
+                    overlap,
+                ))
+            })?;
         let denied = if case.ends_with("-plate") { 2 } else { 0 };
         assert_eq!(audit["refused_plates"], denied);
         save(
             &output.join("checked.json"),
-            &json!({"task":"12M","scope":"appliance orders and independent dish completion","common_score_complete":outcome["score"]["complete"],"refused_plates":denied,"effect_order":effect_order,"tools":tools,
+            &json!({"task":"12M","scope":"appliance orders and independent dish completion","common_score_complete":outcome["score"]["complete"],"refused_plates":denied,"effect_order":effect_order,"tools":tools,"effect_overlap_seconds":overlap,
             "matched_effects":audit["domain_calls"],"matched_request_and_result_frames":audit["matched_request_and_result_frames"],"captured_records":audit["dynamic_protocol"]["captured_records"],
             "shell_results":answers,"common_score_violations":outcome["score"]["violations"],"events_sha256":evidence.events_hash,
             "scored_comparison":false,"task_qualified":false}),
         )?;
+        if let Some(seconds) = overlap {
+            if case.starts_with("contended-") {
+                assert_eq!(seconds, 0.0, "exclusive equipment overlapped in {case}");
+            } else if seconds == 0.0 {
+                missed_overlap.push(case);
+            }
+        }
     }
+    assert!(
+        missed_overlap.is_empty(),
+        "independent effects did not overlap in {missed_overlap:?}"
+    );
     Ok(())
 }
