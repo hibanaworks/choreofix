@@ -1,0 +1,127 @@
+{
+  "task": "11H",
+  "scope": "work_orders_and_material_supply",
+  "task_qualified": false,
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "wash_guests_per_case": 5,
+  "archive": "output/verification/11h-workstation-orders-20261123",
+  "runtime_sha256": "62ed0f1213b2c520e08a17d06800f1b4b569deacf7ff258b5675be6d14ecd7c8",
+  "source_manifest_sha256": "f4a6c754e25a54950e69451b208a6f86fbf251806ad500c421da1f4d01cb2702",
+  "driver_sha256": "54a25aa3ff738492233bbca3c90cbe7be02945ae4b33c564da8786065460fa04",
+  "driver_source_sha256": "a320d47ac8ea1ba08e9225f394b732d2ef600a8e967841f77195f8683b74e935",
+  "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "cases": [
+    {
+      "case": "no-demand",
+      "work_orders": 0,
+      "deliveries": 0,
+      "epf_records": 784,
+      "sha256": {
+        "case.json": "c5156ef81dbe3b581915ad1f0879d86c76a6119e3dad57e88770801d4b7061ee",
+        "events.jsonl": "ad6cba074fabc314fe392c41e2fbbf4a78be9def8fea1ff23b04ec7bcb14a936",
+        "projection.json": "0f294dba61f033bcdaa590d6ae04c97169a5fc1cd136846c1e40536f28dd919b",
+        "runtime-result.json": "4c548e2d72a3ed43b0c8baff5029acb9562336c1744e70aaeb9d2ac8fe37f7dd",
+        "epf.json": "ea1532ebcf59f424cc61f4835b7e29faa97a29f1348842c8e0ff67305fcf8c18",
+        "request-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "workstation-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      }
+    },
+    {
+      "case": "repeat-five",
+      "work_orders": 0,
+      "deliveries": 5,
+      "epf_records": 3141,
+      "sha256": {
+        "case.json": "82f8f6b55ce203d2ba77bdd017e68614930a045d2435e89fba600a561eb2d7ca",
+        "events.jsonl": "2a43d27fb94d5eabc81f9a697aaa2e89540a657dd587bfb73765b024101b90ed",
+        "projection.json": "0f294dba61f033bcdaa590d6ae04c97169a5fc1cd136846c1e40536f28dd919b",
+        "runtime-result.json": "79127a2b31b2e572ac74f982df7ce944578f3af2457c62af25d33df15938c861",
+        "epf.json": "6ae44bb4b8d29df0937e5f9418753e76bdbb3db50889d68bd9482bd7fe621af1",
+        "request-receipts.json": "2974a041b66db23bb96b35b1345081d9f0bcdcdec0104c9ac5e771627977c602",
+        "workstation-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      }
+    },
+    {
+      "case": "repeat-twice",
+      "work_orders": 0,
+      "deliveries": 2,
+      "epf_records": 1941,
+      "sha256": {
+        "case.json": "cd0484472455c6156568d906ea5dcef153e779b89530aa2b1c194258a4fa4982",
+        "events.jsonl": "80136daeff2d8d22a3262794f1dae3b9eb41d33fffbefd19b5c7f5417abed3b3",
+        "projection.json": "0f294dba61f033bcdaa590d6ae04c97169a5fc1cd136846c1e40536f28dd919b",
+        "runtime-result.json": "420d192c874c68206f9c0e4d284ca8681fe34efde2ad11a6f231ae149cdecb71",
+        "epf.json": "d66f9846f1589a19747ca894c4f46656727b9e7fb8c29622b2e19381e8c7d77d",
+        "request-receipts.json": "d4ed117c73c1f4bee7441cc25222d45596c92904a74e9bcf7af360f486b6548e",
+        "workstation-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      }
+    },
+    {
+      "case": "serve-a-first",
+      "work_orders": 3,
+      "deliveries": 4,
+      "epf_records": 3639,
+      "sha256": {
+        "case.json": "e8ee1d4dafffb0124230e2d82d18b935127a7bed4e21a1b4e54a1dae93721efb",
+        "events.jsonl": "4143d03d193008addeb7d6ad0b2029f42c4d3c5b90531c7e141ce8b33835ce51",
+        "projection.json": "0f294dba61f033bcdaa590d6ae04c97169a5fc1cd136846c1e40536f28dd919b",
+        "runtime-result.json": "7ca5c4d30a40895fa311bc5f052cd958110914a937b853ee3c77e048029ba3de",
+        "epf.json": "a94a4936a53ec309254b0d4e5ae85bcc0d5c5c2e48dff14b02f70e2387ff0407",
+        "request-receipts.json": "a88c4c7059e0eb8675ff8949f4838cdbd52dd394eea299477446354bdddeceaf",
+        "workstation-receipts.json": "ca9d3dfca7691b5c73f5d4e3147ab20e5d682f43bb60fccbf369ac905b37fe59"
+      }
+    },
+    {
+      "case": "serve-b-first",
+      "work_orders": 3,
+      "deliveries": 4,
+      "epf_records": 3727,
+      "sha256": {
+        "case.json": "cc0377ab8b54e9ed83bfc68a75b4efd697ae1c5a04f4f54ce68aee0ae84699f3",
+        "events.jsonl": "f5bbae74890c40883cf6b2f4f16ee7dc08834b04ef06e07d8c6d69a66aeb68ed",
+        "projection.json": "0f294dba61f033bcdaa590d6ae04c97169a5fc1cd136846c1e40536f28dd919b",
+        "runtime-result.json": "93baf324d39e261c8df86ca1dbda8d81a7a0639549f59cab7ce5dcf85f4d4a3a",
+        "epf.json": "2940d102927f5355d378965fb17e8628e54431efe5fce925a5f383603fb75b07",
+        "request-receipts.json": "39b09a418712f5d459f169184ae600565bddecb17c806114b2510c83aa2ee2e0",
+        "workstation-receipts.json": "d57cfa9ca57b84f4b6c70a88edc170ea2784a5b35509482e53779e3020a67a8b"
+      }
+    },
+    {
+      "case": "serve-c-first",
+      "work_orders": 3,
+      "deliveries": 4,
+      "epf_records": 3727,
+      "sha256": {
+        "case.json": "362bb681516a0226995890bc775416ccf106ecfb75e8e97d71da6c0f616365aa",
+        "events.jsonl": "160402669b857ceb5ab83887c7b85b270ec467056a6d6c195fc5701c23ead378",
+        "projection.json": "0f294dba61f033bcdaa590d6ae04c97169a5fc1cd136846c1e40536f28dd919b",
+        "runtime-result.json": "4c2a4599dad17b8f6f2a99c52fd89f9814f7308e19f4cb6bf20912d0fc65d6b7",
+        "epf.json": "b874352cb8510046f2d9e560478995de5a1c76faaef78a0690847c5d03e82ad4",
+        "request-receipts.json": "6144f8594536f52f9a6c13fd8346abe31adf2b7ca5e85cd4f2af29f41b8c1782",
+        "workstation-receipts.json": "2b9430df97e2b27665817212921db03a028211264093328c4ba078640ccbe69b"
+      }
+    },
+    {
+      "case": "serve-d-first",
+      "work_orders": 5,
+      "deliveries": 4,
+      "epf_records": 3974,
+      "sha256": {
+        "case.json": "1358024a389fb376201e42e302a7e72ed8ae2cd360e56dde309d199cc5d42a70",
+        "events.jsonl": "2f4ad95fddce392c8fe87cb0c10096484ea6201284bbec794ee21271e7b626ce",
+        "projection.json": "0f294dba61f033bcdaa590d6ae04c97169a5fc1cd136846c1e40536f28dd919b",
+        "runtime-result.json": "809d141e86fc571bc1d02d4275d94e71358cd5293b7eb0ca06a044bd9367e243",
+        "epf.json": "9157a3dc88eaa9bc65124de90025055512148c8142dca1813a3d63c9f1bde298",
+        "request-receipts.json": "137bfae9009ee78e09aaf15e60fc7d73de3238f3e693e193c43b691df58fdef3",
+        "workstation-receipts.json": "32896692702372d47535c9087f306f9feb2003a77a67e87fb0a74eb9440df128"
+      }
+    }
+  ],
+  "work_orders": 14,
+  "worker_station_pairs": 12,
+  "deliveries": 23,
+  "epf_records": 20933,
+  "violations": 0,
+  "manufacturing_effects": 0
+}

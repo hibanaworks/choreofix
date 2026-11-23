@@ -2,9 +2,9 @@ use crate::{imp, shell};
 mod global;
 use global::*;
 use hibana::{
-    Endpoint,
+    Endpoint, EndpointBorrow,
     g::Message,
-    runtime::{SessionKitStorage, ids::SessionId, program::project},
+    runtime::{SessionKitStorage, ids::SessionId, program::project, wire::ReceivedPayload},
 };
 use hibana_wasip1_runtime::{
     ChoreoFsFile, ChoreoFsFiles, GuestMemory, HibanaWasiGuestStorage,
@@ -23,7 +23,16 @@ use shell::{
 };
 
 #[hibana_runtime::scope]
-async fn worker<'r, const WORKER: u8, const TERM: u8, const REQUEST: u8, const DATA: u8>(
+async fn worker<
+    'r,
+    const WORKER: u8,
+    const TERM: u8,
+    const REQUEST: u8,
+    const DATA: u8,
+    const FIRST: u8,
+    const SECOND: u8,
+    const FIXED: u8,
+>(
     (mut worker, mut worker_io, mut worker_data): (
         Endpoint<'r, WORKER>,
         Endpoint<'r, TERM>,
@@ -32,19 +41,35 @@ async fn worker<'r, const WORKER: u8, const TERM: u8, const REQUEST: u8, const D
     worker_terminal: Terminal,
     (bus, wash): (&Bus, &[u8]),
 ) -> ShellResult<()> {
-    async { file_metadata::serve(&mut worker_data.borrow(&mut ()), [REQUEST_FILE]).await };
+    let objects = [
+        REQUEST_FILE,
+        work_file(FIRST),
+        work_file(SECOND),
+        work_file(FIXED),
+    ];
+    async { file_metadata::serve(&mut worker_data.borrow(&mut ()), objects).await };
     async {
         private_io::run(
             &mut worker_io,
-            PrivateFs::new(worker_terminal, bus, &[REQUEST_FILE]),
+            PrivateFs::new(worker_terminal, bus, &objects),
         )
         .await
     };
     async {
         let request = worker.recv::<Loan<REQUEST>>().await?;
         let mut arguments = vec![0; GUEST_MEMORY_BYTES];
+        let [mut first, mut second, mut fixed] = [(); 3].map(|_| vec![0; GUEST_MEMORY_BYTES]);
         let file = ChoreoFsFile::new(REQUEST_FILE, request)
-            .write_as::<NeedMaterial<REQUEST>>(&mut arguments);
+            .write_as::<NeedMaterial<REQUEST>>(&mut arguments)
+            .file(objects[1])?
+            .write_as::<Submit<FIRST>>(&mut first)
+            .close_with::<Accepted<FIRST>>()
+            .file(objects[2])?
+            .write_as::<Submit<SECOND>>(&mut second)
+            .close_with::<Accepted<SECOND>>()
+            .file(objects[3])?
+            .write_as::<Submit<FIXED>>(&mut fixed)
+            .close_with::<Accepted<FIXED>>();
         let files = ChoreoFsFiles::new(worker).file(file)?;
         let mut memory = vec![0; GUEST_MEMORY_BYTES];
         let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -53,6 +78,9 @@ async fn worker<'r, const WORKER: u8, const TERM: u8, const REQUEST: u8, const D
         let status = exit.status() as i32;
         let (mut worker, (request, ())) = files.into_parts();
         let mut request = request.into_endpoint();
+        request.send::<OrdersClosed<FIRST>>(&status).await?;
+        request.send::<OrdersClosed<SECOND>>(&status).await?;
+        request.send::<OrdersClosed<FIXED>>(&status).await?;
         request.send::<RequestsClosed<DATA>>(&()).await?;
         request.send::<FileExit>(&status).await?;
         worker.send::<Exit>(&status).await?;
@@ -60,6 +88,47 @@ async fn worker<'r, const WORKER: u8, const TERM: u8, const REQUEST: u8, const D
         Ok::<(), ShellError>(())
     };
     Ok(())
+}
+
+fn record_order<const ID: u8>(
+    ledger: &mut Vec<u8>,
+    received: ReceivedPayload<WorkOrder<ID>>,
+) -> ShellResult<()> {
+    let arguments: serde_json::Value = serde_json::from_slice(received.as_bytes())
+        .map_err(|err| ShellError::message(err.to_string()))?;
+    serde_json::to_writer(
+        &mut *ledger,
+        &serde_json::json!({"worker":WorkOrder::<ID>::WORKER,"station":WorkOrder::<ID>::STATION,"arguments":arguments}),
+    )
+    .map_err(|err| ShellError::message(err.to_string()))?;
+    ledger.push(b'\n');
+    Ok(())
+}
+
+/// The worker submits directly to its workstation. A successful close
+/// confirms that the operator received the order.
+async fn workstation_inbox<const STATION: u8, const ID: u8, const END: u8>(
+    mut station: EndpointBorrow<'_, '_, STATION>,
+) -> ShellResult<()> {
+    loop {
+        let next = station.offer().await?;
+        match next.label() {
+            label if label == Submit::<ID>::LOGICAL_LABEL => {
+                let order = next.recv::<Submit<ID>>().await?.as_bytes().to_vec();
+                station.send::<Posted<ID>>(&WorkOrder(&order)).await?;
+            }
+            label if label == OrdersClosed::<ID>::LOGICAL_LABEL => {
+                let status = next.recv::<OrdersClosed<ID>>().await?;
+                station.send::<OrdersClosed<END>>(&status).await?;
+                return Ok(());
+            }
+            label => {
+                return Err(ShellError::message(format!(
+                    "unexpected workstation order {label}"
+                )));
+            }
+        }
+    }
 }
 
 #[hibana_runtime::scope]
@@ -72,7 +141,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             let roles = [ $((stringify!($role), $role)),+ ]
                 .into_iter().collect::<std::collections::BTreeMap<_, _>>();
             let $export = serde_json::json!({
-                "type":"compiled_projection", "format_version":1, "task":"11H", "scope":"material_supply",
+                "type":"compiled_projection", "format_version":1, "task":"11H", "scope":"work_orders_and_material_supply",
                 "session":SESSION, "roles":roles, "programs":[$(imp::projection::rows(&$value)),+]
             });
         };
@@ -83,6 +152,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         worker_b: WORKER_B, term_b: TERM_B, data_b: DATA_B, request_b: REQUEST_B,
         worker_c: WORKER_C, term_c: TERM_C, data_c: DATA_C, request_c: REQUEST_C,
         worker_d: WORKER_D, term_d: TERM_D, data_d: DATA_D, request_d: REQUEST_D,
+        station_1: STATION_1, station_2: STATION_2, station_3: STATION_3, station_4: STATION_4,
     );
     if path == "--projection" {
         println!("{projection}");
@@ -135,25 +205,73 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 rv.enter(session, &term_d)?,
                 rv.enter(session, &data_d)?,
             );
+            let mut station_1 = rv.enter(session, &station_1)?;
+            async {
+                let [port_a, port_c, port_d] = station_1.par()?;
+                async { workstation_inbox::<STATION_1, A_AT_1, { A_AT_1 + 16 }>(port_a).await };
+                async { workstation_inbox::<STATION_1, C_AT_1, { C_AT_1 + 16 }>(port_c).await };
+                async { workstation_inbox::<STATION_1, D_AT_1, { D_AT_1 + 16 }>(port_d).await };
+                Ok::<(), ShellError>(())
+            };
+            let mut station_2 = rv.enter(session, &station_2)?;
+            async {
+                let [port_a, port_b, port_d] = station_2.par()?;
+                async { workstation_inbox::<STATION_2, A_AT_2, { A_AT_2 + 16 }>(port_a).await };
+                async { workstation_inbox::<STATION_2, B_AT_2, { B_AT_2 + 16 }>(port_b).await };
+                async { workstation_inbox::<STATION_2, D_AT_2, { D_AT_2 + 16 }>(port_d).await };
+                Ok::<(), ShellError>(())
+            };
+            let mut station_3 = rv.enter(session, &station_3)?;
+            async {
+                let [port_a, port_b, port_c] = station_3.par()?;
+                async { workstation_inbox::<STATION_3, A_AT_3, { A_AT_3 + 16 }>(port_a).await };
+                async { workstation_inbox::<STATION_3, B_AT_3, { B_AT_3 + 16 }>(port_b).await };
+                async { workstation_inbox::<STATION_3, C_AT_3, { C_AT_3 + 16 }>(port_c).await };
+                Ok::<(), ShellError>(())
+            };
+            let mut station_4 = rv.enter(session, &station_4)?;
+            async {
+                let [port_b, port_c, port_d] = station_4.par()?;
+                async { workstation_inbox::<STATION_4, B_AT_4, { B_AT_4 + 16 }>(port_b).await };
+                async { workstation_inbox::<STATION_4, C_AT_4, { C_AT_4 + 16 }>(port_c).await };
+                async { workstation_inbox::<STATION_4, D_AT_4, { D_AT_4 + 16 }>(port_d).await };
+                Ok::<(), ShellError>(())
+            };
             let request_a = rv.enter(session, &request_a)?;
             async {
-                worker::<WORKER_A, TERM_A, REQUEST_A, DATA_A>(endpoints_a, a_terminal, (bus, &wash))
-                    .await
+                worker::<WORKER_A, TERM_A, REQUEST_A, DATA_A, A_AT_1, A_AT_2, A_AT_3>(
+                    endpoints_a,
+                    a_terminal,
+                    (bus, &wash),
+                )
+                .await
             };
             let request_b = rv.enter(session, &request_b)?;
             async {
-                worker::<WORKER_B, TERM_B, REQUEST_B, DATA_B>(endpoints_b, b_terminal, (bus, &wash))
-                    .await
+                worker::<WORKER_B, TERM_B, REQUEST_B, DATA_B, B_AT_2, B_AT_3, B_AT_4>(
+                    endpoints_b,
+                    b_terminal,
+                    (bus, &wash),
+                )
+                .await
             };
             let request_c = rv.enter(session, &request_c)?;
             async {
-                worker::<WORKER_C, TERM_C, REQUEST_C, DATA_C>(endpoints_c, c_terminal, (bus, &wash))
-                    .await
+                worker::<WORKER_C, TERM_C, REQUEST_C, DATA_C, C_AT_3, C_AT_4, C_AT_1>(
+                    endpoints_c,
+                    c_terminal,
+                    (bus, &wash),
+                )
+                .await
             };
             let request_d = rv.enter(session, &request_d)?;
             async {
-                worker::<WORKER_D, TERM_D, REQUEST_D, DATA_D>(endpoints_d, d_terminal, (bus, &wash))
-                    .await
+                worker::<WORKER_D, TERM_D, REQUEST_D, DATA_D, D_AT_4, D_AT_1, D_AT_2>(
+                    endpoints_d,
+                    d_terminal,
+                    (bus, &wash),
+                )
+                .await
             };
             async { private_io::run(&mut private, PrivateFs::new(terminal, bus, &FILES)).await };
             async {
@@ -182,7 +300,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     .read_as::<NeedMaterial<REQUEST_D>>(demand_d)
                     .file(FILES[8])?
                     .write_as::<Replenish<WORKER_D>>(order_d)
-                    .close_with::<DeliveryRecorded<WORKER_D>>();
+                    .close_with::<DeliveryRecorded<WORKER_D>>()
+                    .file(FILES[9])?;
                 let files = ChoreoFsFiles::new(handler).file(file)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -240,6 +359,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 }
                 .await?;
                 let mut deliveries = Vec::new();
+                let mut work_orders = Vec::new();
+                let mut work_offset = 0;
                 let mut offset = 0;
                 loop {
                     let branch = stockroom.offer().await?;
@@ -250,6 +371,14 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                         ledger.object(),
                         ledger.fd(),
                         &deliveries,
+                        protocol::FdBinding::read(protocol::FdReadRow::Base),
+                    );
+                    let work = FILES[9];
+                    entries[9] = ChoreoFsObject::readable(
+                        work.path(),
+                        work.object(),
+                        work.fd(),
+                        &work_orders,
                         protocol::FdBinding::read(protocol::FdReadRow::Base),
                     );
                     let objects = ChoreoFsObjectSet::new(entries);
@@ -282,20 +411,124 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                                 _ => unreachable!(),
                             }
                         }
+                        A_AT_1 => {
+                            let received = branch.recv::<Posted<A_AT_1>>().await?;
+                            record_order(&mut work_orders, received)?;
+                            stockroom.send::<Accepted<A_AT_1>>(&()).await?;
+                        }
+                        A_AT_2 => {
+                            let received = branch.recv::<Posted<A_AT_2>>().await?;
+                            record_order(&mut work_orders, received)?;
+                            stockroom.send::<Accepted<A_AT_2>>(&()).await?;
+                        }
+                        A_AT_3 => {
+                            let received = branch.recv::<Posted<A_AT_3>>().await?;
+                            record_order(&mut work_orders, received)?;
+                            stockroom.send::<Accepted<A_AT_3>>(&()).await?;
+                        }
+                        B_AT_2 => {
+                            let received = branch.recv::<Posted<B_AT_2>>().await?;
+                            record_order(&mut work_orders, received)?;
+                            stockroom.send::<Accepted<B_AT_2>>(&()).await?;
+                        }
+                        B_AT_3 => {
+                            let received = branch.recv::<Posted<B_AT_3>>().await?;
+                            record_order(&mut work_orders, received)?;
+                            stockroom.send::<Accepted<B_AT_3>>(&()).await?;
+                        }
+                        B_AT_4 => {
+                            let received = branch.recv::<Posted<B_AT_4>>().await?;
+                            record_order(&mut work_orders, received)?;
+                            stockroom.send::<Accepted<B_AT_4>>(&()).await?;
+                        }
+                        C_AT_3 => {
+                            let received = branch.recv::<Posted<C_AT_3>>().await?;
+                            record_order(&mut work_orders, received)?;
+                            stockroom.send::<Accepted<C_AT_3>>(&()).await?;
+                        }
+                        C_AT_4 => {
+                            let received = branch.recv::<Posted<C_AT_4>>().await?;
+                            record_order(&mut work_orders, received)?;
+                            stockroom.send::<Accepted<C_AT_4>>(&()).await?;
+                        }
+                        C_AT_1 => {
+                            let received = branch.recv::<Posted<C_AT_1>>().await?;
+                            record_order(&mut work_orders, received)?;
+                            stockroom.send::<Accepted<C_AT_1>>(&()).await?;
+                        }
+                        D_AT_4 => {
+                            let received = branch.recv::<Posted<D_AT_4>>().await?;
+                            record_order(&mut work_orders, received)?;
+                            stockroom.send::<Accepted<D_AT_4>>(&()).await?;
+                        }
+                        D_AT_1 => {
+                            let received = branch.recv::<Posted<D_AT_1>>().await?;
+                            record_order(&mut work_orders, received)?;
+                            stockroom.send::<Accepted<D_AT_1>>(&()).await?;
+                        }
+                        D_AT_2 => {
+                            let received = branch.recv::<Posted<D_AT_2>>().await?;
+                            record_order(&mut work_orders, received)?;
+                            stockroom.send::<Accepted<D_AT_2>>(&()).await?;
+                        }
+                        end if end == A_AT_1 + 16 => {
+                            branch.recv::<OrdersClosed<{ A_AT_1 + 16 }>>().await?;
+                        }
+                        end if end == A_AT_2 + 16 => {
+                            branch.recv::<OrdersClosed<{ A_AT_2 + 16 }>>().await?;
+                        }
+                        end if end == A_AT_3 + 16 => {
+                            branch.recv::<OrdersClosed<{ A_AT_3 + 16 }>>().await?;
+                        }
+                        end if end == B_AT_2 + 16 => {
+                            branch.recv::<OrdersClosed<{ B_AT_2 + 16 }>>().await?;
+                        }
+                        end if end == B_AT_3 + 16 => {
+                            branch.recv::<OrdersClosed<{ B_AT_3 + 16 }>>().await?;
+                        }
+                        end if end == B_AT_4 + 16 => {
+                            branch.recv::<OrdersClosed<{ B_AT_4 + 16 }>>().await?;
+                        }
+                        end if end == C_AT_3 + 16 => {
+                            branch.recv::<OrdersClosed<{ C_AT_3 + 16 }>>().await?;
+                        }
+                        end if end == C_AT_4 + 16 => {
+                            branch.recv::<OrdersClosed<{ C_AT_4 + 16 }>>().await?;
+                        }
+                        end if end == C_AT_1 + 16 => {
+                            branch.recv::<OrdersClosed<{ C_AT_1 + 16 }>>().await?;
+                        }
+                        end if end == D_AT_4 + 16 => {
+                            branch.recv::<OrdersClosed<{ D_AT_4 + 16 }>>().await?;
+                        }
+                        end if end == D_AT_1 + 16 => {
+                            branch.recv::<OrdersClosed<{ D_AT_1 + 16 }>>().await?;
+                        }
+                        end if end == D_AT_2 + 16 => {
+                            branch.recv::<OrdersClosed<{ D_AT_2 + 16 }>>().await?;
+                        }
                         protocol::LABEL_WASI_PATH_OPEN => {
                             let req = branch.recv::<protocol::PathOpenReqMsg>().await?;
                             let result = objects.choreofs().path_open(req).opened_ret();
                             if result.0.errno() == 0 && result.0.fd() == ledger.fd().fd() {
                                 offset = 0;
                             }
+                            if result.0.errno() == 0 && result.0.fd() == work.fd().fd() {
+                                work_offset = 0;
+                            }
                             stockroom.send::<protocol::PathOpenRetMsg>(&result).await?;
                         }
                         protocol::LABEL_WASI_FD_READ => {
                             let req = branch.recv::<protocol::FdReadReqMsg>().await?;
-                            let (result, next) =
-                                objects.choreofs().fd_read(req).read_from(offset)?;
+                            let read = objects.choreofs().fd_read(req);
+                            let position = if read.request().fd() == work.fd().fd() {
+                                &mut work_offset
+                            } else {
+                                &mut offset
+                            };
+                            let (result, next) = read.read_from(*position)?;
                             if result.0.errno() == 0 {
-                                offset = next;
+                                *position = next;
                             }
                             stockroom.send::<protocol::FdReadRetMsg>(&result).await?;
                         }
@@ -400,5 +633,6 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         result
     };
     let result = hibana_runtime::race(trial, io.run(bus)).await;
-    io.finish(bus, result, Some("material_supply")).await
+    io.finish(bus, result, Some("work_orders_and_material_supply"))
+        .await
 }

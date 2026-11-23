@@ -1,4 +1,4 @@
-//! Raw-material deliveries for the flexible production line.
+//! Workstation orders and material deliveries for the flexible production line.
 use crate::shell::{
     global::{Exit, FileExit, Loan, file_metadata, private_io},
     imp::service::SimulatorOperation,
@@ -38,6 +38,40 @@ pub(super) const TERM_D: u8 = 17;
 pub(super) const REQUEST_D: u8 = 18;
 pub(super) const DATA_D: u8 = 19;
 
+// A work order identifies one eligible worker/workstation pair. The four low
+// bits encode the worker and station, so parallel files have distinct selectors.
+pub(super) const STATION_1: u8 = 20;
+pub(super) const STATION_2: u8 = 21;
+pub(super) const STATION_3: u8 = 22;
+pub(super) const STATION_4: u8 = 23;
+// Keep the order and close selectors disjoint from the WASI request labels on STOCKROOM.
+const FIRST_ORDER: u8 = 192;
+pub(super) const fn order(worker: u8, station: u8) -> u8 {
+    FIRST_ORDER + (worker - WORKER_A) + (station - STATION_1)
+}
+pub(super) const A_AT_1: u8 = order(WORKER_A, STATION_1);
+pub(super) const A_AT_2: u8 = order(WORKER_A, STATION_2);
+pub(super) const A_AT_3: u8 = order(WORKER_A, STATION_3);
+pub(super) const B_AT_2: u8 = order(WORKER_B, STATION_2);
+pub(super) const B_AT_3: u8 = order(WORKER_B, STATION_3);
+pub(super) const B_AT_4: u8 = order(WORKER_B, STATION_4);
+pub(super) const C_AT_3: u8 = order(WORKER_C, STATION_3);
+pub(super) const C_AT_4: u8 = order(WORKER_C, STATION_4);
+pub(super) const C_AT_1: u8 = order(WORKER_C, STATION_1);
+pub(super) const D_AT_4: u8 = order(WORKER_D, STATION_4);
+pub(super) const D_AT_1: u8 = order(WORKER_D, STATION_1);
+pub(super) const D_AT_2: u8 = order(WORKER_D, STATION_2);
+pub(super) const fn work_file(id: u8) -> ChoreoFsObject<'static> {
+    let station = (id - FIRST_ORDER) % 4;
+    let path: &[u8] = match station {
+        0 => b"service/work_orders/station_1",
+        1 => b"service/work_orders/station_2",
+        2 => b"service/work_orders/station_3",
+        _ => b"service/work_orders/station_4",
+    };
+    writable(path, 5 + station)
+}
+
 const fn writable(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
     ChoreoFsObject::writable(
         path,
@@ -56,7 +90,7 @@ const fn readable(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
     )
 }
 pub(super) const REQUEST_FILE: ChoreoFsObject<'static> = writable(b"service/request_material", 4);
-pub(super) const FILES: [ChoreoFsObject<'static>; 9] = [
+pub(super) const FILES: [ChoreoFsObject<'static>; 10] = [
     readable(b"service/deliveries", 4),
     readable(b"service/requests/worker_a", 5),
     writable(b"service/replenish_material/worker_a", 6),
@@ -66,6 +100,7 @@ pub(super) const FILES: [ChoreoFsObject<'static>; 9] = [
     writable(b"service/replenish_material/worker_c", 10),
     readable(b"service/requests/worker_d", 11),
     writable(b"service/replenish_material/worker_d", 12),
+    readable(b"service/work_orders", 13),
 ];
 
 const REPLENISH: u8 = 30;
@@ -110,6 +145,76 @@ pub(super) type DeliveryRecorded<const WORKER: u8> = g::Msg<WORKER, ()>;
 pub(super) type Returned<'r, const REQUEST: u8> = g::Msg<REQUEST, Endpoint<'r, REQUEST>>;
 pub(super) type RequestsClosed<const DATA: u8> = g::Msg<DATA, ()>;
 pub(super) type SupplyClosed<const TERM: u8> = g::Msg<TERM, ()>;
+
+/// Bytes submitted to this station by its assigned worker. A shell may omit the
+/// station argument because the opened file already selects it.
+pub(super) struct WorkOrder<'a, const ID: u8>(pub(super) &'a [u8]);
+impl<const ID: u8> WorkOrder<'_, ID> {
+    const SLOT: u8 = ID - FIRST_ORDER;
+    pub(super) const WORKER: &'static str =
+        ["WORKER_A", "WORKER_B", "WORKER_C", "WORKER_D"][(Self::SLOT / 4) as usize];
+    pub(super) const STATION: &'static str =
+        ["STATION_1", "STATION_2", "STATION_3", "STATION_4"][(Self::SLOT % 4) as usize];
+}
+impl<const ID: u8> WireEncode for WorkOrder<'_, ID> {
+    fn encode_into(&self, out: &mut [u8]) -> Result<usize, CodecError> {
+        self.0.encode_into(out)
+    }
+}
+impl<const ID: u8> WirePayload for WorkOrder<'_, ID> {
+    const SCHEMA_ID: u32 = 0xac11_4000 + ID as u32;
+    type Decoded<'a> = ReceivedPayload<'a, Self>;
+    fn validate_payload(input: Payload<'_>) -> Result<(), CodecError> {
+        let value: serde_json::Value =
+            serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
+        let args = value.as_object().ok_or(CodecError::Malformed)?;
+        let slot = Self::SLOT;
+        let worker = slot / 4;
+        let station = slot % 4;
+        let job = match (station + 4 - worker) % 4 {
+            0 | 1 => 0,
+            2 => 1,
+            _ => return Err(CodecError::Malformed),
+        };
+        const JOBS: [[&str; 2]; 4] = [
+            ["job_a1", "job_a2"],
+            ["job_b1", "job_b2"],
+            ["job_c1", "job_c2"],
+            ["job_d1", "job_d2"],
+        ];
+        if args.get("job_id").and_then(|v| v.as_str()) != Some(JOBS[usize::from(worker)][job])
+            || args.keys().any(|key| key != "job_id" && key != "station")
+            || args.get("station").is_some_and(|v| v != Self::STATION)
+        {
+            return Err(CodecError::Malformed);
+        }
+        Ok(())
+    }
+    fn decode_validated_payload<'a>(input: ReceivedPayload<'a, Self>) -> Self::Decoded<'a> {
+        input
+    }
+}
+
+pub(super) type Submit<'a, const ID: u8> = g::Msg<36, WorkOrder<'a, ID>>;
+pub(super) type Posted<'a, const ID: u8> = g::Msg<ID, WorkOrder<'a, ID>>;
+pub(super) type Accepted<const ID: u8> = g::Msg<ID, ()>;
+pub(super) type OrdersClosed<const ID: u8> = g::Msg<ID, i32>;
+
+fn submissions<const REQUEST: u8, const STATION: u8, const ID: u8, const END: u8>()
+-> impl Projectable {
+    let submit = g::seq(
+        g::send::<REQUEST, STATION, Submit<ID>>(),
+        g::seq(
+            g::send::<STATION, STOCKROOM, Posted<ID>>(),
+            g::send::<STOCKROOM, REQUEST, Accepted<ID>>(),
+        ),
+    );
+    let end = g::seq(
+        g::send::<REQUEST, STATION, OrdersClosed<ID>>(),
+        g::send::<STATION, STOCKROOM, OrdersClosed<END>>(),
+    );
+    g::route(g::seq(submit.roll(), end), end)
+}
 
 fn orders<const WORKER: u8, const TERM: u8, const REQUEST: u8, const DATA: u8>() -> impl Projectable
 {
@@ -157,6 +262,35 @@ pub(super) fn global() -> impl Projectable {
             orders::<WORKER_D, TERM_D, REQUEST_D, DATA_D>(),
         ),
     );
+    let station_1 = g::par(
+        submissions::<REQUEST_A, STATION_1, A_AT_1, { A_AT_1 + 16 }>(),
+        g::par(
+            submissions::<REQUEST_C, STATION_1, C_AT_1, { C_AT_1 + 16 }>(),
+            submissions::<REQUEST_D, STATION_1, D_AT_1, { D_AT_1 + 16 }>(),
+        ),
+    );
+    let station_2 = g::par(
+        submissions::<REQUEST_A, STATION_2, A_AT_2, { A_AT_2 + 16 }>(),
+        g::par(
+            submissions::<REQUEST_B, STATION_2, B_AT_2, { B_AT_2 + 16 }>(),
+            submissions::<REQUEST_D, STATION_2, D_AT_2, { D_AT_2 + 16 }>(),
+        ),
+    );
+    let station_3 = g::par(
+        submissions::<REQUEST_A, STATION_3, A_AT_3, { A_AT_3 + 16 }>(),
+        g::par(
+            submissions::<REQUEST_B, STATION_3, B_AT_3, { B_AT_3 + 16 }>(),
+            submissions::<REQUEST_C, STATION_3, C_AT_3, { C_AT_3 + 16 }>(),
+        ),
+    );
+    let station_4 = g::par(
+        submissions::<REQUEST_B, STATION_4, B_AT_4, { B_AT_4 + 16 }>(),
+        g::par(
+            submissions::<REQUEST_C, STATION_4, C_AT_4, { C_AT_4 + 16 }>(),
+            submissions::<REQUEST_D, STATION_4, D_AT_4, { D_AT_4 + 16 }>(),
+        ),
+    );
+    let station_orders = g::par(g::par(station_1, station_2), g::par(station_3, station_4));
     let issue = g::par(
         g::send::<STOCKROOM, HANDLER, Loan<SUPPLY>>(),
         g::par(
@@ -174,7 +308,7 @@ pub(super) fn global() -> impl Projectable {
         issue,
         g::seq(
             g::par(
-                workers,
+                g::par(workers, station_orders),
                 g::par(
                     g::route(g::seq(metadata.roll(), file_exit), file_exit),
                     g::seq(

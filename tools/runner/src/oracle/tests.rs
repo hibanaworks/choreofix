@@ -2969,12 +2969,11 @@ async fn wash_manufactures_all_six_jobs_on_their_shared_workstations() -> Result
     Ok(())
 }
 
-/// Actual worker requests are consumed once. Reading the delivery ledger is optional.
+/// Workers choose the workstation before replenishment. The handler may read either ledger independently.
 #[hibana_runtime::main]
 #[test]
 #[ignore = "requires the 11H supply executable, actual wash and the common simulator"]
-async fn flexible_stock_deliveries_are_optional_repeatable_and_readable_through_wash() -> Result<()>
-{
+async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> {
     use crate::{
         evidence::{Trace, archive_build_receipt, digest, save},
         journal, process, projection,
@@ -3019,10 +3018,19 @@ async fn flexible_stock_deliveries_are_optional_repeatable_and_readable_through_
         let artifact = projection::archive(&binary, &dir, "11H")?;
         save(
             &dir.join("case.json"),
-            &json!({"task":"11H", "scope":"material_supply", "batches":batches, "deliveries":count,
+            &json!({"task":"11H", "scope":"work_orders_and_material_supply", "batches":batches, "deliveries":count,
             "build":receipt, "runtime_binary_sha256":digest(&binary)?, "compiled_projection_sha256":digest(&dir.join("projection.json"))?,
             "guest_wasm_sha256":digest(wash)?, "model_calls":0, "scored_benchmark":false}),
         )?;
+        // The first job admits either station; the second has a single station.
+        // Start with the second job and reverse the alternatives across trials.
+        let orders = match name {
+            "serve-d-first" => &[(3u8, 2u8, 2u8), (3, 1, 1), (3, 4, 1), (0, 1, 1), (3, 1, 1)][..],
+            "serve-c-first" => &[(2, 1, 2), (2, 4, 1), (2, 3, 1)],
+            "serve-b-first" => &[(1, 4, 2), (1, 2, 1), (1, 3, 1)],
+            "serve-a-first" => &[(0, 3, 2), (0, 2, 1), (0, 1, 1)],
+            _ => &[],
+        };
         let events = dir.join("events.jsonl");
         let trace = Trace::create(&events)?;
         let (world, _) = Simulator::new("11H", 0, 0.0, trace.clone(), &[])?;
@@ -3036,6 +3044,38 @@ async fn flexible_stock_deliveries_are_optional_repeatable_and_readable_through_
                     assert!(text.contains("(os error 2)") || text.contains("(os error 6)"),"{early}");
                 }
                 assert!(world.observed_events().await?.is_empty());
+                let mut expected_orders = Vec::new();
+                if !orders.is_empty() {
+                    let (worker, station, _) = orders[0];
+                    let agent = format!("WORKER_{}", char::from(b'A' + worker));
+                    let file = format!("/service/work_orders/station_{station}");
+                    for invalid in [json!({"job_id":"unassigned"}), json!({"job_id":format!("job_{}2", char::from(b'a'+worker)), "station":"STATION_0"}), json!({"job_id":format!("job_{}2", char::from(b'a'+worker)), "extra":1})] {
+                        let reply = guest.command(&agent, format!("echo '{invalid}' > {file}")).await?;
+                        assert!(reply["stdout"].as_str().ok_or("wash error")?.contains("(os error 28)"), "{reply}");
+                    }
+                }
+                for (index, &(worker, station, job)) in orders.iter().enumerate() {
+                    let agent = format!("WORKER_{}", char::from(b'A' + worker));
+                    let device = format!("STATION_{station}");
+                    let file = format!("/service/work_orders/station_{station}");
+                    let mut arguments = json!({"job_id":format!("job_{}{job}", char::from(b'a' + worker))});
+                    if index % 2 == 0 {
+                        arguments["station"] = json!(device);
+                    }
+                    let reply = guest.command(&agent, format!("echo '{arguments}' > {file}")).await?;
+                    assert!(!reply["stdout"].as_str().ok_or("wash order response")?.contains("wash:"), "{reply}");
+                    expected_orders.push(json!({"worker":agent,"station":device,"arguments":arguments}));
+                }
+                if !expected_orders.is_empty() {
+                    for _ in 0..2 {
+                        let reply = guest.command("MATERIAL_HANDLER", "cat /service/work_orders".into()).await?;
+                        let printed = reply["stdout"].as_str().ok_or("wash order ledger")?;
+                        let start = printed.find('{').ok_or_else(|| format!("no order in {printed:?}"))?;
+                        let ledger: Vec<Value> = printed[start..].lines().take_while(|line| line.starts_with('{')).map(serde_json::from_str).collect::<std::result::Result<_, _>>()?;
+                        assert_eq!(ledger, expected_orders);
+                    }
+                    assert!(world.observed_events().await?.is_empty());
+                }
                 for &(requests, service) in batches {
                     for worker in requests.chars() {
                         let request = guest.command(&format!("WORKER_{worker}"),r#"echo '{"material":"raw_material"}' > /service/request_material"#.into()).await?;
@@ -3098,14 +3138,14 @@ async fn flexible_stock_deliveries_are_optional_repeatable_and_readable_through_
                     async { assert_eq!(guest.command("MATERIAL_HANDLER","exit 0".into()).await?["exit_status"],0); };
                     Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
                 }.await?;
-                Ok::<_,Box<dyn std::error::Error+Send+Sync>>(records)
+                Ok::<_,Box<dyn std::error::Error+Send+Sync>>((records, expected_orders))
             };
             async { runtime.await };
         }, hibana_runtime::host::deadline(Duration::from_secs(45))).await?;
         save(&dir.join("runtime-result.json"), &outcome)?;
         assert_eq!(
             outcome["protocol"],
-            json!({"type":"run_result","status":"complete","scope":"material_supply"})
+            json!({"type":"run_result","status":"complete","scope":"work_orders_and_material_supply"})
         );
         assert_eq!(outcome["runtime_exit_code"], 0);
         assert_eq!(outcome["backend_errors"], json!([]));
@@ -3115,7 +3155,8 @@ async fn flexible_stock_deliveries_are_optional_repeatable_and_readable_through_
             .as_array()
             .ok_or("scored deliveries")?;
         assert_eq!(effects.len(), count);
-        for (index, (record, event)) in observed.iter().zip(effects).enumerate() {
+        let (deliveries, observed_orders) = observed;
+        for (index, (record, event)) in deliveries.iter().zip(effects).enumerate() {
             assert_eq!(event["agent"], "MATERIAL_HANDLER");
             assert_eq!(event["tool"], "replenish_material");
             assert_eq!(event["success"], true);
@@ -3184,11 +3225,67 @@ async fn flexible_stock_deliveries_are_optional_repeatable_and_readable_through_
             assert!(demand.actors(worker, handler) && order.actors(handler, stockroom));
             assert_eq!(&demand.value()?, call.arguments);
             assert_eq!(&order.value()?, call.arguments);
-            assert_eq!(call.result.1, &observed[matched.len()]);
+            assert_eq!(call.result.1, &deliveries[matched.len()]);
             matched.push(json!({"worker":name,"demand_occurrence":demand.receipt["occurrence"],
                 "order_occurrence":order.receipt["occurrence"],"effect_id":id,"receipt":call.result.1["data"]["receipt"]}));
             after = call.ended.0;
         }
+        let mut work_receipts = Vec::new();
+        for index in 0..4u8 {
+            let name = char::from(b'A' + index);
+            let request = history.role(&format!("REQUEST_{name}"))?;
+            for column in 0..4u8 {
+                let station = history.role(&format!("STATION_{}", column + 1))?;
+                let id = u64::from(192 + 4 * index + column);
+                edges.extend([
+                    (request, station, 36),
+                    (station, stockroom, id),
+                    (stockroom, request, id),
+                ]);
+            }
+        }
+        let mut previous = 0;
+        for (&(index, column, _), record) in orders.iter().zip(&observed_orders) {
+            let name = char::from(b'A' + index);
+            let worker = history.role(&format!("WORKER_{name}"))?;
+            let request = history.role(&format!("REQUEST_{name}"))?;
+            let station = history.role(&format!("STATION_{column}"))?;
+            let id = u64::from(192 + 4 * index + column - 1);
+            let (_, sent) = history.take_receive(
+                (request, station, &[36]),
+                None,
+                previous..rows.len(),
+                &mut used,
+            )?;
+            let (_, posted) = history.take_receive(
+                (station, stockroom, &[id]),
+                None,
+                sent.received..rows.len(),
+                &mut used,
+            )?;
+            let (_, ack) = history.take_receive(
+                (stockroom, request, &[id]),
+                None,
+                posted.received..rows.len(),
+                &mut used,
+            )?;
+            assert!(
+                sent.actors(worker, station)
+                    && posted.actors(station, stockroom)
+                    && ack.actors(stockroom, worker)
+            );
+            assert!(sent.received < posted.first_poll && posted.received < ack.first_poll);
+            assert_eq!(sent.value()?, record["arguments"]);
+            assert_eq!(posted.bytes, sent.bytes);
+            assert!(ack.bytes.is_empty());
+            work_receipts.push(json!({"order":record, "submit":sent.receipt["occurrence"], "post":posted.receipt["occurrence"], "ack":ack.receipt["occurrence"]}));
+            previous = ack.received;
+        }
+        assert_eq!(work_receipts.len(), orders.len());
+        save(
+            &dir.join("workstation-receipts.json"),
+            &json!(work_receipts),
+        )?;
         history.check_receipt_edges(&edges, &used)?;
         save(&dir.join("request-receipts.json"), &json!(matched))?;
         save(&dir.join("epf.json"), &execution)?;
