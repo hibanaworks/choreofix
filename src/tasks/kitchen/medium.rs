@@ -973,3 +973,157 @@ pub async fn run(path: &str) -> ShellResult<()> {
     )
     .await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::imp::bus::Bus;
+
+    #[hibana_runtime::main]
+    #[test]
+    async fn fresh_oven_loans_can_finish_while_a_stove_order_is_outstanding() -> ShellResult<()> {
+        let mounts = g::par(
+            mount::<C_VM, INGREDIENT_FILE_C, INGREDIENT_DATA_C>(),
+            mount::<A_VM, INGREDIENT_FILE_A, INGREDIENT_DATA_A>(),
+        );
+        let orders = g::par(
+            single::<INGREDIENT_FILE_C, INGREDIENT_DATA_C, 5, OVEN, 14>().roll(),
+            single::<INGREDIENT_FILE_A, INGREDIENT_DATA_A, 3, STOVE, 15>().roll(),
+        );
+        let source = g::seq(mounts, orders);
+        assert_eq!(g::diagnose(&source), None);
+        let (rack, cook, oven, stove) = (
+            project::<RACK>(&source),
+            project::<COOKING>(&source),
+            project::<OVEN>(&source),
+            project::<STOVE>(&source),
+        );
+        let (a, sauce_file, sauce_data) = (
+            project::<A_VM>(&source),
+            project::<INGREDIENT_FILE_A>(&source),
+            project::<INGREDIENT_DATA_A>(&source),
+        );
+        let (c, glaze_file, glaze_data) = (
+            project::<C_VM>(&source),
+            project::<INGREDIENT_FILE_C>(&source),
+            project::<INGREDIENT_DATA_C>(&source),
+        );
+        let id = SessionId::new(SESSION);
+        let (bus, _io, []) = Bus::open(
+            [],
+            [
+                OVEN,
+                STOVE,
+                INGREDIENT_FILE_A,
+                INGREDIENT_DATA_A,
+                INGREDIENT_FILE_C,
+                INGREDIENT_DATA_C,
+            ]
+            .map(|role| (id, role)),
+        );
+        let records = std::cell::Cell::new(Vec::new());
+        let observe = |event| {
+            let mut buffer = records.take();
+            buffer.push(<[u8; 16]>::from(event));
+            records.set(buffer);
+        };
+        let mut slab = vec![0; 64 * 1024];
+        let mut storage = SessionKitStorage::uninit();
+        let rv = storage.init().rendezvous(&mut slab, &bus.transport)?;
+        let evidence = std::env::var_os("CHOREOFIX_KITCHEN_LOAN_CAPTURE");
+        if evidence.is_some() {
+            rv.observe(&observe);
+        }
+        let projection = hibana::runtime::tap::projected(&rack);
+        hibana_runtime::race(
+            async {
+                let mut a = rv.enter(id, &a)?;
+                let mut c = rv.enter(id, &c)?;
+                let mut rack = rv.enter(id, &rack)?;
+                let mut cook = rv.enter(id, &cook)?;
+                let mut oven = rv.enter(id, &oven)?;
+                let stove = rv.enter(id, &stove)?;
+                a.send::<Loan<INGREDIENT_FILE_A>>(rv.enter(id, &sauce_file)?)
+                    .await?;
+                a.send::<Loan<INGREDIENT_DATA_A>>(rv.enter(id, &sauce_data)?)
+                    .await?;
+                c.send::<Loan<INGREDIENT_FILE_C>>(rv.enter(id, &glaze_file)?)
+                    .await?;
+                c.send::<Loan<INGREDIENT_DATA_C>>(rv.enter(id, &glaze_data)?)
+                    .await?;
+                let mut sauce_file = rack.recv::<Loan<INGREDIENT_FILE_A>>().await?;
+                let mut sauce_data = rack.recv::<Loan<INGREDIENT_DATA_A>>().await?;
+                let mut glaze_file = rack.recv::<Loan<INGREDIENT_FILE_C>>().await?;
+                let mut glaze_data = rack.recv::<Loan<INGREDIENT_DATA_C>>().await?;
+
+                let sauce = imp::encode(&imp::expected(3).unwrap())?;
+                let glaze = imp::encode(&imp::expected(5).unwrap())?;
+                sauce_file
+                    .send::<Submission<3>>(&imp::Arguments::from_bytes(&sauce)?)
+                    .await?;
+                let order = cook.recv::<Submission<3>>().await?;
+                rack.send::<Grant<STOVE, 15>>(stove).await?;
+                let mut stove = cook.recv::<Grant<STOVE, 15>>().await?;
+                cook.send::<Work<15, 3>>(&order).await?;
+                let pending = stove.recv::<Work<15, 3>>().await?;
+
+                for reply in [b"first".as_slice(), b"second", b"third"] {
+                    bus.transport.take_observations().for_each(drop);
+                    let request = imp::Arguments::<5, true>::from_bytes(&glaze)?;
+                    let ((), order) = async {
+                        async { rack.send::<Grant<OVEN, 14>>(oven).await };
+                        async {
+                            hibana_runtime::yield_now().await;
+                            assert!(
+                                !bus.transport
+                                    .take_observations()
+                                    .any(|row| row["action"] == "send")
+                            );
+                            glaze_file.send::<Submission<5>>(&request).await?;
+                            cook.recv::<Submission<5>>().await
+                        };
+                    }
+                    .await?;
+                    let mut borrowed = cook.recv::<Grant<OVEN, 14>>().await?;
+                    cook.send::<Work<14, 5>>(&order).await?;
+                    assert_eq!(borrowed.recv::<Work<14, 5>>().await?.as_bytes(), glaze);
+                    borrowed.send::<Reply<OVEN>>(&reply).await?;
+                    let result = cook.recv::<Reply<OVEN>>().await?.to_vec();
+                    cook.send::<FileResult<5>>(&result.as_slice()).await?;
+                    assert_eq!(glaze_data.recv::<FileResult<5>>().await?, reply);
+                    glaze_data.send::<Stored<5>>(&()).await?;
+                    glaze_file.recv::<Stored<5>>().await?;
+                    cook.send::<Returned<OVEN>>(borrowed).await?;
+                    oven = rack.recv::<Returned<OVEN>>().await?;
+                }
+                assert_eq!(pending.as_bytes(), sauce);
+                stove.send::<Reply<STOVE>>(&b"sauce".as_slice()).await?;
+                let result = cook.recv::<Reply<STOVE>>().await?.to_vec();
+                cook.send::<FileResult<3>>(&result.as_slice()).await?;
+                assert_eq!(sauce_data.recv::<FileResult<3>>().await?, b"sauce");
+                sauce_data.send::<Stored<3>>(&()).await?;
+                sauce_file.recv::<Stored<3>>().await?;
+                cook.send::<Returned<STOVE>>(stove).await?;
+                let _stove = rack.recv::<Returned<STOVE>>().await?;
+                Ok::<(), ShellError>(())
+            },
+            hibana_runtime::host::deadline(std::time::Duration::from_secs(3)),
+        )
+        .await?;
+        if let Some(path) = evidence {
+            use std::{fs, io::Write, path::PathBuf};
+            let directory = PathBuf::from(path);
+            fs::create_dir(&directory)?;
+            let checkpoint = rv.tap().checkpoint().expect("producer ordinal");
+            let captured = records.take();
+            assert_eq!(captured.len(), checkpoint as usize);
+            let mut protocol = fs::File::create_new(directory.join("protocol.bin"))?;
+            for row in projection {
+                protocol.write_all(&<[u8; 16]>::from(row))?;
+            }
+            fs::write(directory.join("capture.bin"), captured.as_flattened())?;
+            fs::write(directory.join("checkpoint"), checkpoint.to_string())?;
+        }
+        Ok(())
+    }
+}
