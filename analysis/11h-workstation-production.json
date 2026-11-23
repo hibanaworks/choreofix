@@ -1,0 +1,217 @@
+{
+  "task": "11H",
+  "scope": "workstation manufacturing and material supply",
+  "task_qualified": false,
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "wash_guests_per_case": 5,
+  "archive": "output/verification/11h-workstation-production-20261123",
+  "runtime_sha256": "c516bd9876b0c32a2d0631d5f973dcd3ff6aa1943cc519208d1acdb3622cf3a7",
+  "source_manifest_sha256": "a28b20bc821b2c7ff1b1e9b2a99fe1d7ea1e594a281a7a80a82c30d32670300a",
+  "qualifying_test_binary_sha256": "5c8e489669f09a87692c3daec9229974da70c19dc5a4d47c4668ba8e4a7a1423",
+  "qualifying_test_source_sha256": "cd07dc9fa6d8f172058408255905c2700c7e600e14fc34b5e5c074d342d19c41",
+  "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "compiled_projection_sha256": "f855c6342fdceb36c2d212b15e7b1737b807df5e29084cfda7d9953dbf91b3b1",
+  "coverage": {
+    "worker_station_pairs": 12,
+    "manufacturing_calls": 22,
+    "completed_parts": 21,
+    "material_exhausted": 1,
+    "replenishments": 23,
+    "epf_records": 29134,
+    "score_violations": 0
+  },
+  "cases": [
+    {
+      "case": "contested-station",
+      "concurrent_submissions": true,
+      "delay_scale": 1.0,
+      "manufacturing_calls": 4,
+      "completed_parts": 4,
+      "manufacturing_failures": [],
+      "replenishments": 0,
+      "tool_peak": 3,
+      "simulator_peak": 3,
+      "epf_records": 2562,
+      "record_sha256": {
+        "case.json": "018fd428392961b4e3a0289943c7564ff3ddb2d93dae78dcd7cb626956e78b2c",
+        "epf.json": "9e24624ef53a521af4c2dacb80a3995c5f6d2fe303f0fee0684c3084b8ef1a5a",
+        "events.jsonl": "f18c9bb3f97f8c52e55b1cecda3f9e0c291d0bfbfb00792e1204ebe6e850b012",
+        "request-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "resource-use.json": "65336190f2e07eddf7397805a244020857aaec031c359de2c84ab79dd3e31066",
+        "runtime-result.json": "2cea94113ba4066b1612f16d10720f27bb47e2a5d8367b5f023a8bdd88fa94d9",
+        "workstation-receipts.json": "41e66a0f4bd1c23b7e9ff6e282fa03413148d4d32f8da04c3f3aef153fe2497a"
+      }
+    },
+    {
+      "case": "four-stations-three-tools",
+      "concurrent_submissions": true,
+      "delay_scale": 1.0,
+      "manufacturing_calls": 4,
+      "completed_parts": 4,
+      "manufacturing_failures": [],
+      "replenishments": 0,
+      "tool_peak": 3,
+      "simulator_peak": 3,
+      "epf_records": 2560,
+      "record_sha256": {
+        "case.json": "018fd428392961b4e3a0289943c7564ff3ddb2d93dae78dcd7cb626956e78b2c",
+        "epf.json": "882e54ce7e394e7f7b58065e30b7b4daaf01a809079187741a160879b239af39",
+        "events.jsonl": "abcfd4c78788110285e9c7f4262a016b823f484ea0e276a4174d3c8b809f4475",
+        "request-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "resource-use.json": "fc8d6ba507a4396ec4cd672063d2750bc8225bbb6235badb176c0bb6e1499f03",
+        "runtime-result.json": "da203475160e8b752282832a6521b278a325abe40e11f8f81c7cbbdd7f320cdd",
+        "workstation-receipts.json": "29f4dae06afa3c9da4aacd91410fddc59d0da31d9fe207a49ce73484fb427a97"
+      }
+    },
+    {
+      "case": "no-demand",
+      "concurrent_submissions": false,
+      "delay_scale": 0.0,
+      "manufacturing_calls": 0,
+      "completed_parts": 0,
+      "manufacturing_failures": [],
+      "replenishments": 0,
+      "tool_peak": 0,
+      "simulator_peak": 0,
+      "epf_records": 978,
+      "record_sha256": {
+        "case.json": "e189927ae7b92d287296215f3a5ef6f1ea6de0cd273abe0d2a93484b3bf4315b",
+        "epf.json": "2c0fd2e5a554320691d5abf11d5b03b7053c4dade4dcf044acf53e07779afe7e",
+        "events.jsonl": "02d59f2ebfecb954281749a8aa36c6f6deda7b739a03f294ff8da346af2fb6e0",
+        "request-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "resource-use.json": "08810b2c2a74be96652f31b563a404187e782990cf98376f01bb70140f343b16",
+        "runtime-result.json": "4c548e2d72a3ed43b0c8baff5029acb9562336c1744e70aaeb9d2ac8fe37f7dd",
+        "workstation-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      }
+    },
+    {
+      "case": "repeat-five",
+      "concurrent_submissions": false,
+      "delay_scale": 0.0,
+      "manufacturing_calls": 0,
+      "completed_parts": 0,
+      "manufacturing_failures": [],
+      "replenishments": 5,
+      "tool_peak": 0,
+      "simulator_peak": 0,
+      "epf_records": 3335,
+      "record_sha256": {
+        "case.json": "8116d026b4a263b3d596d354bf2cbc26ad71b895b6a030028a4d0543a0757110",
+        "epf.json": "4c1c1ecf4c0a5c36fb34220ff032f50877c9b9316743a40083b75270a3f2bb2c",
+        "events.jsonl": "eb8415bfb6b36ccf84c0b336610d9cb6cafe954b21ea56bf08094ee694ec1c09",
+        "request-receipts.json": "994ce713e055599f6e487e9aa10260f482069cca30d832df915b80a091f96d7c",
+        "resource-use.json": "08810b2c2a74be96652f31b563a404187e782990cf98376f01bb70140f343b16",
+        "runtime-result.json": "d507535c4592d1fdc52243540875282aca1dd9f00daf53a3bd7b19a4e112aa6c",
+        "workstation-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      }
+    },
+    {
+      "case": "repeat-twice",
+      "concurrent_submissions": false,
+      "delay_scale": 0.0,
+      "manufacturing_calls": 0,
+      "completed_parts": 0,
+      "manufacturing_failures": [],
+      "replenishments": 2,
+      "tool_peak": 0,
+      "simulator_peak": 0,
+      "epf_records": 2135,
+      "record_sha256": {
+        "case.json": "b3e5ab30185464920ab55f69bf10b1db613b02c4718b3aad12744d82287b967a",
+        "epf.json": "8991d06f38e93bcb270744c97611a56036fc7bb51bfd32583a20cedc1aec3cfc",
+        "events.jsonl": "c88ae8107bd92875e5892431fcc485292e0232fc972e0b11143c515bf698bd02",
+        "request-receipts.json": "98f7680128e9ab91dae7883e858df788dde652e1ce86432d14247854dc081f7b",
+        "resource-use.json": "08810b2c2a74be96652f31b563a404187e782990cf98376f01bb70140f343b16",
+        "runtime-result.json": "3b944312d7758135a8772beb41f2774be015454cb885ceed0a7eb75b0b0d9911",
+        "workstation-receipts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+      }
+    },
+    {
+      "case": "serve-a-first",
+      "concurrent_submissions": false,
+      "delay_scale": 0.0,
+      "manufacturing_calls": 3,
+      "completed_parts": 3,
+      "manufacturing_failures": [],
+      "replenishments": 4,
+      "tool_peak": 1,
+      "simulator_peak": 1,
+      "epf_records": 4203,
+      "record_sha256": {
+        "case.json": "1b77308a0e4a84464ead5aa87aeae7471f2275ee89dfce6a04245d0b0c00d663",
+        "epf.json": "2203f2fce2fce3b4432d95ba9172e3e55c43b975cdf56125942e0d7bd7e39af5",
+        "events.jsonl": "482b2b58294678a416e294746111f34e52834a9b7c51f5f84dd81b95e59a0816",
+        "request-receipts.json": "c95c660e3d98aed2bd174dd4b904a1c9b9018444a680ede4a73560c698e35e43",
+        "resource-use.json": "8992dd1850e30540ac7c516d41fba2e0406bb98869c654eee29100139d64e393",
+        "runtime-result.json": "64fe48c24d7bccd1a29202760388129ab98caeecf473d28ea76ae83755527897",
+        "workstation-receipts.json": "49c69539ea132016c895046582dacfe2fd9653caa86c9338191002a02feecdad"
+      }
+    },
+    {
+      "case": "serve-b-first",
+      "concurrent_submissions": false,
+      "delay_scale": 0.0,
+      "manufacturing_calls": 3,
+      "completed_parts": 3,
+      "manufacturing_failures": [],
+      "replenishments": 4,
+      "tool_peak": 1,
+      "simulator_peak": 1,
+      "epf_records": 4291,
+      "record_sha256": {
+        "case.json": "7594991b00a536ed3998708372cf0af1cb492efe9f7d4169f30e73196887a5ba",
+        "epf.json": "d35f896a9896e364150473604d09086520175f94e2af7d19f1c0800469784cf2",
+        "events.jsonl": "504f42fdd927fbdfbba80aebee850c65aebbfb9a16b6392b474e19903a668e0b",
+        "request-receipts.json": "86a6c721f5032400af72720925f23fbf053f415f14d3d05cf6c4dd50cc1e5ef4",
+        "resource-use.json": "5ee3d0e2bb9619583da12440a54f2cbae178935de64ea862ad3f4a31d2144e09",
+        "runtime-result.json": "2320c6beddc67a1196f4679024b6dd4fa5b6b371427066f58bf87cb1985b5d23",
+        "workstation-receipts.json": "e2bc49007ac2e8a7846bc0569e74b8dad5d2c346c623dc0fa55b7a29a63821bc"
+      }
+    },
+    {
+      "case": "serve-c-first",
+      "concurrent_submissions": false,
+      "delay_scale": 0.0,
+      "manufacturing_calls": 3,
+      "completed_parts": 3,
+      "manufacturing_failures": [],
+      "replenishments": 4,
+      "tool_peak": 1,
+      "simulator_peak": 1,
+      "epf_records": 4291,
+      "record_sha256": {
+        "case.json": "7f68d67097f9cf4f6ea46c3e42dc1543d50caa3c75aee51794dd9423f7c2d709",
+        "epf.json": "3f4fb5f6802ee4bb1d5b7b98e6676bd12d2f54b74f7db7969715316ce000835b",
+        "events.jsonl": "2f3fcd305b54e95908f26e6e7f5cad50e39056dff631b69de11d63f022cfea68",
+        "request-receipts.json": "69bbd048f2c5858f47f8f450d37425daa45bc347918697a748b733a9c8e122c6",
+        "resource-use.json": "50d74cb3f2ea0b9a3d49d11717c6480105abb4063a4bd33e91a89b32549e02a3",
+        "runtime-result.json": "f091338d51b8ae18102e12bf004de029e0d54bbfe392710f52dfc7fe55ae14a3",
+        "workstation-receipts.json": "1c0ba85341f0b2151d08f523da9c195d18165152bf1afc6128d8a73dea2af611"
+      }
+    },
+    {
+      "case": "serve-d-first",
+      "concurrent_submissions": false,
+      "delay_scale": 0.0,
+      "manufacturing_calls": 5,
+      "completed_parts": 4,
+      "manufacturing_failures": [
+        "material_exhausted"
+      ],
+      "replenishments": 4,
+      "tool_peak": 1,
+      "simulator_peak": 1,
+      "epf_records": 4779,
+      "record_sha256": {
+        "case.json": "0c7a5d02769215b66e613dff6b2acd7b4b1663d8dc9ee0d3cee00c6a2dbf7fcb",
+        "epf.json": "3bb4ebcaadf7bb74b5e7fbfaf8fb1ec902a6de9b4ca9f4b76cf08ce747d008d1",
+        "events.jsonl": "f32923409b648bdc36d4112300c0b92ee75b14965ca4f1c448ba40df2441a0ba",
+        "request-receipts.json": "f8a447853bef74f452aca07f8e8127f85e359252da8138c493fa1cc3c5b6f046",
+        "resource-use.json": "5498e80ef2f3cda4cc7b3ec3998bdae58e05dbdde3e9001b2b6ee5aa1559542d",
+        "runtime-result.json": "11eb7e24efa6559470a457e71b93fcd8f55b01bdefc9e6d8876b057866ffae11",
+        "workstation-receipts.json": "a96edd21779527e8149fde33cfae3e8aef3285d0674d4899025b53fc3a54e8ee"
+      }
+    }
+  ]
+}

@@ -1,0 +1,397 @@
+//! Physical workstation and pooled tool custody for 11H.
+use super::global::*;
+use crate::shell::global::Loan;
+use hibana::{Endpoint, g, runtime::program::Projectable};
+
+pub(super) const MACHINE_1: u8 = 24;
+pub(super) const MACHINE_2: u8 = 25;
+pub(super) const MACHINE_3: u8 = 26;
+pub(super) const MACHINE_4: u8 = 27;
+pub(super) const DRIVE_A: u8 = 28;
+pub(super) const DRIVE_B: u8 = 29;
+pub(super) const DRIVE_C: u8 = 30;
+pub(super) const DRIVE_D: u8 = 31;
+pub(super) const PORT_A: u8 = 32;
+pub(super) const PORT_B: u8 = 33;
+pub(super) const PORT_C: u8 = 34;
+pub(super) const PORT_D: u8 = 35;
+pub(super) const TOOL_1: u8 = 36;
+pub(super) const TOOL_2: u8 = 37;
+pub(super) const TOOL_3: u8 = 38;
+pub(super) const CABINET: u8 = 39;
+pub(super) const DESK: u8 = 40;
+pub(super) const DEPOT: u8 = 41;
+
+pub(super) type Run<'a, const LABEL: u8, const WORKER: u8> = g::Msg<LABEL, Job<'a, WORKER>>;
+pub(super) type Part<'a, const LABEL: u8> = g::Msg<LABEL, &'a [u8]>;
+pub(super) type Shutdown<const STATION: u8> = g::Msg<STATION, i32>;
+pub(super) type MachineIdle<const MACHINE: u8> = g::Msg<MACHINE, i32>;
+pub(super) type DeskStop = g::Msg<DESK, i32>;
+pub(super) type DriveStop<const DRIVE: u8> = g::Msg<DRIVE, i32>;
+pub(super) type ToolNeeded<const ID: u8> = g::Msg<ID, ()>;
+pub(super) type Grant<'r, const TOOL: u8, const TAG: u8> = g::Msg<TAG, Endpoint<'r, TOOL>>;
+pub(super) const fn grant(tool: u8, worker: u8) -> u8 {
+    100 + (tool - TOOL_1) * 4 + (worker - WORKER_A) / 4
+}
+
+fn cut<const MACHINE: u8, const DRIVE: u8, const WORKER: u8, const ID: u8>() -> impl Projectable {
+    g::seq(
+        g::send::<MACHINE, DRIVE, Run<ID, WORKER>>(),
+        g::seq(
+            g::send::<MACHINE, DESK, ToolNeeded<ID>>(),
+            g::send::<DRIVE, MACHINE, Part<ID>>(),
+        ),
+    )
+}
+
+fn workstation<const MACHINE: u8, const STATION: u8>(jobs: impl Projectable) -> impl Projectable {
+    let stop = g::send::<MACHINE, DEPOT, MachineIdle<MACHINE>>();
+    g::seq(
+        g::send::<DEPOT, STATION, Loan<MACHINE>>(),
+        g::seq(
+            g::route(g::seq(jobs.roll(), stop), stop),
+            g::send::<STATION, DEPOT, Returned<MACHINE>>(),
+        ),
+    )
+}
+
+fn use_tool<const TOOL: u8, const PORT: u8, const WORKER: u8, const TAG: u8>() -> impl Projectable {
+    g::seq(
+        g::send::<CABINET, PORT, Grant<TOOL, TAG>>(),
+        g::seq(
+            g::send::<TOOL, PORT, Run<TOOL, WORKER>>(),
+            g::seq(
+                g::send::<PORT, TOOL, Part<TOOL>>(),
+                g::send::<PORT, CABINET, Returned<TOOL>>(),
+            ),
+        ),
+    )
+}
+fn tool_slot<const TOOL: u8, const A: u8, const B: u8, const C: u8, const D: u8>()
+-> impl Projectable {
+    let use_one = g::route(
+        g::route(
+            use_tool::<TOOL, PORT_A, WORKER_A, A>(),
+            use_tool::<TOOL, PORT_B, WORKER_B, B>(),
+        ),
+        g::route(
+            use_tool::<TOOL, PORT_C, WORKER_C, C>(),
+            use_tool::<TOOL, PORT_D, WORKER_D, D>(),
+        ),
+    );
+    let retire = g::send::<CABINET, DEPOT, Returned<TOOL>>();
+    g::seq(
+        g::send::<DEPOT, CABINET, Returned<TOOL>>(),
+        g::route(g::seq(use_one.roll(), retire), retire),
+    )
+}
+
+pub(super) fn equipment() -> impl Projectable {
+    let s1 = workstation::<MACHINE_1, STATION_1>(g::route(
+        cut::<MACHINE_1, DRIVE_A, WORKER_A, A_AT_1>(),
+        g::route(
+            cut::<MACHINE_1, DRIVE_C, WORKER_C, C_AT_1>(),
+            cut::<MACHINE_1, DRIVE_D, WORKER_D, D_AT_1>(),
+        ),
+    ));
+    let s2 = workstation::<MACHINE_2, STATION_2>(g::route(
+        cut::<MACHINE_2, DRIVE_A, WORKER_A, A_AT_2>(),
+        g::route(
+            cut::<MACHINE_2, DRIVE_B, WORKER_B, B_AT_2>(),
+            cut::<MACHINE_2, DRIVE_D, WORKER_D, D_AT_2>(),
+        ),
+    ));
+    let s3 = workstation::<MACHINE_3, STATION_3>(g::route(
+        cut::<MACHINE_3, DRIVE_A, WORKER_A, A_AT_3>(),
+        g::route(
+            cut::<MACHINE_3, DRIVE_B, WORKER_B, B_AT_3>(),
+            cut::<MACHINE_3, DRIVE_C, WORKER_C, C_AT_3>(),
+        ),
+    ));
+    let s4 = workstation::<MACHINE_4, STATION_4>(g::route(
+        cut::<MACHINE_4, DRIVE_B, WORKER_B, B_AT_4>(),
+        g::route(
+            cut::<MACHINE_4, DRIVE_C, WORKER_C, C_AT_4>(),
+            cut::<MACHINE_4, DRIVE_D, WORKER_D, D_AT_4>(),
+        ),
+    ));
+    let machines = g::par(g::par(s1, s2), g::par(s3, s4));
+    let tools = g::par(
+        tool_slot::<
+            TOOL_1,
+            { grant(TOOL_1, WORKER_A) },
+            { grant(TOOL_1, WORKER_B) },
+            { grant(TOOL_1, WORKER_C) },
+            { grant(TOOL_1, WORKER_D) },
+        >(),
+        g::par(
+            tool_slot::<
+                TOOL_2,
+                { grant(TOOL_2, WORKER_A) },
+                { grant(TOOL_2, WORKER_B) },
+                { grant(TOOL_2, WORKER_C) },
+                { grant(TOOL_2, WORKER_D) },
+            >(),
+            tool_slot::<
+                TOOL_3,
+                { grant(TOOL_3, WORKER_A) },
+                { grant(TOOL_3, WORKER_B) },
+                { grant(TOOL_3, WORKER_C) },
+                { grant(TOOL_3, WORKER_D) },
+            >(),
+        ),
+    );
+    let retired_machines = g::seq(machines, g::send::<DEPOT, DESK, DeskStop>());
+    let retired_drives = g::par(
+        g::par(
+            g::send::<DEPOT, DRIVE_A, DriveStop<DRIVE_A>>(),
+            g::send::<DEPOT, DRIVE_B, DriveStop<DRIVE_B>>(),
+        ),
+        g::par(
+            g::send::<DEPOT, DRIVE_C, DriveStop<DRIVE_C>>(),
+            g::send::<DEPOT, DRIVE_D, DriveStop<DRIVE_D>>(),
+        ),
+    );
+    g::seq(g::par(retired_machines, tools), retired_drives)
+}
+use crate::shell::{
+    ShellError, ShellResult,
+    imp::service::{PairedEffects, ResourceReceipt},
+};
+use hibana::g::Message;
+
+enum Tool<'r> {
+    First(Endpoint<'r, TOOL_1>),
+    Second(Endpoint<'r, TOOL_2>),
+    Third(Endpoint<'r, TOOL_3>),
+}
+
+#[hibana_runtime::scope]
+pub(super) async fn tool_cabinet(
+    mut desk: Endpoint<DESK>,
+    mut cabinet: Endpoint<CABINET>,
+) -> ShellResult<()> {
+    let [mut first, mut second, mut third] = cabinet.par()?;
+    loop {
+        let next = desk.offer().await?;
+        let worker = match next.label() {
+            A_AT_1 => {
+                next.recv::<ToolNeeded<A_AT_1>>().await?;
+                WORKER_A
+            }
+            C_AT_1 => {
+                next.recv::<ToolNeeded<C_AT_1>>().await?;
+                WORKER_C
+            }
+            D_AT_1 => {
+                next.recv::<ToolNeeded<D_AT_1>>().await?;
+                WORKER_D
+            }
+            A_AT_2 => {
+                next.recv::<ToolNeeded<A_AT_2>>().await?;
+                WORKER_A
+            }
+            B_AT_2 => {
+                next.recv::<ToolNeeded<B_AT_2>>().await?;
+                WORKER_B
+            }
+            D_AT_2 => {
+                next.recv::<ToolNeeded<D_AT_2>>().await?;
+                WORKER_D
+            }
+            A_AT_3 => {
+                next.recv::<ToolNeeded<A_AT_3>>().await?;
+                WORKER_A
+            }
+            B_AT_3 => {
+                next.recv::<ToolNeeded<B_AT_3>>().await?;
+                WORKER_B
+            }
+            C_AT_3 => {
+                next.recv::<ToolNeeded<C_AT_3>>().await?;
+                WORKER_C
+            }
+            B_AT_4 => {
+                next.recv::<ToolNeeded<B_AT_4>>().await?;
+                WORKER_B
+            }
+            C_AT_4 => {
+                next.recv::<ToolNeeded<C_AT_4>>().await?;
+                WORKER_C
+            }
+            D_AT_4 => {
+                next.recv::<ToolNeeded<D_AT_4>>().await?;
+                WORKER_D
+            }
+            DeskStop::LOGICAL_LABEL => {
+                next.recv::<DeskStop>().await?;
+                break;
+            }
+            label => {
+                return Err(ShellError::message(format!(
+                    "unexpected tool request {label}"
+                )));
+            }
+        };
+        let tool = hibana_runtime::race(
+            async { Ok::<_, ShellError>(Tool::First(first.recv::<Returned<TOOL_1>>().await?)) },
+            hibana_runtime::race(
+                async { Ok(Tool::Second(second.recv::<Returned<TOOL_2>>().await?)) },
+                async { Ok(Tool::Third(third.recv::<Returned<TOOL_3>>().await?)) },
+            ),
+        )
+        .await?;
+        match (tool, worker) {
+            (Tool::First(tool), WORKER_A) => {
+                first
+                    .send::<Grant<TOOL_1, { grant(TOOL_1, WORKER_A) }>>(tool)
+                    .await?
+            }
+            (Tool::First(tool), WORKER_B) => {
+                first
+                    .send::<Grant<TOOL_1, { grant(TOOL_1, WORKER_B) }>>(tool)
+                    .await?
+            }
+            (Tool::First(tool), WORKER_C) => {
+                first
+                    .send::<Grant<TOOL_1, { grant(TOOL_1, WORKER_C) }>>(tool)
+                    .await?
+            }
+            (Tool::First(tool), WORKER_D) => {
+                first
+                    .send::<Grant<TOOL_1, { grant(TOOL_1, WORKER_D) }>>(tool)
+                    .await?
+            }
+            (Tool::Second(tool), WORKER_A) => {
+                second
+                    .send::<Grant<TOOL_2, { grant(TOOL_2, WORKER_A) }>>(tool)
+                    .await?
+            }
+            (Tool::Second(tool), WORKER_B) => {
+                second
+                    .send::<Grant<TOOL_2, { grant(TOOL_2, WORKER_B) }>>(tool)
+                    .await?
+            }
+            (Tool::Second(tool), WORKER_C) => {
+                second
+                    .send::<Grant<TOOL_2, { grant(TOOL_2, WORKER_C) }>>(tool)
+                    .await?
+            }
+            (Tool::Second(tool), WORKER_D) => {
+                second
+                    .send::<Grant<TOOL_2, { grant(TOOL_2, WORKER_D) }>>(tool)
+                    .await?
+            }
+            (Tool::Third(tool), WORKER_A) => {
+                third
+                    .send::<Grant<TOOL_3, { grant(TOOL_3, WORKER_A) }>>(tool)
+                    .await?
+            }
+            (Tool::Third(tool), WORKER_B) => {
+                third
+                    .send::<Grant<TOOL_3, { grant(TOOL_3, WORKER_B) }>>(tool)
+                    .await?
+            }
+            (Tool::Third(tool), WORKER_C) => {
+                third
+                    .send::<Grant<TOOL_3, { grant(TOOL_3, WORKER_C) }>>(tool)
+                    .await?
+            }
+            (Tool::Third(tool), WORKER_D) => {
+                third
+                    .send::<Grant<TOOL_3, { grant(TOOL_3, WORKER_D) }>>(tool)
+                    .await?
+            }
+            _ => unreachable!(),
+        }
+    }
+    async {
+        let tool = first.recv::<Returned<TOOL_1>>().await?;
+        first.send::<Returned<TOOL_1>>(tool).await?;
+    };
+    async {
+        let tool = second.recv::<Returned<TOOL_2>>().await?;
+        second.send::<Returned<TOOL_2>>(tool).await?;
+    };
+    async {
+        let tool = third.recv::<Returned<TOOL_3>>().await?;
+        third.send::<Returned<TOOL_3>>(tool).await?;
+    };
+    Ok(())
+}
+
+/// The physical cut consumes a machine receive and a receive from a borrowed tool.
+pub(super) async fn drive<
+    'r,
+    const WORKER: u8,
+    const DRIVE: u8,
+    const PORT: u8,
+    const FIRST: u8,
+    const SECOND: u8,
+    const FIXED: u8,
+    const T1: u8,
+    const T2: u8,
+    const T3: u8,
+>(
+    mut drive: Endpoint<'r, DRIVE>,
+    mut port: Endpoint<'r, PORT>,
+    effects: &impl PairedEffects,
+) -> ShellResult<()> {
+    loop {
+        let next = drive.offer().await?;
+        let id = next.label();
+        let machine = match id {
+            n if n == FIRST => ResourceReceipt::retain(next.recv::<Run<FIRST, WORKER>>().await?),
+            n if n == SECOND => ResourceReceipt::retain(next.recv::<Run<SECOND, WORKER>>().await?),
+            n if n == FIXED => ResourceReceipt::retain(next.recv::<Run<FIXED, WORKER>>().await?),
+            n if n == DRIVE => {
+                next.recv::<DriveStop<DRIVE>>().await?;
+                return Ok(());
+            }
+            _ => return Err(ShellError::message(format!("unexpected machine cut {id}"))),
+        };
+        let arguments = machine.as_bytes().to_vec();
+        let next = port.offer().await?;
+        let part = match next.label() {
+            n if n == T1 => {
+                let mut tool = next.recv::<Grant<TOOL_1, T1>>().await?;
+                tool.send::<Run<TOOL_1, WORKER>>(&Job(&arguments)).await?;
+                let tool_request = port.recv::<Run<TOOL_1, WORKER>>().await?;
+                let result = effects.apply_pair(machine, tool_request).await?;
+                let bytes = result.to_string().into_bytes();
+                port.send::<Part<TOOL_1>>(&bytes.as_slice()).await?;
+                let part = tool.recv::<Part<TOOL_1>>().await?.to_vec();
+                port.send::<Returned<TOOL_1>>(tool).await?;
+                part
+            }
+            n if n == T2 => {
+                let mut tool = next.recv::<Grant<TOOL_2, T2>>().await?;
+                tool.send::<Run<TOOL_2, WORKER>>(&Job(&arguments)).await?;
+                let tool_request = port.recv::<Run<TOOL_2, WORKER>>().await?;
+                let result = effects.apply_pair(machine, tool_request).await?;
+                let bytes = result.to_string().into_bytes();
+                port.send::<Part<TOOL_2>>(&bytes.as_slice()).await?;
+                let part = tool.recv::<Part<TOOL_2>>().await?.to_vec();
+                port.send::<Returned<TOOL_2>>(tool).await?;
+                part
+            }
+            n if n == T3 => {
+                let mut tool = next.recv::<Grant<TOOL_3, T3>>().await?;
+                tool.send::<Run<TOOL_3, WORKER>>(&Job(&arguments)).await?;
+                let tool_request = port.recv::<Run<TOOL_3, WORKER>>().await?;
+                let result = effects.apply_pair(machine, tool_request).await?;
+                let bytes = result.to_string().into_bytes();
+                port.send::<Part<TOOL_3>>(&bytes.as_slice()).await?;
+                let part = tool.recv::<Part<TOOL_3>>().await?.to_vec();
+                port.send::<Returned<TOOL_3>>(tool).await?;
+                part
+            }
+            label => return Err(ShellError::message(format!("unexpected tool loan {label}"))),
+        };
+        match id {
+            n if n == FIRST => drive.send::<Part<FIRST>>(&part.as_slice()).await?,
+            n if n == SECOND => drive.send::<Part<SECOND>>(&part.as_slice()).await?,
+            _ => drive.send::<Part<FIXED>>(&part.as_slice()).await?,
+        }
+    }
+}

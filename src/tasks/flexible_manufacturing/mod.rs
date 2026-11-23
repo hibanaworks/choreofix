@@ -1,8 +1,9 @@
 use crate::{imp, shell};
 mod global;
+mod plant;
 use global::*;
 use hibana::{
-    Endpoint, EndpointBorrow,
+    Endpoint,
     g::Message,
     runtime::{SessionKitStorage, ids::SessionId, program::project, wire::ReceivedPayload},
 };
@@ -11,6 +12,7 @@ use hibana_wasip1_runtime::{
     choreofs::{ChoreoFsObject, ChoreoFsObjectSet},
     protocol,
 };
+use plant::*;
 use shell::{
     GUEST_MEMORY_BYTES, ShellError, ShellResult,
     global::{Exit, FileExit, Loan},
@@ -32,6 +34,9 @@ async fn worker<
     const FIRST: u8,
     const SECOND: u8,
     const FIXED: u8,
+    const END_FIRST: u8,
+    const END_SECOND: u8,
+    const END_FIXED: u8,
 >(
     (mut worker, mut worker_io, mut worker_data): (
         Endpoint<'r, WORKER>,
@@ -59,17 +64,22 @@ async fn worker<
         let request = worker.recv::<Loan<REQUEST>>().await?;
         let mut arguments = vec![0; GUEST_MEMORY_BYTES];
         let [mut first, mut second, mut fixed] = [(); 3].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+        let [mut answer_a, mut answer_b, mut answer_c] =
+            [(); 3].map(|_| vec![0; GUEST_MEMORY_BYTES]);
         let file = ChoreoFsFile::new(REQUEST_FILE, request)
             .write_as::<NeedMaterial<REQUEST>>(&mut arguments)
             .file(objects[1])?
             .write_as::<Submit<FIRST>>(&mut first)
             .close_with::<Accepted<FIRST>>()
+            .read_as::<Part<FIRST>>(&mut answer_a)
             .file(objects[2])?
             .write_as::<Submit<SECOND>>(&mut second)
             .close_with::<Accepted<SECOND>>()
+            .read_as::<Part<SECOND>>(&mut answer_b)
             .file(objects[3])?
             .write_as::<Submit<FIXED>>(&mut fixed)
-            .close_with::<Accepted<FIXED>>();
+            .close_with::<Accepted<FIXED>>()
+            .read_as::<Part<FIXED>>(&mut answer_c);
         let files = ChoreoFsFiles::new(worker).file(file)?;
         let mut memory = vec![0; GUEST_MEMORY_BYTES];
         let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -78,9 +88,9 @@ async fn worker<
         let status = exit.status() as i32;
         let (mut worker, (request, ())) = files.into_parts();
         let mut request = request.into_endpoint();
-        request.send::<OrdersClosed<FIRST>>(&status).await?;
-        request.send::<OrdersClosed<SECOND>>(&status).await?;
-        request.send::<OrdersClosed<FIXED>>(&status).await?;
+        request.send::<OrdersClosed<END_FIRST>>(&status).await?;
+        request.send::<OrdersClosed<END_SECOND>>(&status).await?;
+        request.send::<OrdersClosed<END_FIXED>>(&status).await?;
         request.send::<RequestsClosed<DATA>>(&()).await?;
         request.send::<FileExit>(&status).await?;
         worker.send::<Exit>(&status).await?;
@@ -105,26 +115,78 @@ fn record_order<const ID: u8>(
     Ok(())
 }
 
-/// The worker submits directly to its workstation. A successful close
-/// confirms that the operator received the order.
-async fn workstation_inbox<const STATION: u8, const ID: u8, const END: u8>(
-    mut station: EndpointBorrow<'_, '_, STATION>,
+/// One physical machine serves any of the three eligible worker files.
+async fn workstation<
+    'r,
+    const STATION: u8,
+    const MACHINE: u8,
+    const A: u8,
+    const B: u8,
+    const C: u8,
+    const WA: u8,
+    const WB: u8,
+    const WC: u8,
+    const EA: u8,
+    const EB: u8,
+    const EC: u8,
+>(
+    mut station: Endpoint<'r, STATION>,
 ) -> ShellResult<()> {
+    let mut machine = station.recv::<Loan<MACHINE>>().await?;
     loop {
         let next = station.offer().await?;
         match next.label() {
-            label if label == Submit::<ID>::LOGICAL_LABEL => {
-                let order = next.recv::<Submit<ID>>().await?.as_bytes().to_vec();
-                station.send::<Posted<ID>>(&WorkOrder(&order)).await?;
+            n if n == A => {
+                let order = next.recv::<Submit<A>>().await?.as_bytes().to_vec();
+                let bytes = WorkOrder::<A>::at_station(&order)
+                    .map_err(|e| ShellError::message(e.to_string()))?;
+                machine.send::<Run<A, WA>>(&Job(&bytes)).await?;
+                machine.send::<ToolNeeded<A>>(&()).await?;
+                let part = machine.recv::<Part<A>>().await?.to_vec();
+                station.send::<Posted<A>>(&WorkOrder(&order)).await?;
+                station.send::<Part<A>>(&part.as_slice()).await?;
             }
-            label if label == OrdersClosed::<ID>::LOGICAL_LABEL => {
-                let status = next.recv::<OrdersClosed<ID>>().await?;
-                station.send::<OrdersClosed<END>>(&status).await?;
+            n if n == B => {
+                let order = next.recv::<Submit<B>>().await?.as_bytes().to_vec();
+                let bytes = WorkOrder::<B>::at_station(&order)
+                    .map_err(|e| ShellError::message(e.to_string()))?;
+                machine.send::<Run<B, WB>>(&Job(&bytes)).await?;
+                machine.send::<ToolNeeded<B>>(&()).await?;
+                let part = machine.recv::<Part<B>>().await?.to_vec();
+                station.send::<Posted<B>>(&WorkOrder(&order)).await?;
+                station.send::<Part<B>>(&part.as_slice()).await?;
+            }
+            n if n == C => {
+                let order = next.recv::<Submit<C>>().await?.as_bytes().to_vec();
+                let bytes = WorkOrder::<C>::at_station(&order)
+                    .map_err(|e| ShellError::message(e.to_string()))?;
+                machine.send::<Run<C, WC>>(&Job(&bytes)).await?;
+                machine.send::<ToolNeeded<C>>(&()).await?;
+                let part = machine.recv::<Part<C>>().await?.to_vec();
+                station.send::<Posted<C>>(&WorkOrder(&order)).await?;
+                station.send::<Part<C>>(&part.as_slice()).await?;
+            }
+            n if n == EA => {
+                let status = next.recv::<OrdersClosed<EA>>().await?;
+                station.send::<OrdersClosed<EA>>(&status).await?;
+            }
+            n if n == EB => {
+                let status = next.recv::<OrdersClosed<EB>>().await?;
+                station.send::<OrdersClosed<EB>>(&status).await?;
+            }
+            n if n == EC => {
+                let status = next.recv::<OrdersClosed<EC>>().await?;
+                station.send::<OrdersClosed<EC>>(&status).await?;
+            }
+            n if n == STATION => {
+                let status = next.recv::<Shutdown<STATION>>().await?;
+                machine.send::<MachineIdle<MACHINE>>(&status).await?;
+                station.send::<Returned<MACHINE>>(machine).await?;
                 return Ok(());
             }
             label => {
                 return Err(ShellError::message(format!(
-                    "unexpected workstation order {label}"
+                    "unexpected workstation input {label}"
                 )));
             }
         }
@@ -153,6 +215,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         worker_c: WORKER_C, term_c: TERM_C, data_c: DATA_C, request_c: REQUEST_C,
         worker_d: WORKER_D, term_d: TERM_D, data_d: DATA_D, request_d: REQUEST_D,
         station_1: STATION_1, station_2: STATION_2, station_3: STATION_3, station_4: STATION_4,
+        machine_1: MACHINE_1, machine_2: MACHINE_2, machine_3: MACHINE_3, machine_4: MACHINE_4, drive_a: DRIVE_A, drive_b: DRIVE_B, drive_c: DRIVE_C, drive_d: DRIVE_D, port_a: PORT_A, port_b: PORT_B, port_c: PORT_C, port_d: PORT_D, tool_1: TOOL_1, tool_2: TOOL_2, tool_3: TOOL_3, cabinet: CABINET, desk: DESK, depot: DEPOT,
     );
     if path == "--projection" {
         println!("{projection}");
@@ -169,13 +232,18 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 "WORKER_C",
                 "WORKER_D",
             ],
-            [SUPPLY, REQUEST_A, REQUEST_B, REQUEST_C, REQUEST_D].map(|role| (session, role)),
+            [
+                SUPPLY, REQUEST_A, REQUEST_B, REQUEST_C, REQUEST_D, MACHINE_1, MACHINE_2,
+                MACHINE_3, MACHINE_4, TOOL_1, TOOL_2, TOOL_3, DRIVE_A, PORT_A, DRIVE_B, PORT_B,
+                DRIVE_C, PORT_C, DRIVE_D, PORT_D, DESK,
+            ]
+            .map(|role| (session, role)),
         );
     let (bus, simulator) = connection.split();
     let trial = async {
         bus.projected(projection);
         let capture = |event| bus.capture(event);
-        let mut slab = vec![0; 256 * 1024];
+        let mut slab = vec![0; 2 * 1024 * 1024];
         let mut storage = SessionKitStorage::uninit();
         let rv = storage.init().rendezvous(&mut slab, &bus.transport)?;
         rv.observe(&capture);
@@ -205,72 +273,269 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 rv.enter(session, &term_d)?,
                 rv.enter(session, &data_d)?,
             );
-            let mut station_1 = rv.enter(session, &station_1)?;
-            async {
-                let [port_a, port_c, port_d] = station_1.par()?;
-                async { workstation_inbox::<STATION_1, A_AT_1, { A_AT_1 + 16 }>(port_a).await };
-                async { workstation_inbox::<STATION_1, C_AT_1, { C_AT_1 + 16 }>(port_c).await };
-                async { workstation_inbox::<STATION_1, D_AT_1, { D_AT_1 + 16 }>(port_d).await };
-                Ok::<(), ShellError>(())
-            };
-            let mut station_2 = rv.enter(session, &station_2)?;
-            async {
-                let [port_a, port_b, port_d] = station_2.par()?;
-                async { workstation_inbox::<STATION_2, A_AT_2, { A_AT_2 + 16 }>(port_a).await };
-                async { workstation_inbox::<STATION_2, B_AT_2, { B_AT_2 + 16 }>(port_b).await };
-                async { workstation_inbox::<STATION_2, D_AT_2, { D_AT_2 + 16 }>(port_d).await };
-                Ok::<(), ShellError>(())
-            };
-            let mut station_3 = rv.enter(session, &station_3)?;
-            async {
-                let [port_a, port_b, port_c] = station_3.par()?;
-                async { workstation_inbox::<STATION_3, A_AT_3, { A_AT_3 + 16 }>(port_a).await };
-                async { workstation_inbox::<STATION_3, B_AT_3, { B_AT_3 + 16 }>(port_b).await };
-                async { workstation_inbox::<STATION_3, C_AT_3, { C_AT_3 + 16 }>(port_c).await };
-                Ok::<(), ShellError>(())
-            };
-            let mut station_4 = rv.enter(session, &station_4)?;
-            async {
-                let [port_b, port_c, port_d] = station_4.par()?;
-                async { workstation_inbox::<STATION_4, B_AT_4, { B_AT_4 + 16 }>(port_b).await };
-                async { workstation_inbox::<STATION_4, C_AT_4, { C_AT_4 + 16 }>(port_c).await };
-                async { workstation_inbox::<STATION_4, D_AT_4, { D_AT_4 + 16 }>(port_d).await };
-                Ok::<(), ShellError>(())
-            };
+            let station_1 = rv.enter(session, &station_1)?;
+            let station_2 = rv.enter(session, &station_2)?;
+            let station_3 = rv.enter(session, &station_3)?;
+            let station_4 = rv.enter(session, &station_4)?;
+            let drive_a = rv.enter(session, &drive_a)?;
+            let port_a = rv.enter(session, &port_a)?;
+            let drive_b = rv.enter(session, &drive_b)?;
+            let port_b = rv.enter(session, &port_b)?;
+            let drive_c = rv.enter(session, &drive_c)?;
+            let port_c = rv.enter(session, &port_c)?;
+            let drive_d = rv.enter(session, &drive_d)?;
+            let port_d = rv.enter(session, &port_d)?;
+            let desk = rv.enter(session, &desk)?;
+            let cabinet = rv.enter(session, &cabinet)?;
+            let mut depot = rv.enter(session, &depot)?;
+            let machine_1 = rv.enter(session, &machine_1)?;
+            let machine_2 = rv.enter(session, &machine_2)?;
+            let machine_3 = rv.enter(session, &machine_3)?;
+            let machine_4 = rv.enter(session, &machine_4)?;
+            let tool_1 = rv.enter(session, &tool_1)?;
+            let tool_2 = rv.enter(session, &tool_2)?;
+            let tool_3 = rv.enter(session, &tool_3)?;
             let request_a = rv.enter(session, &request_a)?;
-            async {
-                worker::<WORKER_A, TERM_A, REQUEST_A, DATA_A, A_AT_1, A_AT_2, A_AT_3>(
-                    endpoints_a,
-                    a_terminal,
-                    (bus, &wash),
-                )
-                .await
-            };
             let request_b = rv.enter(session, &request_b)?;
-            async {
-                worker::<WORKER_B, TERM_B, REQUEST_B, DATA_B, B_AT_2, B_AT_3, B_AT_4>(
-                    endpoints_b,
-                    b_terminal,
-                    (bus, &wash),
-                )
-                .await
-            };
             let request_c = rv.enter(session, &request_c)?;
+            let request_d = rv.enter(session, &request_d)?;
+            // The physical production service owns its machine and tool input ports.
+            let ((), (drive_a, port_a, drive_b, port_b, drive_c, port_c, drive_d, port_d, desk)) =
+                async {
+                    async {
+                        stockroom.send::<Loan<DRIVE_A>>(drive_a).await?;
+                        stockroom.send::<Loan<PORT_A>>(port_a).await?;
+                        stockroom.send::<Loan<DRIVE_B>>(drive_b).await?;
+                        stockroom.send::<Loan<PORT_B>>(port_b).await?;
+                        stockroom.send::<Loan<DRIVE_C>>(drive_c).await?;
+                        stockroom.send::<Loan<PORT_C>>(port_c).await?;
+                        stockroom.send::<Loan<DRIVE_D>>(drive_d).await?;
+                        stockroom.send::<Loan<PORT_D>>(port_d).await?;
+                        stockroom.send::<Loan<DESK>>(desk).await?;
+                        Ok::<(), ShellError>(())
+                    };
+                    async {
+                        let drive_a = depot.recv::<Loan<DRIVE_A>>().await?;
+                        let port_a = depot.recv::<Loan<PORT_A>>().await?;
+                        let drive_b = depot.recv::<Loan<DRIVE_B>>().await?;
+                        let port_b = depot.recv::<Loan<PORT_B>>().await?;
+                        let drive_c = depot.recv::<Loan<DRIVE_C>>().await?;
+                        let port_c = depot.recv::<Loan<PORT_C>>().await?;
+                        let drive_d = depot.recv::<Loan<DRIVE_D>>().await?;
+                        let port_d = depot.recv::<Loan<PORT_D>>().await?;
+                        let desk = depot.recv::<Loan<DESK>>().await?;
+                        Ok::<_, ShellError>((
+                            drive_a, port_a, drive_b, port_b, drive_c, port_c, drive_d, port_d,
+                            desk,
+                        ))
+                    };
+                }
+                .await?;
             async {
-                worker::<WORKER_C, TERM_C, REQUEST_C, DATA_C, C_AT_3, C_AT_4, C_AT_1>(
-                    endpoints_c,
-                    c_terminal,
-                    (bus, &wash),
-                )
+                workstation::<
+                    STATION_1,
+                    MACHINE_1,
+                    A_AT_1,
+                    C_AT_1,
+                    D_AT_1,
+                    WORKER_A,
+                    WORKER_C,
+                    WORKER_D,
+                    { A_AT_1 + 16 },
+                    { C_AT_1 + 16 },
+                    { D_AT_1 + 16 },
+                >(station_1)
                 .await
             };
-            let request_d = rv.enter(session, &request_d)?;
             async {
-                worker::<WORKER_D, TERM_D, REQUEST_D, DATA_D, D_AT_4, D_AT_1, D_AT_2>(
-                    endpoints_d,
-                    d_terminal,
-                    (bus, &wash),
-                )
+                workstation::<
+                    STATION_2,
+                    MACHINE_2,
+                    A_AT_2,
+                    B_AT_2,
+                    D_AT_2,
+                    WORKER_A,
+                    WORKER_B,
+                    WORKER_D,
+                    { A_AT_2 + 16 },
+                    { B_AT_2 + 16 },
+                    { D_AT_2 + 16 },
+                >(station_2)
+                .await
+            };
+            async {
+                workstation::<
+                    STATION_3,
+                    MACHINE_3,
+                    A_AT_3,
+                    B_AT_3,
+                    C_AT_3,
+                    WORKER_A,
+                    WORKER_B,
+                    WORKER_C,
+                    { A_AT_3 + 16 },
+                    { B_AT_3 + 16 },
+                    { C_AT_3 + 16 },
+                >(station_3)
+                .await
+            };
+            async {
+                workstation::<
+                    STATION_4,
+                    MACHINE_4,
+                    B_AT_4,
+                    C_AT_4,
+                    D_AT_4,
+                    WORKER_B,
+                    WORKER_C,
+                    WORKER_D,
+                    { B_AT_4 + 16 },
+                    { C_AT_4 + 16 },
+                    { D_AT_4 + 16 },
+                >(station_4)
+                .await
+            };
+            async {
+                plant::drive::<
+                    WORKER_A,
+                    DRIVE_A,
+                    PORT_A,
+                    A_AT_1,
+                    A_AT_2,
+                    A_AT_3,
+                    { grant(TOOL_1, WORKER_A) },
+                    { grant(TOOL_2, WORKER_A) },
+                    { grant(TOOL_3, WORKER_A) },
+                >(drive_a, port_a, &simulator)
+                .await
+            };
+            async {
+                plant::drive::<
+                    WORKER_B,
+                    DRIVE_B,
+                    PORT_B,
+                    B_AT_2,
+                    B_AT_3,
+                    B_AT_4,
+                    { grant(TOOL_1, WORKER_B) },
+                    { grant(TOOL_2, WORKER_B) },
+                    { grant(TOOL_3, WORKER_B) },
+                >(drive_b, port_b, &simulator)
+                .await
+            };
+            async {
+                plant::drive::<
+                    WORKER_C,
+                    DRIVE_C,
+                    PORT_C,
+                    C_AT_3,
+                    C_AT_4,
+                    C_AT_1,
+                    { grant(TOOL_1, WORKER_C) },
+                    { grant(TOOL_2, WORKER_C) },
+                    { grant(TOOL_3, WORKER_C) },
+                >(drive_c, port_c, &simulator)
+                .await
+            };
+            async {
+                plant::drive::<
+                    WORKER_D,
+                    DRIVE_D,
+                    PORT_D,
+                    D_AT_4,
+                    D_AT_1,
+                    D_AT_2,
+                    { grant(TOOL_1, WORKER_D) },
+                    { grant(TOOL_2, WORKER_D) },
+                    { grant(TOOL_3, WORKER_D) },
+                >(drive_d, port_d, &simulator)
+                .await
+            };
+            async { tool_cabinet(desk, cabinet).await };
+            async {
+                depot.send::<Loan<MACHINE_1>>(machine_1).await?;
+                depot.send::<Loan<MACHINE_2>>(machine_2).await?;
+                depot.send::<Loan<MACHINE_3>>(machine_3).await?;
+                depot.send::<Loan<MACHINE_4>>(machine_4).await?;
+                depot.send::<Returned<TOOL_1>>(tool_1).await?;
+                depot.send::<Returned<TOOL_2>>(tool_2).await?;
+                depot.send::<Returned<TOOL_3>>(tool_3).await?;
+                depot.recv::<MachineIdle<MACHINE_1>>().await?;
+                let _machine_1 = depot.recv::<Returned<MACHINE_1>>().await?;
+                depot.recv::<MachineIdle<MACHINE_2>>().await?;
+                let _machine_2 = depot.recv::<Returned<MACHINE_2>>().await?;
+                depot.recv::<MachineIdle<MACHINE_3>>().await?;
+                let _machine_3 = depot.recv::<Returned<MACHINE_3>>().await?;
+                depot.recv::<MachineIdle<MACHINE_4>>().await?;
+                let _machine_4 = depot.recv::<Returned<MACHINE_4>>().await?;
+                depot.send::<DeskStop>(&0).await?;
+                let _tool_1 = depot.recv::<Returned<TOOL_1>>().await?;
+                let _tool_2 = depot.recv::<Returned<TOOL_2>>().await?;
+                let _tool_3 = depot.recv::<Returned<TOOL_3>>().await?;
+                depot.send::<DriveStop<DRIVE_A>>(&0).await?;
+                depot.send::<DriveStop<DRIVE_B>>(&0).await?;
+                depot.send::<DriveStop<DRIVE_C>>(&0).await?;
+                depot.send::<DriveStop<DRIVE_D>>(&0).await?;
+                Ok::<(), ShellError>(())
+            };
+            async {
+                worker::<
+                    WORKER_A,
+                    TERM_A,
+                    REQUEST_A,
+                    DATA_A,
+                    A_AT_1,
+                    A_AT_2,
+                    A_AT_3,
+                    { A_AT_1 + 16 },
+                    { A_AT_2 + 16 },
+                    { A_AT_3 + 16 },
+                >(endpoints_a, a_terminal, (bus, &wash))
+                .await
+            };
+            async {
+                worker::<
+                    WORKER_B,
+                    TERM_B,
+                    REQUEST_B,
+                    DATA_B,
+                    B_AT_2,
+                    B_AT_3,
+                    B_AT_4,
+                    { B_AT_2 + 16 },
+                    { B_AT_3 + 16 },
+                    { B_AT_4 + 16 },
+                >(endpoints_b, b_terminal, (bus, &wash))
+                .await
+            };
+            async {
+                worker::<
+                    WORKER_C,
+                    TERM_C,
+                    REQUEST_C,
+                    DATA_C,
+                    C_AT_3,
+                    C_AT_4,
+                    C_AT_1,
+                    { C_AT_3 + 16 },
+                    { C_AT_4 + 16 },
+                    { C_AT_1 + 16 },
+                >(endpoints_c, c_terminal, (bus, &wash))
+                .await
+            };
+            async {
+                worker::<
+                    WORKER_D,
+                    TERM_D,
+                    REQUEST_D,
+                    DATA_D,
+                    D_AT_4,
+                    D_AT_1,
+                    D_AT_2,
+                    { D_AT_4 + 16 },
+                    { D_AT_1 + 16 },
+                    { D_AT_2 + 16 },
+                >(endpoints_d, d_terminal, (bus, &wash))
                 .await
             };
             async { private_io::run(&mut private, PrivateFs::new(terminal, bus, &FILES)).await };
@@ -611,19 +876,27 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                         }
                     }
                 }
-                let [mut a, mut b, mut c, mut d] = stockroom.par()?;
                 async {
-                    let _returned = a.recv::<Returned<REQUEST_A>>().await?;
-                };
-                async {
-                    let _returned = b.recv::<Returned<REQUEST_B>>().await?;
-                };
-                async {
-                    let _returned = c.recv::<Returned<REQUEST_C>>().await?;
-                };
-                async {
-                    let _returned = d.recv::<Returned<REQUEST_D>>().await?;
-                };
+                    let [mut a, mut b, mut c, mut d] = stockroom.par()?;
+                    async {
+                        let _returned = a.recv::<Returned<REQUEST_A>>().await?;
+                    };
+                    async {
+                        let _returned = b.recv::<Returned<REQUEST_B>>().await?;
+                    };
+                    async {
+                        let _returned = c.recv::<Returned<REQUEST_C>>().await?;
+                    };
+                    async {
+                        let _returned = d.recv::<Returned<REQUEST_D>>().await?;
+                    };
+                    Ok::<(), ShellError>(())
+                }
+                .await?;
+                stockroom.send::<Shutdown<STATION_1>>(&0).await?;
+                stockroom.send::<Shutdown<STATION_2>>(&0).await?;
+                stockroom.send::<Shutdown<STATION_3>>(&0).await?;
+                stockroom.send::<Shutdown<STATION_4>>(&0).await?;
                 Ok::<(), ShellError>(())
             };
             Ok(())

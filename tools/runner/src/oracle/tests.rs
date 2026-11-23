@@ -3003,6 +3003,8 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
     let receipt = archive_build_receipt(&binary, &input, &root)?;
     let wash = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
     let cases: &[(&str, &[(&str, &str)])] = &[
+        ("four-stations-three-tools", &[]),
+        ("contested-station", &[]),
         ("no-demand", &[]),
         ("repeat-twice", &[("A", "A"), ("A", "A")]),
         ("repeat-five", &[("C", "C"); 5]),
@@ -3011,14 +3013,17 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
         ("serve-c-first", &[("BADC", "CDAB")]),
         ("serve-a-first", &[("CDAB", "ABCD")]),
     ];
+    let artifact = projection::archive(&binary, &root, "11H")?;
     for &(name, batches) in cases {
+        let concurrent = matches!(name, "four-stations-three-tools" | "contested-station");
+        let delay = if concurrent { 1.0 } else { 0.0 };
         let count: usize = batches.iter().map(|(requests, _)| requests.len()).sum();
         let dir = root.join(name);
         fs::create_dir(&dir)?;
-        let artifact = projection::archive(&binary, &dir, "11H")?;
+        fs::hard_link(root.join("projection.json"), dir.join("projection.json"))?;
         save(
             &dir.join("case.json"),
-            &json!({"task":"11H", "scope":"work_orders_and_material_supply", "batches":batches, "deliveries":count,
+            &json!({"task":"11H", "scope":"work_orders_and_material_supply", "batches":batches, "deliveries":count, "delay_scale":delay, "concurrent_submissions":concurrent,
             "build":receipt, "runtime_binary_sha256":digest(&binary)?, "compiled_projection_sha256":digest(&dir.join("projection.json"))?,
             "guest_wasm_sha256":digest(wash)?, "model_calls":0, "scored_benchmark":false}),
         )?;
@@ -3029,11 +3034,13 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
             "serve-c-first" => &[(2, 1, 2), (2, 4, 1), (2, 3, 1)],
             "serve-b-first" => &[(1, 4, 2), (1, 2, 1), (1, 3, 1)],
             "serve-a-first" => &[(0, 3, 2), (0, 2, 1), (0, 1, 1)],
+            "four-stations-three-tools" => &[(3, 4, 1), (2, 3, 1), (1, 2, 1), (0, 1, 1)],
+            "contested-station" => &[(3, 1, 1), (0, 1, 1), (1, 2, 1), (2, 3, 1)],
             _ => &[],
         };
         let events = dir.join("events.jsonl");
         let trace = Trace::create(&events)?;
-        let (world, _) = Simulator::new("11H", 0, 0.0, trace.clone(), &[])?;
+        let (world, _) = Simulator::new("11H", 0, delay, trace.clone(), &[])?;
         let (guest, runtime) = process::guest(&binary, wash, &[], &dir, trace, world.clone())?;
         let (observed, outcome) = hibana_runtime::race(async {
             async {
@@ -3044,7 +3051,7 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                     assert!(text.contains("(os error 2)") || text.contains("(os error 6)"),"{early}");
                 }
                 assert!(world.observed_events().await?.is_empty());
-                let mut expected_orders = Vec::new();
+
                 if !orders.is_empty() {
                     let (worker, station, _) = orders[0];
                     let agent = format!("WORKER_{}", char::from(b'A' + worker));
@@ -3054,34 +3061,65 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                         assert!(reply["stdout"].as_str().ok_or("wash error")?.contains("(os error 28)"), "{reply}");
                     }
                 }
-                for (index, &(worker, station, job)) in orders.iter().enumerate() {
+                let submit = async |index: usize, (worker, station, job): (u8,u8,u8)| -> Result<(Value,Value)> {
                     let agent = format!("WORKER_{}", char::from(b'A' + worker));
                     let device = format!("STATION_{station}");
                     let file = format!("/service/work_orders/station_{station}");
                     let mut arguments = json!({"job_id":format!("job_{}{job}", char::from(b'a' + worker))});
-                    if index % 2 == 0 {
+                    if index.is_multiple_of(2) {
                         arguments["station"] = json!(device);
                     }
                     let reply = guest.command(&agent, format!("echo '{arguments}' > {file}")).await?;
                     assert!(!reply["stdout"].as_str().ok_or("wash order response")?.contains("wash:"), "{reply}");
-                    expected_orders.push(json!({"worker":agent,"station":device,"arguments":arguments}));
-                }
+                    let read = guest.command(&agent, format!("cat {file}")).await?;
+                    let result = process::response(&read)?;
+                    if index < 4 {
+                        assert_eq!(result["success"], true, "{result}");
+                        assert_eq!(result["data"]["job_id"], arguments["job_id"]);
+                        assert_eq!(result["data"]["station"], device);
+                        assert_eq!(result["data"]["agent"], agent);
+                    } else {
+                        assert_eq!(result["success"], false);
+                        assert_eq!(result["data"]["status"], "material_exhausted");
+                    }
+                    Ok((json!({"worker":agent,"station":device,"arguments":arguments}),result))
+                };
+                let submitted = if concurrent {
+                    let requests: [(u8,u8,u8);4] = orders.try_into()?;
+                    let submit = &submit;
+                    let answers = async {
+                        for index in [0,1,2,3] {
+                            async move { submit(index, requests[index]).await };
+                        }
+                    }.await?;
+                    Vec::from(answers)
+                } else {
+                    let mut answers = Vec::new();
+                    for (index, request) in orders.iter().copied().enumerate() {
+                        answers.push(submit(index,request).await?);
+                    }
+                    answers
+                };
+                let (expected_orders, parts): (Vec<_>,Vec<_>) = submitted.into_iter().unzip();
                 if !expected_orders.is_empty() {
                     for _ in 0..2 {
                         let reply = guest.command("MATERIAL_HANDLER", "cat /service/work_orders".into()).await?;
                         let printed = reply["stdout"].as_str().ok_or("wash order ledger")?;
                         let start = printed.find('{').ok_or_else(|| format!("no order in {printed:?}"))?;
                         let ledger: Vec<Value> = printed[start..].lines().take_while(|line| line.starts_with('{')).map(serde_json::from_str).collect::<std::result::Result<_, _>>()?;
-                        assert_eq!(ledger, expected_orders);
+                        if concurrent {
+                            assert_eq!(ledger.len(), expected_orders.len());
+                            for order in &expected_orders { assert!(ledger.contains(order)); }
+                        } else { assert_eq!(ledger, expected_orders); }
                     }
-                    assert!(world.observed_events().await?.is_empty());
+                    assert_eq!(world.observed_events().await?.len(), parts.len());
                 }
                 for &(requests, service) in batches {
                     for worker in requests.chars() {
                         let request = guest.command(&format!("WORKER_{worker}"),r#"echo '{"material":"raw_material"}' > /service/request_material"#.into()).await?;
                         assert!(!request["stdout"].as_str().ok_or("worker output")?.contains("wash:"),"{request}");
                     }
-                    assert_eq!(world.observed_events().await?.len(), completed);
+                    assert_eq!(world.observed_events().await?.len(), parts.len() + completed);
                     // This worker order also tests reading all demands before any delivery.
                     let read_ahead = name == "serve-a-first";
                     if read_ahead {
@@ -3101,21 +3139,21 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                             let wrong = guest.command("MATERIAL_HANDLER",format!(r#"echo '{{"material":"raw_material"}}' | dd of=/service/replenish_material/worker_{other} oflag=nonblock"#)).await?;
                             let diagnostic = wrong["stdout"].as_str().ok_or("wrong worker reply")?;
                             assert!(diagnostic.contains("(os error 2)") || diagnostic.contains("(os error 6)"),"{wrong}");
-                            assert!(world.observed_events().await?.is_empty());
+                            assert_eq!(world.observed_events().await?.len(), parts.len());
                         }
                         if completed == 0 {
                             let rejected = guest.command("MATERIAL_HANDLER",format!(r#"echo '{{"material":"scrap"}}' > /service/replenish_material/worker_{worker}"#)).await?;
                             assert!(rejected["stdout"].as_str().ok_or("missing wash diagnostics")?.contains("(os error 28)"),"{rejected}");
                         }
                         let path = format!("/service/replenish_material/worker_{worker}");
-                        assert_eq!(world.observed_events().await?.len(), completed);
+                        assert_eq!(world.observed_events().await?.len(), parts.len() + completed);
                         let reply = guest.command("MATERIAL_HANDLER",format!(r#"echo '{{"material":"raw_material"}}' > {path}"#)).await?;
                         assert!(!reply["stdout"].as_str().ok_or("missing wash output")?.contains("wash:"),"{reply}");
                         completed += 1;
                         let duplicate = guest.command("MATERIAL_HANDLER",format!(r#"echo '{{"material":"raw_material"}}' | dd of={path} oflag=nonblock"#)).await?;
                         let text = duplicate["stdout"].as_str().ok_or("missing duplicate reply")?;
                         assert!(text.contains("(os error 2)") || text.contains("(os error 6)"),"{duplicate}");
-                        assert_eq!(world.observed_events().await?.len(), completed);
+                        assert_eq!(world.observed_events().await?.len(), parts.len() + completed);
                     }
                 }
                 let mut records = Vec::new();
@@ -3138,7 +3176,7 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                     async { assert_eq!(guest.command("MATERIAL_HANDLER","exit 0".into()).await?["exit_status"],0); };
                     Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
                 }.await?;
-                Ok::<_,Box<dyn std::error::Error+Send+Sync>>((records, expected_orders))
+                Ok::<_,Box<dyn std::error::Error+Send+Sync>>((records, expected_orders, parts))
             };
             async { runtime.await };
         }, hibana_runtime::host::deadline(Duration::from_secs(45))).await?;
@@ -3154,15 +3192,30 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
         let effects = outcome["score"]["events"]
             .as_array()
             .ok_or("scored deliveries")?;
-        assert_eq!(effects.len(), count);
-        let (deliveries, observed_orders) = observed;
-        for (index, (record, event)) in deliveries.iter().zip(effects).enumerate() {
+        assert_eq!(effects.len(), count + orders.len());
+        let (deliveries, observed_orders, parts) = observed;
+        let job_events: Vec<_> = effects.iter().filter(|e| e["tool"] == "do_job").collect();
+        assert_eq!(job_events.len(), parts.len());
+        for (record, result) in observed_orders.iter().zip(&parts) {
+            let event = job_events
+                .iter()
+                .find(|e| {
+                    e["agent"] == record["worker"]
+                        && e["args"]["station"] == record["station"]
+                        && e["result"] == result["data"]
+                })
+                .ok_or("shell result without matching scored job")?;
+            assert_eq!(event["result"], result["data"]);
+            assert_eq!(event["success"], result["success"]);
+        }
+        let supply_events = effects.iter().filter(|e| e["tool"] == "replenish_material");
+        for (index, (record, event)) in deliveries.iter().zip(supply_events).enumerate() {
             assert_eq!(event["agent"], "MATERIAL_HANDLER");
             assert_eq!(event["tool"], "replenish_material");
             assert_eq!(event["success"], true);
             assert_eq!(event["args"], json!({"material":"raw_material"}));
             assert_eq!(record["data"], event["result"]);
-            assert_eq!(record["data"]["receipt"], index + 1);
+            assert_eq!(record["data"]["receipt"], orders.len() + index + 1);
             assert_eq!(record["data"]["units"], 1);
         }
         let rows = journal::records(&events)?;
@@ -3202,10 +3255,11 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
         let mut used = BTreeSet::new();
         let mut matched = Vec::new();
         let mut after = 0;
-        assert_eq!(history.calls.len(), count);
+        assert_eq!(history.calls.len(), count + orders.len());
         for ((id, call), name) in history
             .calls
             .iter()
+            .filter(|(_, call)| call.tool == "replenish_material")
             .zip(batches.iter().flat_map(|(_, order)| order.chars()))
         {
             let request = history.role(&format!("REQUEST_{name}"))?;
@@ -3230,6 +3284,7 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                 "order_occurrence":order.receipt["occurrence"],"effect_id":id,"receipt":call.result.1["data"]["receipt"]}));
             after = call.ended.0;
         }
+        let mut physical_uses = Vec::new();
         let mut work_receipts = Vec::new();
         for index in 0..4u8 {
             let name = char::from(b'A' + index);
@@ -3238,25 +3293,82 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                 let station = history.role(&format!("STATION_{}", column + 1))?;
                 let id = u64::from(192 + 4 * index + column);
                 edges.extend([
-                    (request, station, 36),
+                    (request, station, id),
+                    (station, request, id),
                     (station, stockroom, id),
                     (stockroom, request, id),
                 ]);
             }
         }
-        let mut previous = 0;
-        for (&(index, column, _), record) in orders.iter().zip(&observed_orders) {
+        let mut previous = [0; 4];
+        let jobs: Vec<_> = history
+            .calls
+            .iter()
+            .filter(|(_, call)| call.tool == "do_job")
+            .collect();
+        assert_eq!(jobs.len(), orders.len());
+        for ((&(index, column, _), record), result) in
+            orders.iter().zip(&observed_orders).zip(&parts)
+        {
+            let &(effect_id, call) = jobs
+                .iter()
+                .filter(|(_, c)| {
+                    c.agent == record["worker"].as_str().unwrap()
+                        && previous[usize::from(index)] < c.emitted
+                })
+                .min_by_key(|(_, c)| c.emitted)
+                .ok_or("missing simulator call for returned part")?;
             let name = char::from(b'A' + index);
             let worker = history.role(&format!("WORKER_{name}"))?;
             let request = history.role(&format!("REQUEST_{name}"))?;
             let station = history.role(&format!("STATION_{column}"))?;
             let id = u64::from(192 + 4 * index + column - 1);
             let (_, sent) = history.take_receive(
-                (request, station, &[36]),
+                (request, station, &[id]),
                 None,
-                previous..rows.len(),
+                previous[usize::from(index)]..rows.len(),
                 &mut used,
             )?;
+            let machine = history.role(&format!("MACHINE_{column}"))?;
+            let drive = history.role(&format!("DRIVE_{name}"))?;
+            let port = history.role(&format!("PORT_{name}"))?;
+            let tools = [
+                history.role("TOOL_1")?,
+                history.role("TOOL_2")?,
+                history.role("TOOL_3")?,
+            ];
+            let tool = history
+                .frames
+                .values()
+                .find(|f| {
+                    tools.contains(&f.source)
+                        && f.target == port
+                        && (sent.received..call.emitted).contains(&f.received)
+                })
+                .ok_or("no tool receipt before cutting")?
+                .source;
+            let (_, machine_receipt) = history.take_receive(
+                (machine, drive, &[id]),
+                None,
+                sent.received..call.emitted,
+                &mut used,
+            )?;
+            let (_, tool_receipt) = history.take_receive(
+                (tool, port, &[tool]),
+                None,
+                sent.received..call.emitted,
+                &mut used,
+            )?;
+            physical_uses.push((machine, tool, call.started.1, call.ended.1));
+            edges.insert((machine, drive, id));
+            edges.extend(tools.map(|t| (t, port, t)));
+            let mut normalized = record["arguments"].clone();
+            normalized["station"] = record["station"].clone();
+            assert_eq!(machine_receipt.value()?, normalized);
+            assert_eq!(tool_receipt.value()?, normalized);
+            assert_eq!(call.arguments, &normalized);
+            assert_eq!(call.agent, record["worker"].as_str().unwrap());
+            assert_eq!(call.result.1, result);
             let (_, posted) = history.take_receive(
                 (station, stockroom, &[id]),
                 None,
@@ -3278,9 +3390,54 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
             assert_eq!(sent.value()?, record["arguments"]);
             assert_eq!(posted.bytes, sent.bytes);
             assert!(ack.bytes.is_empty());
-            work_receipts.push(json!({"order":record, "submit":sent.receipt["occurrence"], "post":posted.receipt["occurrence"], "ack":ack.receipt["occurrence"]}));
-            previous = ack.received;
+            let (_, returned) = history.take_receive(
+                (station, request, &[id]),
+                None,
+                call.result.0..rows.len(),
+                &mut used,
+            )?;
+            assert_eq!(returned.value()?, *result);
+            work_receipts.push(json!({"order":record, "effect_id":effect_id, "submit":sent.receipt["occurrence"], "post":posted.receipt["occurrence"], "ack":ack.receipt["occurrence"],"machine":machine_receipt.receipt["occurrence"],"tool":tool_receipt.receipt["occurrence"],"result":returned.receipt["occurrence"]}));
+            previous[usize::from(index)] = returned.received;
         }
+        let mut peak = 0;
+        for (machine, tool, start, _) in &physical_uses {
+            let active: Vec<_> = physical_uses
+                .iter()
+                .filter(|(_, _, s, e)| s <= start && start < e)
+                .collect();
+            assert_eq!(active.iter().filter(|(m, _, _, _)| m == machine).count(), 1);
+            assert_eq!(active.iter().filter(|(_, t, _, _)| t == tool).count(), 1);
+            peak = peak.max(active.len());
+        }
+        assert!(peak <= 3);
+        let score_peak = job_events
+            .iter()
+            .filter(|e| e["success"] == true)
+            .map(|event| {
+                let start = event["timestamp"].as_f64().expect("job start");
+                job_events
+                    .iter()
+                    .filter(|other| {
+                        other["success"] == true
+                            && other["timestamp"].as_f64().expect("job start") <= start
+                            && start < other["completed_at"].as_f64().expect("job completion")
+                    })
+                    .count()
+            })
+            .max()
+            .unwrap_or(0);
+        if concurrent {
+            assert_eq!(peak, 3, "not all three real tools overlapped in {name}");
+            assert_eq!(
+                score_peak, peak,
+                "simulator manufacturing intervals in {name}"
+            );
+        }
+        save(
+            &dir.join("resource-use.json"),
+            &json!({"workstation_tool_intervals":physical_uses,"peak":peak,"simulator_peak":score_peak}),
+        )?;
         assert_eq!(work_receipts.len(), orders.len());
         save(
             &dir.join("workstation-receipts.json"),
