@@ -366,6 +366,9 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         ["prepare_base_dish", "prepare_ingredient", "combine_dish"][recipe / CHEFS.len()]
     };
     for (case, order) in [
+        ("appetizer-alone-plate", &[4, 0, 6, 2, 3, 8, 1, 5, 7][..]),
+        ("main-alone-plate", &[1, 5, 7, 0, 4, 6, 2, 3, 8][..]),
+        ("dessert-alone-plate", &[3, 2, 8, 1, 5, 7, 4, 0, 6][..]),
         ("sauce-first", &[3, 4, 3, 2][..]),
         ("garnish-first", &[4, 5, 4, 3][..]),
         ("serve-while-cooking", &[1, 5, 0, 7][..]),
@@ -451,16 +454,25 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                             .await?;
                             answers.extend([(0, base), (7, plate)]);
                         }
-                        "main-first-plate" | "glaze-first-plate" => {
+                        case if case.ends_with("-plate") => {
+                            let finisher = order
+                                .iter()
+                                .copied()
+                                .find(|i| tool(*i) == "combine_dish")
+                                .ok_or("missing finishing request")?
+                                % CHEFS.len();
                             for (index, &recipe) in order.iter().enumerate() {
                                 if index < 2 {
-                                    write(&guest, 1, "combine_dish", "").await?;
+                                    write(&guest, finisher, "combine_dish", "").await?;
                                     let denied = guest
-                                        .command(CHEFS[1], "cat /service/combine_dish".into())
+                                        .command(
+                                            CHEFS[finisher],
+                                            "cat /service/combine_dish".into(),
+                                        )
                                         .await?;
                                     let out = denied["stdout"]
                                         .as_str()
-                                        .ok_or("missing refusal in B's shell")?;
+                                        .ok_or("missing refusal in the chef's shell")?;
                                     let start = out.find('{').ok_or("missing dish result")?;
                                     let value = serde_json::Deserializer::from_str(&out[start..])
                                         .into_iter::<Value>()
@@ -586,9 +598,12 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         assert_eq!(outcome["backend_errors"], json!([]));
         assert_eq!(
             outcome["protocol"],
-            json!({"type":"run_result","status":"complete","scope":"12M: three bases, three ingredients and main-course finish"})
+            json!({"type":"run_result","status":"complete","scope":"12M: three bases, three ingredients and three finished dishes"})
         );
-        assert_eq!(outcome["score"]["complete"], false);
+        assert_eq!(
+            outcome["score"]["complete"],
+            (6..9).all(|dish| order.contains(&dish))
+        );
         assert_eq!(outcome["score"]["violations"], json!([]));
         let evidence = Evidence::open(&events)?;
         let (audit, effect_order, tools) = evidence.audit_with("12M", |journal, audit| {
@@ -651,7 +666,7 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         assert_eq!(audit["refused_plates"], denied);
         save(
             &output.join("checked.json"),
-            &json!({"task":"12M","scope":"three bases, three ingredients and main-course finish","refused_plates":denied,"effect_order":effect_order,"tools":tools,
+            &json!({"task":"12M","scope":"appliance orders and independent dish completion","common_score_complete":outcome["score"]["complete"],"refused_plates":denied,"effect_order":effect_order,"tools":tools,
             "matched_effects":audit["domain_calls"],"matched_request_and_result_frames":audit["matched_request_and_result_frames"],"captured_records":audit["dynamic_protocol"]["captured_records"],
             "shell_results":answers,"common_score_violations":outcome["score"]["violations"],"events_sha256":evidence.events_hash,
             "scored_comparison":false,"task_qualified":false}),

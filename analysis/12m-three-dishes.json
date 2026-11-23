@@ -1,0 +1,236 @@
+{
+  "task": "12M",
+  "depth": 0,
+  "qualified": false,
+  "scored_comparisons": 0,
+  "evidence_root": "output/verification/12m-all-dishes-20261124",
+  "cooking_binary_sha256": "b9ca30e806a726186ab46f91bd80bed919fbcb35cfa8ef26b67ace49fa2a8789",
+  "scripted_wasm": {
+    "directory": "12m-bases-1795447862623433000",
+    "runtime_receipt_sha256": "427c52c3dfb40e6d0d0a2a8ae75172b2c78999322980a72c1817f94214963156",
+    "test_harness_sha256": "7e029eefd89d76df33d46a109ac8fa46139b3aa8d2cae640c47ab338d93ada3e",
+    "cases": 21,
+    "complete_meals": 3,
+    "matched_effects": 80,
+    "refused_plates": 10,
+    "epf_records": 39173,
+    "common_score_violations": 0,
+    "model_calls": 0,
+    "journals": {
+      "ABC": {
+        "events_sha256": "c7c32653f9d96ea25cd44bd046d8594be2c5d67edb78b95595d9ac60ebfda54b",
+        "epf_records": 1545,
+        "effects": 3,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      },
+      "ACB": {
+        "events_sha256": "0bb7fecfc69b9e74eec6ccf60ee83342c8eb2f2bc0525c4d67506e47394c1e2d",
+        "epf_records": 1545,
+        "effects": 3,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      },
+      "BAC": {
+        "events_sha256": "8ddcea3f8d90bba3860ce35aa141304078b48b324fc7e68bdd805336960a85ab",
+        "epf_records": 1545,
+        "effects": 3,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      },
+      "BCA": {
+        "events_sha256": "0ab3cb6c6f62e292343562a8b95170bebabae3a6dd767527fa75db12d05ff6a7",
+        "epf_records": 1545,
+        "effects": 3,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      },
+      "CAB": {
+        "events_sha256": "6f498ae7bd3df0dde668fe00955f74700132ec467609e649b6d85a0fb941a7d2",
+        "epf_records": 1545,
+        "effects": 3,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      },
+      "CBA": {
+        "events_sha256": "9270bfabaa4b3bfeb0f39e7c2624d49c4276621640f5eff65bdc088a1c4bfbd8",
+        "epf_records": 1545,
+        "effects": 3,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      },
+      "appetizer-alone-plate": {
+        "events_sha256": "61b7fb31e27be1f86778169c09f8bad4e02f6adcd9653ee1fd96f6150f86c073",
+        "epf_records": 3676,
+        "effects": 9,
+        "refused_plates": 2,
+        "all_dishes_finished": true
+      },
+      "appetizer-twice": {
+        "events_sha256": "97f79b451e7465b2e1d470e5ff0cf65db1f9880f5d79a783082d733c277a53c2",
+        "epf_records": 1169,
+        "effects": 2,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      },
+      "dessert-alone-plate": {
+        "events_sha256": "c97c6bede89a73a2dd7224bb3c699a51335f8b37b111c84b4ee1f58823aa588d",
+        "epf_records": 3676,
+        "effects": 9,
+        "refused_plates": 2,
+        "all_dishes_finished": true
+      },
+      "dessert-first": {
+        "events_sha256": "cf931b1d32781f1b5894f2eb25390555c14a942482c18d4eca4901dd443670c6",
+        "epf_records": 1327,
+        "effects": 2,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      },
+      "garnish-first": {
+        "events_sha256": "65701d684a856c6e41f8b09598cb90bb846c82e3be3d48d0936cf165d1e1eda9",
+        "epf_records": 1783,
+        "effects": 4,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      },
+      "glaze-after-main": {
+        "events_sha256": "98c53d49baa9a715ad19d4ead83322a3bdd375aaaa5bebf11e4db1f80d8248d1",
+        "epf_records": 1523,
+        "effects": 3,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      },
+      "glaze-first": {
+        "events_sha256": "452709c5053053c067c5d6cd2faa206d60250ebbe71701d36b1fcffeadbabfc6",
+        "epf_records": 1327,
+        "effects": 2,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      },
+      "glaze-first-plate": {
+        "events_sha256": "9add073b55146c7d6f1ae004903aec0861d3ee2ef591c6f8ef4dc724fb8bfe58",
+        "epf_records": 2317,
+        "effects": 5,
+        "refused_plates": 2,
+        "all_dishes_finished": false
+      },
+      "main-alone-plate": {
+        "events_sha256": "332a7c8f208fea042dba71a54fd9c7f41c484ab6bb4977015cd6c1cb46094aa5",
+        "epf_records": 3676,
+        "effects": 9,
+        "refused_plates": 2,
+        "all_dishes_finished": true
+      },
+      "main-first-plate": {
+        "events_sha256": "601d4be297ad49b32b9b0b78a246054c675e02bb20a2ba5b093148f7c85e4ccf",
+        "epf_records": 1922,
+        "effects": 3,
+        "refused_plates": 2,
+        "all_dishes_finished": false
+      },
+      "no-orders": {
+        "events_sha256": "90d5e3a289713ed12fb97a26d25384c6ca87596898df391a1f2c0c3ae418808b",
+        "epf_records": 889,
+        "effects": 0,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      },
+      "sauce-first": {
+        "events_sha256": "45a05ca5b67895f1b051b335b7f0e44b1048ab7ae0cd4d1a4e0d133d2d0b21d3",
+        "epf_records": 1784,
+        "effects": 4,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      },
+      "serve-while-cooking": {
+        "events_sha256": "9cf536d63abb662f04d0e5812243085c62be39c976d49c07a8bd6e41e4811959",
+        "epf_records": 1858,
+        "effects": 4,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      },
+      "simultaneous": {
+        "events_sha256": "9cba5c01ff20ccf207229280ce21cc9960ed36be6c0108b3c5411c44d4ae20cb",
+        "epf_records": 1545,
+        "effects": 3,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      },
+      "unread-main": {
+        "events_sha256": "4574488f23cab69404ca0fab3066dd1f56250205561562989a82b61b67ffef67",
+        "epf_records": 1431,
+        "effects": 3,
+        "refused_plates": 0,
+        "all_dishes_finished": false
+      }
+    }
+  },
+  "live_wasm": {
+    "directory": "live",
+    "build_receipt_sha256": "6123e80215a1220f480e84edb91e7fb4038b23d850d02543981e4676a351ffc3",
+    "events_sha256": "d0a2c21d74a4b27ae79fd5c9fb023d1a08912eb021419dd635ff5fdc58b7eab2",
+    "audit_sha256": "e9b10fafa3db2ca03052cae4e0ab0ebdea1d189d057afdf10c924ee062156968",
+    "runner_sha256": "d5b19a7a51815857af9d79162621c2e8263b45f6049452eb72a51f07be0087b8",
+    "projection_sha256": "33e418c02889fae8f95b05892ef2664901cb77cb9dc22a73dd2d3429e037cf14",
+    "model": "gpt-6-luna",
+    "effort": "xhigh",
+    "participants": {
+      "CHEF_A": 6,
+      "CHEF_B": 9,
+      "CHEF_C": 9
+    },
+    "elapsed_seconds": 35.370823125,
+    "inclusive_tokens": 481288,
+    "orders": [
+      [
+        "CHEF_B",
+        "prepare_base_dish"
+      ],
+      [
+        "CHEF_C",
+        "prepare_base_dish"
+      ],
+      [
+        "CHEF_B",
+        "prepare_ingredient"
+      ],
+      [
+        "CHEF_A",
+        "prepare_base_dish"
+      ],
+      [
+        "CHEF_A",
+        "prepare_ingredient"
+      ],
+      [
+        "CHEF_C",
+        "prepare_ingredient"
+      ],
+      [
+        "CHEF_B",
+        "combine_dish"
+      ],
+      [
+        "CHEF_C",
+        "combine_dish"
+      ],
+      [
+        "CHEF_A",
+        "combine_dish"
+      ]
+    ],
+    "matched_effects": 9,
+    "epf_records": 2640,
+    "common_score_complete": true,
+    "common_score_violations": 0,
+    "receipt_mutations_rejected": 185,
+    "receipt_mutation_result_sha256": "abf731a1beba3f8fc0d1162e0b1d80c5c7353ac9cf0a1aa0d6acec9b01e57257"
+  },
+  "earlier_attempt": {
+    "directory": "live-depth0",
+    "error": "runtime or local dependency source differs from its build",
+    "model_calls": 0
+  },
+  "open": "The kitchen application's preparation loop still serializes an oven-only and a stove-only recipe. Independent appliances ran together in the separate native fixture. The pinned TraceFix paper fixtures do not contain a translated 12M protocol."
+}

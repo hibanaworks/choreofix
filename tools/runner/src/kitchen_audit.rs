@@ -223,7 +223,22 @@ pub(crate) mod medium {
             |key: &str| crate::projection::named_id(&journal.projection["compiled"]["labels"], key);
         let cook = journal.role("COOKING")?;
         let rack = journal.role("RACK")?;
-        let finish = journal.role("FINISH")?;
+        let edges: BTreeSet<_> = crate::projection::contracts(&journal.projection["compiled"])?
+            .into_values()
+            .map(|edge| (u64::from(edge.source), u64::from(edge.target), edge.label))
+            .collect();
+        let receiver = |file, message| {
+            one(edges
+                .iter()
+                .filter(|&&(from, _, label)| from == file && label == message)
+                .map(|&(_, peer, _)| peer))
+        };
+        let sample_label = |from, to| {
+            one(edges
+                .iter()
+                .filter(|&&(a, b, _)| (a, b) == (from, to))
+                .map(|&(_, _, label)| label))
+        };
         let stock = label("Stock")?;
         let appliances = [
             (journal.role("OVEN")?, "OVEN", "Oven"),
@@ -316,6 +331,7 @@ pub(crate) mod medium {
             let file = journal.role(&format!("{family}_FILE_{letter}"))?;
             let data = journal.role(&format!("{family}_DATA_{letter}"))?;
             if call.tool == "combine_dish" {
+                let finish = receiver(file, label(&format!("Combine{letter}"))?)?;
                 let request = ReceivedBefore(call.emitted).check_remaining(
                     journal.edge(file, finish, label(&format!("Combine{letter}"))?),
                     &mut used,
@@ -375,94 +391,110 @@ pub(crate) mod medium {
             return Err("unused kitchen appliance loan".into());
         }
 
-        // The current 12M projection mounts B's finishing file. Its two
-        // material owners may be sampled in either order, even on a refusal.
-        let file = journal.role("COMBINE_FILE_B")?;
-        let requests = journal
-            .edge(file, finish, label("CombineB")?)
-            .collect::<Vec<_>>();
-        let data = journal.role("COMBINE_DATA_B")?;
-        let reply_label = label("DishB")?;
-        let reply_edge = || journal.edge(finish, data, reply_label);
-        if requests.len() != reply_edge().count() {
-            return Err("unpaired dish attempts".into());
-        }
         let mut refused = 0;
         let mut replies = BTreeSet::new();
-        for (&request_id, request) in requests {
-            let (&reply_id, reply) = reply_edge()
-                .filter(|(_, f)| f.sent > request.received)
-                .min_by_key(|(_, f)| f.sent)
-                .ok_or("missing dish reply")?;
-            if !replies.insert(reply_id) {
-                return Err("reused dish reply".into());
+        // Each installed finishing file has its own pair of material owners.
+        // The neutral task specifies who provides the ingredient.
+        for chef in journal.participants {
+            let letter = chef["agent"]
+                .as_str()
+                .and_then(|s| s.strip_prefix("CHEF_"))
+                .ok_or("unknown chef")?;
+            let file_name = format!("COMBINE_FILE_{letter}");
+            if journal.projection["compiled"]["roles"]
+                .get(&file_name)
+                .is_none()
+            {
+                continue;
             }
-            stored(data, file, reply_label, reply.received, &mut used)?;
-            let plate = plates.remove(&request.received);
-            let mut missing = false;
-            for (store, sample, receipt, key) in [
-                ("BASE_DATA_B", "SampleBase", "SampledBase", "base_event"),
-                (
-                    "INGREDIENT_DATA_C",
-                    "SampleGlaze",
-                    "SampledGlaze",
-                    "ingredient_event",
-                ),
-            ] {
-                let owner = journal.role(store)?;
-                let (&query_id, query) = one(journal
-                    .edge(finish, owner, label(sample)?)
-                    .filter(|(_, f)| request.received < f.sent && f.received < reply.sent))?;
-                let (&receipt_id, received) = one(journal
-                    .edge(owner, finish, label(receipt)?)
-                    .filter(|(_, f)| query.received < f.sent && f.received < reply.sent))?;
-                if !query.bytes.is_empty() || !used.insert(query_id) || !used.insert(receipt_id) {
-                    return Err("invalid material sample".into());
+            let file = journal.role(&file_name)?;
+            let message = label(&format!("Combine{letter}"))?;
+            let finish = receiver(file, message)?;
+            let requests = journal.edge(file, finish, message);
+            let data = journal.role(&format!("COMBINE_DATA_{letter}"))?;
+            let reply_label = label(&format!("Dish{letter}"))?;
+            let reply_edge = || journal.edge(finish, data, reply_label);
+            if journal.edge(file, finish, message).count() != reply_edge().count() {
+                return Err("unpaired dish attempts".into());
+            }
+            for (&request_id, request) in requests {
+                let (&reply_id, reply) = reply_edge()
+                    .filter(|(_, f)| f.sent > request.received)
+                    .min_by_key(|(_, f)| f.sent)
+                    .ok_or("missing dish reply")?;
+                if !replies.insert(reply_id) {
+                    return Err("reused dish reply".into());
                 }
-                if let Some((_, (index, actual))) = materials
-                    .range((owner, 0)..(owner, query.received))
-                    .next_back()
-                {
-                    if received.value()? != **actual
-                        || plate.is_some_and(|(c, _)| c.result.1["data"][key] != *index)
+                stored(data, file, reply_label, reply.received, &mut used)?;
+                let plate = plates.remove(&request.received);
+                let mut missing = false;
+                let producer = chef["dish"]["receives_from"]
+                    .as_str()
+                    .and_then(|s| s.strip_prefix("CHEF_"))
+                    .ok_or("missing ingredient provider")?;
+                for (owner, key) in [
+                    (journal.role(&format!("BASE_DATA_{letter}"))?, "base_event"),
+                    (
+                        journal.role(&format!("INGREDIENT_DATA_{producer}"))?,
+                        "ingredient_event",
+                    ),
+                ] {
+                    let (&query_id, query) = one(journal
+                        .edge(finish, owner, sample_label(finish, owner)?)
+                        .filter(|(_, f)| request.received < f.sent && f.received < reply.sent))?;
+                    let (&receipt_id, received) = one(journal
+                        .edge(owner, finish, sample_label(owner, finish)?)
+                        .filter(|(_, f)| query.received < f.sent && f.received < reply.sent))?;
+                    if !query.bytes.is_empty() || !used.insert(query_id) || !used.insert(receipt_id)
                     {
-                        return Err("dish used a stale or different preparation".into());
+                        return Err("invalid material sample".into());
+                    }
+                    if let Some((_, (index, actual))) = materials
+                        .range((owner, 0)..(owner, query.received))
+                        .next_back()
+                    {
+                        if received.value()? != **actual
+                            || plate.is_some_and(|(c, _)| c.result.1["data"][key] != *index)
+                        {
+                            return Err("dish used a stale or different preparation".into());
+                        }
+                    } else {
+                        missing = true;
+                        if !received.bytes.is_empty() {
+                            return Err("material reported before preparation".into());
+                        }
+                    }
+                    if plate.is_some_and(|(c, _)| c.emitted <= received.received) {
+                        return Err("dish effect preceded its material receipt".into());
+                    }
+                }
+                if let Some((_, sent)) = plate {
+                    if missing || sent != reply.sent {
+                        return Err("dish completed without both sampled materials".into());
                     }
                 } else {
-                    missing = true;
-                    if !received.bytes.is_empty() {
-                        return Err("material reported before preparation".into());
+                    let args = request.value()?;
+                    if !missing
+                        || args
+                            != json!({"dish":chef["dish"]["dish_name"],"ingredient":chef["dish"]["receives_ingredient"]})
+                        || reply.value()?
+                            != json!({"success":false,"tool_name":"combine_dish","data":{"reason":"missing_prerequisite","dish":args["dish"],"ingredient":args["ingredient"]}})
+                    {
+                        return Err("unmatched dish request or incorrect refusal".into());
                     }
-                }
-                if plate.is_some_and(|(c, _)| c.emitted <= received.received) {
-                    return Err("dish effect preceded its material receipt".into());
+                    used.extend([request_id, reply_id]);
+                    refused += 1;
                 }
             }
-            if let Some((_, sent)) = plate {
-                if missing || sent != reply.sent {
-                    return Err("dish completed without both sampled materials".into());
-                }
-            } else {
-                let args = request.value()?;
-                if !missing
-                    || args != json!({"dish":"main_course","ingredient":"glaze"})
-                    || reply.value()?
-                        != json!({"success":false,"tool_name":"combine_dish","data":{"reason":"missing_prerequisite","dish":args["dish"],"ingredient":args["ingredient"]}})
-                {
-                    return Err("unmatched dish request or incorrect refusal".into());
-                }
-                used.extend([request_id, reply_id]);
-                refused += 1;
-            }
+            used.insert(journal.exit(file, finish, 241)?);
+            used.insert(journal.exit(finish, data, 241)?);
         }
         if !plates.is_empty() {
             return Err("dish effect has no matching finish attempt".into());
         }
-        used.insert(journal.exit(file, finish, 241)?);
-        used.insert(journal.exit(finish, data, 241)?);
         journal.check_application_data(|id, _| used.contains(&id))?;
         Ok(
-            json!({"scope":"appliance loans, preparation results and B's main course", "refused_plates":refused,
+            json!({"scope":"appliance loans, preparation results and the materials used by each dish", "refused_plates":refused,
             "appliance_transfers":used_loans, "matched_request_and_result_frames":used}),
         )
     }
