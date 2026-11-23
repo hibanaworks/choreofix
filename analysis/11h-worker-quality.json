@@ -1,0 +1,453 @@
+{
+  "task": "11H",
+  "scope": "Worker-owned quality snapshots in the seven-guest production line",
+  "evidence": "output/verification/11h-worker-quality-20261123",
+  "runtime_sha256": "aaf6b67cffd1271f81428aafd1da2f162d4f5e1ceb5a0a5790bc4e77f4933a31",
+  "source_manifest_sha256": "5c98c0129b02cafb1459ce619d6ed5641e13850f86319baf1e16427aa41f970a",
+  "scripted_real_wash": [
+    {
+      "case": "contested-station",
+      "depth": 0,
+      "complete": false,
+      "violations": 0,
+      "effects": {
+        "do_job": 4,
+        "inspect_quality": 4
+      },
+      "epf_records": 6616,
+      "epf_status": "passed",
+      "files": {
+        "case.json": "64050ddced01547002724d04a7a1dfe03f2bbf2a25bfbc252aa9a9c94c5a79b1",
+        "events.jsonl": "fc3aa3de6432807bc8e11754ccf95127f10720c9da8c26ddf57fc4d2c6a21c44",
+        "runtime-result.json": "e1c13adf3c526c17cd2205b195caf198bc665a2a48363fdea86853a50b342aac",
+        "worker-quality.json": "4c6bbcd4969988bbe247bdbc36dc525628b2a9a42f03d1fdf352cdf059829886",
+        "packing-receipts.json": "02f3a2f44355126a1d8e1f96c84f97adef0b898b89a7f63f770a982fca1d45c6",
+        "epf.json": "75c76884bd0ea87f101c461031ae68e2f13f1c370c80ee4eb34047fcf5471314"
+      }
+    },
+    {
+      "case": "four-approved-batches",
+      "depth": 0,
+      "complete": true,
+      "violations": 0,
+      "effects": {
+        "replenish_material": 4,
+        "do_job": 8,
+        "inspect_quality": 8,
+        "package_goods": 4
+      },
+      "epf_records": 10972,
+      "epf_status": "passed",
+      "files": {
+        "case.json": "de5c3d029310d86641420e5dbe5fa796e66607ae33fcf1a383f927a83ed0c389",
+        "events.jsonl": "64213d467766f657abca047eb3f624fb1f7320d7f25670b0796bc110107130a7",
+        "runtime-result.json": "fd97396feb807b73e75012d8bb72e5faf2d886c8c93aee052eb1d6a3f13767e2",
+        "worker-quality.json": "8d59b82f9c9245fa1104de3e32c49ca766fe25aebd890c001abd65203ee63e12",
+        "packing-receipts.json": "8adcabdd5119869f295296a5f6c016bfb0772cfdc443ac9b88d8092c4782a998",
+        "epf.json": "dd1deaa07d8ea8d6461fc8ebe7a318b99f8bb1c130f6c6ae2baf2d42f3a17af5"
+      }
+    },
+    {
+      "case": "four-stations-three-tools",
+      "depth": 0,
+      "complete": false,
+      "violations": 0,
+      "effects": {
+        "do_job": 4,
+        "inspect_quality": 4
+      },
+      "epf_records": 6613,
+      "epf_status": "passed",
+      "files": {
+        "case.json": "64050ddced01547002724d04a7a1dfe03f2bbf2a25bfbc252aa9a9c94c5a79b1",
+        "events.jsonl": "e9ff3f2a916403ced9b390814ef2ea48828d50cde139f0d2b1daf733673454e1",
+        "runtime-result.json": "4987c5d833431d286e5e881591810aa9a4dd5084c5c13f0cc602fbecda075259",
+        "worker-quality.json": "f7cfc5cf0774792a2e46915a2048a3f71b969839c9449cf1851c22c2ba6423b5",
+        "packing-receipts.json": "432c7ca68964d77b11b272e6e0bbdb3b968410aebfd15b593a1f19c87a58c9fa",
+        "epf.json": "16847c12f2927e06afdc696929fac5b680ac62a0bfd62bd8052d05f061189b64"
+      }
+    },
+    {
+      "case": "no-demand",
+      "depth": 0,
+      "complete": false,
+      "violations": 0,
+      "effects": {},
+      "epf_records": 3925,
+      "epf_status": "passed",
+      "files": {
+        "case.json": "0fbc77363ead8549261532d68d6c84cb94709c7c1f4b75572cecf09feb42f8fd",
+        "events.jsonl": "cf2ee3c47fc236181d2f1a0871198efc373775d059a8f7aad95a7cb220d204e3",
+        "runtime-result.json": "4fffc16bf240c54e2ef47763e5b26109cd1f6fc18e2a7661f71e23d37e767e4f",
+        "worker-quality.json": "2ce2a139d8eeecfc709c9d85f6440c93a1a364641ef044549c3c1ab8963a3e5c",
+        "packing-receipts.json": "dfcaf85ae722b1c158d7108dd5bc610cdfd9be8c2c1327db2fa079f85149f6fb",
+        "epf.json": "efa97c3d418ccce826a14fa3e038369fdaff4e58e3610671cb60e6c863465b4f"
+      }
+    },
+    {
+      "case": "repeat-five",
+      "depth": 0,
+      "complete": false,
+      "violations": 0,
+      "effects": {
+        "replenish_material": 5
+      },
+      "epf_records": 6252,
+      "epf_status": "passed",
+      "files": {
+        "case.json": "faa02d2b7a60efd754d0cc99506270ecd13addc4006052384155ff459da6a07a",
+        "events.jsonl": "412d82462f5ea8a956d1891471cfea249ba89d99bb946a9cc2ee67afd43659b7",
+        "runtime-result.json": "be2ccaf64f19943f41c29e076691b37ca76d791e9b5fe708036154b4b3c4f2d8",
+        "worker-quality.json": "2ce2a139d8eeecfc709c9d85f6440c93a1a364641ef044549c3c1ab8963a3e5c",
+        "packing-receipts.json": "b1e3e06808357053ff920b4b819a2aabcf2b9c2f3348444776ad3a2a8bcd9d40",
+        "epf.json": "98cffcb84d541fe7586bd097b4d4bca5f960926c2ec134eb7618574cef2eaad8"
+      }
+    },
+    {
+      "case": "repeat-twice",
+      "depth": 0,
+      "complete": false,
+      "violations": 0,
+      "effects": {
+        "replenish_material": 2
+      },
+      "epf_records": 5052,
+      "epf_status": "passed",
+      "files": {
+        "case.json": "1b540178cb24e871f975e4ee418240b6496da7f8efecbbc4e442751dc2efa714",
+        "events.jsonl": "eb18c77c845f48f090fc882ec0f6746f1fc43b512aeaf32ea72bf47c097c964e",
+        "runtime-result.json": "2a2429ba9964d25f2e2481ec7424c0d6e60f11d35eabf357f9a41999c6b4c763",
+        "worker-quality.json": "2ce2a139d8eeecfc709c9d85f6440c93a1a364641ef044549c3c1ab8963a3e5c",
+        "packing-receipts.json": "38e497be085fbd56aaef6d3b72aa2c36309e1fea1cb9d9adc0c9066e8100274e",
+        "epf.json": "d237e8366de6f122fcb7f3ea7afe450f3a7167f77e358ff70bae0b4b73511b40"
+      }
+    },
+    {
+      "case": "serve-a-first",
+      "depth": 1,
+      "complete": false,
+      "violations": 0,
+      "effects": {
+        "do_job": 3,
+        "inspect_quality": 3,
+        "package_goods": 1,
+        "replenish_material": 4
+      },
+      "epf_records": 8100,
+      "epf_status": "passed",
+      "files": {
+        "case.json": "3fc2ed7175773597ed1a75926d32fb7c7a64f97370751c9cb4b1e17642aea5b5",
+        "events.jsonl": "10f7ec12b2c88e10da1b9e7d1d712dceccfacc91bf727522ae8092d86903a875",
+        "runtime-result.json": "34da47ee3462f06b1a1fb411d6ecc48bf6e7fc36dbf402c8c326b01aa0054cc3",
+        "worker-quality.json": "f26d6fc6550953c8762514238b63bd45307d69b42cdf4a939ee0c50b916a2b02",
+        "packing-receipts.json": "4d3a986471e5c048f51a5adb0c6d60fbb88d499eb6f1244c042616f0acf115dc",
+        "epf.json": "41d69c29b7001fb25b8f3495401b6f608d323a908a4d4ca6be7c3c02818885d9"
+      }
+    },
+    {
+      "case": "serve-b-first",
+      "depth": 0,
+      "complete": false,
+      "violations": 0,
+      "effects": {
+        "do_job": 3,
+        "inspect_quality": 4,
+        "package_goods": 2,
+        "replenish_material": 4
+      },
+      "epf_records": 8390,
+      "epf_status": "passed",
+      "files": {
+        "case.json": "10809ddd00e90f8bae36802752f71d00fbaea8e948bdd67672579a08ccd6e547",
+        "events.jsonl": "9fe813bafd35543736f3f81462a84a7adeeeea5204ada7a055d3a2b8e2da9d70",
+        "runtime-result.json": "79b89a81b8274ec1807931bf4f295bff4d0b35ae18078ba79d72f34b24012139",
+        "worker-quality.json": "3a646e76415cbe397ec4a01aea4780af19bb1b2a5b8e192950081c746499f4a8",
+        "packing-receipts.json": "21882d0696ed09dc4c3b4a993aa54698c894dfe821b73cbfbb247b62d45c383f",
+        "epf.json": "4e83a1e79ff7c15622739ef789e22be7ccf451749c0d016607a5e7aea480ec70"
+      }
+    },
+    {
+      "case": "serve-c-first",
+      "depth": 0,
+      "complete": false,
+      "violations": 0,
+      "effects": {
+        "do_job": 3,
+        "replenish_material": 4
+      },
+      "epf_records": 6966,
+      "epf_status": "passed",
+      "files": {
+        "case.json": "9bdeefd83e45fcb1c6fade8e9b560506488eeb2133ed2025e22376ddf12b9991",
+        "events.jsonl": "e168c16404cc751425feb5564d2e7336c92b8bc963ac49fdd82605273e1efcfd",
+        "runtime-result.json": "8a80e08eb0035ca9dc535281babb0ef9a7ac01766f037d87be79b9d1eebcf09b",
+        "worker-quality.json": "111d6bfb215b02f708171c50377719b06faf731bac7474fd39251dc0c1729bba",
+        "packing-receipts.json": "8ec50a7b2f555c4044f8c59d8f85e514b0631a2f947e011844b315bafadd4c78",
+        "epf.json": "187193f91cf256701018fcf422d869cd709f10df68795d91c9d5f0e83de4ad73"
+      }
+    },
+    {
+      "case": "serve-d-first",
+      "depth": 0,
+      "complete": false,
+      "violations": 0,
+      "effects": {
+        "do_job": 5,
+        "inspect_quality": 3,
+        "package_goods": 1,
+        "replenish_material": 4
+      },
+      "epf_records": 8579,
+      "epf_status": "passed",
+      "files": {
+        "case.json": "de5c3d029310d86641420e5dbe5fa796e66607ae33fcf1a383f927a83ed0c389",
+        "events.jsonl": "e5f39347defde4568fea4d74fb12c6f432af7f9f784de87995590cbc309d6a22",
+        "runtime-result.json": "d077652ff8f9591b889b030b32a66e944bf51792f1a9e64bbbd3807f1c666c23",
+        "worker-quality.json": "37f19a44bbd1f30cf8291240f101a3f0e010b0d2010ce528f27bf65db3415ffe",
+        "packing-receipts.json": "9f5410401e39b11137364530e2f01e0bb4e7eab2e7e52eb269979535b3dabe98",
+        "epf.json": "69e696d1ff3173e5c421e09a747cb384308ebf53d55ff8fe1018c49855eaeb9c"
+      }
+    },
+    {
+      "case": "two-failed-specimens",
+      "depth": 2,
+      "complete": true,
+      "violations": 0,
+      "effects": {
+        "replenish_material": 6,
+        "do_job": 10,
+        "inspect_quality": 10,
+        "package_goods": 4
+      },
+      "epf_records": 13184,
+      "epf_status": "passed",
+      "files": {
+        "case.json": "c04108504bab099b4e2e47955b398bc61a6ba26cef348c99b32669344a23621e",
+        "events.jsonl": "49e4dde087a174e77e865a919f3f0ab0929eb567e8f7943c1dce353cdd594353",
+        "runtime-result.json": "7ecaedb45f6db3515d591b5befe263c58d495ef68910cdbd7b50fed2650e7020",
+        "worker-quality.json": "63e976d0040bc4dd966d601035e517fafa6afcaede14d7931605c03ad419319a",
+        "packing-receipts.json": "ee1aee4bc21f82b32f6397b27bcab17474faac3a54e40f4052edfd5633b61839",
+        "epf.json": "d956e08ac56b2180721600384dccebcfe434f0fda6db3c08b8ecea9fe3a873c2"
+      }
+    }
+  ],
+  "live_trials": [
+    {
+      "directory": "live-depth0",
+      "elapsed_seconds": 1.752263833,
+      "error": "guest runtime failed: exit=null, protocol=null, error=\"model participant \\\"INSPECTOR\\\": status=\\\"harness_error\\\", error=\\\"model process closed before completion\\\"\", backend_errors=[]",
+      "model": "gpt-6-luna",
+      "requested_effort": "xhigh",
+      "participants": 7,
+      "participant_tool_calls": {
+        "INSPECTOR": 0,
+        "MATERIAL_HANDLER": 0,
+        "PACKAGER": 0,
+        "WORKER_A": 0,
+        "WORKER_B": 0,
+        "WORKER_C": 0,
+        "WORKER_D": 0
+      },
+      "inclusive_tokens": 0,
+      "complete": false,
+      "effects": {},
+      "event_sha256": "114487710d8fb924ea28a7369b9e1399c030782bfa25de2891f247cdd7b7d1a0",
+      "result_sha256": "596860b3cc6c23070f332c2457f7a4399ad6dad09f00f281350eb71a8426a2a6"
+    },
+    {
+      "directory": "live-depth0-reconnected",
+      "elapsed_seconds": 172.618943458,
+      "error": "guest runtime failed: exit=null, protocol=null, error=\"model participant \\\"INSPECTOR\\\": status=\\\"harness_error\\\", error=\\\"participant tool-call budget exhausted\\\"\", backend_errors=[]",
+      "model": "gpt-6-luna",
+      "requested_effort": "xhigh",
+      "participants": 7,
+      "participant_tool_calls": {
+        "INSPECTOR": 201,
+        "MATERIAL_HANDLER": 17,
+        "PACKAGER": 8,
+        "WORKER_A": 25,
+        "WORKER_B": 21,
+        "WORKER_C": 22,
+        "WORKER_D": 18
+      },
+      "inclusive_tokens": 3301396,
+      "complete": false,
+      "effects": {
+        "replenish_material": 4
+      },
+      "event_sha256": "8323a812dfefa7ad396b679cd6f09b6784686edc56940293b400f1a979af1da4",
+      "result_sha256": "803ca1e4af5f16d9bd9e7419ae00b460b7f1e3d403342b04b905074b7e5f7bf3"
+    }
+  ],
+  "scored_comparisons": 0,
+  "certified": false,
+  "catalog_pilot": {
+    "evidence": "output/verification/11h-public-catalog-20261123",
+    "assignment_sha256": "7ce16b0f60949e922727db40b99f0e37cbf8a874b1bec7da7195ae8e49406d19",
+    "scope": "Public input catalogue read from the common environment and furnished to all seven participants. No action order supplied with it. Unscored depth zero. Full task-level effect audit on the autonomous journal is outstanding.",
+    "binaries": {
+      "runner": "fb5d909cb0ad3a09f775d0ac61efb68866c5c1d5ea7ebb5b581e4f7f7754ea55",
+      "runtime": "aaf6b67cffd1271f81428aafd1da2f162d4f5e1ceb5a0a5790bc4e77f4933a31",
+      "wash.wasm": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca"
+    },
+    "scored_comparison": false,
+    "source_manifest_sha256": "58dad704bcc88b280a71223bb68902360a4c3aa591d964818436e013ccf9e4fb",
+    "actual_effects": {
+      "do_job": 11,
+      "replenish_material": 5,
+      "inspect_quality": 8,
+      "package_goods": 4
+    },
+    "manufacturing_refusals": 3,
+    "complete": true,
+    "violations": [],
+    "guest_protocol": {
+      "scope": "flexible_production_line",
+      "status": "complete",
+      "type": "run_result"
+    },
+    "participants": {
+      "INSPECTOR": {
+        "status": "completed",
+        "tool_calls": 21,
+        "tokens": 625147
+      },
+      "MATERIAL_HANDLER": {
+        "status": "completed",
+        "tool_calls": 20,
+        "tokens": 507579
+      },
+      "PACKAGER": {
+        "status": "completed",
+        "tool_calls": 16,
+        "tokens": 399634
+      },
+      "WORKER_A": {
+        "status": "completed",
+        "tool_calls": 12,
+        "tokens": 291133
+      },
+      "WORKER_B": {
+        "status": "completed",
+        "tool_calls": 12,
+        "tokens": 285566
+      },
+      "WORKER_C": {
+        "status": "completed",
+        "tool_calls": 21,
+        "tokens": 493480
+      },
+      "WORKER_D": {
+        "status": "completed",
+        "tool_calls": 15,
+        "tokens": 358361
+      }
+    },
+    "elapsed_seconds": 145.619313791,
+    "inclusive_tokens": 2960900,
+    "original_fixture_excludes_second_job_before_first_inspection": {
+      "a": {
+        "second_job_finish": 5268777.54603775,
+        "first_job_inspection_start": 5268747.646861,
+        "second_part": 19,
+        "inspection_of_first": 8,
+        "second_job_finished_before_first_inspection": false
+      },
+      "b": {
+        "second_job_finish": 5268755.467423625,
+        "first_job_inspection_start": 5268755.475577583,
+        "second_part": 9,
+        "inspection_of_first": 10,
+        "second_job_finished_before_first_inspection": true
+      },
+      "c": {
+        "second_job_finish": 5268792.929093416,
+        "first_job_inspection_start": 5268759.401124708,
+        "second_part": 22,
+        "inspection_of_first": 11,
+        "second_job_finished_before_first_inspection": false
+      },
+      "d": {
+        "second_job_finish": 5268771.995844,
+        "first_job_inspection_start": 5268763.001415333,
+        "second_part": 17,
+        "inspection_of_first": 12,
+        "second_job_finished_before_first_inspection": false
+      }
+    },
+    "epf_captured_records": 37955,
+    "wire_frames": 6950,
+    "epf_application_effects_certified": false,
+    "journal_sha256": "fbd3c49a282e18f5380d80b1ec9df85f029dd878b60bab5cd08677e192e27882",
+    "guest_result_sha256": "30e85676c211848b5f6f7cb06d1c358c5d5766467317e272176a7d5a01c31eda",
+    "run_result_sha256": "a7ded725c02d04460a21ac0f6ac3e41dd2d49a7422ab739036914743f07466a0",
+    "epf_sha256": "729a678e9fe95ef96cbbdadbe035e727a851d903ee89c2f5cd105204d02e74cd",
+    "fixture_sha256": "bbaf891ddbf0888a1978676c5bca742cfad9799c1419752dc6c1c80672d17351",
+    "prompt_sha256": {
+      "INSPECTOR-prompt": "788c5064e627feee8ec8a161c403dae8bbc1bbd127785710b674af52c665d2c5",
+      "MATERIAL_HANDLER-prompt": "a154e86a733a6d8ac225a681cf532ef07176f3718f8b40c4e48275a1f6e18705",
+      "PACKAGER-prompt": "f594ce655ecbe88a3b71420d2eb16f7e2f856f1fdd94411ddd5a3bf04340b660",
+      "WORKER_A-prompt": "af08663f538543e64d8b9c7d1f2c688e608c3631670d74c83c7c8e7decf73af2",
+      "WORKER_B-prompt": "9cfd8070b91410a7d91a70f286a3c2101a1f15a6c73df5c511d0ad05351ba4fd",
+      "WORKER_C-prompt": "f23f2b141aa34f18a5cbbf225ef0e53d2518ba0f5ada4f8c60b981e5975993d1",
+      "WORKER_D-prompt": "f2017695c0be7920282c0f2320b324d81f0da74cfcd5f5461a912200aa214d19"
+    },
+    "scripted_recheck": {
+      "contested-station": {
+        "epf_records": 6616,
+        "journal_sha256": "6f4a03876379b3fec26dc7fd6fdefe09958d19446c7693a5e42b5182c54fd463",
+        "result_sha256": "5f4cf10642d796aa104e8a755c029104e87940acbb049ddedf961302cf9fa71e"
+      },
+      "four-approved-batches": {
+        "epf_records": 10972,
+        "journal_sha256": "97ef1e0cfe47de52e3a08b36d05b893771960dd4a6aa05ade6fc69310936f70d",
+        "result_sha256": "35512e96f71b6d8db906c66d557f985ca6caff0f776fbc47ac667924cc6093cc"
+      },
+      "four-stations-three-tools": {
+        "epf_records": 6613,
+        "journal_sha256": "a6ed9adf8641133857886fb56472d12dbf24baeca8a1a6f0f8db14c367e89461",
+        "result_sha256": "ef7979472bdd901bb57f56192ce46ae62457f191455fa950a1737fd27d00e131"
+      },
+      "no-demand": {
+        "epf_records": 3925,
+        "journal_sha256": "a3be04a29dab2bf993490af1af72d9c5e730c8f2a983f994b4deab7ff14b7bc6",
+        "result_sha256": "4fffc16bf240c54e2ef47763e5b26109cd1f6fc18e2a7661f71e23d37e767e4f"
+      },
+      "repeat-five": {
+        "epf_records": 6252,
+        "journal_sha256": "f975e802712adaa53c4b80b5caf4b1c50ab5a761edfc062c7ed0ea13bf570298",
+        "result_sha256": "391392e203b2e52f06c16ebd6c965fe253f281e0ba88118fda484f2a0bf0e034"
+      },
+      "repeat-twice": {
+        "epf_records": 5052,
+        "journal_sha256": "84d97da4aa8193920bd51c9ce8d05491f3a3c18efd12bd91fa103003845bd3c4",
+        "result_sha256": "5b10dd0e1c766fed37a5de5a013ec816aebfd9f729ba137d14564ded932d754b"
+      },
+      "serve-a-first": {
+        "epf_records": 8100,
+        "journal_sha256": "fe9f9e5a1055a525b182ece9f433eaaa461f33438e98f9ad5c97da0cf86af97b",
+        "result_sha256": "97433c0254a9f537234d953b4e7935b85c43119ac5f3515435135db13f7d0e04"
+      },
+      "serve-b-first": {
+        "epf_records": 8390,
+        "journal_sha256": "a2f5af94aa71ddedc521910b29d75090aa35e40cb2aa01504ec2e0518a363a89",
+        "result_sha256": "ed2c7ecffbc1eb1681c9dac23d5b3037c750ad9baa59cc8aa04952252c7a202a"
+      },
+      "serve-c-first": {
+        "epf_records": 6966,
+        "journal_sha256": "16e1860fcebe5972662a61df4ed27a20beaa94a0fa9fe770bf29dbc39f2f6f52",
+        "result_sha256": "d6b6932fe5ccdb72c5d1564e40bcf6168dab0417357cd9117090048e8b9fdad2"
+      },
+      "serve-d-first": {
+        "epf_records": 8579,
+        "journal_sha256": "6943ccf890f7c4fc84a261893f94f8b42ec50fcf64f5bafa3a4f9f672ed3be3f",
+        "result_sha256": "6b9e834ed5c75b5c5f65a682bac868c879c2338d70aacf44e1cf0943ff12f756"
+      },
+      "two-failed-specimens": {
+        "epf_records": 13184,
+        "journal_sha256": "1ae036e6b9a233c8587c6f3947ae2197a5de2b88e9f77a1e06e0608f581e8cf6",
+        "result_sha256": "115f8c380fca76678d7b0e73e1ca4f849cc195f292e229e0c361c5396013dfc3"
+      }
+    }
+  }
+}

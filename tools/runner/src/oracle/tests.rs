@@ -3070,11 +3070,42 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
         };
         let events = dir.join("events.jsonl");
         let trace = Trace::create(&events)?;
-        let (world, _) = Simulator::new("11H", depth, delay, trace.clone(), &[])?;
+        let (world, fixture) = Simulator::new("11H", depth, delay, trace.clone(), &[])?;
+        if name == "no-demand" {
+            for participant in fixture["fixtures"].as_array().ok_or("11H participants")? {
+                let instructions = crate::prompt(Path::new("."), "11H", participant)?;
+                let data = instructions
+                    .lines()
+                    .find_map(|line| line.strip_prefix("Your task input data: "))
+                    .ok_or("participant inputs")?;
+                let data: Value = serde_json::from_str(data)?;
+                assert_eq!(
+                    data["batches"]["worker_d_batch"],
+                    json!(["job_d1", "job_d2"])
+                );
+                assert_eq!(
+                    data["job_stations"]["job_a1"],
+                    json!(["STATION_1", "STATION_2"])
+                );
+                assert_eq!(data["job_stations"].as_object().unwrap().len(), 8);
+                assert_eq!(data["batches"].as_object().unwrap().len(), 4);
+            }
+        }
         let (guest, runtime) = process::guest(&binary, wash, &[], &dir, trace, world.clone())?;
         let (observed, outcome) = hibana_runtime::race(async {
             async {
 
+                let quality = async |worker: char| -> Result<Value> {
+                    let owner = format!("WORKER_{}", worker.to_ascii_uppercase());
+                    let reply = guest.command(&owner, "cat /service/quality".into()).await?;
+                    process::response(&reply)
+                };
+                let mut opened_quality = Vec::new();
+                for worker in ['a','b','c','d'] {
+                    assert_eq!(quality(worker).await?,json!({}));
+                }
+                let forged_quality = guest.command("WORKER_A","echo forged > /service/quality".into()).await?;
+                assert!(forged_quality["stdout"].as_str().ok_or("quality is read-only")?.contains("os error"),"{forged_quality}");
                 let initial = guest.command("INSPECTOR","cat /service/parts".into()).await?;
                 assert_eq!(process::response(&initial)?, json!({}));
                 let forged = guest.command("INSPECTOR","echo forged > /service/parts".into()).await?;
@@ -3226,6 +3257,10 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                             let failed=inspect(worker,job).await?;
                             assert_eq!(failed.2["data"]["status"],"failed_inspection");
                             assert_eq!(failed.2["data"]["part"], order.1["data"]["receipt"]);
+                            let worker_result = quality(worker).await?;
+                            assert_eq!(worker_result[job]["part"],order.1["data"]["receipt"]);
+                            assert_eq!(worker_result[job]["inspection"],failed.2);
+                            opened_quality.push(json!({"worker":worker,"read":"after_failure","contents":worker_result}));
                             measurements.push(failed);
                             let again=inspect(worker,job).await?;
                             assert_eq!(again.2["data"]["status"],"rework_required");
@@ -3267,6 +3302,20 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                     }
                     assert_eq!(guest.command("INSPECTOR","exit 0".into()).await?["exit_status"],0);
                 }
+                for worker in ['a','b','c','d'] {
+                    let owner = format!("WORKER_{}",worker.to_ascii_uppercase());
+                    let mut expected = serde_json::Map::new();
+                    for part in parts.iter().filter(|part|part["success"] == true && part["data"]["agent"]==owner) {
+                        let job=part["data"]["job_id"].as_str().ok_or("part job")?;
+                        let number=&part["data"]["receipt"];
+                        let current=measurements.iter().rev().find(|(_,id,m)|id==job && m["data"]["part"]==*number && m["data"]["receipt"].is_u64());
+                        expected.insert(job.to_owned(),json!({"part":number,"inspection":current.map(|(_,_,r)|r)}));
+                    }
+                    let actual=quality(worker).await?;
+                    assert_eq!(actual,Value::Object(expected));
+                    assert_eq!(quality(worker).await?,actual);
+                    opened_quality.push(json!({"worker":worker,"read":"latest","contents":actual}));
+                }
                 for worker in ['a','c','b','d'] {
                     let batch=pack(worker).await?;
                     let current = (1..=2).map(|i|format!("job_{worker}{i}")).map(|id|{
@@ -3305,7 +3354,7 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                     async { assert_eq!(guest.command("MATERIAL_HANDLER","exit 0".into()).await?["exit_status"],0); };
                     Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
                 }.await?;
-                Ok::<_,Box<dyn std::error::Error+Send+Sync>>((records, expected_orders, parts, measurements,packages))
+                Ok::<_,Box<dyn std::error::Error+Send+Sync>>((records, expected_orders, parts, measurements,packages,opened_quality))
             };
             async { runtime.await };
         }, hibana_runtime::host::deadline(Duration::from_secs(45))).await?;
@@ -3321,7 +3370,8 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
         let effects = outcome["score"]["events"]
             .as_array()
             .ok_or("scored deliveries")?;
-        let (deliveries, observed_orders, parts, measurements, packages) = observed;
+        let (deliveries, observed_orders, parts, measurements, packages, opened_quality) = observed;
+        save(&dir.join("worker-quality.json"), &json!(opened_quality))?;
         let qc_count = measurements
             .iter()
             .chain(packages.iter())

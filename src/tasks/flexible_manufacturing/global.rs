@@ -24,19 +24,19 @@ pub(super) const STOCKROOM: u8 = 3;
 pub(super) const WORKER_A: u8 = 4;
 pub(super) const TERM_A: u8 = 5;
 pub(super) const REQUEST_A: u8 = 6;
-pub(super) const DATA_A: u8 = 7;
+pub(super) const END_REQUESTS_A: u8 = 7;
 pub(super) const WORKER_B: u8 = 8;
 pub(super) const TERM_B: u8 = 9;
 pub(super) const REQUEST_B: u8 = 10;
-pub(super) const DATA_B: u8 = 11;
+pub(super) const END_REQUESTS_B: u8 = 11;
 pub(super) const WORKER_C: u8 = 12;
 pub(super) const TERM_C: u8 = 13;
 pub(super) const REQUEST_C: u8 = 14;
-pub(super) const DATA_C: u8 = 15;
+pub(super) const END_REQUESTS_C: u8 = 15;
 pub(super) const WORKER_D: u8 = 16;
 pub(super) const TERM_D: u8 = 17;
 pub(super) const REQUEST_D: u8 = 18;
-pub(super) const DATA_D: u8 = 19;
+pub(super) const END_REQUESTS_D: u8 = 19;
 
 // A work order identifies one eligible worker/workstation pair. The four low
 // bits encode the worker and station, so parallel files have distinct selectors.
@@ -81,6 +81,24 @@ pub(super) const fn work_file(id: u8) -> ChoreoFsObject<'static> {
             readdir: None,
         },
     )
+}
+
+pub(super) const fn worker_files<const FIRST: u8, const SECOND: u8, const FIXED: u8>(
+    quality: &[u8],
+) -> [ChoreoFsObject<'_>; 5] {
+    [
+        REQUEST_FILE,
+        work_file(FIRST),
+        work_file(SECOND),
+        work_file(FIXED),
+        ChoreoFsObject::readable(
+            b"service/quality",
+            ObjectId(9),
+            FdSpec::new(9, 2),
+            quality,
+            FdBinding::read(FdReadRow::Base),
+        ),
+    ]
 }
 
 const fn writable(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
@@ -267,8 +285,8 @@ fn submissions<const REQUEST: u8, const STATION: u8, const ID: u8, const END: u8
     g::route(g::seq(submit.roll(), end), end)
 }
 
-fn orders<const WORKER: u8, const TERM: u8, const REQUEST: u8, const DATA: u8>() -> impl Projectable
-{
+fn orders<const WORKER: u8, const TERM: u8, const REQUEST: u8, const END: u8, const DRIVE: u8>()
+-> impl Projectable {
     let delivery = g::seq(
         g::send::<REQUEST, SUPPLY, NeedMaterial<REQUEST>>(),
         g::seq(
@@ -277,17 +295,19 @@ fn orders<const WORKER: u8, const TERM: u8, const REQUEST: u8, const DATA: u8>()
         ),
     );
     let end = g::seq(
-        g::send::<REQUEST, SUPPLY, RequestsClosed<DATA>>(),
+        g::send::<REQUEST, SUPPLY, RequestsClosed<END>>(),
         g::send::<SUPPLY, STOCKROOM, SupplyClosed<TERM>>(),
     );
-    let file_exit = g::send::<REQUEST, DATA, FileExit>();
+    let file_exit = g::send::<REQUEST, DRIVE, FileExit>();
+    let read_quality = g::seq(
+        g::send::<REQUEST, DRIVE, protocol::FdReadReqMsg>(),
+        g::send::<DRIVE, REQUEST, protocol::FdReadRetMsg>(),
+    );
+    let file = g::route(read_quality, file_metadata::<REQUEST, DRIVE>());
     g::par(
         g::route(g::seq(delivery.roll(), end), end),
         g::par(
-            g::route(
-                g::seq(file_metadata::<REQUEST, DATA>().roll(), file_exit),
-                file_exit,
-            ),
+            g::route(g::seq(file.roll(), file_exit), file_exit),
             g::seq(
                 private_io::<WORKER, TERM>(),
                 g::send::<WORKER, TERM, Exit>(),
@@ -349,12 +369,12 @@ fn files() -> impl Projectable {
     let file_exit = g::send::<SUPPLY, STOCKROOM, FileExit>();
     let workers = g::par(
         g::par(
-            orders::<WORKER_A, TERM_A, REQUEST_A, DATA_A>(),
-            orders::<WORKER_B, TERM_B, REQUEST_B, DATA_B>(),
+            orders::<WORKER_A, TERM_A, REQUEST_A, END_REQUESTS_A, { super::plant::DRIVE_A }>(),
+            orders::<WORKER_B, TERM_B, REQUEST_B, END_REQUESTS_B, { super::plant::DRIVE_B }>(),
         ),
         g::par(
-            orders::<WORKER_C, TERM_C, REQUEST_C, DATA_C>(),
-            orders::<WORKER_D, TERM_D, REQUEST_D, DATA_D>(),
+            orders::<WORKER_C, TERM_C, REQUEST_C, END_REQUESTS_C, { super::plant::DRIVE_C }>(),
+            orders::<WORKER_D, TERM_D, REQUEST_D, END_REQUESTS_D, { super::plant::DRIVE_D }>(),
         ),
     );
     let station_1 = g::par(

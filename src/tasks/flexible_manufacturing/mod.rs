@@ -34,7 +34,7 @@ async fn worker<
     const WORKER: u8,
     const TERM: u8,
     const REQUEST: u8,
-    const DATA: u8,
+    const END: u8,
     const FIRST: u8,
     const SECOND: u8,
     const FIXED: u8,
@@ -42,21 +42,11 @@ async fn worker<
     const END_SECOND: u8,
     const END_FIXED: u8,
 >(
-    (mut worker, mut worker_io, mut worker_data): (
-        Endpoint<'r, WORKER>,
-        Endpoint<'r, TERM>,
-        Endpoint<'r, DATA>,
-    ),
+    (mut worker, mut worker_io): (Endpoint<'r, WORKER>, Endpoint<'r, TERM>),
     worker_terminal: Terminal,
     (bus, wash): (&Bus, &[u8]),
 ) -> ShellResult<()> {
-    let objects = [
-        REQUEST_FILE,
-        work_file(FIRST),
-        work_file(SECOND),
-        work_file(FIXED),
-    ];
-    async { file_metadata::serve(&mut worker_data.borrow(&mut ()), objects).await };
+    let objects = worker_files::<FIRST, SECOND, FIXED>(b"{}");
     async {
         private_io::run(
             &mut worker_io,
@@ -83,7 +73,8 @@ async fn worker<
             .file(objects[3])?
             .write_as::<Submit<FIXED>>(&mut fixed)
             .close_with::<Accepted<FIXED>>()
-            .read_as::<Part<FIXED>>(&mut answer_c);
+            .read_as::<Part<FIXED>>(&mut answer_c)
+            .file(objects[4])?;
         let files = ChoreoFsFiles::new(worker).file(file)?;
         let mut memory = vec![0; GUEST_MEMORY_BYTES];
         let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -95,7 +86,7 @@ async fn worker<
         request.send::<OrdersClosed<END_FIRST>>(&status).await?;
         request.send::<OrdersClosed<END_SECOND>>(&status).await?;
         request.send::<OrdersClosed<END_FIXED>>(&status).await?;
-        request.send::<RequestsClosed<DATA>>(&()).await?;
+        request.send::<RequestsClosed<END>>(&()).await?;
         request.send::<FileExit>(&status).await?;
         worker.send::<Exit>(&status).await?;
         worker.send::<Returned<REQUEST>>(request).await?;
@@ -222,10 +213,10 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         packager: PACKAGER, packager_term: PACKAGER_TERM, shipping: SHIPPING, batches: BATCHES,
         inspector: INSPECTOR, inspector_term: INSPECTOR_TERM, parts: PARTS, bench: BENCH,
         handler: HANDLER, private_io: PRIVATE_IO, stockroom: STOCKROOM, supply: SUPPLY,
-        worker_a: WORKER_A, term_a: TERM_A, data_a: DATA_A, request_a: REQUEST_A,
-        worker_b: WORKER_B, term_b: TERM_B, data_b: DATA_B, request_b: REQUEST_B,
-        worker_c: WORKER_C, term_c: TERM_C, data_c: DATA_C, request_c: REQUEST_C,
-        worker_d: WORKER_D, term_d: TERM_D, data_d: DATA_D, request_d: REQUEST_D,
+        worker_a: WORKER_A, term_a: TERM_A, request_a: REQUEST_A,
+        worker_b: WORKER_B, term_b: TERM_B, request_b: REQUEST_B,
+        worker_c: WORKER_C, term_c: TERM_C, request_c: REQUEST_C,
+        worker_d: WORKER_D, term_d: TERM_D, request_d: REQUEST_D,
         station_1: STATION_1, station_2: STATION_2, station_3: STATION_3, station_4: STATION_4,
         machine_1: MACHINE_1, machine_2: MACHINE_2, machine_3: MACHINE_3, machine_4: MACHINE_4, drive_a: DRIVE_A, drive_b: DRIVE_B, drive_c: DRIVE_C, drive_d: DRIVE_D, port_a: PORT_A, port_b: PORT_B, port_c: PORT_C, port_d: PORT_D, tool_1: TOOL_1, tool_2: TOOL_2, tool_3: TOOL_3, cabinet: CABINET, desk: DESK, depot: DEPOT,
     );
@@ -284,26 +275,10 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             let mut private = rv.enter(session, &private_io)?;
             let mut stockroom = rv.enter(session, &stockroom)?;
             let supply = rv.enter(session, &supply)?;
-            let endpoints_a = (
-                rv.enter(session, &worker_a)?,
-                rv.enter(session, &term_a)?,
-                rv.enter(session, &data_a)?,
-            );
-            let endpoints_b = (
-                rv.enter(session, &worker_b)?,
-                rv.enter(session, &term_b)?,
-                rv.enter(session, &data_b)?,
-            );
-            let endpoints_c = (
-                rv.enter(session, &worker_c)?,
-                rv.enter(session, &term_c)?,
-                rv.enter(session, &data_c)?,
-            );
-            let endpoints_d = (
-                rv.enter(session, &worker_d)?,
-                rv.enter(session, &term_d)?,
-                rv.enter(session, &data_d)?,
-            );
+            let endpoints_a = (rv.enter(session, &worker_a)?, rv.enter(session, &term_a)?);
+            let endpoints_b = (rv.enter(session, &worker_b)?, rv.enter(session, &term_b)?);
+            let endpoints_c = (rv.enter(session, &worker_c)?, rv.enter(session, &term_c)?);
+            let endpoints_d = (rv.enter(session, &worker_d)?, rv.enter(session, &term_d)?);
             let station_1 = rv.enter(session, &station_1)?;
             let station_2 = rv.enter(session, &station_2)?;
             let station_3 = rv.enter(session, &station_3)?;
@@ -547,7 +522,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     WORKER_A,
                     TERM_A,
                     REQUEST_A,
-                    DATA_A,
+                    END_REQUESTS_A,
                     A_AT_1,
                     A_AT_2,
                     A_AT_3,
@@ -562,7 +537,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     WORKER_B,
                     TERM_B,
                     REQUEST_B,
-                    DATA_B,
+                    END_REQUESTS_B,
                     B_AT_2,
                     B_AT_3,
                     B_AT_4,
@@ -577,7 +552,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     WORKER_C,
                     TERM_C,
                     REQUEST_C,
-                    DATA_C,
+                    END_REQUESTS_C,
                     C_AT_3,
                     C_AT_4,
                     C_AT_1,
@@ -592,7 +567,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     WORKER_D,
                     TERM_D,
                     REQUEST_D,
-                    DATA_D,
+                    END_REQUESTS_D,
                     D_AT_4,
                     D_AT_1,
                     D_AT_2,
@@ -642,19 +617,19 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 async {
                     let [mut a, mut b, mut c, mut d, mut metadata] = supply.par()?;
                     async {
-                        a.recv::<RequestsClosed<DATA_A>>().await?;
+                        a.recv::<RequestsClosed<END_REQUESTS_A>>().await?;
                         a.send::<SupplyClosed<TERM_A>>(&()).await?;
                     };
                     async {
-                        b.recv::<RequestsClosed<DATA_B>>().await?;
+                        b.recv::<RequestsClosed<END_REQUESTS_B>>().await?;
                         b.send::<SupplyClosed<TERM_B>>(&()).await?;
                     };
                     async {
-                        c.recv::<RequestsClosed<DATA_C>>().await?;
+                        c.recv::<RequestsClosed<END_REQUESTS_C>>().await?;
                         c.send::<SupplyClosed<TERM_C>>(&()).await?;
                     };
                     async {
-                        d.recv::<RequestsClosed<DATA_D>>().await?;
+                        d.recv::<RequestsClosed<END_REQUESTS_D>>().await?;
                         d.send::<SupplyClosed<TERM_D>>(&()).await?;
                     };
                     async {

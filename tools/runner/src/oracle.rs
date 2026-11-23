@@ -202,6 +202,7 @@ impl Simulator {
                         .collect();
                     inputs.insert(key, json!(entries?));
                 } else if key == "_FORKS"
+                    || (task == "11H" && key == "_BATCHES")
                     || (task == "8H" && matches!(key.as_str(), "_SERVICES" | "_SCHEMA"))
                     || (task == "4E"
                         && matches!(key.as_str(), "_API" | "_FEATURES" | "_TEST_SUITE"))
@@ -724,7 +725,17 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
             {
                 return Err("participant lacks its declared inputs".into());
             }
-            actors.push(json!({"agent":agent,"resources":resources,"operations":operations}));
+            let mut actor = json!({"agent":agent,"resources":resources,"operations":operations});
+            if task == "11H" {
+                actor["job_stations"] = json!(
+                    metadata["job_stations"]
+                        .as_object()
+                        .ok_or("11H job catalogue")?
+                );
+                actor["batches"] =
+                    json!(inputs["_BATCHES"].as_object().ok_or("11H batch contents")?);
+            }
+            actors.push(actor);
             continue;
         }
         if task == "14H" {

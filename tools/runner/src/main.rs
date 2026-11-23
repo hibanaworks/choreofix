@@ -173,7 +173,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     if !(dining
         || coding
         || api
-        || matches!(task, "4H" | "8M" | "8H" | "11M" | "15E")
+        || matches!(task, "4H" | "8M" | "8H" | "11M" | "11H" | "15E")
         || cicd
         || cicd_pipeline
         || review
@@ -208,6 +208,9 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     } else if task == "8H" {
         json!({"participant":agent,"resources":actor["resources"],"operations":actor["operations"],
             "services":actor["services"],"schema":actor["schema"]})
+    } else if task == "11H" {
+        json!({"participant":agent,"resources":actor["resources"],
+            "job_stations":actor["job_stations"],"batches":actor["batches"]})
     } else if multi_round_discovery || cicd_pipeline || matches!(task, "4H" | "8M" | "11M" | "15E")
     {
         json!({"participant":agent,"resources":actor["resources"],"operations":actor["operations"]})
@@ -435,6 +438,18 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
         }
     } else if kitchen {
         "/service/prepare_base_dish, /service/prepare_ingredient and /service/combine_dish"
+    } else if task == "11H" {
+        match agent {
+            "WORKER_A" | "WORKER_B" | "WORKER_C" | "WORKER_D" => {
+                "/service/work_orders/station_<n> for the stations assigned to you; /service/request_material (write-only); /service/quality (read-only)"
+            }
+            "MATERIAL_HANDLER" => {
+                "/service/requests/worker_<a|b|c|d> (read-only), /service/replenish_material/worker_<a|b|c|d> (write-only), /service/work_orders and /service/deliveries (read-only)"
+            }
+            "INSPECTOR" => "/service/parts (read-only), /service/inspect_quality/worker_<a|b|c|d>",
+            "PACKAGER" => "/service/package_goods/worker_<a|b|c|d>_batch",
+            _ => return Err("unknown flexible manufacturing participant".into()),
+        }
     } else if task == "11M" {
         match agent {
             "WORKER_A" => {
@@ -690,6 +705,8 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     };
     let coordination = if task == "4H" {
         "The service names are microservice_a, microservice_b and microservice_c. A migration name is the service name with _schema appended. A dependency_pending reply names the missing prerequisite. Review and test results concern one build. A repaired build needs its own review and test. For developers, reviewer and tester, the deployment_result file reports when work on that service is finished: deploy_service with status deployed closes it; rollback_service returns it for rework. Each successful read consumes one update. DevOps can register each deployed service with its own completed schema migration."
+    } else if task == "11H" {
+        "A station file accepts the original do_job arguments and selects the named physical station. Its reply identifies the actual part. A worker's /service/quality is a snapshot of that worker's current parts and their measurements (inspection is null until measured). /service/parts lists the current specimens for the inspector. Inspection and packing files accept their original JSON arguments. Both material files use {\"material\":\"raw_material\"}. Each demand can be read once by the material handler; the deliveries file lists actual replenishments."
     } else if task == "11M" {
         "Choose your own shell commands and job order. A worker reads a manufacturing result from the same file used to request the job. The update for that job contains its actual approval or rework order. The inspector's gauge returns the material it measured and the inspection receipt. For any incoming delivery, dd if=<path> iflag=nonblock probes that file; Resource temporarily unavailable means there is no delivery ready on that file. A blocking read waits for that particular delivery. Each successful read of an incoming delivery consumes that occurrence."
     } else if large_document {
@@ -779,7 +796,9 @@ The tester reads /service/test_candidate before each test and reads the real tes
     } else {
         "Each file is a direct choreography projection. Choose shell commands and private computations freely. An unadmitted operation returns an error to the same guest, allowing correction or another operation. read_literature returns actual source material; draft_content uses that completed material; write_to_document uses your actual draft and both assigned section resources; review_own_work examines that actual contribution. The localsides drive the real section Endpoints and return the actual results. No host selects your commands or dispatches accepted files to another workflow. Read each actual response from the same operation file. Use your assigned topic, section or resource pair. Do not invent acquire/release or notification commands. The actual review outcome is terminal, including failure; finish your own work and exit after reading it."
     };
-    let response_object = if task == "11M" {
+    let response_object = if task == "11H" {
+        "Read the operation file you wrote for its actual result, except the two write-only material operations. Reopening a snapshot shows its current data."
+    } else if task == "11M" {
         "Manufacturing and dispatch each return their reply on the submitted file. All gauge replies arrive on /service/inspection_result."
     } else if cicd_pipeline {
         "Read a domain operation's actual reply from the same file you wrote. For example, after closing /service/compile_code, read /service/compile_code. The master's build-order and repair files are write-only. /service/result carries the final pipeline outcome. A successful read of the developer's /service/start or /service/workspace or the QA engineer's /service/start is a notification with empty output. Each read consumes that notification once."
@@ -793,7 +812,7 @@ The tester reads /service/test_candidate before each test and reads the real tes
         || dining
         || coding
         || api
-        || matches!(task, "4H" | "8M" | "8H" | "11M" | "15E")
+        || matches!(task, "4H" | "8M" | "8H" | "11M" | "11H" | "15E")
         || cicd
         || feature_delivery
         || staged_integration
@@ -860,7 +879,7 @@ collect their saved replies with empty shell calls ({{}}) until the response is
 no_interrupted_command. Collection also works after exit. Leaving before doing
 the work fails the run.
 "#,
-        files_heading = if large_document || matches!(task, "4H" | "8H" | "11M") {
+        files_heading = if large_document || matches!(task, "4H" | "8H" | "11M" | "11H") {
             "Your role has these service files."
         } else {
             "Your writable domain objects are"
@@ -1096,7 +1115,7 @@ async fn main() -> Result<()> {
             }
         }
         _ => return Err(concat!(
-            "usage: choreofix-experiments 1E|1M|1H|2E|2M|2H|3E|3M|3H|4E|4M|4H|5E|5M|5H|6E|6M|6H|7E|7M|7H|8E|8M|8H|9E|9M|9H|10E|10M|11E|11M|12E|13E|13M|13H|14E|14M|14H|15E|16E|16M DEPTH OUTPUT\n",
+            "usage: choreofix-experiments 1E|1M|1H|2E|2M|2H|3E|3M|3H|4E|4M|4H|5E|5M|5H|6E|6M|6H|7E|7M|7H|8E|8M|8H|9E|9M|9H|10E|10M|11E|11M|11H|12E|13E|13M|13H|14E|14M|14H|15E|16E|16M DEPTH OUTPUT\n",
             "       --audit TASK EVENTS\n",
             "       --audit-protocol EVENTS\n",
             "       --check-receipts TASK EVENTS NEW_OUTPUT\n",

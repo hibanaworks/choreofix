@@ -1,7 +1,12 @@
 //! Physical workstation and pooled tool custody for 11H.
 use super::global::*;
-use crate::shell::global::Loan;
+use crate::shell::global::{FileExit, Loan};
+use crate::shell::imp::file_data::FileData;
 use hibana::{Endpoint, g, runtime::program::Projectable};
+use hibana_wasip1_runtime::{
+    choreofs::{ChoreoFsObjectSet, ChoreoFsRequest},
+    protocol,
+};
 
 pub(super) const MACHINE_1: u8 = 24;
 pub(super) const MACHINE_2: u8 = 25;
@@ -333,6 +338,21 @@ pub(super) async fn tool_cabinet(
     Ok(())
 }
 
+fn quality_bytes(
+    specimens: &std::collections::BTreeMap<String, (u64, Option<serde_json::Value>)>,
+) -> ShellResult<Vec<u8>> {
+    let rows = specimens
+        .iter()
+        .map(|(job, (part, measurement))| {
+            (
+                job.clone(),
+                serde_json::json!({"part":part,"inspection":measurement}),
+            )
+        })
+        .collect::<serde_json::Map<_, _>>();
+    serde_json::to_vec(&rows).map_err(|err| ShellError::message(err.to_string()))
+}
+
 /// The physical cut consumes a machine receive and a receive from a borrowed tool.
 pub(super) async fn drive<
     'r,
@@ -356,10 +376,154 @@ pub(super) async fn drive<
     // replaces the specimen and its measurement together.
     let mut specimens =
         std::collections::BTreeMap::<String, (u64, Option<serde_json::Value>)>::new();
+    let descriptors = worker_files::<FIRST, SECOND, FIXED>(b"{}");
+    let mut data = descriptors.map(FileData::new);
+    let mut opened = Vec::new();
+    let mut quality_offset = 0;
     loop {
         let next = drive.offer().await?;
         let id = next.label();
         let machine = match id {
+            protocol::LABEL_WASI_PATH_OPEN => {
+                let request = next.recv::<protocol::PathOpenReqMsg>().await?;
+                let files = ChoreoFsObjectSet::new(descriptors);
+                let open = protocol::PathOpenReq::request(&request).0;
+                let path = open.path();
+                let object = files
+                    .choreofs()
+                    .resolve(path.strip_prefix(b"/").unwrap_or(path));
+                let reply = if let Some(index) = descriptors[..4]
+                    .iter()
+                    .position(|file| Some(file.object()) == object)
+                {
+                    data[index].open(request)
+                } else if open.preopen_fd() != 3 {
+                    protocol::PathOpenedRet(protocol::PathOpened::new(0, 8))
+                } else {
+                    let opened_file = files.choreofs().path_open(request);
+                    if opened_file.fd().is_some() {
+                        opened = quality_bytes(&specimens)?;
+                        quality_offset = 0;
+                    }
+                    opened_file.opened_ret()
+                };
+                drive.send::<protocol::PathOpenRetMsg>(&reply).await?;
+                continue;
+            }
+            protocol::LABEL_WASI_FD_READ => {
+                let request = next.recv::<protocol::FdReadReqMsg>().await?;
+                let files =
+                    ChoreoFsObjectSet::new([worker_files::<FIRST, SECOND, FIXED>(&opened)[4]]);
+                let (reply, offset) = files
+                    .choreofs()
+                    .fd_read(request)
+                    .read_from(quality_offset)?;
+                quality_offset = offset;
+                drive.send::<protocol::FdReadRetMsg>(&reply).await?;
+                continue;
+            }
+            protocol::LABEL_WASI_FD_WRITE_OBJECT => {
+                let request = next.recv::<protocol::FdWriteObjectReqMsg>().await?;
+                let fd = protocol::FdWriteObjectReq::request(&request).0.fd();
+                let reply = if let Some(index) = descriptors[..4]
+                    .iter()
+                    .position(|object| object.fd().fd() == fd)
+                {
+                    data[index].write(request)?
+                } else {
+                    ChoreoFsObjectSet::new(descriptors)
+                        .choreofs()
+                        .fd_write(request)
+                        .written()
+                };
+                drive.send::<protocol::FdWriteObjectRetMsg>(&reply).await?;
+                continue;
+            }
+            protocol::LABEL_WASI_FD_FDSTAT_GET => {
+                let request = next.recv::<protocol::FdFdstatGetReqMsg>().await?;
+                let reply = ChoreoFsObjectSet::new(descriptors)
+                    .choreofs()
+                    .fd_fdstat_get(request);
+                drive.send::<protocol::FdFdstatGetRetMsg>(&reply).await?;
+                continue;
+            }
+            protocol::LABEL_WASI_FD_FILESTAT_GET | protocol::LABEL_WASI_PATH_FILESTAT_GET => {
+                let latest;
+                let quality = if id == protocol::LABEL_WASI_PATH_FILESTAT_GET {
+                    latest = quality_bytes(&specimens)?;
+                    &latest
+                } else {
+                    &opened
+                };
+                let files = worker_files::<FIRST, SECOND, FIXED>(quality);
+                let material = core::array::from_fn::<_, 5, _>(|i| {
+                    if i == 4 {
+                        files[i]
+                    } else {
+                        hibana_wasip1_runtime::choreofs::ChoreoFsObject::read_write(
+                            files[i].path(),
+                            files[i].object(),
+                            files[i].fd(),
+                            &data[i].bytes,
+                            protocol::FdBinding {
+                                read: Some(protocol::FdReadRow::Base),
+                                write: Some(protocol::FdWriteRow::Object),
+                                readdir: None,
+                            },
+                        )
+                    }
+                });
+                let files = ChoreoFsObjectSet::new(material);
+                if id == protocol::LABEL_WASI_PATH_FILESTAT_GET {
+                    let request = next.recv::<protocol::PathFilestatGetReqMsg>().await?;
+                    let reply = files.choreofs().path_filestat_get(request);
+                    drive
+                        .send::<protocol::PathFilestatGetRetMsg>(&reply)
+                        .await?;
+                } else {
+                    let request = next.recv::<protocol::FdFilestatGetReqMsg>().await?;
+                    let reply = files.choreofs().fd_filestat_get(request);
+                    drive.send::<protocol::FdFilestatGetRetMsg>(&reply).await?;
+                }
+                continue;
+            }
+            protocol::LABEL_WASI_FD_PRESTAT_GET => {
+                let request = next.recv::<protocol::FdPrestatGetReqMsg>().await?;
+                let reply = protocol::FdPrestatRet(protocol::FdPrestat::new_with_errno(
+                    request.0.fd(),
+                    0,
+                    8,
+                ));
+                drive.send::<protocol::FdPrestatGetRetMsg>(&reply).await?;
+                continue;
+            }
+            protocol::LABEL_WASI_FD_PRESTAT_DIR_NAME => {
+                let request = next.recv::<protocol::FdPrestatDirNameReqMsg>().await?;
+                let reply = protocol::FdPrestatDirNameRet(protocol::FdPrestatDirNameDone::new(
+                    request.0.fd(),
+                    b"",
+                    8,
+                )?);
+                drive
+                    .send::<protocol::FdPrestatDirNameRetMsg>(&reply)
+                    .await?;
+                continue;
+            }
+            protocol::LABEL_WASI_FD_CLOSE => {
+                let request = next.recv::<protocol::FdCloseReqMsg>().await?;
+                let reply = ChoreoFsObjectSet::new(descriptors)
+                    .choreofs()
+                    .fd_close(request);
+                drive.send::<protocol::FdCloseRetMsg>(&reply).await?;
+                continue;
+            }
+            FileExit::LOGICAL_LABEL => {
+                let status = next.recv::<FileExit>().await?;
+                if status != 0 {
+                    return Err(ShellError::message(format!("worker exited with {status}")));
+                }
+                continue;
+            }
             n if n == PK => {
                 let received = next.recv::<super::packing::Pack<PK, WORKER>>().await?;
                 let goods=super::inspection::Sample::<WORKER>::JOBS.map(|job|{
