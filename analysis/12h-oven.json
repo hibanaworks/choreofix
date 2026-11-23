@@ -1,0 +1,154 @@
+{
+  "task": "12H",
+  "scope": "preparation and oven",
+  "evidence": "output/verification/12h-oven-20261124/final-wash/12h-oven-1795469558329803000",
+  "build_receipt": "output/verification/12h-oven-20261124/final-build/kitchen-build-receipt.json",
+  "source_manifest_sha256": "1ce11733248634414488c92d9ce1d1c87329f7eb514635e4eecb813e6d34b61f",
+  "harness_source_sha256": "46e2642cf78d90ecf639386e5f5120510f2f55862ef72f77bdc6adedc01ea031",
+  "runtime_binary_sha256": "0dc1749a5635abbe9db8218e4300e0bb625c87f9eead9a8f1b1c4d16343c56c1",
+  "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "harness_binary_sha256": "e3c88ad231c83c6088b537dc166e64529a768629d1a4ccac2fa9b61a47ef9afa",
+  "compiled_projection_sha256": "a64559faf6563b937028d8d549827a10b0e61f330734c661aa73c01836eabb25",
+  "failure_overrides": [
+    {
+      "agent": "CHEF_A",
+      "call_index": 0,
+      "tool": "cook_in_oven",
+      "type": "test_failure"
+    }
+  ],
+  "captured_records": 2844,
+  "common_score_complete": false,
+  "distinct_equipment_overlap_seconds": 0.06229916599999996,
+  "events_sha256": "bb2ccf577a91891ba89afe9e6157a3373b4ba93c8f9c2198905367dbc63ac6e2",
+  "failed_preparation_index": 1,
+  "matched_guest_effect_results": 11,
+  "missing_material_refusals": 3,
+  "model_calls": 0,
+  "oven_calls": 6,
+  "recovered_preparation_index": 5,
+  "task_qualified": false,
+  "violations": [],
+  "oven_orders": 9,
+  "effect_trace": [
+    {
+      "agent": "CHEF_A",
+      "tool": "prep_mise_en_place",
+      "arguments": {
+        "dish": "sauce"
+      },
+      "success": true,
+      "preparation_event": null
+    },
+    {
+      "agent": "CHEF_A",
+      "tool": "prep_mise_en_place",
+      "arguments": {
+        "dish": "appetizer"
+      },
+      "success": true,
+      "preparation_event": null
+    },
+    {
+      "agent": "CHEF_A",
+      "tool": "cook_in_oven",
+      "arguments": {
+        "item": "appetizer_base"
+      },
+      "success": false,
+      "preparation_event": 1
+    },
+    {
+      "agent": "CHEF_C",
+      "tool": "prep_mise_en_place",
+      "arguments": {
+        "dish": "dessert"
+      },
+      "success": true,
+      "preparation_event": null
+    },
+    {
+      "agent": "CHEF_A",
+      "tool": "cook_in_oven",
+      "arguments": {
+        "item": "sauce"
+      },
+      "success": true,
+      "preparation_event": 0
+    },
+    {
+      "agent": "CHEF_A",
+      "tool": "prep_mise_en_place",
+      "arguments": {
+        "dish": "appetizer"
+      },
+      "success": true,
+      "preparation_event": null
+    },
+    {
+      "agent": "CHEF_B",
+      "tool": "prep_mise_en_place",
+      "arguments": {
+        "dish": "main_course"
+      },
+      "success": true,
+      "preparation_event": null
+    },
+    {
+      "agent": "CHEF_C",
+      "tool": "cook_in_oven",
+      "arguments": {
+        "item": "dessert"
+      },
+      "success": true,
+      "preparation_event": 3
+    },
+    {
+      "agent": "CHEF_B",
+      "tool": "cook_in_oven",
+      "arguments": {
+        "item": "main_course"
+      },
+      "success": true,
+      "preparation_event": 6
+    },
+    {
+      "agent": "CHEF_A",
+      "tool": "cook_in_oven",
+      "arguments": {
+        "item": "appetizer"
+      },
+      "success": true,
+      "preparation_event": 5
+    },
+    {
+      "agent": "CHEF_A",
+      "tool": "cook_in_oven",
+      "arguments": {
+        "item": "appetizer_base"
+      },
+      "success": true,
+      "preparation_event": 5
+    }
+  ],
+  "same_executable_regressions": {
+    "12H_preparation_orders": [
+      "012",
+      "021",
+      "102",
+      "120",
+      "201",
+      "210"
+    ],
+    "12H_preparation_effects": 36,
+    "12E": [
+      "case0"
+    ],
+    "12M": [
+      "oven-to-pair",
+      "stove-to-pair"
+    ]
+  },
+  "scored_runs": 0,
+  "remaining": "Stovetop use, ingredient preparation and delivery, plating, and a complete live-agent run. This test does not compare 12H against TraceFix."
+}
