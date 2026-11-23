@@ -1,4 +1,5 @@
 //! 10M: overlapping affine build inputs, actual tests and data-bound rebuilding.
+pub mod four_builders;
 pub mod global;
 pub(crate) mod imp;
 pub mod localside;

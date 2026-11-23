@@ -289,6 +289,7 @@ impl Simulator {
                 | "7M"
                 | "10E"
                 | "10M"
+                | "10H"
                 | "11E"
                 | "13E"
                 | "13M"
@@ -810,7 +811,7 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
                         .collect::<Vec<_>>()
                 )
             }
-        } else if matches!(task, "10E" | "10M") {
+        } else if matches!(task, "10E" | "10M" | "10H") {
             if agent == "INTEGRATOR" {
                 let modules = step("_LINK_STEPS", "modules")?;
                 let names = modules
@@ -825,6 +826,11 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
                 json!(inputs["_BUILD_TEST_STEPS"].as_array().ok_or("build test inputs")?
                     .iter().filter(|step| step["agent_id"] == *agent)
                     .map(|step| json!({"tool":"run_build_tests","arguments":{"module_name":step["module"]}}))
+                    .collect::<Vec<_>>())
+            } else if agent == "VALIDATOR" {
+                json!(inputs["_VALIDATE_STEPS"].as_array().ok_or("build validation inputs")?
+                    .iter().filter(|step| step["agent_id"] == *agent)
+                    .map(|step| json!({"tool":"validate_artifact","arguments":{"artifact":step["artifact"]}}))
                     .collect::<Vec<_>>())
             } else {
                 json!([{"tool":"compile_module","arguments":{"module_name":step("_COMPILE_STEPS", "module")?}}])
@@ -1242,7 +1248,7 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
         } else {
             json!([])
         };
-        let resources = if matches!(task, "10E" | "10M")
+        let resources = if matches!(task, "10E" | "10M" | "10H")
             || matches!(
                 task,
                 "3E" | "4M"

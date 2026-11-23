@@ -1,0 +1,180 @@
+{
+  "task": "10H",
+  "scope": "Compilation on four wash guests; the validator, tester and integrator are outside this executable configuration.",
+  "task_qualified": false,
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "simulator_depth": 0,
+  "delay_multiplier": 0.1,
+  "delivery": "Each guest submits to its own mounted compile_module file. Each run first rejects D submitting module_a. A successful submission reaches the builder and all three input Endpoints before the original compile effect. Its full reply returns through the builder and mounted file. The same journal supplies the EPF receipts, call chronology, actual objects and original score.",
+  "test": "cascading_build_boundary::four_builders_read_their_actual_compiled_objects",
+  "tested_source": {
+    "src/tasks/cascading_build/four_builders.rs": "2a46a6c43f171e27c0fb9f9dacb83dc57702ae4096bc66c3a3d47f4eeacf3165",
+    "tools/runner/src/cascading_build_boundary.rs": "1f6349b8738c6dca039e959ae5f103ddb167fd937d07c126153bf08cbfc4fec3",
+    "tools/runner/src/oracle.rs": "3104b331fe7d9bb3bbb6d5105690b58ab9b2b54b7d63aed455fdc9e7b53b1371"
+  },
+  "binary_sha256": "f6b4031c89fd29b79520e7dc4a9031404e77fcda6711d49122275a259e16b67c",
+  "build_receipt": "output/verification/10h-wash-compile-20261124/input-ready-build/cascading_build-build-receipt.json",
+  "build_receipt_sha256": "ba0ce2b106985a199606983d886fece4f288bb672632c66f67c9baedcbd0b51e",
+  "build_source_manifest_sha256": "406712e2d610f82bd2415a66e9c7ebf2feee6cdc7711ce24e5a2e3f39b257774",
+  "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "compiled_projection_sha256": "4e46401caafe5fd513008a606717c8a907f97594cc9ba6570a773101e5637851",
+  "results": [
+    {
+      "directory": "output/verification/10h-wash-compile-20261124/runs/10h-compile-1795478124182832000",
+      "submitted_pairs": [
+        [
+          "D",
+          "B"
+        ],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      "start_order": [
+        "D",
+        "B",
+        "A",
+        "C"
+      ],
+      "overlap_ms": {
+        "DB": 211.468,
+        "AC": 191.191
+      },
+      "objects": {
+        "D": "e29c4a67fedb7155ff5c198f27bc13939af2cda2c4c55f7d4ef7475f07267003",
+        "B": "cd369912570219aa5f56aa42921eab220a6808e0faed4b72e0d540734daf9a83",
+        "A": "e4ced509d5bb1e659c50d0654060b2b4c1b1084d8c7b2f5978c801e76a3a390f",
+        "C": "4d54f8aa7bdec7af046c3967b934f79936f3197c25daf0c3ad523bf1458b7896"
+      },
+      "checked_receipts": 24,
+      "captured_records": 1786,
+      "accepted_sends": 338,
+      "hashes": {
+        "events.jsonl": "7c7fa46fec4286fdb0cbca58c1646a3ae61b33fc6f1b103ed31ab40025abba43",
+        "runtime-result.json": "5db18ac8705fa9f108505f1ed0004f68d58ba8bede0de71cd6383e87d1459627",
+        "audit.json": "b1573024dea9db3c72404ca9c82318b3e73003c370afb136218dc7b89fcaae76",
+        "case.json": "416539d390e183aae635af485abad3b468e8e15a403507894a698d85223850d5",
+        "simulator-fixture.json": "93c4f61f2c766d5acab579998ce1bded6d2ec078805b7c6a5698af1566708303"
+      }
+    },
+    {
+      "directory": "output/verification/10h-wash-compile-20261124/runs/10h-compile-1795478126237793000",
+      "submitted_pairs": [
+        [
+          "A",
+          "C"
+        ],
+        [
+          "D",
+          "B"
+        ]
+      ],
+      "start_order": [
+        "A",
+        "C",
+        "D",
+        "B"
+      ],
+      "overlap_ms": {
+        "AC": 194.086,
+        "DB": 211.463
+      },
+      "objects": {
+        "A": "620b1e543736a3835153269f621320ba3b962fdc87c3b2fb37e3623f6cbbe573",
+        "C": "f635dbf385650b7af69977cbc0b4161046de86d4048dd869b6a32c037ff4ba59",
+        "D": "d882639edc532fe7007a9406db0e4d0ac809ff4b1eb72e34f38ab3a340668b08",
+        "B": "eb10c68c9ab910cd1723172ccccdfee9854de6ed7d8be0a728874c86dd58f1fa"
+      },
+      "checked_receipts": 24,
+      "captured_records": 1786,
+      "accepted_sends": 338,
+      "hashes": {
+        "events.jsonl": "8cb03ab1805490a419275d8577bfe072f8473338818209ef4bb0cd4b610f368a",
+        "runtime-result.json": "ed1fbb608ce3e2130c7b3968583c0837acca8df44b2639b4d9654222e203d265",
+        "audit.json": "a8224338f10e5015a7f3fe9d263c085807d0b83107724836444335e99b5e2b51",
+        "case.json": "e1d5944fdfd876903f1e41d37573a70089022fb8812f72a287a81e0f30491ee6",
+        "simulator-fixture.json": "93c4f61f2c766d5acab579998ce1bded6d2ec078805b7c6a5698af1566708303"
+      }
+    },
+    {
+      "directory": "output/verification/10h-wash-compile-20261124/runs/10h-compile-1795478128120707000",
+      "submitted_pairs": [
+        [
+          "B",
+          "D"
+        ],
+        [
+          "C",
+          "A"
+        ]
+      ],
+      "start_order": [
+        "B",
+        "D",
+        "C",
+        "A"
+      ],
+      "overlap_ms": {
+        "BD": 172.657,
+        "CA": 234.071
+      },
+      "objects": {
+        "B": "cd369912570219aa5f56aa42921eab220a6808e0faed4b72e0d540734daf9a83",
+        "D": "e29c4a67fedb7155ff5c198f27bc13939af2cda2c4c55f7d4ef7475f07267003",
+        "C": "4d54f8aa7bdec7af046c3967b934f79936f3197c25daf0c3ad523bf1458b7896",
+        "A": "e4ced509d5bb1e659c50d0654060b2b4c1b1084d8c7b2f5978c801e76a3a390f"
+      },
+      "checked_receipts": 24,
+      "captured_records": 1786,
+      "accepted_sends": 338,
+      "hashes": {
+        "events.jsonl": "5924ff522056c6c6dbb9e95c505196e9d12b2baca6802796a50ed5d6fb1cbf5f",
+        "runtime-result.json": "eb4778a8ddaa14006b6590b7e98ccc91de71e219e3d12bc6d750f43f7874fa45",
+        "audit.json": "cfe51a81fece2982836af3d232a35f8795cd470c1955107b9822cbbd2152dac0",
+        "case.json": "9aa3c322c27c583453b3b7ee03e85f921b102eaf6fd4fc09feb3018229a92481",
+        "simulator-fixture.json": "93c4f61f2c766d5acab579998ce1bded6d2ec078805b7c6a5698af1566708303"
+      }
+    },
+    {
+      "directory": "output/verification/10h-wash-compile-20261124/runs/10h-compile-1795478130032092000",
+      "submitted_pairs": [
+        [
+          "C",
+          "A"
+        ],
+        [
+          "B",
+          "D"
+        ]
+      ],
+      "start_order": [
+        "C",
+        "A",
+        "B",
+        "D"
+      ],
+      "overlap_ms": {
+        "CA": 234.022,
+        "BD": 172.645
+      },
+      "objects": {
+        "C": "f635dbf385650b7af69977cbc0b4161046de86d4048dd869b6a32c037ff4ba59",
+        "A": "620b1e543736a3835153269f621320ba3b962fdc87c3b2fb37e3623f6cbbe573",
+        "B": "eb10c68c9ab910cd1723172ccccdfee9854de6ed7d8be0a728874c86dd58f1fa",
+        "D": "d882639edc532fe7007a9406db0e4d0ac809ff4b1eb72e34f38ab3a340668b08"
+      },
+      "checked_receipts": 24,
+      "captured_records": 1786,
+      "accepted_sends": 338,
+      "hashes": {
+        "events.jsonl": "1cece90327a8c48627b9945b3ca0e77f44c18c5b9b8984e9c05419108f7b53ab",
+        "runtime-result.json": "69240bf7892c66adaeb74dbb30a7258ea87e723b318fc1d17693192a7fba9fda",
+        "audit.json": "52361c49376a426dbb85d42efdb27813cfefb47349cc07ad62028f2616006fbf",
+        "case.json": "57f0f5f36b396357d62c0fc8a805b5fcc74f043a54ba35223a0284b2b53bdb72",
+        "simulator-fixture.json": "93c4f61f2c766d5acab579998ce1bded6d2ec078805b7c6a5698af1566708303"
+      }
+    }
+  ]
+}

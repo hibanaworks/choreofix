@@ -1,4 +1,4 @@
-//! Actual five-wash path; protocol and common-world evidence are kept distinct.
+//! Exercise build tasks through wash and match the protocol to actual simulator effects.
 use crate::process::response;
 use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
@@ -682,5 +682,214 @@ async fn actual_five_wasm_build_test_repair_and_link() -> Result<()> {
         &json!({"status":"passed_partial_qualification",
         "model_calls":0,"scored_benchmark":false,"cases":outcomes}),
     )?;
+    Ok(())
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "uses the frozen Wasm build and the original 10H simulator"]
+async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
+    std::env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
+    let root = PathBuf::from(
+        std::env::var_os("CHOREOFIX_EVIDENCE_ROOT").ok_or("missing evidence directory")?,
+    );
+    fs::create_dir_all(&root)?;
+    let binary = PathBuf::from(
+        std::env::var_os("CHOREOFIX_CASCADING_BUILD_WASI_BINARY").ok_or("missing build binary")?,
+    )
+    .canonicalize()?;
+    let input = PathBuf::from(
+        std::env::var_os("CHOREOFIX_CASCADING_BUILD_BUILD_RECEIPT")
+            .ok_or("missing build receipt")?,
+    );
+    let module = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
+    let mut first_builders = std::collections::BTreeSet::new();
+    for pairs in [
+        [['D', 'B'], ['A', 'C']],
+        [['A', 'C'], ['D', 'B']],
+        [['B', 'D'], ['C', 'A']],
+        [['C', 'A'], ['B', 'D']],
+    ] {
+        let output = root.join(format!(
+            "10h-compile-{}",
+            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+        ));
+        fs::create_dir(&output)?;
+        archive_build_receipt(&binary, &input, &output)?;
+        let artifact = projection::archive(&binary, &output, "10H")?;
+        save(
+            &output.join("case.json"),
+            &json!({
+                "task":"10H","scope":"compile_module","submitted_pairs":pairs,"model_calls":0,"scored_benchmark":false,
+                "runtime_binary_sha256":artifact["runtime_binary_sha256"],"guest_wasm_sha256":digest(module)?,
+                "compiled_projection_sha256":digest(&output.join("projection.json"))?
+            }),
+        )?;
+        let events = output.join("events.jsonl");
+        let trace = Trace::create(&events)?;
+        let (world, fixture) = oracle::Simulator::new("10H", 0, 0.1, trace.clone(), &[])?;
+        save(&output.join("simulator-fixture.json"), &fixture)?;
+        let (guest, runtime) = process::guest(&binary, module, &["10H"], &output, trace, world)?;
+        let trial = async {
+            async {
+                let refused = guest
+                    .command(
+                        "BUILDER_D",
+                        "echo '{\"module_name\":\"module_a\"}' > /service/compile_module".into(),
+                    )
+                    .await?;
+                assert!(
+                    refused["stdout"]
+                        .as_str()
+                        .is_some_and(|s| s.contains("wash:")),
+                    "{refused}"
+                );
+                let mut replies = Vec::new();
+                for pair in pairs {
+                    // Each close submits the request. Reading the object waits for the effect.
+                    for letter in pair {
+                        let args = json!({"module_name":format!("module_{}", letter.to_ascii_lowercase())});
+                        let write = format!("printf '%s' '{args}' > /service/compile_module");
+                        let closed = guest.command(&format!("BUILDER_{letter}"), write).await?;
+                        assert!(
+                            !closed["stdout"]
+                                .as_str()
+                                .ok_or("no shell output")?
+                                .contains("wash:"),
+                            "{closed}"
+                        );
+                    }
+                    let guest = &guest;
+                    let objects = async {
+                        for letter in pair {
+                            async move {
+                                let name = format!("BUILDER_{letter}");
+                                response(
+                                    &guest
+                                        .command(&name, "cat /service/compile_module".into())
+                                        .await?,
+                                )
+                            };
+                        }
+                    }
+                    .await?;
+                    replies.extend(objects);
+                }
+                for name in ["BUILDER_A", "BUILDER_B", "BUILDER_C", "BUILDER_D"] {
+                    let exit = guest.command(name, "exit 0".into()).await?;
+                    assert_eq!(exit["exit_status"], 0, "{exit}");
+                }
+                Ok::<_, Box<dyn std::error::Error + Send + Sync>>(replies)
+            };
+            async { runtime.await };
+        };
+        let (replies, result) = hibana_runtime::race(
+            trial,
+            hibana_runtime::host::deadline(Duration::from_secs(40)),
+        )
+        .await?;
+        save(&output.join("runtime-result.json"), &result)?;
+        assert_eq!(result["protocol"]["status"], "complete", "{result}");
+        assert_eq!(result["runtime_exit_code"], 0);
+        assert_eq!(result["backend_errors"], json!([]));
+        assert_eq!(result["score"]["complete"], false);
+        assert_eq!(result["score"]["violations"], json!([]));
+        let actual = result["score"]["events"]
+            .as_array()
+            .ok_or("missing simulator events")?;
+        assert_eq!(actual.len(), 4);
+        for (reply, letter) in replies.iter().zip(pairs.into_iter().flatten()) {
+            let name = format!("module_{}", letter.to_ascii_lowercase());
+            assert_eq!(reply["success"], true);
+            assert_eq!(reply["tool_name"], "compile_module");
+            assert_eq!(reply["data"]["module"], name);
+            let event = actual
+                .iter()
+                .find(|e| e["args"]["module_name"] == name)
+                .ok_or("missing actual object")?;
+            assert_eq!(event["result"], reply["data"]);
+        }
+        let evidence = crate::journal::Evidence::open(&events)?;
+        let (dynamic, contracts) = projection::audit(&evidence.projection, &evidence.rows)?;
+        let builders: Vec<_> = fixture["fixtures"]
+            .as_array()
+            .ok_or("missing simulator participants")?
+            .iter()
+            .filter(|p| {
+                p["agent"]
+                    .as_str()
+                    .is_some_and(|s| s.starts_with("BUILDER_"))
+            })
+            .cloned()
+            .collect();
+        assert_eq!(builders.len(), 4);
+        let journal = crate::journal::from_receipts(
+            &evidence.rows,
+            (&evidence.projection, contracts),
+            &builders,
+            &dynamic,
+        )?;
+        use crate::journal::ReceiptTime::{ReceivedBefore, SentAfter};
+        let mut used = std::collections::BTreeSet::new();
+        let mut uses = Vec::new();
+        for (letter, inputs) in [
+            ("A", ["SLOT_0", "CORE", "CONFIG"]),
+            ("B", ["SLOT_0", "CORE", "MODELS"]),
+            ("C", ["SLOT_1", "API", "MODELS"]),
+            ("D", ["SLOT_1", "API", "CONFIG"]),
+        ] {
+            let name = format!("BUILDER_{letter}");
+            let call = crate::journal::one(journal.calls.values().filter(|c| c.agent == name))?;
+            assert_eq!(call.tool, "compile_module");
+            let who = journal.role(letter)?;
+            let file = journal.role(&format!("FILE_{letter}"))?;
+            let effect = journal.role(&format!("EFFECT_{letter}"))?;
+            let order = ReceivedBefore(call.emitted).check_only(
+                journal.edge(file, who, who as u8),
+                &mut used,
+                call.arguments,
+            )?;
+            for input in inputs {
+                let resource = journal.role(input)?;
+                let work = ReceivedBefore(call.emitted).check_only(
+                    journal.edge(resource, effect, resource as u8),
+                    &mut used,
+                    call.arguments,
+                )?;
+                assert!(order.received < work.sent);
+            }
+            let built = SentAfter(call.result.0).check_only(
+                journal.edge(effect, who, who as u8),
+                &mut used,
+                call.result.1,
+            )?;
+            SentAfter(built.received).check_only(
+                journal.edge(who, file, who as u8),
+                &mut used,
+                call.result.1,
+            )?;
+            uses.push((inputs, call));
+        }
+        assert_eq!(journal.calls.len(), 4);
+        let overlap = crate::journal::exclusive_use(&uses)?;
+        assert_eq!((overlap.pairs, overlap.peak), (2, 2));
+        save(
+            &output.join("audit.json"),
+            &json!({"task":"10H","run":evidence.events_hash,"dynamic_protocol":dynamic,"compile_replies":replies,
+            "matched_request_and_result_receipts":used.len(),"overlapping_compile_pairs":overlap.pairs,
+            "peak_simultaneous_compiles":overlap.peak,"task_qualified":false}),
+        )?;
+        let first = journal
+            .calls
+            .values()
+            .min_by_key(|call| call.started.0)
+            .ok_or("no compile started")?;
+        first_builders.insert(first.agent.to_owned());
+    }
+    assert_eq!(
+        first_builders.len(),
+        4,
+        "observed first builders: {first_builders:?}"
+    );
     Ok(())
 }
