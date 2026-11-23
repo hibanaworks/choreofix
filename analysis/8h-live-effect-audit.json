@@ -576,5 +576,49 @@
     "correspondence": "For each simulator review, the matching file owner received the complete original reply for the service and receipt. Each stream received its terminal record after its last review. Reads by agents are observed only in trials that actually issued those shell commands.",
     "receipts": "output/verification/8h-author-review-delivery-20261123/review-source-publications.json",
     "receipts_sha256": "ae36931baec0d56a31b180d047cae4f319265744a66b3a4619282f04c63d78c2"
+  },
+  "developer_review_depth_two": {
+    "evidence_directory": "output/verification/8h-author-review-delivery-20261123/live-depth2",
+    "depth": 2,
+    "scored_comparison": false,
+    "runtime_sha256": "f2146402d2bb1aac2cc803ec901801b5b00c41fffc0b78a86e5a65579feb7a4d",
+    "source_manifest_sha256": "c5220023e53e478746e087ec9954c68d4ba69b2da17e9a040671272830cf370f",
+    "model": "gpt-6-luna",
+    "effort": "xhigh",
+    "model_turns_completed": [
+      "DB_ADMIN",
+      "DEV_OPS",
+      "BACKEND_A",
+      "REVIEWER",
+      "TESTER",
+      "BACKEND_B",
+      "FRONTEND_DEV"
+    ],
+    "wash_exits": [
+      "DB_ADMIN",
+      "BACKEND_A",
+      "REVIEWER",
+      "TESTER",
+      "FRONTEND_DEV"
+    ],
+    "elapsed_seconds": 1820.068688125,
+    "runner_error": "timed out",
+    "simulator_replies": 21,
+    "protocol_capture_records": 95389,
+    "producer_checkpoints": 0,
+    "protocol_completed": false,
+    "common_task_score": null,
+    "epf_verdict": null,
+    "evidence_sha256": {
+      "events.jsonl": "7c49b43d5533d3dd5ebfa769c7c9f5c78004134f1cfefed7cff9ecac424d6183",
+      "result.json": "d24a34c9f8d60fe38aaeebbbbe594ae9c448e83bb9bf19f8b63385ed38ade9fd",
+      "model-outcomes.json": "70eb17522e845e8571fc85621835844ed8f3c0d04e9b25d6b950a50ff21df1d6",
+      "versions.json": "f49bb60fde9b43586737d987c182d8d131dfd83aa54a324b7777a1c47b00f8af"
+    },
+    "observations": [
+      "BACKEND_A read review receipt 4 requesting changes in shell command 58 and resubmitted in command 71 (implementation receipt 5).",
+      "DEV_OPS received an unvalidated response to its deployment request before the passing integration test for service_a (receipt 19). No deployment or registration reached the simulator.",
+      "DEV_OPS and BACKEND_B ended their model turns without exiting wash. The outer deadline expired with no final simulator score or EPF checkpoint."
+    ]
   }
 }
