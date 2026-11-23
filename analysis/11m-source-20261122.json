@@ -107,7 +107,30 @@
         "dispatch_rework": 2
       },
       "epf_records": 10288,
-      "scored": false
+      "scored": false,
+      "worker_order_by_original_part": {
+        "WORKER_A": {
+          "first_part": "part/alpha_job_a/1",
+          "second_part": "part/beta_job_a/1",
+          "first_part_inspection_start": 5203611.130671708,
+          "second_part_finish": 5203704.892168666,
+          "second_finished_before_first_inspection": false
+        },
+        "WORKER_B": {
+          "first_part": "part/beta_job_b/1",
+          "second_part": "part/gamma_job_b/1",
+          "first_part_inspection_start": 5203628.424722541,
+          "second_part_finish": 5203685.473280291,
+          "second_finished_before_first_inspection": false
+        },
+        "WORKER_C": {
+          "first_part": "part/gamma_job_c/1",
+          "second_part": "part/alpha_job_c/1",
+          "first_part_inspection_start": 5203603.188276041,
+          "second_part_finish": 5203656.338459458,
+          "second_finished_before_first_inspection": false
+        }
+      }
     }
   },
   "shared_inspection_notices": {
