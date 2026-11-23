@@ -863,6 +863,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                     let data = encode(&result)?;
                     reviews.send::<ReviewRecord>(&data.as_slice()).await?;
                     reviews.recv::<Recorded>().await?;
+                    reviews.send::<ReviewRecord>(&data.as_slice()).await?;
                     reviews.send::<Reviewed>(&data.as_slice()).await?;
                     reviews.send::<ReviewRecord>(&data.as_slice()).await?;
                 }
@@ -1550,6 +1551,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             if result["data"]["receipt"].as_u64().is_some() {
                                 last_review = Some(result);
                             }
+                            builder_b.send::<ReviewBRecord>(&bytes.as_slice()).await?;
                             builder_b.send::<ReviewedB>(&bytes.as_slice()).await?;
                             continue;
                         }
@@ -1723,6 +1725,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             let bytes = branch.recv::<ReviewUiRecord>().await?.to_vec();
                             let actual = decode(&bytes)?;
                             if actual["data"]["receipt"].is_u64() { last_review=Some(actual); }
+                            builder_ui.send::<ReviewUiRecord>(&bytes.as_slice()).await?;
                             builder_ui.send::<ReviewedUi>(&bytes.as_slice()).await?;
                             continue;
                         }
@@ -1832,7 +1835,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                     .read_as::<Defined<B_FILE>>(&mut reply)
                     .file(B_FILES[1])?.write_as::<BuildB>(&mut build).read_as::<BuiltB>(&mut built);
                 let notices = b_vm.recv::<Loan<B_NOTICES>>().await?;
-                let notices = ChoreoFsFile::new(B_FILES[2], notices).file(B_FILES[3])?.file(B_FILES[4])?.file(B_FILES[5])?.file(B_FILES[6])?.file(B_FILES[7])?;
+                let notices = ChoreoFsFile::new(B_FILES[2], notices).file(B_FILES[3])?.file(B_FILES[4])?.file(B_FILES[5])?.file(B_FILES[6])?.file(B_FILES[7])?.file(B_FILES[8])?;
                 let files = ChoreoFsFiles::new(b_vm).file(edit)?.file(notices)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -1858,7 +1861,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                     .read_as::<Defined<UI_FILE>>(&mut reply)
                     .file(UI_FILES[1])?.write_as::<BuildUi>(&mut build).read_as::<BuiltUi>(&mut built);
                 let notices = ui_vm.recv::<Loan<UI_NOTICES>>().await?;
-                let notices = ChoreoFsFile::new(UI_FILES[2], notices).file(UI_FILES[3])?.file(UI_FILES[4])?.file(UI_FILES[5])?.file(UI_FILES[6])?.file(UI_FILES[7])?.file(UI_FILES[8])?;
+                let notices = ChoreoFsFile::new(UI_FILES[2], notices).file(UI_FILES[3])?.file(UI_FILES[4])?.file(UI_FILES[5])?.file(UI_FILES[6])?.file(UI_FILES[7])?.file(UI_FILES[8])?.file(UI_FILES[9])?;
                 let files = ChoreoFsFiles::new(ui_vm).file(edit)?.file(notices)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -1937,7 +1940,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                     .write_as::<Edit<A_FILE>>(&mut edit)
                     .read_as::<Defined<A_FILE>>(&mut defined);
                 let notices = a_vm.recv::<Loan<A_NOTICES>>().await?;
-                let notices = ChoreoFsFile::new(A_FILES[3], notices).file(A_FILES[4])?.file(A_FILES[5])?.file(A_FILES[6])?;
+                let notices = ChoreoFsFile::new(A_FILES[3], notices).file(A_FILES[4])?.file(A_FILES[5])?.file(A_FILES[6])?.file(A_FILES[7])?;
                 let files = ChoreoFsFiles::new(a_vm).file(service)?.file(notices)?;
                 let mut memory = vec![0; GUEST_MEMORY_BYTES];
                 let mut storage = Box::new(HibanaWasiGuestStorage::uninit());

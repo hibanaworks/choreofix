@@ -134,9 +134,9 @@ macro_rules! notice_owner {
         }
     };
 }
-notice_owner!(a, A_NOTICE_DATA, A_NOTICES, ANoticesClosed, A_FILES, [3 => TestAForA, 4 => TestBForA, 5 => TestUiForA, 6 => RollbackAForA], record => record["data"]["receipt"].is_u64());
-notice_owner!(b, B_NOTICE_DATA, B_NOTICES, BNoticesClosed, B_FILES, [2 => SchemaForB, 3 => TestAForB, 4 => TestBForB, 5 => TestUiForB, 6 => RollbackAForB, 7 => RollbackBForB], record => record["data"]["receipt"].is_u64());
-notice_owner!(ui, UI_NOTICE_DATA, UI_NOTICES, UiNoticesClosed, UI_FILES, [2 => SchemaForUi, 3 => TestAForUi, 4 => TestBForUi, 5 => TestUiForUi, 6 => RollbackAForUi, 7 => RollbackBForUi, 8 => RollbackUiForUi], record => record["data"]["receipt"].is_u64());
+notice_owner!(a, A_NOTICE_DATA, A_NOTICES, ANoticesClosed, A_FILES, [3 => TestAForA, 4 => TestBForA, 5 => TestUiForA, 6 => RollbackAForA, 7 => ReviewRecord], record => record["data"]["receipt"].is_u64());
+notice_owner!(b, B_NOTICE_DATA, B_NOTICES, BNoticesClosed, B_FILES, [2 => SchemaForB, 3 => TestAForB, 4 => TestBForB, 5 => TestUiForB, 6 => RollbackAForB, 7 => RollbackBForB, 8 => ReviewBRecord], record => record["data"]["receipt"].is_u64());
+notice_owner!(ui, UI_NOTICE_DATA, UI_NOTICES, UiNoticesClosed, UI_FILES, [2 => SchemaForUi, 3 => TestAForUi, 4 => TestBForUi, 5 => TestUiForUi, 6 => RollbackAForUi, 7 => RollbackBForUi, 8 => RollbackUiForUi, 9 => ReviewUiRecord], record => record["data"]["receipt"].is_u64());
 notice_owner!(ops, OPS_NOTICE_DATA, OPS_NOTICES, OpsNoticesClosed, STAGE_FILES, [9 => TestAForOps, 10 => TestBForOps, 11 => TestUiForOps], record => record["data"]["receipt"].is_u64());
 notice_owner!(tester, INBOX_DATA, TEST_INBOX, TestInputsClosed, TEST_FILES, [1 => ReviewRecord | ReviewedB | ReviewedUi], _record => true,
     sealed REVIEW_SERVICE => 1: b"{\"service\":\"service_a\",\"status\":\"reviews_closed\"}\n",

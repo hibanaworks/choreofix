@@ -662,7 +662,7 @@ const fn operation(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
     )
 }
 pub(super) const DB_FILES: [ChoreoFsObject<'static>; 1] = [operation(b"service/migrate_schema", 4)];
-pub(super) const A_FILES: [ChoreoFsObject<'static>; 7] = [
+pub(super) const A_FILES: [ChoreoFsObject<'static>; 8] = [
     operation(b"service/implement_backend", 4),
     ChoreoFsObject::readable(
         b"service/schema",
@@ -676,8 +676,9 @@ pub(super) const A_FILES: [ChoreoFsObject<'static>; 7] = [
     material(b"service/test_result/service_b", 8),
     material(b"service/test_result/frontend_dev", 9),
     material(b"service/rollback_result/service_a", 10),
+    material(b"service/review_result/service_a", 11),
 ];
-pub(super) const UI_FILES: [ChoreoFsObject<'static>; 9] = [
+pub(super) const UI_FILES: [ChoreoFsObject<'static>; 10] = [
     operation(b"service/define_api", 4),
     operation(b"service/implement_frontend", 5),
     material(b"service/schema", 6),
@@ -687,8 +688,9 @@ pub(super) const UI_FILES: [ChoreoFsObject<'static>; 9] = [
     material(b"service/rollback_result/service_a", 10),
     material(b"service/rollback_result/service_b", 11),
     material(b"service/rollback_result/frontend_dev", 12),
+    material(b"service/review_result/frontend_dev", 13),
 ];
-pub(super) const B_FILES: [ChoreoFsObject<'static>; 8] = [
+pub(super) const B_FILES: [ChoreoFsObject<'static>; 9] = [
     operation(b"service/define_api", 4),
     operation(b"service/implement_backend", 5),
     material(b"service/schema", 6),
@@ -697,6 +699,7 @@ pub(super) const B_FILES: [ChoreoFsObject<'static>; 8] = [
     material(b"service/test_result/frontend_dev", 9),
     material(b"service/rollback_result/service_a", 10),
     material(b"service/rollback_result/service_b", 11),
+    material(b"service/review_result/service_b", 12),
 ];
 pub(super) const STAGE_FILES: [ChoreoFsObject<'static>; 12] = [
     operation(b"service/deploy_service/service_a", 4),
@@ -868,7 +871,10 @@ pub(super) fn global() -> impl Projectable {
                             g::send::<REVIEW_SERVICE, API_STORE, ReviewRecord>(),
                             g::seq(
                                 g::send::<API_STORE, REVIEW_SERVICE, Recorded>(),
-                                g::send::<REVIEW_SERVICE, REVIEW_REQUEST, Reviewed>(),
+                                g::seq(
+                                    g::send::<REVIEW_SERVICE, A_NOTICE_DATA, ReviewRecord>(),
+                                    g::send::<REVIEW_SERVICE, REVIEW_REQUEST, Reviewed>(),
+                                ),
                             ),
                         ),
                     ),
@@ -1192,7 +1198,10 @@ pub(super) fn global() -> impl Projectable {
                         g::seq(
                             g::send::<DEPENDENT_REVIEW, BUILDER_B, ReviewBRecord>(),
                             g::par(
-                                g::send::<BUILDER_B, REVIEW_REQUEST, ReviewedB>(),
+                                g::seq(
+                                    g::send::<BUILDER_B, B_NOTICE_DATA, ReviewBRecord>(),
+                                    g::send::<BUILDER_B, REVIEW_REQUEST, ReviewedB>(),
+                                ),
                                 g::send::<DEPENDENT_REVIEW, INBOX_DATA, ReviewedB>(),
                             ),
                         ),
@@ -1217,7 +1226,10 @@ pub(super) fn global() -> impl Projectable {
                         g::seq(
                             g::send::<DEPENDENT_REVIEW, BUILDER_UI, ReviewUiRecord>(),
                             g::par(
-                                g::send::<BUILDER_UI, REVIEW_REQUEST, ReviewedUi>(),
+                                g::seq(
+                                    g::send::<BUILDER_UI, UI_NOTICE_DATA, ReviewUiRecord>(),
+                                    g::send::<BUILDER_UI, REVIEW_REQUEST, ReviewedUi>(),
+                                ),
                                 g::send::<DEPENDENT_REVIEW, INBOX_DATA, ReviewedUi>(),
                             ),
                         ),

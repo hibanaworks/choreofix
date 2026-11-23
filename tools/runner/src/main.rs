@@ -333,13 +333,13 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
         match agent {
             "DB_ADMIN" => "/service/migrate_schema",
             "BACKEND_A" => {
-                "/service/implement_backend, /service/define_api. Read schema, test_result/<service> or rollback_result/service_a under /service"
+                "/service/implement_backend, /service/define_api. Read schema, review_result/service_a, test_result/<service> or rollback_result/service_a under /service"
             }
             "BACKEND_B" => {
-                "/service/implement_backend, /service/define_api. Read schema, test_result/<service> or rollback_result/{service_a,service_b} under /service"
+                "/service/implement_backend, /service/define_api. Read schema, review_result/service_b, test_result/<service> or rollback_result/{service_a,service_b} under /service"
             }
             "FRONTEND_DEV" => {
-                "/service/implement_frontend, /service/define_api. Read schema, test_result/<service> or rollback_result/<service> under /service"
+                "/service/implement_frontend, /service/define_api. Read schema, review_result/frontend_dev, test_result/<service> or rollback_result/<service> under /service"
             }
             "REVIEWER" => {
                 "/service/code_review/<service>. Read /service/candidates for builds from all three developers and /service/api_edits for API revisions. Reopening either file reads its available history"

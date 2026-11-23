@@ -33,9 +33,14 @@ fn review_sources_closed(rows: &[Value]) -> bool {
         })
 }
 
-async fn read_publication(guest: &process::Guest, file: &str, expected: &Value) -> Result<Value> {
+async fn read_publication(
+    guest: &process::Guest,
+    reader: &str,
+    file: &str,
+    expected: &Value,
+) -> Result<Value> {
     loop {
-        let rows = file_records(&guest.command("REVIEWER", format!("cat {file}")).await?)?;
+        let rows = file_records(&guest.command(reader, format!("cat {file}")).await?)?;
         let mut matching = rows.into_iter().filter(|row| row == expected);
         if let Some(value) = matching.next() {
             assert!(
@@ -721,6 +726,10 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 assert!(wrong_target["stdout"].as_str().is_some_and(|s|s.contains("Invalid argument")));
                 let early_b_review = process::response(&guest.command("REVIEWER",review_b(&b_pr)).await?)?;
                 assert_eq!(early_b_review["status"],"unavailable_inputs");
+                for (author, service) in [("BACKEND_A","service_a"),("BACKEND_B","service_b"),("FRONTEND_DEV","frontend_dev")] {
+                    let read = guest.command(author, format!("cat /service/review_result/{service}")).await?;
+                    assert!(file_records(&read)?.is_empty(), "{read}");
+                }
                 assert_eq!(file_records(&guest.command("TESTER", verdict_file.into()).await?)?, [early_b_review]);
                 if register_get {
                     let ui = process::response(&guest.command("REVIEWER",ui_review(&ui_pr)).await?)?;
@@ -741,17 +750,17 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 let build = r#"echo '{"component":"service_a_user_mgmt"}' > /service/implement_backend && cat /service/implement_backend"#;
                 let edit = |method| format!(r#"echo '{{"endpoint":"service_a_api","method":"{method}"}}' > /service/define_api && cat /service/define_api"#);
                 let original = process::response(&guest.command("BACKEND_A", build.into()).await?)?;
-                let candidate = read_publication(&guest, "/service/candidates", &original).await?;
+                let candidate = read_publication(&guest, "REVIEWER", "/service/candidates", &original).await?;
                 assert_eq!(candidate, original);
                 let no_api = process::response(&guest.command("REVIEWER", review(&current)).await?)?;
                 assert_eq!(no_api["status"], "unavailable_inputs");
                 assert_eq!(next_a(&guest.command("TESTER", verdict_file.into()).await?)?, no_api);
                 let get = process::response(&guest.command("BACKEND_A", edit("GET")).await?)?;
-                let actual = read_publication(&guest, "/service/api_edits", &get).await?;
+                let actual = read_publication(&guest, "REVIEWER", "/service/api_edits", &get).await?;
                 assert_eq!(actual, get);
                 if register_get {
                     let definition = process::response(&guest.command("BACKEND_B",b_edit("PUT")).await?)?;
-                    let observed = read_publication(&guest, "/service/api_edits", &definition).await?;
+                    let observed = read_publication(&guest, "REVIEWER", "/service/api_edits", &definition).await?;
                     assert_eq!(observed,definition);
                 }
                 let selected = json!({"pr_id":"service_a","subject":{"build":candidate["data"]["receipt"],
@@ -767,6 +776,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 let first = if reject_first {
                     let first = process::response(&guest.command("REVIEWER", review(&selected)).await?)?;
                     assert_eq!(first["data"]["status"], "changes_requested", "{first}");
+                    read_publication(&guest, "BACKEND_A", "/service/review_result/service_a", &first).await?;
                     let repeated = process::response(&guest.command("REVIEWER",review(&selected)).await?)?;
                     assert_eq!(repeated["status"], "rework_required");
                     guest.command("BACKEND_B", edit("POST")).await?;
@@ -855,7 +865,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                         assert_eq!(installed["data"]["validated_test"],checked["data"]["receipt"]);
                         assert_eq!(installed["data"]["subject"],selected["subject"]);
                         let built = process::response(&guest.command("BACKEND_B",build_b.into()).await?)?;
-                    read_publication(&guest, "/service/candidates", &built).await?;
+                    read_publication(&guest, "REVIEWER", "/service/candidates", &built).await?;
                         assert_eq!(built["data"]["inputs"],json!({"schema":original["data"]["inputs"]["schema"],
                             "releases":{"service_a":installed["data"]["deployment"]}}));
                         let target = json!({"pr_id":"service_b","subject":{"build":built["data"]["receipt"],
@@ -863,6 +873,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                         if reject_b {
                             let denied = process::response(&guest.command("REVIEWER", review_b(&target)).await?)?;
                             assert_eq!(denied["data"]["status"],"changes_requested");
+                            read_publication(&guest, "BACKEND_B", "/service/review_result/service_b", &denied).await?;
                             assert_eq!(denied["data"]["subject"],target["subject"]);
                             assert!(file_records(&guest.command("TESTER", verdict_file.into()).await?)?.contains(&denied));
                             b_reviews.push(denied);
@@ -879,7 +890,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                             let unchanged = process::response(&guest.command("REVIEWER",review_b(&target)).await?)?;
                             assert_eq!(unchanged["status"],"rework_required");
                             let repair = process::response(&guest.command("BACKEND_B",b_edit("PATCH")).await?)?;
-                            read_publication(&guest, "/service/api_edits", &repair).await?;
+                            read_publication(&guest, "REVIEWER", "/service/api_edits", &repair).await?;
                             let repaired = process::response(&guest.command("REVIEWER",review_b(&b_pr)).await?)?;
                             assert_eq!(repaired["success"],true);
                             assert_eq!(repaired["data"]["subject"]["api"]["method"],"PATCH");
@@ -912,11 +923,11 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                             assert_eq!(accepted["data"]["subject"],target["subject"]);
                             assert!(file_records(&guest.command("TESTER", verdict_file.into()).await?)?.contains(&accepted));
                             b_reviews.push(accepted);
-                            read_publication(&guest, "/service/api_edits", &process::response(&edited)?).await?;
+                            read_publication(&guest, "REVIEWER", "/service/api_edits", &process::response(&edited)?).await?;
                             let conflicting = process::response(&guest.command("REVIEWER",review_b(&b_pr)).await?)?;
                             assert_eq!(conflicting["status"],"unavailable_inputs");
                             let repair = process::response(&guest.command("FRONTEND_DEV",b_edit("PUT")).await?)?;
-                            read_publication(&guest, "/service/api_edits", &repair).await?;
+                            read_publication(&guest, "REVIEWER", "/service/api_edits", &repair).await?;
                         }
                         assert_eq!(process::response(&guest.command("DEV_OPS",deploy_b.into()).await?)?["status"], "unvalidated");
                         let approved = &b_reviews.last().unwrap()["data"];
@@ -959,6 +970,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                             let pinned=json!({"pr_id":"frontend_dev","subject":first_subject});
                             let denied=process::response(&guest.command("REVIEWER",ui_review(&pinned)).await?)?;
                             assert_eq!(denied["data"]["status"],"changes_requested");
+                            read_publication(&guest, "FRONTEND_DEV", "/service/review_result/frontend_dev", &denied).await?;
                             assert_eq!(denied["data"]["subject"],first_subject);
                             assert_eq!(process::response(&guest.command("REVIEWER",ui_review(&ui_pr)).await?)?["status"],"rework_required");
                             let repaired=process::response(&guest.command("FRONTEND_DEV",ui_build.into()).await?)?;
@@ -1046,8 +1058,8 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 let stale_build = process::response(&guest.command("REVIEWER",review(&prior_build)).await?)?;
                 assert_eq!(stale_build["status"], "stale_subject");
                 assert_eq!(next_a(&guest.command("TESTER", verdict_file.into()).await?)?, stale_build);
-                read_publication(&guest, "/service/candidates", &rebuilt).await?;
-                read_publication(&guest, "/service/api_edits", &revised).await?;
+                read_publication(&guest, "REVIEWER", "/service/candidates", &rebuilt).await?;
+                read_publication(&guest, "REVIEWER", "/service/api_edits", &revised).await?;
                 guest.command("BACKEND_A", "cat /service/schema".into()).await?;
                 for who in ["FRONTEND_DEV", "BACKEND_B","BACKEND_A","DB_ADMIN"] {
                     if (register_get && who == "BACKEND_B") || (case=="register-before-edit" && who=="FRONTEND_DEV") { continue; }
@@ -1094,7 +1106,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 assert_eq!(staged["data"]["test"],tested.last().unwrap()["data"]["receipt"]);
                 if register_get {
                     let built = process::response(&guest.command("BACKEND_B",build_b.into()).await?)?;
-                    read_publication(&guest, "/service/candidates", &built).await?;
+                    read_publication(&guest, "REVIEWER", "/service/candidates", &built).await?;
                     assert_eq!(built["data"]["inputs"], dependent_builds[0]["data"]["inputs"]);
                     assert_ne!(built["data"]["inputs"]["releases"]["service_a"], staged["data"]["receipt"]);
                     dependent_builds.push(built);
@@ -1111,14 +1123,14 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                     if case=="register-before-edit" {
                         assert_eq!(process::response(&guest.command("REVIEWER",ui_review(&ui_pr)).await?)?["status"],"unavailable_inputs");
                         let mixed=process::response(&guest.command("FRONTEND_DEV",ui_build.into()).await?)?;
-                    read_publication(&guest, "/service/candidates", &mixed).await?;
+                    read_publication(&guest, "REVIEWER", "/service/candidates", &mixed).await?;
                         assert_eq!(mixed["data"]["inputs"]["releases"],json!({"service_a":registered["data"]["deployment"],"service_b":b_registrations[0]["data"]["deployment"]}));
                         ui_builds.push(mixed);
                     }
                     let stale = process::response(&guest.command("REVIEWER",review_b(&b_pr)).await?)?;
                     assert_eq!(stale["status"],"unavailable_inputs");
                     let built = process::response(&guest.command("BACKEND_B",build_b.into()).await?)?;
-                    read_publication(&guest, "/service/candidates", &built).await?;
+                    read_publication(&guest, "REVIEWER", "/service/candidates", &built).await?;
                     assert_eq!(built["data"]["inputs"],json!({"schema":original["data"]["inputs"]["schema"],
                         "releases":{"service_a":registered["data"]["deployment"]}}));
                     let refreshed = json!({"build":built["data"]["receipt"],"api":b_reviews.last().unwrap()["data"]["subject"]["api"]});
@@ -1207,7 +1219,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                         assert!(duplicate.get("data").is_none());
                         assert_eq!(process::response(&guest.command("DEV_OPS",deploy_ui.into()).await?)?["status"],"rework_required");
                         let repair = process::response(&guest.command("FRONTEND_DEV",ui_build.into()).await?)?;
-                    read_publication(&guest, "/service/candidates", &repair).await?;
+                    read_publication(&guest, "REVIEWER", "/service/candidates", &repair).await?;
                         assert_eq!(guest.command("FRONTEND_DEV","exit 0".into()).await?["exit_status"],0);
                         assert_eq!(process::response(&guest.command("DEV_OPS",deploy_ui.into()).await?)?["status"],"unvalidated");
                         let approval = process::response(&guest.command("REVIEWER",ui_review(&ui_pr)).await?)?;
