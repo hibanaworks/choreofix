@@ -3412,390 +3412,76 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
         let rows = journal::records(&events)?;
         let (execution, contracts) = projection::audit(&artifact, &rows)?;
         assert_eq!(execution["status"], "passed");
-        let fixtures = rows[0]["message"]["fixtures"]
+        let history = journal::read(&rows, &artifact, (&execution, contracts))?;
+        let verified = history.check()?;
+        let matched = verified["deliveries"]
             .as_array()
-            .ok_or("simulator participants")?;
-        let people = [
-            "MATERIAL_HANDLER",
-            "WORKER_A",
-            "WORKER_B",
-            "WORKER_C",
-            "WORKER_D",
-            "INSPECTOR",
-            "PACKAGER",
-        ]
-        .map(|name| {
-            fixtures
-                .iter()
-                .find(|entry| entry["agent"] == name)
-                .cloned()
-                .ok_or("missing supply participant")
-        })
-        .into_iter()
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-        let history = journal::from_receipts(&rows, (&artifact, contracts), &people, &execution)?;
-        let (supply, stockroom, handler) = (
-            history.role("SUPPLY")?,
-            history.role("STOCKROOM")?,
-            history.role("HANDLER")?,
-        );
-        let mut edges = BTreeSet::new();
-        for name in ['A', 'B', 'C', 'D'] {
-            let request = history.role(&format!("REQUEST_{name}"))?;
-            edges.insert((request, supply, request));
-            edges.insert((supply, stockroom, history.role(&format!("WORKER_{name}"))?));
-        }
-        let mut used = BTreeSet::new();
-        let mut matched = Vec::new();
-        let mut after = 0;
-        assert_eq!(history.calls.len(), count + orders.len() + qc_count);
-        for ((id, call), name) in history
-            .calls
+            .ok_or("delivery evidence")?;
+        let mut delivered: Vec<_> = matched.iter().collect();
+        delivered.sort_by_key(|entry| entry["effect_id"].as_u64());
+        let actual: String = delivered
             .iter()
-            .filter(|(_, call)| call.tool == "replenish_material")
-            .zip(batches.iter().flat_map(|(_, order)| order.chars()))
-        {
-            let request = history.role(&format!("REQUEST_{name}"))?;
-            let worker = history.role(&format!("WORKER_{name}"))?;
-            let (_, order) = history.take_receive(
-                (supply, stockroom, &[worker]),
-                None,
-                after..call.emitted,
-                &mut used,
-            )?;
-            let (_, demand) = history.take_receive(
-                (request, supply, &[request]),
-                None,
-                0..order.first_poll,
-                &mut used,
-            )?;
-            assert!(demand.actors(worker, handler) && order.actors(handler, stockroom));
-            assert_eq!(&demand.value()?, call.arguments);
-            assert_eq!(&order.value()?, call.arguments);
-            assert_eq!(call.result.1, &deliveries[matched.len()]);
-            matched.push(json!({"worker":name,"demand_occurrence":demand.receipt["occurrence"],
-                "order_occurrence":order.receipt["occurrence"],"effect_id":id,"receipt":call.result.1["data"]["receipt"]}));
-            after = call.ended.0;
-        }
-        let mut physical_uses = Vec::new();
-        let mut work_receipts = Vec::new();
-        for index in 0..4u8 {
-            let name = char::from(b'A' + index);
-            let request = history.role(&format!("REQUEST_{name}"))?;
-            for column in 0..4u8 {
-                let station = history.role(&format!("STATION_{}", column + 1))?;
-                let id = u64::from(192 + 4 * index + column);
-                edges.extend([
-                    (request, station, id),
-                    (station, request, id),
-                    (station, stockroom, id),
-                    (stockroom, request, id),
-                ]);
-            }
-        }
-        let mut previous = [0; 4];
-        let jobs: Vec<_> = history
-            .calls
-            .iter()
-            .filter(|(_, call)| call.tool == "do_job")
+            .filter_map(|e| e["worker"].as_str())
             .collect();
-        assert_eq!(jobs.len(), orders.len());
-        for ((&(index, column, _), record), result) in
-            orders.iter().zip(&observed_orders).zip(&parts)
-        {
-            let &(effect_id, call) = jobs
+        let expected: String = batches.iter().map(|(_, order)| *order).collect();
+        assert_eq!(actual, expected);
+        assert_eq!(
+            verified["workstation_receipts"].as_array().unwrap().len(),
+            orders.len()
+        );
+        for (key, scripts) in [
+            ("quality_receipts", &measurements),
+            ("packing_receipts", &packages),
+        ] {
+            let mut audited: Vec<_> = verified[key]
+                .as_array()
+                .unwrap()
                 .iter()
-                .filter(|(_, c)| {
-                    c.agent == record["worker"].as_str().unwrap()
-                        && previous[usize::from(index)] < c.emitted
-                })
-                .min_by_key(|(_, c)| c.emitted)
-                .ok_or("missing simulator call for returned part")?;
-            let name = char::from(b'A' + index);
-            let worker = history.role(&format!("WORKER_{name}"))?;
-            let request = history.role(&format!("REQUEST_{name}"))?;
-            let station = history.role(&format!("STATION_{column}"))?;
-            let id = u64::from(192 + 4 * index + column - 1);
-            let (_, sent) = history.take_receive(
-                (request, station, &[id]),
-                None,
-                previous[usize::from(index)]..rows.len(),
-                &mut used,
-            )?;
-            let machine = history.role(&format!("MACHINE_{column}"))?;
-            let drive = history.role(&format!("DRIVE_{name}"))?;
-            let port = history.role(&format!("PORT_{name}"))?;
-            let tools = [
-                history.role("TOOL_1")?,
-                history.role("TOOL_2")?,
-                history.role("TOOL_3")?,
-            ];
-            let tool = history
-                .frames
-                .values()
-                .find(|f| {
-                    tools.contains(&f.source)
-                        && f.target == port
-                        && (sent.received..call.emitted).contains(&f.received)
-                })
-                .ok_or("no tool receipt before cutting")?
-                .source;
-            let (_, machine_receipt) = history.take_receive(
-                (machine, drive, &[id]),
-                None,
-                sent.received..call.emitted,
-                &mut used,
-            )?;
-            let (_, tool_receipt) = history.take_receive(
-                (tool, port, &[tool]),
-                None,
-                sent.received..call.emitted,
-                &mut used,
-            )?;
-            physical_uses.push((machine, tool, call.started.1, call.ended.1));
-            edges.insert((machine, drive, id));
-            edges.extend(tools.map(|t| (t, port, t)));
-            let mut normalized = record["arguments"].clone();
-            normalized["station"] = record["station"].clone();
-            assert_eq!(machine_receipt.value()?, normalized);
-            assert_eq!(tool_receipt.value()?, normalized);
-            assert_eq!(call.arguments, &normalized);
-            assert_eq!(call.agent, record["worker"].as_str().unwrap());
-            assert_eq!(call.result.1, result);
-            let (_, posted) = history.take_receive(
-                (station, stockroom, &[id]),
-                None,
-                sent.received..rows.len(),
-                &mut used,
-            )?;
-            let (_, ack) = history.take_receive(
-                (stockroom, request, &[id]),
-                None,
-                posted.received..rows.len(),
-                &mut used,
-            )?;
-            assert!(
-                sent.actors(worker, station)
-                    && posted.actors(station, stockroom)
-                    && ack.actors(stockroom, worker)
-            );
-            assert!(sent.received < posted.first_poll && posted.received < ack.first_poll);
-            assert_eq!(sent.value()?, record["arguments"]);
-            assert_eq!(posted.bytes, sent.bytes);
-            assert!(ack.bytes.is_empty());
-            let (_, returned) = history.take_receive(
-                (station, request, &[id]),
-                None,
-                call.result.0..rows.len(),
-                &mut used,
-            )?;
-            assert_eq!(returned.value()?, *result);
-            let bench = history.role("BENCH")?;
-            let (_, deposit) = history.take_receive(
-                (machine, bench, &[machine]),
-                None,
-                call.result.0..returned.first_poll,
-                &mut used,
-            )?;
-            let (_, recorded) = history.take_receive(
-                (bench, machine, &[machine]),
-                None,
-                deposit.received..returned.first_poll,
-                &mut used,
-            )?;
-            assert_eq!(deposit.value()?, *result);
-            assert!(deposit.actors(station, bench) && recorded.actors(bench, station));
-            edges.extend([(machine, bench, machine), (bench, machine, machine)]);
-            work_receipts.push(json!({"order":record, "effect_id":effect_id, "submit":sent.receipt["occurrence"], "post":posted.receipt["occurrence"], "ack":ack.receipt["occurrence"],"machine":machine_receipt.receipt["occurrence"],"tool":tool_receipt.receipt["occurrence"],"deposited":deposit.receipt["occurrence"],"recorded":recorded.receipt["occurrence"],"result":returned.receipt["occurrence"]}));
-            previous[usize::from(index)] = returned.received;
-        }
-        let mut peak = 0;
-        for (machine, tool, start, _) in &physical_uses {
-            let active: Vec<_> = physical_uses
-                .iter()
-                .filter(|(_, _, s, e)| s <= start && start < e)
+                .map(|r| json!([r["job"], r["result"]]).to_string())
                 .collect();
-            assert_eq!(active.iter().filter(|(m, _, _, _)| m == machine).count(), 1);
-            assert_eq!(active.iter().filter(|(_, t, _, _)| t == tool).count(), 1);
-            peak = peak.max(active.len());
+            let mut observed: Vec<_> = scripts
+                .iter()
+                .map(|(_, job, reply)| json!([job, reply]).to_string())
+                .collect();
+            audited.sort_unstable();
+            observed.sort_unstable();
+            assert_eq!(audited, observed);
         }
-        assert!(peak <= 3);
         let score_peak = job_events
             .iter()
             .filter(|e| e["success"] == true)
-            .map(|event| {
-                let start = event["timestamp"].as_f64().expect("job start");
+            .map(|e| {
+                let start = e["timestamp"].as_f64().unwrap();
                 job_events
                     .iter()
                     .filter(|other| {
                         other["success"] == true
-                            && other["timestamp"].as_f64().expect("job start") <= start
-                            && start < other["completed_at"].as_f64().expect("job completion")
+                            && other["timestamp"].as_f64().unwrap() <= start
+                            && start < other["completed_at"].as_f64().unwrap()
                     })
                     .count()
             })
             .max()
             .unwrap_or(0);
         if concurrent {
-            assert_eq!(peak, 3, "not all three real tools overlapped in {name}");
             assert_eq!(
-                score_peak, peak,
-                "simulator manufacturing intervals in {name}"
+                verified["peak"], 3,
+                "not all three tools overlapped in {name}"
             );
+            assert_eq!(verified["peak"], score_peak);
         }
         save(
             &dir.join("resource-use.json"),
-            &json!({"workstation_tool_intervals":physical_uses,"peak":peak,"simulator_peak":score_peak}),
+            &json!({"workstation_tool_intervals":verified["workstation_tool_intervals"],"peak":verified["peak"],"simulator_peak":score_peak}),
         )?;
-        assert_eq!(work_receipts.len(), orders.len());
-        save(
-            &dir.join("workstation-receipts.json"),
-            &json!(work_receipts),
-        )?;
-        let depot = history.role("DEPOT")?;
-        let mut bound_effects = BTreeSet::new();
-        for (role, view, tool, field, observations, output) in [
-            (
-                "INSPECTOR",
-                "PARTS",
-                "inspect_quality",
-                "job_id",
-                &measurements,
-                "quality-receipts.json",
-            ),
-            (
-                "PACKAGER",
-                "BATCHES",
-                "package_goods",
-                "batch_id",
-                &packages,
-                "packing-receipts.json",
-            ),
+        for (filename, key) in [
+            ("request-receipts", "deliveries"),
+            ("workstation-receipts", "workstation_receipts"),
+            ("quality-receipts", "quality_receipts"),
+            ("packing-receipts", "packing_receipts"),
         ] {
-            let owner = history.role(role)?;
-            let file = history.role(view)?;
-            let mut checks = Vec::new();
-            let mut previous = 0;
-            for (worker, job, reply) in observations {
-                let worker = worker.to_ascii_uppercase();
-                let label = if tool == "package_goods" {
-                    172 + u64::from(worker as u8 - b'A')
-                } else {
-                    history.role(&format!("WORKER_{worker}"))?
-                };
-                let drive = history.role(&format!("DRIVE_{worker}"))?;
-                let request = (file, drive, label);
-                let response = (drive, file, label);
-                edges.extend([request, response]);
-                let (_, submit) = history.take_receive(
-                    (file, drive, &[label]),
-                    None,
-                    previous..rows.len(),
-                    &mut used,
-                )?;
-                let (_, ack) = history.take_receive(
-                    (drive, file, &[label]),
-                    None,
-                    submit.received..rows.len(),
-                    &mut used,
-                )?;
-                let (_, answer) = history.take_receive(
-                    (drive, file, &[label]),
-                    None,
-                    ack.received..rows.len(),
-                    &mut used,
-                )?;
-                assert!(
-                    submit.actors(owner, depot)
-                        && ack.actors(depot, owner)
-                        && answer.actors(depot, owner)
-                );
-                assert_eq!(submit.value()?, json!({(field):job}));
-                assert_eq!(answer.value()?, *reply);
-                let effects_in_call: Vec<_> = history
-                    .calls
-                    .iter()
-                    .filter(|(_, call)| {
-                        call.tool == tool
-                            && (submit.received..ack.first_poll).contains(&call.emitted)
-                    })
-                    .collect();
-                let id = if reply["data"]["receipt"].is_u64() {
-                    let [(id, call)] = effects_in_call.as_slice() else {
-                        return Err(format!(
-                            "{tool} request did not have exactly one physical effect"
-                        )
-                        .into());
-                    };
-                    let id = **id;
-                    assert!(bound_effects.insert(id) && call.result.0 < ack.first_poll);
-                    assert_eq!(call.agent, role);
-                    assert_eq!(call.arguments, &submit.value()?);
-                    assert_eq!(call.result.1, reply);
-                    let scored = effects
-                        .iter()
-                        .find(|e| e["tool"] == tool && e["result"] == reply["data"])
-                        .ok_or("physical receipt missing from common score")?;
-                    assert_eq!(scored["success"], reply["success"]);
-                    let start = scored["timestamp"]
-                        .as_f64()
-                        .ok_or("physical operation start time")?;
-                    if tool == "inspect_quality" {
-                        let part = effects
-                            .iter()
-                            .filter(|e| {
-                                e["tool"] == "do_job"
-                                    && e["success"] == true
-                                    && e["args"]["job_id"] == *job
-                                    && e["timestamp"].as_f64().is_some_and(|t| t <= start)
-                            })
-                            .max_by_key(|e| e["result"]["receipt"].as_u64())
-                            .ok_or("inspection before its actual part")?;
-                        assert!(part["completed_at"].as_f64().is_some_and(|t| t <= start));
-                        assert_eq!(part["result"]["receipt"], reply["data"]["part"]);
-                    } else {
-                        let goods = reply["data"]["goods"].as_array().ok_or("packed items")?;
-                        assert_eq!(goods.len(), 2);
-                        for (i, item) in goods.iter().enumerate() {
-                            let target = format!("job_{}{}", worker.to_ascii_lowercase(), i + 1);
-                            assert_eq!(item["job_id"], target);
-                            let newest = effects
-                                .iter()
-                                .filter(|e| {
-                                    e["tool"] == "do_job"
-                                        && e["success"] == true
-                                        && e["args"]["job_id"] == target
-                                        && e["timestamp"].as_f64().is_some_and(|t| t <= start)
-                                })
-                                .max_by_key(|e| e["result"]["receipt"].as_u64())
-                                .ok_or("missing packaged part")?;
-                            assert_eq!(item["part"], newest["result"]["receipt"]);
-                            assert!(newest["completed_at"].as_f64().is_some_and(|t| t <= start));
-                            let checks = effects.iter().filter(|e| {
-                                e["tool"] == "inspect_quality"
-                                    && e["result"]["part"] == item["part"]
-                                    && e["completed_at"].as_f64().is_some_and(|t| t <= start)
-                            });
-                            assert!(checks.clone().all(|e| e["success"] == true));
-                            let latest = checks
-                                .max_by_key(|e| e["result"]["receipt"].as_u64())
-                                .ok_or("missing packing approval")?;
-                            assert_eq!(item["inspection"], latest["result"]["receipt"]);
-                        }
-                    }
-                    Some(id)
-                } else {
-                    assert!(effects_in_call.is_empty());
-                    None
-                };
-                checks.push(json!({"job":job,"request":submit.receipt["occurrence"],"response":answer.receipt["occurrence"],"effect_id":id,"result":reply}));
-                previous = answer.received;
-            }
-            save(&dir.join(output), &json!(checks))?;
+            save(&dir.join(format!("{filename}.json")), &verified[key])?;
         }
-        assert_eq!(bound_effects.len(), qc_count);
-        history.check_receipt_edges(&edges, &used)?;
-        save(&dir.join("request-receipts.json"), &json!(matched))?;
         save(&dir.join("epf.json"), &execution)?;
     }
     Ok(())

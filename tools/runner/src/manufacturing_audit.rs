@@ -1,4 +1,6 @@
 //! Actual file/resource receives and real effects; source execution belongs to EPF.
+pub(crate) mod flexible;
+
 use crate::evidence::Result;
 use crate::journal::{
     Journal,

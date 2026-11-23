@@ -21,14 +21,14 @@ pub(crate) fn check_assignments(
 ) -> Result<()> {
     let operations = matches!(
         task,
-        "4H" | "7H" | "8M" | "8H" | "11M" | "14H" | "15E" | "16M"
+        "4H" | "7H" | "8M" | "8H" | "11M" | "11H" | "14H" | "15E" | "16M"
     );
     if (operations || fixture.get("tool_schemas").is_some()) && fixture["tool_schemas"] != *schemas
     {
         return Err("tool schemas differ from the common task".into());
     }
-    // These three tasks choose resources from call arguments at run time.
-    let assigned_resources = matches!(task, "11M" | "14H" | "16M");
+    // These tasks choose resources from call arguments at run time.
+    let assigned_resources = matches!(task, "11M" | "11H" | "14H" | "16M");
     let field = match task {
         "9E" | "9M" | "9H" => "forks",
         "1E" | "1M" | "1H" => "modules",
@@ -399,12 +399,12 @@ pub(crate) type EffectCheck =
 /// Bind each task to the benchmark description embedded in the verifier and its effect checks.
 pub(crate) fn task_audit(task: &str) -> Result<(&'static str, &'static str, EffectCheck)> {
     macro_rules! tasks {
-        ($($id:literal => $module:ident),+ $(,)?) => {
+        ($($id:literal => $($module:ident)::+),+ $(,)?) => {
             match task {
                 $($id => Ok((
                     include_str!(concat!("../../../benchmark/descriptions/", $id, "/metadata.json")),
                     include_str!(concat!("../../../benchmark/descriptions/", $id, "/tools.json")),
-                    crate::$module::check,
+                    crate::$($module)::+::check,
                 )),)+
                 _ => Err("task has no delegated WASI implementation".into()),
             }
@@ -442,6 +442,7 @@ pub(crate) fn task_audit(task: &str) -> Result<(&'static str, &'static str, Effe
         "10M" => cascading_build_audit,
         "11E" => manufacturing_audit,
         "11M" => manufacturing_rework_audit,
+        "11H" => manufacturing_audit::flexible,
         "12E" => kitchen_audit,
         "13E" => lab_audit,
         "13M" => lab_quality_audit,

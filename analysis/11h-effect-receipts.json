@@ -1,0 +1,117 @@
+{
+  "task": "11H",
+  "evidence": "output/verification/11h-effect-receipts-20261123",
+  "common_environment": "common-environment-v37",
+  "compared_protocol": "TraceFix 11H translated fixture at 36b4bd108fcd74f7efb17613aebbe3fdf55499a9",
+  "comparison_scope": "Worker B finished its second part before the first inspection began at depth zero. Inclusion of every upstream 11H visible order has not been established.",
+  "live": [
+    {
+      "depth": 0,
+      "run": "output/verification/11h-public-catalog-20261123/catalog-live",
+      "original_runner_sha256": "fb5d909cb0ad3a09f775d0ac61efb68866c5c1d5ea7ebb5b581e4f7f7754ea55",
+      "auditor_sha256": "6d5e22a618f91b39243f0e69552051e4491ab93d3ea1cec3c0a3e93ce6df9c9f",
+      "guest_binary_sha256": "aaf6b67cffd1271f81428aafd1da2f162d4f5e1ceb5a0a5790bc4e77f4933a31",
+      "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "source_manifest_sha256": "69f5780392735ed09835f6ca3f060606d063eb6c5ca1224c712c4e52f7260182",
+      "assignment_sha256": "7ce16b0f60949e922727db40b99f0e37cbf8a874b1bec7da7195ae8e49406d19",
+      "events_sha256": "fbd3c49a282e18f5380d80b1ec9df85f029dd878b60bab5cd08677e192e27882",
+      "audit_sha256": "12ced44b4d8a25bd27e130e97951f718e8b38fda6836a88dabbe1b71b2d0f452",
+      "protocol": "passed",
+      "epf_records": 37955,
+      "audited_effects": 28,
+      "completed_participants": 7,
+      "elapsed_seconds": 145.619313791,
+      "inclusive_tokens": 2960900,
+      "score_complete": true,
+      "violations": 0,
+      "tool_calls": {
+        "do_job": 11,
+        "replenish_material": 5,
+        "inspect_quality": 8,
+        "package_goods": 4
+      },
+      "rework": []
+    }
+  ],
+  "scripted_real_wash": {
+    "contested-station": {
+      "depth": 0,
+      "effects": 8,
+      "score_complete": false,
+      "epf_records": 6616,
+      "events_sha256": "532f356910817cef3b808bb8e1535ff1078628b04fc533f1c6240b9bf1b27cff"
+    },
+    "four-approved-batches": {
+      "depth": 0,
+      "effects": 24,
+      "score_complete": true,
+      "epf_records": 10972,
+      "events_sha256": "dc97d523f4cf880c44f7703996d380dca6fd4335ac96c8335c5510c20acbb662"
+    },
+    "four-stations-three-tools": {
+      "depth": 0,
+      "effects": 8,
+      "score_complete": false,
+      "epf_records": 6613,
+      "events_sha256": "d05096a8fdafff7542d1765bd1a090049da5b731e92639274ea1adcc50b132ef"
+    },
+    "no-demand": {
+      "depth": 0,
+      "effects": 0,
+      "score_complete": false,
+      "epf_records": 3925,
+      "events_sha256": "f6a5cbf6bb5b2e422a08d7d815003536d4e86348d94d7db11d1ff8dfd5538ca1"
+    },
+    "repeat-five": {
+      "depth": 0,
+      "effects": 5,
+      "score_complete": false,
+      "epf_records": 6252,
+      "events_sha256": "f83e7bd9c7fc4ae97872e02ea484788e8997c465a4f447f8cf0cd4874892a28b"
+    },
+    "repeat-twice": {
+      "depth": 0,
+      "effects": 2,
+      "score_complete": false,
+      "epf_records": 5052,
+      "events_sha256": "f56332303039bdcdc01fa44ceb25c2f5f09f6cf1fa5e1aa6d2e8f4ed39a97eff"
+    },
+    "serve-a-first": {
+      "depth": 1,
+      "effects": 11,
+      "score_complete": false,
+      "epf_records": 8100,
+      "events_sha256": "3051437527f5b3fa48b6df172ae14d6070fc963e6e691147a6f4361a6a986f59"
+    },
+    "serve-b-first": {
+      "depth": 0,
+      "effects": 13,
+      "score_complete": false,
+      "epf_records": 8390,
+      "events_sha256": "e8693558a005bd450c38c08ab539dd48b86df6247f56457eb08756060b4f6821"
+    },
+    "serve-c-first": {
+      "depth": 0,
+      "effects": 7,
+      "score_complete": false,
+      "epf_records": 6966,
+      "events_sha256": "02fe5832489fe076df9f177fcec3e38e852140c71dae7c55735a9c594dfd3861"
+    },
+    "serve-d-first": {
+      "depth": 0,
+      "effects": 13,
+      "score_complete": false,
+      "epf_records": 8579,
+      "events_sha256": "dc91d18eb99bdf4cc567b7322e33a37dd99a10ded41640d39e381e47e783a2d9"
+    },
+    "two-failed-specimens": {
+      "depth": 2,
+      "effects": 30,
+      "score_complete": true,
+      "epf_records": 13184,
+      "events_sha256": "b51eade2ebf18347b8137b3089b35fb575eb57833bc83025e1989f9b05a29cc7"
+    }
+  },
+  "scored_comparisons": 0,
+  "depth_two_audit": "Pending; run, assignment and original common score are retained in the evidence directory."
+}
