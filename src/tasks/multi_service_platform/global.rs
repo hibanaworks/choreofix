@@ -812,25 +812,25 @@ pub(super) fn global() -> impl Projectable {
     let build_a = g::seq(
         g::send::<A_FILE, BUILDER_A, Implement>(),
         g::par(
-            g::send::<BUILDER_A, A_FILE, Implemented>(),
             g::send::<CANDIDATE_FEED, REVIEW_FILE, Candidate>(),
+            g::send::<BUILDER_A, A_FILE, Implemented>(),
         ),
     );
     let prepare = g::seq(
         g::send::<DATABASE, MIGRATOR, Migrate>(),
         g::par(
-            g::send::<MIGRATOR, DATABASE, Migrated>(),
+            g::seq(
+                g::send::<MIGRATOR, BUILDER_A, SchemaReady>(),
+                build_a.roll(),
+            ),
             g::par(
+                g::send::<MIGRATOR, DATABASE, Migrated>(),
                 g::par(
                     g::send::<MIGRATOR, A_FILE, SchemaNotice>(),
                     g::par(
                         g::send::<MIGRATOR, B_NOTICE_DATA, SchemaForB>(),
                         g::send::<MIGRATOR, UI_NOTICE_DATA, SchemaForUi>(),
                     ),
-                ),
-                g::seq(
-                    g::send::<MIGRATOR, BUILDER_A, SchemaReady>(),
-                    build_a.roll(),
                 ),
             ),
         ),
@@ -1261,6 +1261,16 @@ pub(super) fn global() -> impl Projectable {
         ),
     );
     let guests = g::par(
+        g::seq(
+            g::par(prepare, editor_io::<A_FILE, A_DATA, A_VM, A_IO, A_CLOSED>()),
+            g::seq(
+                g::send::<A_VM, A_DATA, Loan<A_FILE>>(),
+                g::seq(
+                    g::send::<A_DATA, BUILDER_A, Closed<BUILD_CLOSED>>(),
+                    g::send::<CANDIDATE_FEED, REVIEW_FILE, Candidate>(),
+                ),
+            ),
+        ),
         g::par(
             g::par(
                 g::route(
@@ -1272,16 +1282,21 @@ pub(super) fn global() -> impl Projectable {
                     g::send::<DB_VM, DB_IO, Exit>(),
                 ),
             ),
-            editor_io::<A_FILE, A_DATA, A_VM, A_IO, A_CLOSED>(),
-        ),
-        g::par(
             g::par(
-                editor_io::<B_FILE, B_DATA, B_VM, B_IO, B_CLOSED>(),
-                g::route(g::seq(build_b.roll(), end_b), end_b),
-            ),
-            g::par(
-                editor_io::<UI_FILE, UI_DATA, UI_VM, UI_IO, UI_CLOSED>(),
-                g::route(g::seq(build_ui.roll(), end_ui), end_ui),
+                g::seq(
+                    g::par(
+                        editor_io::<B_FILE, B_DATA, B_VM, B_IO, B_CLOSED>(),
+                        g::route(g::seq(build_b.roll(), end_b), end_b),
+                    ),
+                    g::send::<B_VM, A_DATA, Loan<B_FILE>>(),
+                ),
+                g::seq(
+                    g::par(
+                        editor_io::<UI_FILE, UI_DATA, UI_VM, UI_IO, UI_CLOSED>(),
+                        g::route(g::seq(build_ui.roll(), end_ui), end_ui),
+                    ),
+                    g::send::<UI_VM, A_DATA, Loan<UI_FILE>>(),
+                ),
             ),
         ),
     );
@@ -1367,23 +1382,8 @@ pub(super) fn global() -> impl Projectable {
                         ),
                     ),
                     g::seq(
-                        g::par(guests, prepare),
-                        g::seq(
-                            g::par(
-                                g::seq(
-                                    g::send::<A_VM, A_DATA, Loan<A_FILE>>(),
-                                    g::seq(
-                                        g::send::<A_DATA, BUILDER_A, Closed<BUILD_CLOSED>>(),
-                                        g::send::<CANDIDATE_FEED, REVIEW_FILE, Candidate>(),
-                                    ),
-                                ),
-                                g::par(
-                                    g::send::<B_VM, A_DATA, Loan<B_FILE>>(),
-                                    g::send::<UI_VM, A_DATA, Loan<UI_FILE>>(),
-                                ),
-                            ),
-                            g::send::<A_DATA, GATEWAY_OWNER, Closed<GATEWAY_OWNER>>(),
-                        ),
+                        guests,
+                        g::send::<A_DATA, GATEWAY_OWNER, Closed<GATEWAY_OWNER>>(),
                     ),
                 ),
                 g::par(

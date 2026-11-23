@@ -147,6 +147,8 @@ async fn platform_reviewer_reads_builds_and_api_edits_in_either_order() -> Resul
                     let reply = guest.command("REVIEWER", format!("cat {file} && echo end")).await?;
                     assert_eq!(reply["stdout"].as_str().map(str::trim), Some("end\nwash>"), "{reply}");
                     if order == "candidate-closes-before-other-editors" && *file == "/service/candidate/service_a" {
+                        let reopened = guest.command("REVIEWER", format!("cat {file}")).await?;
+                        assert!(reopened["stdout"].as_str().is_some_and(|s| s.contains("Permission denied")), "{reopened}");
                         for editor in ["BACKEND_B", "FRONTEND_DEV"] {
                             assert_eq!(guest.command(editor, "exit 0".into()).await?["exit_status"], 0);
                         }

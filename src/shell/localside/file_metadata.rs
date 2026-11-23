@@ -1,19 +1,25 @@
 //! File bytes and metadata only. Business requests are sent by ChoreoFS itself.
 use super::super::global::{FileExit, Loan};
 use crate::shell::{ShellError, ShellResult, imp::file_data::FileData};
-use hibana::Endpoint;
+use hibana::{Endpoint, EndpointBorrow};
 use hibana_wasip1_runtime::{
     choreofs::{ChoreoFsObject, ChoreoFsObjectSet, ChoreoFsRequest},
     protocol,
 };
 
-#[hibana_runtime::scope]
 pub async fn run<'run, const FILE: u8, const DATA: u8, const N: usize>(
     io: &mut Endpoint<'run, DATA>,
     file: Endpoint<'run, FILE>,
     objects: [ChoreoFsObject<'static>; N],
 ) -> ShellResult<()> {
     io.send::<Loan<FILE>>(file).await?;
+    serve(&mut io.borrow(&mut ()), objects).await
+}
+
+pub async fn serve<const DATA: u8, const N: usize>(
+    io: &mut EndpointBorrow<'_, '_, DATA>,
+    objects: [ChoreoFsObject<'static>; N],
+) -> ShellResult<()> {
     let mut data = objects.map(FileData::new);
     loop {
         let label = io.offer().await?.label();

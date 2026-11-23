@@ -298,7 +298,10 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 let request = migrator.recv::<Migrate>().await?;
                 let result = simulator.apply(request).await?;
                 let bytes = encode(&result)?;
-                let [mut admin, mut notice, mut b_notice, mut ui_notice, mut backend] = migrator.par()?;
+                let [mut backend, mut admin, mut notice, mut b_notice, mut ui_notice] = migrator.par()?;
+                async {
+                    backend.send::<SchemaReady>(&bytes.as_slice()).await?;
+                };
                 async {
                     admin.send::<Migrated>(&bytes.as_slice()).await?;
                 };
@@ -307,9 +310,6 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 };
                 async { b_notice.send::<SchemaForB>(&bytes.as_slice()).await?; };
                 async { ui_notice.send::<SchemaForUi>(&bytes.as_slice()).await?; };
-                async {
-                    backend.send::<SchemaReady>(&bytes.as_slice()).await?;
-                };
                 Ok::<(), ShellError>(())
             };
             async {
@@ -1932,10 +1932,11 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             async { notices::ops(ops_notice_data, ops_notices).await };
             async { file_metadata::run(&mut db_data, database, DB_FILES).await };
             async {
-                file_metadata::run(&mut a_data, a_file, [A_FILES[0], A_FILES[1], A_FILES[2]]).await?;
+                a_data.send::<Loan<A_FILE>>(a_file).await?;
                 async {
                     let [mut a, mut b, mut ui] = a_data.par()?;
                     async {
+                        file_metadata::serve(&mut a, [A_FILES[0], A_FILES[1], A_FILES[2]]).await?;
                         let _file = a.recv::<Loan<A_FILE>>().await?;
                         a.send::<Closed<BUILD_CLOSED>>(&()).await?;
                     };

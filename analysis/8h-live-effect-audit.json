@@ -278,5 +278,51 @@
         "audit_sha256": "da446ba8dd7d0bdaf1849c85743817acdcf1089b011df0b4104637547d6148d9"
       }
     }
+  },
+  "independent_editor_returns": {
+    "directory": "output/verification/8h-candidate-fifo-20261123/cases",
+    "runtime_binary_sha256": "2e44ca0e95d36155467acc632fdf6aa54e84c96c4a45e023ab0e03fd5aaddebe",
+    "source_manifest_sha256": "ac7937c430a6bc641a914e0e044805bc531b3f48535cd41270ff3bccb9d34e42",
+    "scripted_wasm": {
+      "cases": 20,
+      "effects": 226,
+      "recoverable_refusals": 200,
+      "epf_records": 124044,
+      "violations": 0,
+      "completed_full_task": 1,
+      "model_calls": 0
+    },
+    "candidate_stream": {
+      "sender": "CANDIDATE_FEED",
+      "receiver": "REVIEW_FILE",
+      "wire_lane": 37,
+      "candidate_source_event": 501,
+      "end_source_event": 554,
+      "shell_observations": [
+        "two candidates",
+        "end of stream",
+        "recoverable read error after reopen",
+        "subsequent API file read"
+      ],
+      "evidence": {
+        "events_sha256": "d1452889da545e09081bf01df5b1fc8aeea28eb7b1440d84db023b3e5fd04ec6",
+        "effect_audit_sha256": "6008aacb7be3b8cd227076ba0279f6b3b9f66e10caaabc6d5b28608724ad94eb",
+        "effects": 3,
+        "recoverable_refusals": 0,
+        "epf_records": 2299,
+        "complete": false
+      }
+    },
+    "ui_finishes_before_a": {
+      "events_sha256": "10361771b25146fa7f3628a2b71bec67edfaa334a79b424aa798379b02c2e267",
+      "effect_audit_sha256": "a5a69991452656b14ca3dbeb6d638be03606f81f752761c15cbb219de6590e4e",
+      "effects": 6,
+      "recoverable_refusals": 0,
+      "epf_records": 3015,
+      "complete": false
+    },
+    "case_hashes_file": "output/verification/8h-candidate-fifo-20261123/scripted-summary.json",
+    "case_hashes_sha256": "c6e18c5ea0049c2d036f3cac73825f2e9ed4d5658d04d01da7f9891b4b002c2d",
+    "test_scope": "Eleven editor-order cases passed in the first invocation. Its release suite stopped while saving a projection to a full disk. All nine release cases passed when rerun on the same executable. The offline effect and EPF audits cover twenty distinct cases."
   }
 }
