@@ -1937,6 +1937,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                     let [mut a, mut b, mut ui] = a_data.par()?;
                     async {
                         let _file = a.recv::<Loan<A_FILE>>().await?;
+                        a.send::<Closed<BUILD_CLOSED>>(&()).await?;
                     };
                     async {
                         let _file = b.recv::<Loan<B_FILE>>().await?;
@@ -1947,17 +1948,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                     Ok(())
                 }
                 .await?;
-                async {
-                    let [mut gateway, mut builder] = a_data.par()?;
-                    async {
-                        gateway.send::<Closed<GATEWAY_OWNER>>(&()).await?;
-                    };
-                    async {
-                        builder.send::<Closed<BUILD_CLOSED>>(&()).await?;
-                    };
-                    Ok(())
-                }
-                .await?;
+                a_data.send::<Closed<GATEWAY_OWNER>>(&()).await?;
                 let _registry = a_data.recv::<Loan<REGISTRY_FILE>>().await?;
                 a_data.send::<Closed<REGISTRY_DATA>>(&()).await?;
                 Ok::<(), ShellError>(())

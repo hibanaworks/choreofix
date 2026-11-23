@@ -24,6 +24,7 @@ async fn platform_reviewer_reads_builds_and_api_edits_in_either_order() -> Resul
     let receipt = path("CHOREOFIX_MULTI_SERVICE_PLATFORM_BUILD_RECEIPT")?;
     let editors = ["BACKEND_A", "BACKEND_B", "FRONTEND_DEV"];
     for (order, submissions, read_first) in [
+        ("candidate-closes-before-other-editors", &[][..], true),
         ("no-edits", &[][..], true),
         ("abc", &[0, 1, 2][..], false),
         ("acb", &[0, 2, 1], true),
@@ -112,8 +113,12 @@ async fn platform_reviewer_reads_builds_and_api_edits_in_either_order() -> Resul
                 }
                 let db = guest.command("DB_ADMIN", "cat /service/migrate_schema".into()).await?;
                 assert!(db["stdout"].as_str().is_some_and(|s| s.contains("shared_db_schema")), "{db}");
-                let exits = ["FRONTEND_DEV", "BACKEND_B", "BACKEND_A", "DB_ADMIN"];
-                for agent in &exits[usize::from(order == "ui-exits-before-edits")..] {
+                let exits: &[&str] = match order {
+                    "candidate-closes-before-other-editors" => &["BACKEND_A", "DB_ADMIN"],
+                    "ui-exits-before-edits" => &["BACKEND_B", "BACKEND_A", "DB_ADMIN"],
+                    _ => &["FRONTEND_DEV", "BACKEND_B", "BACKEND_A", "DB_ADMIN"],
+                };
+                for agent in exits {
                     assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
                 }
                 Ok((edits, visible))
@@ -141,6 +146,11 @@ async fn platform_reviewer_reads_builds_and_api_edits_in_either_order() -> Resul
                 for file in endings {
                     let reply = guest.command("REVIEWER", format!("cat {file} && echo end")).await?;
                     assert_eq!(reply["stdout"].as_str().map(str::trim), Some("end\nwash>"), "{reply}");
+                    if order == "candidate-closes-before-other-editors" && *file == "/service/candidate/service_a" {
+                        for editor in ["BACKEND_B", "FRONTEND_DEV"] {
+                            assert_eq!(guest.command(editor, "exit 0".into()).await?["exit_status"], 0);
+                        }
+                    }
                 }
                 assert_eq!(guest.command("REVIEWER", "exit 0".into()).await?["exit_status"], 0);
                 let end = guest.command("TESTER", "cat /service/reviews/service_a && echo end".into()).await?;

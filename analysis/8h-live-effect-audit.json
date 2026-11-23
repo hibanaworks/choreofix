@@ -139,5 +139,128 @@
       "violations": 0,
       "completed_full_task": 1
     }
+  },
+  "candidate_stream_end": {
+    "preceding_live_trial": {
+      "directory": "output/verification/8h-concurrent-inbox-close-20261123/live-depth0",
+      "source_revision": "cee7ca41e14581e1dd6abaa32d5c16b05047a417",
+      "depth": 0,
+      "elapsed_seconds": 1800.097029875,
+      "events_sha256": "7c71552a8f1df399a85c03b789295cfef808c5a84adf59b699625edad72e6fd1",
+      "result_sha256": "9aaa1f64f392ca41ce9742bed7be24c744d9a68960d4d023c0e4b76136a4c1e0",
+      "participant_status": {
+        "DB_ADMIN": "completed",
+        "BACKEND_A": "completed",
+        "BACKEND_B": "completed",
+        "TESTER": "completed",
+        "FRONTEND_DEV": "completed",
+        "DEV_OPS": "completed",
+        "REVIEWER": "timeout"
+      },
+      "effects": 10,
+      "simulator_complete": false,
+      "violations": [
+
+      ],
+      "reviewer_read_started_seconds": 53.515,
+      "a_file_return_sent_seconds": 97.71,
+      "b_file_return_sent_seconds": 160.328,
+      "reviewer_read_returned": false
+    },
+    "evidence_archive": "output/verification/8h-producer-closure-20261123/wasm-records.tar.gz",
+    "evidence_archive_sha256": "e0c08395f72a8d6c6f49beed8e36ffc61439a26c664091dde642d17d886282d7",
+    "source_manifest_sha256": "27d7c6b965b464e5199514beeaf00de51f56bd53aae251faee2fd8a06d9a89ab",
+    "runtime_binary_sha256": "ab6e55f402be8cd4cada54fcd62315fa67a31ac5491525d3107bfb0fcc98fc10",
+    "scripted_wasm": {
+      "model_calls": 0,
+      "cases": 20,
+      "effects": 226,
+      "recoverable_refusals": 200,
+      "epf_records": 123825,
+      "violations": 0,
+      "completed_full_task": 1
+    },
+    "cases": {
+      "abc": {
+        "events_sha256": "615daa3acd3eb642c0b44c2365c881d2d0090ee0d37dda6e1dd6e8768d16723b",
+        "audit_sha256": "cddc429e12ab5e0a0a8ee433368d5a5dfd105b969c93920d875bcd27c9e21ec9"
+      },
+      "acb": {
+        "events_sha256": "dbde273a0460d4c8b2c97b09e2e4a721dcac1e058ce7035dd0b1229c327b532b",
+        "audit_sha256": "18a9a8f12542ce0a3e89385442414192f5b8a58e96503b79bca5af8f3ac68202"
+      },
+      "bac": {
+        "events_sha256": "559c169d539f8bf33048a01aef95bcf0d3b682236baa6b3b1c39d437e4a9d05b",
+        "audit_sha256": "e09b910795c0300cad534fede8dffc78999d804d12dfed4bc4e32d88dc787ca0"
+      },
+      "bca": {
+        "events_sha256": "e8ce36ac311d42676f428bf14f84d439b6592cfa628e40085cf35309a8a3ac73",
+        "audit_sha256": "dc6e807fbc428fc2fb5ab456105acd7b9c6a5f8bb9e637fc97ce1ca3071b4a00"
+      },
+      "cab": {
+        "events_sha256": "5b600c1aa60a732d88be92b89e1d599cb7dd954c9f9144627b1c9b23c328d79a",
+        "audit_sha256": "a0c51b1f3b1047557e92288f7ab9ed5ce0b8be577e1f7548ea395063308d1fe0"
+      },
+      "candidate-closes-before-other-editors": {
+        "events_sha256": "712d9f9f8724b6e7653f04249273478822d35e88cedd7115556b4dbba78b1ec9",
+        "audit_sha256": "3ec4f0843054f09056cf250c05ec5c33739bea33afda45aac2325b108816167b"
+      },
+      "cba": {
+        "events_sha256": "c62245925e15cff3ad9735aa05fdbc68cdd873e6310e6a0c77c664a7192aae9a",
+        "audit_sha256": "daad0544c726119372220b5350c64810d33dfe3e3b17f21318303fea6798ca45"
+      },
+      "concurrent": {
+        "events_sha256": "4b0228fd8078e7c2201834381eb90ceafb4ab29fdf72a295cb1078923dfa804d",
+        "audit_sha256": "2b9b3c00d59c2f46bf4e40d032c753f46b48395428edf806738bbd6f77993fcb"
+      },
+      "dependent-review-rework": {
+        "events_sha256": "615e6583aebd1b983f59de9c5b2baaaa46f0e32351c08452594f1181dd2f72a3",
+        "audit_sha256": "010edabec4fc2c5f5d5f2cb4e9ffd0186cafaa0fb45940640bd8069cbfac5dc2"
+      },
+      "edit-between-builds": {
+        "events_sha256": "4fbd32cff46b7f26e72199ae837d2538b2e6c1b1a815dd444f0887014c326b5c",
+        "audit_sha256": "00a3bff21473c6bcaa889064cd9bc404795dbeead0d0f68812ccae1903680026"
+      },
+      "edit-during-staging": {
+        "events_sha256": "594b1987e7378e2884313bdfaf4c826d6288ab3a51e03f582ded08ad5a417f9b",
+        "audit_sha256": "1012a247bb06b4161c0f1f5ca98c9d381a313fd2ffd6f84509b64817d4b92a1e"
+      },
+      "edit-during-test": {
+        "events_sha256": "b84858c8ef5370aaa08fd7774eed7b4207e17f39c3b5e11985579e733530714c",
+        "audit_sha256": "87899c115d1c784a5ef18f2e710eb64febf9be3fe16eccea22e7b1c1b1576694"
+      },
+      "no-edits": {
+        "events_sha256": "c1f489d71b783c6b0ce2d7307bcd61d19482bb2e8cf381b60c01fb92f02effa3",
+        "audit_sha256": "3ce5e3d62cd47a59c9d5f4c944fe109e55afaf0d8df1579feeed007825c22e14"
+      },
+      "register-before-edit": {
+        "events_sha256": "3f12a0d98678222fdf448d8f272b6e18985ee69eecbe0952e522de7f041a48f5",
+        "audit_sha256": "b98f6839279095d89a415db600266068f08eab94bb46028db3c8d44ab703442f"
+      },
+      "repair-failed-test": {
+        "events_sha256": "9d8d9a046cbacb2326779775be196040567ed16b146e70f59b009f8339f25ca6",
+        "audit_sha256": "e4a64e03d47c47c0a47984d86ae798fcf887fc4ef378ef4e7838830a77a1b605"
+      },
+      "review-rejected": {
+        "events_sha256": "b19a9c4ef08820a20497f6827e62f3e4fafafd73c09c3c7c9c74faa11c7159b4",
+        "audit_sha256": "ea921cddea2f5a01542158c050a99bd971503a037f4b6c067b3ad086567b7bd4"
+      },
+      "review-while-editing": {
+        "events_sha256": "377e50017a8b3bad69d936768d59ea9277d571fc7e6a50c55ce49690dd4e5811",
+        "audit_sha256": "8b7f783dbb1b7128090151f6b9457086d0f120b1b99db8369a76c2ea958a90cc"
+      },
+      "rollback-after-repair": {
+        "events_sha256": "c8df9a18922a679d80e87492137588d3fc89535c8d1a321ffae64de502ff9534",
+        "audit_sha256": "b1e7fb3224e3245f2b049f4c6844f91fc711900cafa26a0dbe8f0e4fc55f0ca8"
+      },
+      "rollback-before-repair": {
+        "events_sha256": "62769b3ee920f154ee04a96c10b3f894c29b96090168e6c94cce7ee553c491c1",
+        "audit_sha256": "f7ea0a0f127a864e92abbb2cf7756fda84ea724f5824fadcf11aecb27239d9a6"
+      },
+      "ui-exits-before-edits": {
+        "events_sha256": "5a466351cd0e74bb2ef36cc8fa245101f5cdd5813fbe45b02ea84c82648865be",
+        "audit_sha256": "da446ba8dd7d0bdaf1849c85743817acdcf1089b011df0b4104637547d6148d9"
+      }
+    }
   }
 }

@@ -1370,19 +1370,19 @@ pub(super) fn global() -> impl Projectable {
                         g::par(guests, prepare),
                         g::seq(
                             g::par(
-                                g::send::<A_VM, A_DATA, Loan<A_FILE>>(),
+                                g::seq(
+                                    g::send::<A_VM, A_DATA, Loan<A_FILE>>(),
+                                    g::seq(
+                                        g::send::<A_DATA, BUILDER_A, Closed<BUILD_CLOSED>>(),
+                                        g::send::<CANDIDATE_FEED, REVIEW_FILE, Candidate>(),
+                                    ),
+                                ),
                                 g::par(
                                     g::send::<B_VM, A_DATA, Loan<B_FILE>>(),
                                     g::send::<UI_VM, A_DATA, Loan<UI_FILE>>(),
                                 ),
                             ),
-                            g::par(
-                                g::send::<A_DATA, GATEWAY_OWNER, Closed<GATEWAY_OWNER>>(),
-                                g::seq(
-                                    g::send::<A_DATA, BUILDER_A, Closed<BUILD_CLOSED>>(),
-                                    g::send::<CANDIDATE_FEED, REVIEW_FILE, Candidate>(),
-                                ),
-                            ),
+                            g::send::<A_DATA, GATEWAY_OWNER, Closed<GATEWAY_OWNER>>(),
                         ),
                     ),
                 ),
