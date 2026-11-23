@@ -657,3 +657,170 @@ async fn all_compatible_appliance_orders_preserve_independent_requests() -> Shel
     );
     Ok(())
 }
+
+#[hibana_runtime::main]
+#[test]
+async fn main_course_read_can_follow_two_desserts_without_permitting_an_early_result()
+-> crate::shell::ShellResult<()> {
+    use crate::shell::{
+        ShellError,
+        imp::{bus::Bus, file_data::FileData},
+    };
+    use hibana::runtime::{SessionKitStorage, ids::SessionId, program::project};
+    use hibana_wasip1_runtime::protocol::{FdRead, FdReadReq, FdReadReqMsg, FdReadRetMsg};
+
+    // The completion is delivered to the owner of the file contents. A shell
+    // can read those bytes later. Only a real cooking request starts a visit.
+    let main = g::seq(
+        preparation::<BASE_FILE_B, COOKING, 1, 11, 12>(),
+        g::par(
+            g::send::<COOKING, RACK, FileResult<1>>(),
+            returns::<COOKING>(),
+        ),
+    );
+    let dessert = g::seq(
+        g::send::<BASE_FILE_C, COOKING, Submission<2>>(),
+        g::seq(
+            g::send::<RACK, COOKING, Grant<OVEN, 13>>(),
+            g::seq(
+                g::send::<COOKING, OVEN, Work<13, 2>>(),
+                g::seq(
+                    g::send::<OVEN, COOKING, Reply<OVEN>>(),
+                    g::par(
+                        g::send::<COOKING, RACK, FileResult<2>>(),
+                        g::send::<COOKING, RACK, Returned<OVEN>>(),
+                    ),
+                ),
+            ),
+        ),
+    );
+    let mounts = g::par(
+        g::send::<BASE_DATA_B, RACK, Loan<BASE_FILE_B>>(),
+        g::send::<BASE_DATA_C, RACK, Loan<BASE_FILE_C>>(),
+    );
+    let read_main = g::seq(
+        g::send::<BASE_FILE_B, RACK, FdReadReqMsg>(),
+        g::send::<RACK, BASE_FILE_B, FdReadRetMsg>(),
+    );
+    let source = g::seq(mounts, g::par(g::route(main, dessert).roll(), read_main));
+    assert_eq!(g::diagnose(&source), None);
+    let id = SessionId::new(SESSION);
+    let (bus, _io, []) = Bus::open(
+        [],
+        [
+            (id, OVEN),
+            (id, STOVE),
+            (id, BASE_FILE_B),
+            (id, BASE_FILE_C),
+        ],
+    );
+    let mut slab = vec![0; 64 * 1024];
+    let mut storage = SessionKitStorage::uninit();
+    let rv = storage.init().rendezvous(&mut slab, &bus.transport)?;
+    let (
+        main_file_program,
+        dessert_file_program,
+        rack_program,
+        cook_program,
+        oven_program,
+        stove_program,
+        main_data_program,
+        dessert_data_program,
+    ) = (
+        project::<BASE_FILE_B>(&source),
+        project::<BASE_FILE_C>(&source),
+        project::<RACK>(&source),
+        project::<COOKING>(&source),
+        project::<OVEN>(&source),
+        project::<STOVE>(&source),
+        project::<BASE_DATA_B>(&source),
+        project::<BASE_DATA_C>(&source),
+    );
+    let mut rack = rv.enter(id, &rack_program)?;
+    let mut cook = rv.enter(id, &cook_program)?;
+    let mut oven = rv.enter(id, &oven_program)?;
+    let stove = rv.enter(id, &stove_program)?;
+    let mut main_data = rv.enter(id, &main_data_program)?;
+    let mut dessert_data = rv.enter(id, &dessert_data_program)?;
+    main_data
+        .send::<Loan<BASE_FILE_B>>(rv.enter(id, &main_file_program)?)
+        .await?;
+    dessert_data
+        .send::<Loan<BASE_FILE_C>>(rv.enter(id, &dessert_file_program)?)
+        .await?;
+    let mut main_file = rack.recv::<Loan<BASE_FILE_B>>().await?;
+    let mut dessert_file = rack.recv::<Loan<BASE_FILE_C>>().await?;
+    let args_b = super::imp::encode(&super::imp::expected(1).unwrap())?;
+    let args_c = super::imp::encode(&super::imp::expected(2).unwrap())?;
+    hibana_runtime::race(
+        async {
+            main_file
+                .send::<Submission<1>>(&Arguments::<1, true>::from_bytes(&args_b)?)
+                .await?;
+            let order = cook.recv::<Submission<1>>().await?;
+            bus.transport.take_observations().for_each(drop);
+            let refused = cook
+                .send::<FileResult<1>>(&b"uncooked".as_slice())
+                .await
+                .unwrap_err();
+            assert!(refused.is_unavailable(), "{refused:?}");
+            assert!(
+                !bus.transport
+                    .take_observations()
+                    .any(|frame| frame["action"] == "send")
+            );
+            rack.send::<Grant<OVEN, 11>>(oven).await?;
+            rack.send::<Grant<STOVE, 12>>(stove).await?;
+            let mut cooks_oven = cook.recv::<Grant<OVEN, 11>>().await?;
+            let mut cooks_stove = cook.recv::<Grant<STOVE, 12>>().await?;
+            cook.send::<Work<11, 1>>(&order).await?;
+            assert_eq!(cooks_oven.recv::<Work<11, 1>>().await?.as_bytes(), args_b);
+            cook.send::<Work<12, 1>>(&order).await?;
+            assert_eq!(cooks_stove.recv::<Work<12, 1>>().await?.as_bytes(), args_b);
+            reply(&mut cooks_oven, &mut cook, b"main").await?;
+            reply(&mut cooks_stove, &mut cook, b"main").await?;
+            cook.send::<FileResult<1>>(&b"main".as_slice()).await?;
+            let object = super::global::FILES[0];
+            let mut file_data = FileData::new(object);
+            file_data
+                .bytes
+                .extend_from_slice(rack.recv::<FileResult<1>>().await?);
+            cook.send::<Returned<OVEN>>(cooks_oven).await?;
+            cook.send::<Returned<STOVE>>(cooks_stove).await?;
+            oven = rack.recv::<Returned<OVEN>>().await?;
+            let _stove = rack.recv::<Returned<STOVE>>().await?;
+            for result in [b"first dessert".as_slice(), b"second dessert".as_slice()] {
+                dessert_file
+                    .send::<Submission<2>>(&Arguments::<2, true>::from_bytes(&args_c)?)
+                    .await?;
+                let order = cook.recv::<Submission<2>>().await?;
+                rack.send::<Grant<OVEN, 13>>(oven).await?;
+                let mut cooks_oven = cook.recv::<Grant<OVEN, 13>>().await?;
+                cook.send::<Work<13, 2>>(&order).await?;
+                assert_eq!(cooks_oven.recv::<Work<13, 2>>().await?.as_bytes(), args_c);
+                reply(&mut cooks_oven, &mut cook, result).await?;
+                cook.send::<FileResult<2>>(&result).await?;
+                assert_eq!(rack.recv::<FileResult<2>>().await?, result);
+                cook.send::<Returned<OVEN>>(cooks_oven).await?;
+                oven = rack.recv::<Returned<OVEN>>().await?;
+            }
+            main_file
+                .send::<FdReadReqMsg>(&FdReadReq(FdRead::new(object.fd().fd(), 4)?))
+                .await?;
+            let request = rack.recv::<FdReadReqMsg>().await?;
+            let reply = file_data.read(request)?;
+            rack.send::<FdReadRetMsg>(&reply).await?;
+            let result = main_file.recv::<FdReadRetMsg>().await?;
+            assert_eq!(
+                (result.0.errno(), result.0.as_bytes()),
+                (0, b"main".as_slice())
+            );
+            Ok(())
+        },
+        async {
+            hibana_runtime::host::sleep(std::time::Duration::from_secs(3)).await?;
+            Err(ShellError::message("repeated cooking orders timed out"))
+        },
+    )
+    .await
+}

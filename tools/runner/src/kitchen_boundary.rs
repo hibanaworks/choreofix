@@ -363,13 +363,16 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
     fs::create_dir_all(&directory)?;
     archive_build_receipt(&binary, &receipt, &directory)?;
     for (case, order) in [
-        ("ABC", [0, 1, 2]),
-        ("ACB", [0, 2, 1]),
-        ("BAC", [1, 0, 2]),
-        ("BCA", [1, 2, 0]),
-        ("CAB", [2, 0, 1]),
-        ("CBA", [2, 1, 0]),
-        ("simultaneous", [0, 1, 2]),
+        ("no-orders", &[][..]),
+        ("unread-main", &[1, 2, 2][..]),
+        ("appetizer-twice", &[0, 0][..]),
+        ("ABC", [0, 1, 2].as_slice()),
+        ("ACB", &[0, 2, 1]),
+        ("BAC", &[1, 0, 2]),
+        ("BCA", &[1, 2, 0]),
+        ("CAB", &[2, 0, 1]),
+        ("CBA", &[2, 1, 0]),
+        ("simultaneous", &[0, 1, 2]),
     ] {
         let output = directory.join(case);
         fs::create_dir(&output)?;
@@ -388,10 +391,10 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         let (answers, outcome) = hibana_runtime::race(
             async {
                 async {
-                    for chef in order {
+                    for chef in CHEFS {
                         let wrong = guest
                             .command(
-                                CHEFS[chef],
+                                chef,
                                 r#"echo '{"dish":"wrong"}' > /service/prepare_base_dish"#.into(),
                             )
                             .await?;
@@ -402,61 +405,73 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                             "{wrong}"
                         );
                     }
-                    let finish_first = matches!(case, "ABC" | "BCA" | "CAB");
-                    let first_reply = if finish_first {
-                        write(&guest, order[0], "prepare_base_dish", "").await?;
-                        Some(read(&guest, order[0], "prepare_base_dish").await?)
-                    } else {
-                        None
-                    };
-                    if case == "simultaneous" {
-                        async {
-                            async {
-                                write(&guest, 0, "prepare_base_dish", "").await?;
-                            };
-                            async {
-                                write(&guest, 1, "prepare_base_dish", "").await?;
-                            };
-                            async {
+                    let mut answers = Vec::new();
+                    match case {
+                        "unread-main" => {
+                            write(&guest, 1, "prepare_base_dish", "").await?;
+                            for _ in 0..2 {
                                 write(&guest, 2, "prepare_base_dish", "").await?;
-                            };
-                            Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
+                                answers.push((2, read(&guest, 2, "prepare_base_dish").await?));
+                            }
+                            answers.push((1, read(&guest, 1, "prepare_base_dish").await?));
                         }
-                        .await?;
-                    } else {
-                        for &chef in &order[usize::from(finish_first)..] {
-                            write(&guest, chef, "prepare_base_dish", "").await?;
+                        "appetizer-twice" => {
+                            for _ in 0..2 {
+                                write(&guest, 0, "prepare_base_dish", "").await?;
+                                answers.push((0, read(&guest, 0, "prepare_base_dish").await?));
+                            }
+                        }
+                        "no-orders" => {
+                            for chef in CHEFS {
+                                let empty = guest
+                                    .command(chef, "cat /service/prepare_base_dish".into())
+                                    .await?;
+                                assert_eq!(empty["stdout"], "wash> ", "{chef}: {empty}");
+                            }
+                        }
+                        _ => {
+                            let alone = matches!(case, "ABC" | "BCA" | "CAB");
+                            if case == "simultaneous" {
+                                async {
+                                    async {
+                                        write(&guest, 0, "prepare_base_dish", "").await?;
+                                    };
+                                    async {
+                                        write(&guest, 1, "prepare_base_dish", "").await?;
+                                    };
+                                    async {
+                                        write(&guest, 2, "prepare_base_dish", "").await?;
+                                    };
+                                    Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
+                                }
+                                .await?;
+                            } else {
+                                for (i, &chef) in order.iter().enumerate() {
+                                    write(&guest, chef, "prepare_base_dish", "").await?;
+                                    if alone && i == 0 {
+                                        answers.push((
+                                            chef,
+                                            read(&guest, chef, "prepare_base_dish").await?,
+                                        ));
+                                    }
+                                }
+                            }
+                            for &chef in order[usize::from(alone)..].iter().rev() {
+                                answers
+                                    .push((chef, read(&guest, chef, "prepare_base_dish").await?));
+                            }
                         }
                     }
-                    // Remaining shells receive in reverse input order.
-                    let third = read(&guest, order[2], "prepare_base_dish").await?;
-                    let second = read(&guest, order[1], "prepare_base_dish").await?;
-                    let first = match first_reply {
-                        Some(answer) => answer,
-                        None => read(&guest, order[0], "prepare_base_dish").await?,
-                    };
-                    for chef in order {
-                        // Reading a result again must never issue another cooking effect.
-                        // A fresh write, even with identical arguments, is a new order.
-                        let reread = guest
-                            .command(
-                                CHEFS[chef],
-                                "dd if=/service/prepare_base_dish iflag=nonblock".into(),
-                            )
-                            .await?;
-                        let stdout = reread["stdout"].as_str().ok_or("missing shell output")?;
-                        if stdout.contains("wash:") {
-                            assert!(
-                                stdout.contains("(os error 2)") || stdout.contains("(os error 6)"),
-                                "{reread}"
-                            );
+                    for (chef, name) in CHEFS.iter().enumerate() {
+                        if let Some((_, last)) = answers.iter().rev().find(|(id, _)| *id == chef) {
+                            assert_eq!(read(&guest, chef, "prepare_base_dish").await?, *last);
                         }
                         assert_eq!(
-                            guest.command(CHEFS[chef], "exit 0".into()).await?["exit_status"],
+                            guest.command(name, "exit 0".into()).await?["exit_status"],
                             0
                         );
                     }
-                    Ok::<_, Box<dyn std::error::Error + Send + Sync>>([first, second, third])
+                    Ok::<_, Box<dyn std::error::Error + Send + Sync>>(answers)
                 };
                 async { runtime.await };
             },
@@ -481,22 +496,39 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         let rack = journal.role("RACK")?;
         let mut used = BTreeSet::new();
         let calls = journal.issued_calls();
-        assert_eq!(calls.len(), 3);
+        assert_eq!(calls.len(), order.len());
+        assert_eq!(journal.scored_events.len(), calls.len());
+        assert_eq!(answers.len(), calls.len());
         let effect_order = calls.iter().map(|call| call.agent).collect::<Vec<_>>();
-        assert_eq!(
-            effect_order.iter().copied().collect::<BTreeSet<_>>(),
-            CHEFS.into_iter().collect()
-        );
-        if case != "simultaneous" {
-            assert_eq!(effect_order, order.map(|i| CHEFS[i]));
+        if case == "simultaneous" {
+            assert_eq!(
+                effect_order.iter().copied().collect::<BTreeSet<_>>(),
+                CHEFS.into_iter().collect()
+            );
+        } else {
+            assert_eq!(
+                effect_order,
+                order.iter().map(|&i| CHEFS[i]).collect::<Vec<_>>()
+            );
         }
+        let cook = journal.role("COOKING")?;
+        let label = |key: &str| crate::projection::named_id(&projection["compiled"]["labels"], key);
+        let stock = label("Stock")?;
+        let mut loans = 0;
         for (rank, call) in calls.iter().enumerate() {
-            let reader = order
+            let chef = CHEFS
                 .iter()
-                .position(|&i| CHEFS[i] == call.agent)
-                .ok_or("unknown cooking participant")?;
-            let chef = order[reader];
-            let cook = journal.role(CHEFS[chef])?;
+                .position(|name| *name == call.agent)
+                .ok_or("unassigned chef")?;
+            let occurrence = calls[..rank]
+                .iter()
+                .filter(|earlier| earlier.agent == call.agent)
+                .count();
+            let (_, answer) = answers
+                .iter()
+                .filter(|(i, _)| *i == chef)
+                .nth(occurrence)
+                .ok_or("missing shell occurrence")?;
             let letter = ["A", "B", "C"][chef];
             let file = journal.role(&format!("BASE_FILE_{letter}"))?;
             let args = arguments(chef, "prepare_base_dish");
@@ -504,16 +536,14 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                 (call.agent, call.tool, call.arguments),
                 (CHEFS[chef], "prepare_base_dish", &args)
             );
-            assert_eq!(answers[reader], *call.result.1);
+            assert_eq!(*answer, *call.result.1);
             let score = &journal.scored_events[rank];
             assert_eq!(
                 (&score["agent"], &score["args"], &score["result"]),
-                (&json!(call.agent), &args, &answers[reader]["data"])
+                (&json!(call.agent), &args, &answer["data"])
             );
             assert_eq!(score["success"], true);
-            let label =
-                |key: &str| crate::projection::named_id(&projection["compiled"]["labels"], key);
-            ReceivedBefore(call.emitted).check_only(
+            ReceivedBefore(call.emitted).check_remaining(
                 journal.edge(file, cook, label(&format!("BaseIntent{letter}"))?),
                 &mut used,
                 &args,
@@ -528,41 +558,28 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                 ("STOVE", "STOVETOP", "StoveRequest", "StoveReply"),
             ] {
                 let device = journal.role(role)?;
-                let transfers: Vec<_> = journal
-                    .frames
-                    .values()
-                    .filter(|frame| {
-                        frame.payload.endpoint_role().map(u64::from) == Some(device)
-                            && (frame.direction(rack, cook) || frame.direction(cook, rack))
-                    })
-                    .collect();
                 if !required.iter().any(|name| name == physical) {
-                    assert!(
-                        transfers.is_empty(),
-                        "a chef borrowed an unassigned appliance"
-                    );
-                    assert!(
-                        !journal
-                            .frames
-                            .values()
-                            .any(|frame| frame.direction(cook, device)
-                                || frame.direction(device, cook)),
-                        "a chef used an unassigned appliance"
-                    );
                     continue;
                 }
-                assert_eq!(transfers.len(), 2);
-                assert!(
-                    transfers
-                        .iter()
-                        .any(|f| f.direction(rack, cook) && f.received < call.emitted)
-                );
-                assert!(
-                    transfers
-                        .iter()
-                        .any(|f| f.direction(cook, rack) && f.sent > call.result.0)
-                );
-                ReceivedBefore(call.emitted).check_only(
+                let previous_result = rank.checked_sub(1).map_or(0, |i| calls[i].result.0);
+                let next_effect = calls.get(rank + 1).map_or(usize::MAX, |next| next.emitted);
+                let grant = crate::journal::one(journal.frames.values().filter(|f| {
+                    f.direction(rack, cook)
+                        && f.payload.endpoint_role().map(u64::from) == Some(device)
+                        && f.logical_label != stock
+                        && f.received > previous_result
+                        && f.received < call.emitted
+                }))?;
+                let given_back = crate::journal::one(journal.frames.values().filter(|f| {
+                    f.direction(cook, rack)
+                        && f.payload.endpoint_role().map(u64::from) == Some(device)
+                        && f.logical_label != stock
+                        && f.sent > call.result.0
+                        && f.received < next_effect
+                }))?;
+                assert!(grant.received < given_back.sent);
+                loans += 2;
+                ReceivedBefore(call.emitted).check_remaining(
                     journal.edge(cook, device, label(&format!("{request}{letter}"))?),
                     &mut used,
                     &args,
@@ -573,13 +590,38 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                     call.result.1,
                 )?;
             }
-            SentAfter(call.result.0).check_only(
-                journal.edge(cook, file, label(&format!("BaseResult{letter}"))?),
+            SentAfter(call.result.0).check_remaining(
+                journal.edge(
+                    cook,
+                    journal.role(&format!("BASE_DATA_{letter}"))?,
+                    label(&format!("BaseResult{letter}"))?,
+                ),
                 &mut used,
                 call.result.1,
             )?;
         }
-        assert_eq!(used.len(), 16);
+        let resource_transfers = journal
+            .frames
+            .values()
+            .filter(|f| {
+                f.payload.endpoint_role().is_some()
+                    && (f.direction(rack, cook) || f.direction(cook, rack))
+                    && f.logical_label != stock
+            })
+            .count();
+        assert_eq!(resource_transfers, loans);
+        let devices = [journal.role("OVEN")?, journal.role("STOVE")?];
+        let work_and_reply = journal
+            .frames
+            .values()
+            .filter(|f| {
+                devices
+                    .iter()
+                    .any(|&device| f.direction(device, cook) || f.direction(cook, device))
+            })
+            .count();
+        assert_eq!(work_and_reply, loans);
+        assert_eq!(used.len(), 2 * calls.len() + loans);
         save(
             &output.join("checked.json"),
             &json!({"task":"12M","scope":"three base dishes","effect_order":effect_order,

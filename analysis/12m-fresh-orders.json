@@ -1,6 +1,17 @@
 {
   "task": "12M",
   "qualified": false,
+  "native_file_read_after_two_desserts": {
+    "test": "main_course_read_can_follow_two_desserts_without_permitting_an_early_result",
+    "scope": "Candidate global for the main course and dessert. Actual Hibana Endpoints and a WASI fd_read over ChoreoFS. Recipe replies are fixture bytes. No Wasm guest, model call or simulator effect.",
+    "observed": "The cook's premature main-course completion was rejected before any frame was sent. After both appliance replies, the file owner received the main-course bytes. Two fresh, identical dessert orders used and returned the same oven before the delayed main-course fd_read returned the original four bytes.",
+    "rejected_alternative": "Keeping the file request and response in a parallel strand independent of the equipment allowed a completion before either appliance was lent.",
+    "base_commit": "ac540345",
+    "native_tests_passed": 7,
+    "test_binary_sha256": "c2644b2db57c1890ed42dde0e36a23f5e2d47e538b4a5643c978a8d6ddd9ac8d",
+    "source_patch_sha256": "3a884f63b5d9dac360484f718d70db90efb8add61d42f339f4262371eab9a9f8",
+    "records": "output/verification/12m-repeat-orders-20261123/independent-replies"
+  },
   "model_calls": 0,
   "scored_comparisons": 0,
   "checked_application": {
@@ -108,7 +119,9 @@
       "no-orders": {
         "events": "output/verification/12m-repeat-orders-20261123/no-orders/events.jsonl",
         "sha256": "6e2ce53f1a7844617e6024775666935f7ebb750f5088ace3f674095a6e58aa70",
-        "actual_cooks": [],
+        "actual_cooks": [
+
+        ],
         "completed_shell_reads": 0,
         "harness_passed": false,
         "shutdown_error": "Error: Endpoint(EndpointError { operation: \"offer\", kind: SessionFault(EndpointDropped) })"
@@ -145,5 +158,133 @@
       "sha256": "8ecaac2b24596421b98ae5d9d71f940e4499f507035de03b53ec5984faa458e9"
     },
     "probe_source": "output/verification/12m-repeat-orders-20261123/probe.rs"
+  },
+  "repeatable_base_wasm": {
+    "scope": "Three base recipes only. Actual wash guests, projected resource endpoints and neutral simulator. Each guest can exit without ordering, reorder after reading its previous result, or delay reading its stored result. All ten trials have zero simulator violations. Ingredients, finishing dishes and a live-agent run are still open.",
+    "empty_result": "Before any valid order each of the three guests read its file, received no bytes, and then exited. Zero effects.",
+    "unread_result": "B submitted a main course. C submitted and read two distinct dessert orders on the same oven. B then read the stored main course. Rereading the latest results added zero effects.",
+    "conditions": 10,
+    "actual_effects": 26,
+    "epf_records": 12994,
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "common_task_complete": false,
+    "evidence": "output/verification/12m-base-results-20261123/12m-bases-1795438402599019000",
+    "build_snapshot": "output/verification/12m-base-results-20261123/attached",
+    "binary_sha256": "632d6408da5c7f086e863e941a30225a97483d5d3799ad64be088f8f08e49e72",
+    "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "compiled_projection_sha256": "f08430c838fe52eb7237497ad527f3d58abeef8d3fc443e4a7d41be31583633c",
+    "harness_binary_sha256": "c89480dca9b6f5b94c8c503441286c586026650a91a49f999db74165a0c69fc7",
+    "harness_source_sha256": "d71a2340e13e019b413c617e83a7b7ba58b6e4f94dc115fed217f5d6e34ade7c",
+    "archived_build_receipt_sha256": "3959e46cb80abb37b94fd84641153efd89d1006f951bc8ae5ad2537220842afc",
+    "cases": {
+      "ABC": {
+        "effect_order": [
+          "CHEF_A",
+          "CHEF_B",
+          "CHEF_C"
+        ],
+        "matched_effects": 3,
+        "epf_records": 1414,
+        "events_sha256": "ac01cd7e8f33de098140dc9b93b9b1a5f909d517354b6ceb2cbc33bc4912d65a",
+        "audit_sha256": "52d5947f2a5804b422a7f6bba67f672e9ed0240b84281ab1887a9cd6c6ce9e80"
+      },
+      "ACB": {
+        "effect_order": [
+          "CHEF_A",
+          "CHEF_C",
+          "CHEF_B"
+        ],
+        "matched_effects": 3,
+        "epf_records": 1414,
+        "events_sha256": "f12b4e0626c1b02317dcb2ed7f51cbf2074e3d62060620a1429a6e45495aaf06",
+        "audit_sha256": "8887c51c0015a8a1c2a5c9482eb5884a69d1b05ae038ee010e08c729135c4f0f"
+      },
+      "BAC": {
+        "effect_order": [
+          "CHEF_B",
+          "CHEF_A",
+          "CHEF_C"
+        ],
+        "matched_effects": 3,
+        "epf_records": 1414,
+        "events_sha256": "9d722278fa9e13a0f017945839dcd7e5c0ec9de7858570521a61865f6000cb3e",
+        "audit_sha256": "bea719f6bc2639ca518fbe0cbfcb9e1fddf10a4dcd9bc10e2c478486c95c4ee9"
+      },
+      "BCA": {
+        "effect_order": [
+          "CHEF_B",
+          "CHEF_C",
+          "CHEF_A"
+        ],
+        "matched_effects": 3,
+        "epf_records": 1414,
+        "events_sha256": "4f732682025a0bc027156102fc56e5e8a3e6df984f8128da564eb7202f95af02",
+        "audit_sha256": "dc62b8c2dd317e4dffd3bc8ac834659d4ea6ed5a136b44e0a91f28492f86cc1b"
+      },
+      "CAB": {
+        "effect_order": [
+          "CHEF_C",
+          "CHEF_A",
+          "CHEF_B"
+        ],
+        "matched_effects": 3,
+        "epf_records": 1414,
+        "events_sha256": "794e6d36e1e2af6f49ad11eea2838830fcbe636d33f7f4074d634247cfc17a2d",
+        "audit_sha256": "b1a31299c458a5600a8be5661028cb6775c27c620e98c46510c6d5df643693af"
+      },
+      "CBA": {
+        "effect_order": [
+          "CHEF_C",
+          "CHEF_B",
+          "CHEF_A"
+        ],
+        "matched_effects": 3,
+        "epf_records": 1414,
+        "events_sha256": "1dee7efdaed519db9e3efd94ce95f833449e4fe3bdc405d31b927647003785cb",
+        "audit_sha256": "4cca926a39f50fb0ab41be01ba720b6f61ee2adb11e6e4ed60a3a137ba454145"
+      },
+      "appetizer-twice": {
+        "effect_order": [
+          "CHEF_A",
+          "CHEF_A"
+        ],
+        "matched_effects": 2,
+        "epf_records": 1038,
+        "events_sha256": "fda5bffff1ba1963d1e782aef288a82a6d1a225060c1ace04dd5848b06d4d6c0",
+        "audit_sha256": "e62f9463cb6195d069cb0b5301a1f076c610faed2acedd57a3504f597f914762"
+      },
+      "no-orders": {
+        "effect_order": [
+
+        ],
+        "matched_effects": 0,
+        "epf_records": 758,
+        "events_sha256": "bc2842a187cede8a25d1151bd38f877e3375837b0d9d07f7cb937ef8430018b0",
+        "audit_sha256": "d896a53088988b7f71579f08087f69b8754563232f634b1d155ce38d43d44c0d"
+      },
+      "simultaneous": {
+        "effect_order": [
+          "CHEF_C",
+          "CHEF_A",
+          "CHEF_B"
+        ],
+        "matched_effects": 3,
+        "epf_records": 1414,
+        "events_sha256": "e77877b2481a8960e49a5b54a7997fe9634f10ddd06a9f0bd91236781a5075ea",
+        "audit_sha256": "ec0caba702ea31cbbb32401e72bf5e6609fcd3f5a8e87d3bc48ab45c652f0f9c"
+      },
+      "unread-main": {
+        "effect_order": [
+          "CHEF_B",
+          "CHEF_C",
+          "CHEF_C"
+        ],
+        "matched_effects": 3,
+        "epf_records": 1300,
+        "events_sha256": "6107c8192295977d561a8413981110dbd4e6d644a1aa627803bfe01cf1381de7",
+        "audit_sha256": "2928ff5493b8daf6938c3da202a967f968ae396f8dcc9cfc6d776ddfcb89ff0f"
+      }
+    }
   }
 }

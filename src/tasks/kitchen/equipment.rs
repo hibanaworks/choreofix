@@ -1,5 +1,7 @@
 //! Shared business operations for the 12M appliance Endpoints.
-use super::global::{BASE_DATA_A, BASE_DATA_B, BASE_FILE_A, BASE_FILE_B, Loan, OVEN, STOVE};
+#[cfg(test)]
+use super::global::{BASE_DATA_A, BASE_DATA_B, BASE_FILE_A, BASE_FILE_B, Loan};
+use super::global::{OVEN, STOVE};
 use super::imp::Arguments;
 use hibana::{Endpoint, g, runtime::program::Projectable};
 
@@ -55,6 +57,7 @@ pub(super) fn joint<const FILE: u8, const CHEF: u8, const OP: u8, const O: u8, c
     )
 }
 
+#[cfg(test)]
 pub(super) fn base_files() -> impl Projectable {
     g::par(
         g::send::<BASE_DATA_A, RACK, Loan<BASE_FILE_A>>(),
