@@ -2968,3 +2968,123 @@ async fn wash_manufactures_all_six_jobs_on_their_shared_workstations() -> Result
     }
     Ok(())
 }
+
+/// Actual worker requests are consumed once. Reading the delivery ledger is optional.
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the 11H supply executable, actual wash and the common simulator"]
+async fn flexible_stock_deliveries_are_optional_repeatable_and_readable_through_wash() -> Result<()>
+{
+    use crate::{
+        evidence::{Trace, archive_build_receipt, digest, save},
+        journal, process, projection,
+    };
+    use std::{
+        fs,
+        path::{Path, PathBuf},
+        time::Duration,
+    };
+    std::env::set_current_dir(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()?,
+    )?;
+    let root = PathBuf::from(
+        std::env::var_os("CHOREOFIX_EVIDENCE_ROOT").ok_or("11H stock evidence directory")?,
+    );
+    fs::create_dir(&root)?;
+    let binary = PathBuf::from(
+        std::env::var_os("CHOREOFIX_FLEXIBLE_MANUFACTURING_WASI_BINARY").ok_or("11H executable")?,
+    )
+    .canonicalize()?;
+    let input = PathBuf::from(
+        std::env::var_os("CHOREOFIX_FLEXIBLE_MANUFACTURING_BUILD_RECEIPT")
+            .ok_or("11H build receipt")?,
+    );
+    let receipt = archive_build_receipt(&binary, &input, &root)?;
+    let wash = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
+    for count in [0, 2, 5] {
+        let dir = root.join(format!("deliveries-{count}"));
+        fs::create_dir(&dir)?;
+        let artifact = projection::archive(&binary, &dir, "11H")?;
+        save(
+            &dir.join("case.json"),
+            &json!({"task":"11H", "scope":"material_supply", "deliveries":count,
+            "build":receipt, "runtime_binary_sha256":digest(&binary)?, "compiled_projection_sha256":digest(&dir.join("projection.json"))?,
+            "guest_wasm_sha256":digest(wash)?, "model_calls":0, "scored_benchmark":false}),
+        )?;
+        let events = dir.join("events.jsonl");
+        let trace = Trace::create(&events)?;
+        let (world, _) = Simulator::new("11H", 0, 0.0, trace.clone(), &[])?;
+        let (guest, runtime) = process::guest(&binary, wash, &[], &dir, trace, world.clone())?;
+        let (observed, outcome) = hibana_runtime::race(async {
+            async {
+                for i in 0..=count {
+                    let early = guest.command("MATERIAL_HANDLER",r#"echo '{"material":"raw_material"}' | dd of=/service/replenish_material oflag=nonblock"#.into()).await?;
+                    let text = early["stdout"].as_str().ok_or("missing early supply response")?;
+                    assert!(text.contains("(os error 2)") || text.contains("(os error 6)"),"{early}");
+                    assert_eq!(world.observed_events().await?.len(),i,"an unsolicited delivery changed stock");
+                    if i == count {
+                        break;
+                    }
+                    let requested = guest.command("WORKER_A",r#"echo '{"material":"raw_material"}' > /service/request_material"#.into()).await?;
+                    assert!(!requested["stdout"].as_str().ok_or("worker output")?.contains("wash:"),"{requested}");
+                    let request = guest.command("MATERIAL_HANDLER","cat /service/requests".into()).await?;
+                    assert_eq!(process::response(&request)?, json!({"material":"raw_material"}));
+                    if i == 0 {
+                        let rejected = guest.command("MATERIAL_HANDLER",r#"echo '{"material":"scrap"}' > /service/replenish_material"#.into()).await?;
+                        assert!(rejected["stdout"].as_str().ok_or("missing wash diagnostics")?.contains("(os error 28)"),"{rejected}");
+                    }
+                    assert_eq!(world.observed_events().await?.len(),i,"a request alone or a malformed reply changed stock");
+                    let reply = guest.command("MATERIAL_HANDLER",r#"echo '{"material":"raw_material"}' > /service/replenish_material"#.into()).await?;
+                    assert!(!reply["stdout"].as_str().ok_or("missing wash output")?.contains("wash:"),"{reply}");
+                }
+                let mut records = Vec::new();
+                if count > 0 {
+                    for _ in 0..2 {
+                        let reply = guest.command("MATERIAL_HANDLER","cat /service/deliveries".into()).await?;
+                        let printed = reply["stdout"].as_str().ok_or("missing deliveries")?;
+                        let start = printed.find('{').ok_or_else(|| format!("no actual delivery in {printed:?}"))?;
+                        let next: Vec<Value> = printed[start..].lines().take_while(|line| line.starts_with('{')).map(serde_json::from_str).collect::<std::result::Result<_,_>>()?;
+                        assert_eq!(next.len(),count,"{printed}");
+                        if !records.is_empty() { assert_eq!(records,next); }
+                        records = next;
+                    }
+                }
+                async {
+                    async { assert_eq!(guest.command("WORKER_A","exit 0".into()).await?["exit_status"],0); };
+                    async { assert_eq!(guest.command("MATERIAL_HANDLER","exit 0".into()).await?["exit_status"],0); };
+                    Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
+                }.await?;
+                Ok::<_,Box<dyn std::error::Error+Send+Sync>>(records)
+            };
+            async { runtime.await };
+        }, hibana_runtime::host::deadline(Duration::from_secs(45))).await?;
+        save(&dir.join("runtime-result.json"), &outcome)?;
+        assert_eq!(
+            outcome["protocol"],
+            json!({"type":"run_result","status":"complete","scope":"material_supply"})
+        );
+        assert_eq!(outcome["runtime_exit_code"], 0);
+        assert_eq!(outcome["backend_errors"], json!([]));
+        assert_eq!(outcome["score"]["complete"], false);
+        assert_eq!(outcome["score"]["violations"], json!([]));
+        let effects = outcome["score"]["events"]
+            .as_array()
+            .ok_or("scored deliveries")?;
+        assert_eq!(effects.len(), count);
+        for (index, (record, event)) in observed.iter().zip(effects).enumerate() {
+            assert_eq!(event["agent"], "MATERIAL_HANDLER");
+            assert_eq!(event["tool"], "replenish_material");
+            assert_eq!(event["success"], true);
+            assert_eq!(event["args"], json!({"material":"raw_material"}));
+            assert_eq!(record["data"], event["result"]);
+            assert_eq!(record["data"]["receipt"], index + 1);
+            assert_eq!(record["data"]["units"], 1);
+        }
+        let execution = projection::check_dynamic(&artifact, &journal::records(&events)?)?;
+        assert_eq!(execution["status"], "passed");
+        save(&dir.join("epf.json"), &execution)?;
+    }
+    Ok(())
+}
