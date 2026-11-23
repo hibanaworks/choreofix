@@ -526,5 +526,32 @@
     },
     "offline_audit_sha256": "a89d79a77b4df6a048d1ad7d7dbfa97f40f08a67984578ec16356f14bb967ed5",
     "scored_comparison": false
+  },
+  "uncompleted_live_depth_two": {
+    "directory": "output/verification/8h-reviewer-candidates-20261123/live-depth2",
+    "checkout_head": "0b8f590a7836c04b2fddcd91bda8e0327031dc05",
+    "events_sha256": "ea8d9e0e76619dad1f76044518dd9ebceced1084f06cea96f4468c9ad90ced51",
+    "result_sha256": "0ef47bd7a7608b0a9a64d2616ff7de35d3a702a523a6ed0ded5f22402a0b5123",
+    "same_binaries_as": "qualified_live_depth_zero",
+    "participants_completed": 7,
+    "elapsed_seconds": 475.262354958,
+    "inclusive_tokens": 4483918,
+    "protocol_report": "complete",
+    "scored_comparison": false,
+    "observed_order": [
+      "Test receipt 5 reported tests_failed for A build 2.",
+      "BACKEND_A read that receipt with shell command 62 and exited with command 84.",
+      "Review receipt 6 then requested changes to build 2. The tester could read it; the developer had no review-result file in that revision."
+    ],
+    "secondary_audit": "Stopped after 56 minutes of EPF replay without a verdict to free the local validation slot. The journal and frozen runner remain available. This depth-two trial has no EPF pass.",
+    "simulator_complete": false,
+    "violations": 0,
+    "effects": 7,
+    "installed": {
+      "frontend_dev": null,
+      "service_a": null,
+      "service_b": null
+    },
+    "guest_outcome_sha256": "7d98e23fa96d2fc7802ee1cf1e41255a787e4a180f2ea0a32234f66c455a72da"
   }
 }
