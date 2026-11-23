@@ -18,13 +18,15 @@ pub fn expected(index: u8) -> Option<Value> {
 }
 #[derive(Debug)]
 pub struct Arguments<const INDEX: u8, const SUBMISSION: bool = false>(Vec<u8>);
-impl<const INDEX: u8> Arguments<INDEX> {
-    #[cfg(test)]
+#[cfg(test)]
+impl<const INDEX: u8, const SUBMISSION: bool> Arguments<INDEX, SUBMISSION> {
     pub fn from_bytes(bytes: &[u8]) -> ShellResult<Self> {
-        Self::validate_payload(Payload::new(bytes))
+        Arguments::<INDEX>::validate_payload(Payload::new(bytes))
             .map_err(|_| ShellError::message("request differs from the assigned recipe"))?;
         Ok(Self(bytes.to_vec()))
     }
+}
+impl<const INDEX: u8> Arguments<INDEX> {
     pub fn value(&self) -> Value {
         serde_json::from_slice(&self.0).expect("validated recipe request")
     }

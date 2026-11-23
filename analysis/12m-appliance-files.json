@@ -1,0 +1,62 @@
+{
+  "task": "12M",
+  "scope": "Two scripted wash sessions. Each selected chef's base file is mounted against the six-order equipment choreography. The other base file is issued and stays unused. The guest writes an invalid dish and retries its assigned dish, both appliances receive the admitted arguments, and the guest reads their receipt from the same file. Replies are test peer acknowledgements.",
+  "cases": {
+    "appetizer": {
+      "wash_exit": 0,
+      "producer_checkpoint": 323,
+      "epf_records_checked": 323,
+      "accepted_frames": 62,
+      "epf_acceptances": 62,
+      "sha256": {
+        "checkpoint": "3949ac1596ec77106a709a618bf5adcb19b77537ce8bcbdf54ff830169cdd084",
+        "epf.json": "0baca364052c696731314a21aecbc82532fdfb62407c713998634fdcacb08aa4",
+        "frames.json": "707e709512d13aba55f07bec87ceab46bd1f9e5679eebec7c9994d2c61b6788f",
+        "producer.bin": "bca11f3b8df740327e7984024f9fe115b7c0e647770b1cd0afe45b2d1ceca1bc",
+        "protocol.bin": "1c2c3a19007994db8b83e591c0d110b04da078e788b2552de5f5b47e20d506d8"
+      }
+    },
+    "main_course": {
+      "wash_exit": 0,
+      "producer_checkpoint": 323,
+      "epf_records_checked": 323,
+      "accepted_frames": 62,
+      "epf_acceptances": 62,
+      "sha256": {
+        "checkpoint": "3949ac1596ec77106a709a618bf5adcb19b77537ce8bcbdf54ff830169cdd084",
+        "epf.json": "7bc6553b558b915793a4cb9f69a03c4f0c5e77ada53185f5db150a7fb0a8e2b8",
+        "frames.json": "baefa1b607c83fd25f9e59cae64177df7d1619f74e1a1f7346829819378d82ee",
+        "producer.bin": "d343a23310f376803300f062f96b541c1d1cc9770fb7c93c72ef12f29135e6d3",
+        "protocol.bin": "39b69e470e1573cd795d7a58d995659d3ad50c78d6e41379678ed4b97f545d8e"
+      }
+    }
+  },
+  "tests_passed": 7,
+  "native_compatible_appliance_orders_checked": 288,
+  "model_calls": 0,
+  "simulator_effects_executed_in_these_wash_sessions": 0,
+  "new_task_qualifications": 0,
+  "scored_comparisons": 0,
+  "raw_directory": "output/verification/12m-appliance-files-20261123",
+  "test_log_sha256": "c378181ced3a92a45b2c38d308040ff38d837bdfa6725446d40c2566a4730bc8",
+  "test_binary_sha256": "9dfd38b0ff49dacae9064c7324cb488f5db78c7abda887f75dc6cec024aa5832",
+  "wash_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "epf_cli_sha256": "52cc5dacbf7c00273dd70a8364d0b93ea2e80bb53c4ac6b8f338d7e6a76aa648",
+  "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "choreofix_parent_revision": "6032f51a992bad5b3bbeb9b9a631fda14c1b10e2",
+  "tested_sources_sha256": {
+    "src/tasks/kitchen/appliances.rs": "8232c18d4a02ec138ee7ccee436ab9758e440c50d5e4ccc32b69ab36930449d2",
+    "src/tasks/kitchen/appliance_files.rs": "e920490f5c36e24dc67940a5a88c3daa458270dace1e66739068fa2cb326eed2",
+    "src/tasks/kitchen/imp.rs": "113dd97ff1debfab28271088cecf7a0f5de697d5441325713fcaa26bcf943711",
+    "src/tasks/kitchen/tests.rs": "7f3d2d2acce758bc09ed5c3df777c2d188dfb167c3f8d31f1df4356c3b8bdacc",
+    "src/tasks/kitchen/global.rs": "488b030b1b2a5e97c5ef6359e148fa90c4cac12499d63fe6628ccbf74727c858",
+    "Cargo.lock": "c4d292a7589876ee01ddd80bd812bf5fc03fe18dbe1ef1a6f2c84373a4a37ba3"
+  },
+  "dependency_revisions": {
+    "hibana": "27c7a8f4ad597843761013f6ace8d0a7fcdbe9b1",
+    "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+    "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+    "hibana-wasip1-runtime": "94ed8a88026f3f1c58e8b35e3766d8b9a83cb334",
+    "hibana-wash": "fbfddbd8951f873d0995a51a3374b6701d2e31a6"
+  }
+}

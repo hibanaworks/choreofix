@@ -1,7 +1,9 @@
 //! 12M equipment. A two-appliance order selects its dish once, before either
 //! grant. In between such orders each appliance can finish any number of
 //! single-appliance requests while the other appliance is still in use.
-use super::global::{COOKING, OVEN, STOVE};
+use super::global::{
+    BASE_DATA_A, BASE_DATA_B, BASE_FILE_A, BASE_FILE_B, COOKING, Loan, OVEN, STOVE,
+};
 use super::imp::Arguments;
 use hibana::{Endpoint, g, runtime::program::Projectable};
 
@@ -13,7 +15,10 @@ type Work<const LABEL: u8, const OP: u8> = g::Msg<LABEL, Arguments<OP>>;
 type Reply<'r, const DEVICE: u8> = g::Msg<DEVICE, &'r [u8]>;
 type Returned<'r, const DEVICE: u8> = g::Msg<43, Endpoint<'r, DEVICE>>;
 
-fn joint<const OP: u8, const O: u8, const S: u8>() -> impl Projectable {
+type Submission<const OP: u8> = g::Msg<44, Arguments<OP, true>>;
+type FileResult<'r> = g::Msg<45, &'r [u8]>;
+
+fn joint<const FILE: u8, const OP: u8, const O: u8, const S: u8>() -> impl Projectable {
     let grants = g::par(
         g::send::<RACK, COOKING, Grant<OVEN, O>>(),
         g::send::<RACK, COOKING, Grant<STOVE, S>>(),
@@ -30,7 +35,14 @@ fn joint<const OP: u8, const O: u8, const S: u8>() -> impl Projectable {
         g::send::<COOKING, RACK, Returned<OVEN>>(),
         g::send::<COOKING, RACK, Returned<STOVE>>(),
     );
-    g::seq(grants, g::seq(requests, g::seq(replies, returns)))
+    let file_result = g::send::<COOKING, FILE, FileResult>();
+    g::seq(
+        g::send::<FILE, COOKING, Submission<OP>>(),
+        g::seq(
+            grants,
+            g::seq(requests, g::seq(replies, g::par(returns, file_result))),
+        ),
+    )
 }
 
 fn singles<const DEVICE: u8, const GRANT: u8>(order: impl Projectable) -> impl Projectable {
@@ -42,7 +54,7 @@ fn singles<const DEVICE: u8, const GRANT: u8>(order: impl Projectable) -> impl P
     )
 }
 
-fn equipment() -> impl Projectable {
+fn orders() -> impl Projectable {
     let oven = g::route(
         g::send::<COOKING, OVEN, Work<13, 2>>(),
         g::send::<COOKING, OVEN, Work<14, 5>>(),
@@ -53,10 +65,24 @@ fn equipment() -> impl Projectable {
     );
     let independent = g::par(singles::<OVEN, 35>(oven), singles::<STOVE, 36>(stove));
     g::route(
-        g::route(joint::<0, 9, 10>(), joint::<1, 11, 12>()),
+        g::route(
+            joint::<BASE_FILE_A, 0, 9, 10>(),
+            joint::<BASE_FILE_B, 1, 11, 12>(),
+        ),
         independent,
     )
     .roll()
+}
+
+fn base_files() -> impl Projectable {
+    g::par(
+        g::send::<BASE_DATA_A, RACK, Loan<BASE_FILE_A>>(),
+        g::send::<BASE_DATA_B, RACK, Loan<BASE_FILE_B>>(),
+    )
+}
+
+fn equipment() -> impl Projectable {
+    g::seq(base_files(), orders())
 }
 
 #[test]
@@ -80,8 +106,20 @@ async fn an_open_stove_request_does_not_block_two_oven_orders_or_admit_a_mixed_b
         project::<OVEN>(&src),
         project::<STOVE>(&src),
     );
+    let file_a_program = project::<BASE_FILE_A>(&src);
+    let file_b_program = project::<BASE_FILE_B>(&src);
+    let data_a_program = project::<BASE_DATA_A>(&src);
+    let data_b_program = project::<BASE_DATA_B>(&src);
     let id = SessionId::new(SESSION);
-    let (bus, _io, []) = Bus::open([], [(id, OVEN), (id, STOVE)]);
+    let (bus, _io, []) = Bus::open(
+        [],
+        [
+            (id, OVEN),
+            (id, STOVE),
+            (id, BASE_FILE_A),
+            (id, BASE_FILE_B),
+        ],
+    );
     let mut slab = vec![0; 32768];
     let mut storage = SessionKitStorage::uninit();
     let rv = storage.init().rendezvous(&mut slab, &bus.transport)?;
@@ -89,11 +127,20 @@ async fn an_open_stove_request_does_not_block_two_oven_orders_or_admit_a_mixed_b
     let mut cook = rv.enter(id, &cook_program)?;
     let oven = rv.enter(id, &oven_program)?;
     let stove = rv.enter(id, &stove_program)?;
+    let mut data_a = rv.enter(id, &data_a_program)?;
+    let mut data_b = rv.enter(id, &data_b_program)?;
+    let file_a = rv.enter(id, &file_a_program)?;
+    let file_b = rv.enter(id, &file_b_program)?;
+    data_a.send::<Loan<BASE_FILE_A>>(file_a).await?;
+    data_b.send::<Loan<BASE_FILE_B>>(file_b).await?;
+    let mut file_a = rack.recv::<Loan<BASE_FILE_A>>().await?;
+    let _file_b = rack.recv::<Loan<BASE_FILE_B>>().await?;
+
     let args = |op| serde_json::to_vec(&expected(op).unwrap()).unwrap();
     let sauce = Arguments::<3>::from_bytes(&args(3))?;
     let dessert = Arguments::<2>::from_bytes(&args(2))?;
     let glaze = Arguments::<5>::from_bytes(&args(5))?;
-    let appetizer = Arguments::<0>::from_bytes(&args(0))?;
+
     let main = Arguments::<1>::from_bytes(&args(1))?;
     hibana_runtime::race(
         async {
@@ -119,6 +166,10 @@ async fn an_open_stove_request_does_not_block_two_oven_orders_or_admit_a_mixed_b
             let oven = rack.recv::<Returned<OVEN>>().await?;
             let stove = rack.recv::<Returned<STOVE>>().await?;
 
+            file_a
+                .send::<Submission<0>>(&Arguments::<0, true>::from_bytes(&args(0))?)
+                .await?;
+            let appetizer = cook.recv::<Submission<0>>().await?;
             rack.send::<Grant<STOVE, 10>>(stove).await?;
             rack.send::<Grant<OVEN, 9>>(oven).await?;
             let mut stove = cook.recv::<Grant<STOVE, 10>>().await?;
@@ -141,6 +192,8 @@ async fn an_open_stove_request_does_not_block_two_oven_orders_or_admit_a_mixed_b
             assert_eq!(cook.recv::<Reply<STOVE>>().await?, b"appetizer");
             cook.send::<Returned<STOVE>>(stove).await?;
             cook.send::<Returned<OVEN>>(oven).await?;
+            cook.send::<FileResult>(&b"appetizer".as_slice()).await?;
+            assert_eq!(file_a.recv::<FileResult>().await?, b"appetizer");
             let _stove = rack.recv::<Returned<STOVE>>().await?;
             let _oven = rack.recv::<Returned<OVEN>>().await?;
             Ok(())
@@ -194,20 +247,30 @@ async fn reply<'r, const DEVICE: u8>(
     Ok(())
 }
 
-async fn cook_base<'r, const OP: u8, const O: u8, const S: u8>(
+async fn cook_base<'r, const FILE: u8, const OP: u8, const O: u8, const S: u8>(
+    file: &mut Endpoint<'r, FILE>,
     rack: &mut Endpoint<'r, RACK>,
     cook: &mut Endpoint<'r, COOKING>,
     appliances: (Endpoint<'r, OVEN>, Endpoint<'r, STOVE>),
 ) -> ShellResult<(Endpoint<'r, OVEN>, Endpoint<'r, STOVE>)> {
+    let bytes = serde_json::to_vec(&super::imp::expected(OP).unwrap()).unwrap();
+    file.send::<Submission<OP>>(&Arguments::<OP, true>::from_bytes(&bytes)?)
+        .await?;
+    let admitted = cook.recv::<Submission<OP>>().await?;
     rack.send::<Grant<OVEN, O>>(appliances.0).await?;
     rack.send::<Grant<STOVE, S>>(appliances.1).await?;
     let mut oven = cook.recv::<Grant<OVEN, O>>().await?;
     let mut stove = cook.recv::<Grant<STOVE, S>>().await?;
-    let oven_order = submit::<OVEN, O, OP>(cook, &mut oven).await?;
-    let stove_order = submit::<STOVE, S, OP>(cook, &mut stove).await?;
+    cook.send::<Work<O, OP>>(&admitted).await?;
+    let oven_order = oven.recv::<Work<O, OP>>().await?.as_bytes().to_vec();
+    cook.send::<Work<S, OP>>(&admitted).await?;
+    let stove_order = stove.recv::<Work<S, OP>>().await?.as_bytes().to_vec();
+    assert_eq!(oven_order, bytes);
     assert_eq!(oven_order, stove_order);
     reply(&mut oven, cook, &oven_order).await?;
     reply(&mut stove, cook, &stove_order).await?;
+    cook.send::<FileResult>(&oven_order.as_slice()).await?;
+    assert_eq!(file.recv::<FileResult>().await?, bytes);
     cook.send::<Returned<OVEN>>(oven).await?;
     cook.send::<Returned<STOVE>>(stove).await?;
     Ok((
@@ -253,6 +316,10 @@ async fn all_compatible_appliance_orders_preserve_independent_requests() -> Shel
     let cook_program = project::<COOKING>(&src);
     let oven_program = project::<OVEN>(&src);
     let stove_program = project::<STOVE>(&src);
+    let file_a_program = project::<BASE_FILE_A>(&src);
+    let file_b_program = project::<BASE_FILE_B>(&src);
+    let data_a_program = project::<BASE_DATA_A>(&src);
+    let data_b_program = project::<BASE_DATA_B>(&src);
     let oven_orders = permutations([0, 1, 2, 5]);
     let stove_orders = permutations([0, 1, 3, 4]);
     let mut cases = 0;
@@ -268,7 +335,15 @@ async fn all_compatible_appliance_orders_preserve_independent_requests() -> Shel
                 continue;
             }
             let id = SessionId::new(SESSION);
-            let (bus, _io, []) = Bus::open([], [(id, OVEN), (id, STOVE)]);
+            let (bus, _io, []) = Bus::open(
+                [],
+                [
+                    (id, OVEN),
+                    (id, STOVE),
+                    (id, BASE_FILE_A),
+                    (id, BASE_FILE_B),
+                ],
+            );
             let mut slab = vec![0; 32768];
             let mut storage = SessionKitStorage::uninit();
             let rv = storage.init().rendezvous(&mut slab, &bus.transport)?;
@@ -276,6 +351,15 @@ async fn all_compatible_appliance_orders_preserve_independent_requests() -> Shel
             let mut cook = rv.enter(id, &cook_program)?;
             let oven = rv.enter(id, &oven_program)?;
             let stove = rv.enter(id, &stove_program)?;
+            let mut data_a = rv.enter(id, &data_a_program)?;
+            let mut data_b = rv.enter(id, &data_b_program)?;
+            let file_a = rv.enter(id, &file_a_program)?;
+            let file_b = rv.enter(id, &file_b_program)?;
+            data_a.send::<Loan<BASE_FILE_A>>(file_a).await?;
+            data_b.send::<Loan<BASE_FILE_B>>(file_b).await?;
+            let mut file_a = rack.recv::<Loan<BASE_FILE_A>>().await?;
+            let mut file_b = rack.recv::<Loan<BASE_FILE_B>>().await?;
+
             let trial = async {
                 let mut rights = (oven, stove);
                 let (mut on_oven, mut on_stove) = (&oven_order[..], &stove_order[..]);
@@ -323,8 +407,24 @@ async fn all_compatible_appliance_orders_preserve_independent_requests() -> Shel
                     if let Some(&base) = on_oven.first() {
                         assert_eq!(Some(&base), on_stove.first());
                         rights = match base {
-                            0 => cook_base::<0, 9, 10>(&mut rack, &mut cook, rights).await?,
-                            1 => cook_base::<1, 11, 12>(&mut rack, &mut cook, rights).await?,
+                            0 => {
+                                cook_base::<BASE_FILE_A, 0, 9, 10>(
+                                    &mut file_a,
+                                    &mut rack,
+                                    &mut cook,
+                                    rights,
+                                )
+                                .await?
+                            }
+                            1 => {
+                                cook_base::<BASE_FILE_B, 1, 11, 12>(
+                                    &mut file_b,
+                                    &mut rack,
+                                    &mut cook,
+                                    rights,
+                                )
+                                .await?
+                            }
                             _ => unreachable!(),
                         };
                         on_oven = &on_oven[1..];
@@ -376,3 +476,6 @@ async fn all_compatible_appliance_orders_preserve_independent_requests() -> Shel
     );
     Ok(())
 }
+
+#[path = "appliance_files.rs"]
+mod files;
