@@ -43,5 +43,34 @@
     "tests_passed": 31,
     "raw": "output/verification/12m-equipment-orders-20261122/full-kitchen.log",
     "sha256": "f9b515c9cf6244c732fccc1d3c1d2d95db8b73fa05e1bf35d69bbff3c3ab5684"
+  },
+  "native_appliance_projection": {
+    "scope": "Four projected roles per fresh session. Each order is measured from accepted request/reply frames, with typed Endpoint receives checked in the driver. Intersections refer to outstanding requests. The file-driven Wasm application and its effects are not exercised in this test.",
+    "command": "cargo +stable test --locked --bin kitchen-wasi",
+    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "tested_dependency_revisions": {
+      "hibana": "27c7a8f4ad597843761013f6ace8d0a7fcdbe9b1",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "94ed8a88026f3f1c58e8b35e3766d8b9a83cb334"
+    },
+    "tested_inputs_sha256": {
+      "src/tasks/kitchen/appliances.rs": "38ed256904228faecd0e418f470a63f0fabf78181966d97a4811a7bca5cd29a5",
+      "src/tasks/kitchen/tests.rs": "7f3d2d2acce758bc09ed5c3df777c2d188dfb167c3f8d31f1df4356c3b8bdacc",
+      "src/tasks/kitchen/imp.rs": "8e9903ef9d46d1a0b6d583eab207d86cf0015d8c3909a33346034f73e0b4fe23",
+      "src/tasks/kitchen/global.rs": "488b030b1b2a5e97c5ef6359e148fa90c4cac12499d63fe6628ccbf74727c858",
+      "src/imp/transport.rs": "980a27f20f50325081734a53665e8169ff2b009c13edf70aab083e7226123845",
+      "Cargo.lock": "c4d292a7589876ee01ddd80bd812bf5fc03fe18dbe1ef1a6f2c84373a4a37ba3"
+    },
+    "test_binary_sha256": "4b765beb4767d7166890c29ca2e93aa449d3174709bf64c28fed955a09be6599",
+    "test_log": "output/verification/12m-appliance-endpoints-20261123/test.log",
+    "test_log_sha256": "e962e0b32266ef3912e1bfd1c6f1f7df2cfa8e9849d94b7d0e5888cf44a689a1",
+    "compatible_order_pairs_executed": 288,
+    "sessions_with_overlapping_disjoint_requests": 192,
+    "overlapping_disjoint_request_pairs": 240,
+    "intersections_per_disjoint_pair": 60,
+    "recoverable_mixed_dish_rejection": true,
+    "wasm_runs": 0,
+    "model_calls": 0,
+    "scored_comparisons": 0
   }
 }

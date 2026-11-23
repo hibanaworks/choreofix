@@ -3,7 +3,7 @@
   "evidence": "output/verification/11h-effect-receipts-20261123",
   "common_environment": "common-environment-v37",
   "compared_protocol": "TraceFix 11H translated fixture at 36b4bd108fcd74f7efb17613aebbe3fdf55499a9",
-  "comparison_scope": "Worker B finished its second part before the first inspection began at depth zero. Inclusion of every upstream 11H visible order has not been established.",
+  "comparison_scope": "The pinned TraceFix 11H protocol requires Worker B to receive its first inspection result before beginning its second job. On one ChoreoFix guest Wasm and host binary the depth-two agents completed the first inspection before the earliest second-job attempt, while at depth zero the second part was finished before the first inspection began. Both trials completed under the common score and EPF. This comparison concerns this pair of visible operations; it does not measure comparative performance or establish inclusion of every upstream order.",
   "live": [
     {
       "depth": 0,
@@ -30,7 +30,26 @@
         "inspect_quality": 8,
         "package_goods": 4
       },
-      "rework": []
+      "rework": [],
+      "worker_b_visible_order": {
+        "journal_line_numbers": "1-based in this run’s events.jsonl",
+        "first_part": {
+          "start_line": 3802,
+          "end_line": 4940,
+          "receipt": 1
+        },
+        "inspection_of_first_part": {
+          "start_line": 11967,
+          "end_line": 12278,
+          "receipt": 10
+        },
+        "earliest_second_part_attempt_line": 7553,
+        "completed_second_part": {
+          "start_line": 11701,
+          "end_line": 11949,
+          "receipt": 9
+        }
+      }
     },
     {
       "depth": 2,
@@ -74,7 +93,26 @@
           "passed_inspection": 23,
           "packed_in_receipt": 32
         }
-      ]
+      ],
+      "worker_b_visible_order": {
+        "journal_line_numbers": "1-based in this run’s events.jsonl",
+        "first_part": {
+          "start_line": 6096,
+          "end_line": 7224,
+          "receipt": 2
+        },
+        "inspection_of_first_part": {
+          "start_line": 10252,
+          "end_line": 10535,
+          "receipt": 8
+        },
+        "earliest_second_part_attempt_line": 10681,
+        "completed_second_part": {
+          "start_line": 113356,
+          "end_line": 113357,
+          "receipt": 30
+        }
+      }
     }
   ],
   "scripted_real_wash": {

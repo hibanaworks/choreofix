@@ -2,6 +2,9 @@ use super::{global, imp};
 use hibana::runtime::wire::{Payload, WireEncode, WirePayload};
 use serde_json::json;
 
+#[path = "appliances.rs"]
+mod appliances;
+
 #[test]
 fn all_actual_roles_project_and_the_nine_operations_keep_their_assigned_recipes() {
     assert_eq!(hibana::g::diagnose(&global::source()), None);
