@@ -335,6 +335,52 @@ async fn all_equipment_and_recipe_input_orders_use_actual_wasm() -> Result<()> {
 #[test]
 #[ignore = "requires the 12M executable, wash guest and common simulator"]
 async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
+    check_medium_orders(&[
+        ("disjoint-sauce-dessert", &[3, 2][..]),
+        ("disjoint-sauce-glaze", &[3, 5][..]),
+        ("disjoint-garnish-dessert", &[4, 2][..]),
+        ("disjoint-garnish-glaze", &[4, 5][..]),
+        ("contended-stove", &[3, 4][..]),
+        ("contended-oven", &[0, 2][..]),
+        ("contended-pair", &[0, 1][..]),
+        ("appetizer-alone-plate", &[4, 0, 6, 2, 3, 8, 1, 5, 7][..]),
+        ("main-alone-plate", &[1, 5, 7, 0, 4, 6, 2, 3, 8][..]),
+        ("dessert-alone-plate", &[3, 2, 8, 1, 5, 7, 4, 0, 6][..]),
+        ("sauce-first", &[3, 4, 3, 2][..]),
+        ("garnish-first", &[4, 5, 4, 3][..]),
+        ("serve-while-cooking", &[1, 5, 0, 7][..]),
+        ("main-first-plate", &[1, 5, 7][..]),
+        ("glaze-first-plate", &[5, 1, 1, 7, 7][..]),
+        ("glaze-first", &[5, 2][..]),
+        ("dessert-first", &[2, 5][..]),
+        ("glaze-after-main", &[1, 5, 5][..]),
+        ("no-orders", &[][..]),
+        ("unread-main", &[1, 2, 2][..]),
+        ("appetizer-twice", &[0, 0][..]),
+        ("ABC", [0, 1, 2].as_slice()),
+        ("ACB", &[0, 2, 1]),
+        ("BAC", &[1, 0, 2]),
+        ("BCA", &[1, 2, 0]),
+        ("CAB", &[2, 0, 1]),
+        ("CBA", &[2, 1, 0]),
+        ("simultaneous", &[0, 1, 2]),
+    ])
+    .await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires two independent appliances, the actual wash guest and common simulator"]
+async fn a_released_appliance_serves_fresh_orders_while_its_peer_cooks() -> Result<()> {
+    check_medium_orders(&[
+        ("reloan-oven", &[3, 2, 2, 2]),
+        ("reloan-stove", &[2, 3, 4, 3]),
+    ])
+    .await
+}
+
+#[hibana_runtime::scope]
+async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
     use crate::journal::Evidence;
     use std::collections::BTreeSet;
     std::env::set_current_dir(
@@ -366,37 +412,9 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         ["prepare_base_dish", "prepare_ingredient", "combine_dish"][recipe / CHEFS.len()]
     };
     let mut missed_overlap = Vec::new();
-    for (case, order) in [
-        ("disjoint-sauce-dessert", &[3, 2][..]),
-        ("disjoint-sauce-glaze", &[3, 5][..]),
-        ("disjoint-garnish-dessert", &[4, 2][..]),
-        ("disjoint-garnish-glaze", &[4, 5][..]),
-        ("contended-stove", &[3, 4][..]),
-        ("contended-oven", &[0, 2][..]),
-        ("contended-pair", &[0, 1][..]),
-        ("appetizer-alone-plate", &[4, 0, 6, 2, 3, 8, 1, 5, 7][..]),
-        ("main-alone-plate", &[1, 5, 7, 0, 4, 6, 2, 3, 8][..]),
-        ("dessert-alone-plate", &[3, 2, 8, 1, 5, 7, 4, 0, 6][..]),
-        ("sauce-first", &[3, 4, 3, 2][..]),
-        ("garnish-first", &[4, 5, 4, 3][..]),
-        ("serve-while-cooking", &[1, 5, 0, 7][..]),
-        ("main-first-plate", &[1, 5, 7][..]),
-        ("glaze-first-plate", &[5, 1, 1, 7, 7][..]),
-        ("glaze-first", &[5, 2][..]),
-        ("dessert-first", &[2, 5][..]),
-        ("glaze-after-main", &[1, 5, 5][..]),
-        ("no-orders", &[][..]),
-        ("unread-main", &[1, 2, 2][..]),
-        ("appetizer-twice", &[0, 0][..]),
-        ("ABC", [0, 1, 2].as_slice()),
-        ("ACB", &[0, 2, 1]),
-        ("BAC", &[1, 0, 2]),
-        ("BCA", &[1, 2, 0]),
-        ("CAB", &[2, 0, 1]),
-        ("CBA", &[2, 1, 0]),
-        ("simultaneous", &[0, 1, 2]),
-    ] {
+    for &(case, order) in cases {
         let appliance_pair = case.starts_with("disjoint-") || case.starts_with("contended-");
+        let reloan = case.starts_with("reloan-");
         let timed = appliance_pair || case == "serve-while-cooking";
         let output = directory.join(case);
         fs::create_dir(&output)?;
@@ -411,9 +429,16 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         )?;
         let events = output.join("events.jsonl");
         let trace = Trace::create(&events)?;
-        let delay = if timed { 1.0 } else { 0.01 };
+        let delay = if timed || reloan { 1.0 } else { 0.01 };
         let (world, _) = oracle::Simulator::new("12M", 0, delay, trace.clone(), &[])?;
-        if timed {
+        if reloan {
+            let (base, ingredient) = if case == "reloan-oven" {
+                (0.10, 3.0)
+            } else {
+                (3.0, 0.10)
+            };
+            world.set_test_delays(json!({"prepare_base_dish":[base,base],"prepare_ingredient":[ingredient,ingredient]})).await?;
+        } else if timed {
             // The ordinary kitchen simulator has zero tool delay. Keep all
             // three operations in flight for the same measurable interval.
             world
@@ -441,6 +466,36 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                     }
                     let mut answers = Vec::new();
                     match case {
+                        _ if reloan => {
+                            let (&slow, short) = order.split_first().unwrap();
+                            let (long, fresh) = async {
+                                async {
+                                    write(&guest, slow % CHEFS.len(), tool(slow), "").await?;
+                                    read(&guest, slow % CHEFS.len(), tool(slow)).await
+                                };
+                                async {
+                                    crate::evidence::wait_for_record(&events, |row| {
+                                        row["direction"] == "domain_start"
+                                            && row["message"]["agent"] == CHEFS[slow % CHEFS.len()]
+                                            && row["message"]["tool"] == tool(slow)
+                                    })
+                                    .await?;
+                                    let mut fresh = Vec::new();
+                                    for &recipe in short {
+                                        let chef = recipe % CHEFS.len();
+                                        write(&guest, chef, tool(recipe), "").await?;
+                                        fresh.push((
+                                            recipe,
+                                            read(&guest, chef, tool(recipe)).await?,
+                                        ));
+                                    }
+                                    Ok::<_, Box<dyn std::error::Error + Send + Sync>>(fresh)
+                                };
+                            }
+                            .await?;
+                            answers.push((slow, long));
+                            answers.extend(fresh);
+                        }
                         _ if timed => {
                             let (setup, pair) = order.split_at(order.len() - 2);
                             for &recipe in setup {
@@ -616,7 +671,7 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
         );
         assert_eq!(outcome["score"]["violations"], json!([]));
         let evidence = Evidence::open(&events)?;
-        let (audit, effect_order, tools, overlap) =
+        let (audit, effect_order, tools, overlap, reloan_finishes) =
             evidence.audit_with("12M", |journal, audit| {
                 let calls = journal.issued_calls();
                 assert_eq!(calls.len(), order.len());
@@ -647,6 +702,20 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                     .iter()
                     .map(|&i| (CHEFS[i % CHEFS.len()], tool(i)))
                     .collect::<Vec<_>>();
+                let reloan_finishes = if reloan {
+                    assert_eq!(actual, expected);
+                    let slow = calls[0];
+                    Some(
+                        calls[1..]
+                            .iter()
+                            .map(|call| {
+                                slow.started.1 <= call.started.1 && call.ended.1 < slow.ended.1
+                            })
+                            .collect::<Vec<_>>(),
+                    )
+                } else {
+                    None
+                };
                 let overlap = if timed {
                     let end = order.len() - 2;
                     assert_eq!(actual[..end], expected[..end]);
@@ -672,6 +741,7 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
                     json!(actual.iter().map(|(agent, _)| agent).collect::<Vec<_>>()),
                     json!(actual.iter().map(|(_, tool)| tool).collect::<Vec<_>>()),
                     overlap,
+                    reloan_finishes,
                 ))
             })?;
         let denied = if case.ends_with("-plate") { 2 } else { 0 };
@@ -680,9 +750,15 @@ async fn each_base_dish_can_finish_in_any_shell_order() -> Result<()> {
             &output.join("checked.json"),
             &json!({"task":"12M","scope":"appliance orders and independent dish completion","common_score_complete":outcome["score"]["complete"],"refused_plates":denied,"effect_order":effect_order,"tools":tools,"effect_overlap_seconds":overlap,
             "matched_effects":audit["domain_calls"],"matched_request_and_result_frames":audit["matched_request_and_result_frames"],"captured_records":audit["dynamic_protocol"]["captured_records"],
-            "shell_results":answers,"common_score_violations":outcome["score"]["violations"],"events_sha256":evidence.events_hash,
+            "short_orders_finished_during_long_order":reloan_finishes,"shell_results":answers,"common_score_violations":outcome["score"]["violations"],"events_sha256":evidence.events_hash,
             "scored_comparison":false,"task_qualified":false}),
         )?;
+        if reloan_finishes
+            .as_ref()
+            .is_some_and(|finishes| finishes.contains(&false))
+        {
+            missed_overlap.push(case);
+        }
         if let Some(seconds) = overlap {
             if case.starts_with("contended-") {
                 assert_eq!(seconds, 0.0, "exclusive equipment overlapped in {case}");

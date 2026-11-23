@@ -1,0 +1,238 @@
+{
+  "task": "12M",
+  "scope": "Three actual wash guests. A shared-appliance order must release the device. On the disjoint device each fresh order independently submits, borrows, executes and returns it. The common simulator supplies a 3 s long and 0.1 s short effect delay in both builds.",
+  "qualified": false,
+  "scored_comparisons": 0,
+  "evidence": "output/verification/12m-fresh-appliance-20261124",
+  "results": {
+    "baseline": {
+      "runtime_sha256": "36a3beae699bcf7758e05ed3baf10e5299efe62d7cff6af928f3e579808f3a64",
+      "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "build_receipt_sha256": "4fb52eb2a5f0692a38842a2fcfc52777cdc9d998d8008771e04f51fa78f539c3",
+      "cases": {
+        "reloan-oven": {
+          "case": "output/verification/12m-fresh-appliance-20261124/baseline/12m-bases-1795452712242082000/reloan-oven",
+          "journal_sha256": "cca4b9ac1c11109dfdec3167f7062b65343204cb9ef67855ac2561cb48eef3c3",
+          "checked_sha256": "ecb8b21e3a19e766e084b142296793e26cf7216f94bc78115243e4e49d71d428",
+          "domain_intervals_seconds": [
+            [
+              "CHEF_A",
+              "prepare_ingredient",
+              0.855903,
+              3.858483
+            ],
+            [
+              "CHEF_C",
+              "prepare_base_dish",
+              1.093393,
+              1.195834
+            ],
+            [
+              "CHEF_C",
+              "prepare_base_dish",
+              3.886934,
+              3.989267
+            ],
+            [
+              "CHEF_C",
+              "prepare_base_dish",
+              4.112844,
+              4.215229
+            ]
+          ],
+          "short_orders_finished_during_long_order": [
+            true,
+            false,
+            false
+          ],
+          "matched_effects": 4,
+          "captured_epf_records": 1590,
+          "common_score_violations": []
+        },
+        "reloan-stove": {
+          "case": "output/verification/12m-fresh-appliance-20261124/baseline/12m-bases-1795452712242082000/reloan-stove",
+          "journal_sha256": "cd0cd6e38ef4debf23ead6cf9c9b19ab2bb9d7ffe55b7ec295a6c72af4627c56",
+          "checked_sha256": "35d6a6c0a28b3f1bde31b3e6000c96afc8c25f3a32ac86417afc1dd26a0fa036",
+          "domain_intervals_seconds": [
+            [
+              "CHEF_C",
+              "prepare_base_dish",
+              0.708718,
+              3.709328
+            ],
+            [
+              "CHEF_A",
+              "prepare_ingredient",
+              0.785438,
+              0.887855
+            ],
+            [
+              "CHEF_B",
+              "prepare_ingredient",
+              3.73287,
+              3.835275
+            ],
+            [
+              "CHEF_A",
+              "prepare_ingredient",
+              3.955949,
+              4.058257
+            ]
+          ],
+          "short_orders_finished_during_long_order": [
+            true,
+            false,
+            false
+          ],
+          "matched_effects": 4,
+          "captured_epf_records": 1687,
+          "common_score_violations": []
+        }
+      },
+      "harness_binary_sha256": "abaffad11681576fa99ddb672a3598304fc9544fcde76a57d77e2a384955fc78",
+      "compiled_projection_sha256": "8a4876a9fb00e175c7e9ec05294aa6ca5101750bf148a3e919b912475de31d82"
+    },
+    "after": {
+      "runtime_sha256": "2d0ccd2b133a2255fd05e5a924cbde2fef5be7e1e9ae26a1e9c4657d2c89bfd0",
+      "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "build_receipt_sha256": "a5302f53851f8fc5e90cdb1b07ad20130922b029cef8f119a0be5497b414210e",
+      "cases": {
+        "reloan-oven": {
+          "case": "output/verification/12m-fresh-appliance-20261124/visit-cases/12m-bases-1795454813730729000/reloan-oven",
+          "journal_sha256": "3d5eef697c1dea8891475598d835bf31ef368b0396e6e66157bddf5a508a0bd2",
+          "checked_sha256": "70ea5081f300baf9f797d61f81e000fa3188967dac2e7652ba67b16642eba79d",
+          "domain_intervals_seconds": [
+            [
+              "CHEF_A",
+              "prepare_ingredient",
+              1.478128,
+              4.480703
+            ],
+            [
+              "CHEF_C",
+              "prepare_base_dish",
+              1.574559,
+              1.677003
+            ],
+            [
+              "CHEF_C",
+              "prepare_base_dish",
+              1.879431,
+              1.981821
+            ],
+            [
+              "CHEF_C",
+              "prepare_base_dish",
+              2.154033,
+              2.256424
+            ]
+          ],
+          "short_orders_finished_during_long_order": [
+            true,
+            true,
+            true
+          ],
+          "matched_effects": 4,
+          "captured_records": 1581,
+          "common_score_violations": []
+        },
+        "reloan-stove": {
+          "case": "output/verification/12m-fresh-appliance-20261124/visit-cases/12m-bases-1795454813730729000/reloan-stove",
+          "journal_sha256": "4098913b5bcb6d2564ce422e90679584c2f26f4d5fd3e2dd8a0d1bd0ba90e19f",
+          "checked_sha256": "9022d3e10daaad24df41af9b278e1393db0709d06ab966145a1949b09d14ac67",
+          "domain_intervals_seconds": [
+            [
+              "CHEF_C",
+              "prepare_base_dish",
+              1.410142,
+              4.412629
+            ],
+            [
+              "CHEF_A",
+              "prepare_ingredient",
+              1.529941,
+              1.632343
+            ],
+            [
+              "CHEF_B",
+              "prepare_ingredient",
+              1.791332,
+              1.893712
+            ],
+            [
+              "CHEF_A",
+              "prepare_ingredient",
+              2.093465,
+              2.195857
+            ]
+          ],
+          "short_orders_finished_during_long_order": [
+            true,
+            true,
+            true
+          ],
+          "matched_effects": 4,
+          "captured_records": 1678,
+          "common_score_violations": []
+        }
+      },
+      "harness_binary_sha256": "abaffad11681576fa99ddb672a3598304fc9544fcde76a57d77e2a384955fc78",
+      "compiled_projection_sha256": "255c863cc89306b561482b148567fe78102e0c927bcd2d2492fcbe82cb612792"
+    }
+  },
+  "scope_limit": "The two three-order histories are partial meals. The live trial completed the meal. Alternating releases, including a newly available second device while a later first-device order is still running, remain outside this result. The pinned paper fixtures contain no translated TraceFix 12M protocol for an order-inclusion comparison.",
+  "intermediate_build": {
+    "runtime_sha256": "88830c0b93d495e18d13aed5564a2f0a52db8b886aebf6c4545e9d03347594c5",
+    "two_reloan_cases": "passed",
+    "prior_matrix": "incomplete",
+    "runs": [
+      "output/verification/12m-fresh-appliance-20261124/frontier-cases/12m-bases-1795453788243454000/reloan-oven",
+      "output/verification/12m-fresh-appliance-20261124/frontier-cases/12m-bases-1795453788243454000/reloan-stove"
+    ]
+  },
+  "previous_conditions_on_same_binary": {
+    "directory": "output/verification/12m-fresh-appliance-20261124/visit-regression/12m-bases-1795454844061831000",
+    "cases": 28,
+    "effects": 94,
+    "epf_records": 47871,
+    "complete_meals": 3,
+    "violations": 0,
+    "overlap_seconds": {
+      "contended-oven": 0.0,
+      "contended-pair": 0.0,
+      "contended-stove": 0.0,
+      "disjoint-garnish-dessert": 0.240372292,
+      "disjoint-garnish-glaze": 0.23932345899999996,
+      "disjoint-sauce-dessert": 0.25218925000000003,
+      "disjoint-sauce-glaze": 0.2394895829999999
+    }
+  },
+  "mechanism_model_calls": 0,
+  "live": {
+    "directory": "output/verification/12m-fresh-appliance-20261124/visit-live",
+    "depth": 0,
+    "model_participants": 3,
+    "elapsed_seconds": 28.353882459,
+    "inclusive_tokens": 462136,
+    "epf_records": 2260,
+    "effects": 9,
+    "common_score_complete": true,
+    "violations": 0,
+    "events_sha256": "50d94acc5bfc9219b12328740209514e951ba28a577f815964601523b2f5fe8b",
+    "audit_sha256": "d63eba99d3710dd63f125761b272bc83d7b759c1993e4107b3fcd19b32496787",
+    "source_manifest_sha256": "f917919a9e0c9febbc838b0f4f6db2762984430f8d7534b8b41d8d1155fee106",
+    "rejected_record_mutations": 173,
+    "mutation_report_sha256": "cc9d0ab4ef7711b4bce5d689fa6cb07fa1875027d8ea2481b0d1bccc7a3c83dd"
+  },
+  "core_progress": {
+    "tag": "progress-20261124-12m-first-release",
+    "commit": "16781059a",
+    "same_production_as_frozen_binary": true,
+    "library_tests_passed": 881,
+    "library_tests_ignored": 29,
+    "public_endpoint_tests_passed": 40,
+    "lean_module": "Hibana.DescriptorTopology",
+    "lean_theorem": "route_visit_exclusion_preserves_assignments",
+    "ordinary_gate_complete": false
+  }
+}

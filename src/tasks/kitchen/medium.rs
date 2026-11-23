@@ -75,21 +75,24 @@ fn appliance_result<const FILE: u8, const DATA: u8, const OP: u8, const DEVICE: 
     )
 }
 
-// The other file can submit while the first appliance is cooking. After its
-// submission both result paths are independent.
+// At the first reply its appliance becomes available. The other reply or a
+// fresh order on the released appliance can arrive next.
 fn alongside<const FILE: u8, const DATA: u8, const OP: u8, const DEVICE: u8, const GRANT: u8>(
     first_result: impl Projectable + Copy,
+    first_orders: impl Projectable + Copy,
+    second_orders: impl Projectable + Copy,
 ) -> impl Projectable + Copy {
-    g::seq(
-        g::send::<FILE, COOKING, Submission<OP>>(),
-        g::par(
+    let second_result = appliance_result::<FILE, DATA, OP, DEVICE>();
+    single::<FILE, DATA, OP, DEVICE, GRANT>(g::route(
+        g::seq(
             first_result,
-            g::seq(
-                appliance_work::<DATA, OP, DEVICE, GRANT>(),
-                appliance_result::<FILE, DATA, OP, DEVICE>(),
-            ),
+            g::route(second_result, g::seq(first_orders, second_result)),
         ),
-    )
+        g::seq(
+            second_result,
+            g::route(first_result, g::seq(second_orders, first_result)),
+        ),
+    ))
 }
 fn single<const FILE: u8, const DATA: u8, const OP: u8, const DEVICE: u8, const GRANT: u8>(
     completion: impl Projectable + Copy,
@@ -139,6 +142,16 @@ fn source() -> impl Projectable {
     let glaze = appliance_result::<INGREDIENT_FILE_C, INGREDIENT_DATA_C, 5, OVEN>();
     let sauce = appliance_result::<INGREDIENT_FILE_A, INGREDIENT_DATA_A, 3, STOVE>();
     let garnish = appliance_result::<INGREDIENT_FILE_B, INGREDIENT_DATA_B, 4, STOVE>();
+    let stove_orders = g::route(
+        single::<INGREDIENT_FILE_A, INGREDIENT_DATA_A, 3, STOVE, 15>(sauce),
+        single::<INGREDIENT_FILE_B, INGREDIENT_DATA_B, 4, STOVE, 16>(garnish),
+    )
+    .roll();
+    let oven_orders = g::route(
+        single::<BASE_FILE_C, BASE_DATA_C, 2, OVEN, 13>(dessert),
+        single::<INGREDIENT_FILE_C, INGREDIENT_DATA_C, 5, OVEN, 14>(glaze),
+    )
+    .roll();
     let order = g::route(
         g::seq(
             preparation::<BASE_FILE_A, COOKING, 0, 9, 10>(),
@@ -159,34 +172,62 @@ fn source() -> impl Projectable {
                 single::<BASE_FILE_C, BASE_DATA_C, 2, OVEN, 13>(g::route(
                     dessert,
                     g::route(
-                        alongside::<INGREDIENT_FILE_A, INGREDIENT_DATA_A, 3, STOVE, 15>(dessert),
-                        alongside::<INGREDIENT_FILE_B, INGREDIENT_DATA_B, 4, STOVE, 16>(dessert),
+                        alongside::<INGREDIENT_FILE_A, INGREDIENT_DATA_A, 3, STOVE, 15>(
+                            dessert,
+                            oven_orders,
+                            stove_orders,
+                        ),
+                        alongside::<INGREDIENT_FILE_B, INGREDIENT_DATA_B, 4, STOVE, 16>(
+                            dessert,
+                            oven_orders,
+                            stove_orders,
+                        ),
                     ),
                 )),
                 g::route(
                     single::<INGREDIENT_FILE_C, INGREDIENT_DATA_C, 5, OVEN, 14>(g::route(
                         glaze,
                         g::route(
-                            alongside::<INGREDIENT_FILE_A, INGREDIENT_DATA_A, 3, STOVE, 15>(glaze),
-                            alongside::<INGREDIENT_FILE_B, INGREDIENT_DATA_B, 4, STOVE, 16>(glaze),
+                            alongside::<INGREDIENT_FILE_A, INGREDIENT_DATA_A, 3, STOVE, 15>(
+                                glaze,
+                                oven_orders,
+                                stove_orders,
+                            ),
+                            alongside::<INGREDIENT_FILE_B, INGREDIENT_DATA_B, 4, STOVE, 16>(
+                                glaze,
+                                oven_orders,
+                                stove_orders,
+                            ),
                         ),
                     )),
                     g::route(
                         single::<INGREDIENT_FILE_A, INGREDIENT_DATA_A, 3, STOVE, 15>(g::route(
                             sauce,
                             g::route(
-                                alongside::<BASE_FILE_C, BASE_DATA_C, 2, OVEN, 13>(sauce),
+                                alongside::<BASE_FILE_C, BASE_DATA_C, 2, OVEN, 13>(
+                                    sauce,
+                                    stove_orders,
+                                    oven_orders,
+                                ),
                                 alongside::<INGREDIENT_FILE_C, INGREDIENT_DATA_C, 5, OVEN, 14>(
                                     sauce,
+                                    stove_orders,
+                                    oven_orders,
                                 ),
                             ),
                         )),
                         single::<INGREDIENT_FILE_B, INGREDIENT_DATA_B, 4, STOVE, 16>(g::route(
                             garnish,
                             g::route(
-                                alongside::<BASE_FILE_C, BASE_DATA_C, 2, OVEN, 13>(garnish),
+                                alongside::<BASE_FILE_C, BASE_DATA_C, 2, OVEN, 13>(
+                                    garnish,
+                                    stove_orders,
+                                    oven_orders,
+                                ),
                                 alongside::<INGREDIENT_FILE_C, INGREDIENT_DATA_C, 5, OVEN, 14>(
                                     garnish,
+                                    stove_orders,
+                                    oven_orders,
                                 ),
                             ),
                         )),
@@ -925,6 +966,17 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                     Ok::<(), ShellError>(())
                                 }
                                 .await?;
+                                (oven, stove) = async {
+                                    let [mut o, mut s] = rack.par()?;
+                                    async {
+                                        Ok::<_, ShellError>(o.recv::<Returned<OVEN>>().await?)
+                                    };
+                                    async {
+                                        Ok::<_, ShellError>(s.recv::<Returned<STOVE>>().await?)
+                                    };
+                                }
+                                .await?;
+                                continue;
                             }
                             11 | 12 => {
                                 async {
@@ -938,82 +990,51 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                     Ok::<(), ShellError>(())
                                 }
                                 .await?;
+                                (oven, stove) = async {
+                                    let [mut o, mut s] = rack.par()?;
+                                    async {
+                                        Ok::<_, ShellError>(o.recv::<Returned<OVEN>>().await?)
+                                    };
+                                    async {
+                                        Ok::<_, ShellError>(s.recv::<Returned<STOVE>>().await?)
+                                    };
+                                }
+                                .await?;
+                                continue;
                             }
                             13 | 14 => {
-                                if label == 13 {
-                                    rack.send::<Grant<OVEN, 13>>(oven).await?;
-                                } else {
-                                    rack.send::<Grant<OVEN, 14>>(oven).await?;
+                                match label {
+                                    13 => rack.send::<Grant<OVEN, 13>>(oven).await?,
+                                    14 => rack.send::<Grant<OVEN, 14>>(oven).await?,
+                                    _ => return Err(ShellError::message("unexpected oven grant")),
                                 }
                                 let next = rack.offer().await?.label();
                                 if next == Returned::<OVEN>::LOGICAL_LABEL {
                                     oven = rack.recv::<Returned<OVEN>>().await?;
-                                } else {
-                                    let [mut first, mut second] = rack.par()?;
-                                    (oven, stove) = async {
-                                        async {
-                                            Ok::<_, ShellError>(
-                                                first.recv::<Returned<OVEN>>().await?,
-                                            )
-                                        };
-                                        async {
-                                            match next {
-                                                15 => {
-                                                    second.send::<Grant<STOVE, 15>>(stove).await?
-                                                }
-                                                16 => {
-                                                    second.send::<Grant<STOVE, 16>>(stove).await?
-                                                }
-                                                _ => {
-                                                    return Err(ShellError::message(
-                                                        "unexpected independent appliance grant",
-                                                    ));
-                                                }
-                                            }
-                                            Ok::<_, ShellError>(
-                                                second.recv::<Returned<STOVE>>().await?,
-                                            )
-                                        };
-                                    }
-                                    .await?;
+                                    continue;
                                 }
-                                continue;
+                                match next {
+                                    15 => rack.send::<Grant<STOVE, 15>>(stove).await?,
+                                    16 => rack.send::<Grant<STOVE, 16>>(stove).await?,
+                                    _ => return Err(ShellError::message("unexpected stove grant")),
+                                }
                             }
                             15 | 16 => {
-                                if label == 15 {
-                                    rack.send::<Grant<STOVE, 15>>(stove).await?;
-                                } else {
-                                    rack.send::<Grant<STOVE, 16>>(stove).await?;
+                                match label {
+                                    15 => rack.send::<Grant<STOVE, 15>>(stove).await?,
+                                    16 => rack.send::<Grant<STOVE, 16>>(stove).await?,
+                                    _ => return Err(ShellError::message("unexpected stove grant")),
                                 }
                                 let next = rack.offer().await?.label();
                                 if next == Returned::<STOVE>::LOGICAL_LABEL {
                                     stove = rack.recv::<Returned<STOVE>>().await?;
-                                } else {
-                                    let [mut first, mut second] = rack.par()?;
-                                    (stove, oven) = async {
-                                        async {
-                                            Ok::<_, ShellError>(
-                                                first.recv::<Returned<STOVE>>().await?,
-                                            )
-                                        };
-                                        async {
-                                            match next {
-                                                13 => second.send::<Grant<OVEN, 13>>(oven).await?,
-                                                14 => second.send::<Grant<OVEN, 14>>(oven).await?,
-                                                _ => {
-                                                    return Err(ShellError::message(
-                                                        "unexpected independent appliance grant",
-                                                    ));
-                                                }
-                                            }
-                                            Ok::<_, ShellError>(
-                                                second.recv::<Returned<OVEN>>().await?,
-                                            )
-                                        };
-                                    }
-                                    .await?;
+                                    continue;
                                 }
-                                continue;
+                                match next {
+                                    13 => rack.send::<Grant<OVEN, 13>>(oven).await?,
+                                    14 => rack.send::<Grant<OVEN, 14>>(oven).await?,
+                                    _ => return Err(ShellError::message("unexpected oven grant")),
+                                }
                             }
                             label if label == Loan::<OVEN>::LOGICAL_LABEL => {
                                 let [mut o, mut s] = rack.par()?;
@@ -1031,12 +1052,51 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             }
                             _ => return Err(ShellError::message("unexpected appliance grant")),
                         }
-                        (oven, stove) = async {
-                            let [mut o, mut s] = rack.par()?;
-                            async { Ok::<_, ShellError>(o.recv::<Returned<OVEN>>().await?) };
-                            async { Ok::<_, ShellError>(s.recv::<Returned<STOVE>>().await?) };
+
+                        let completed = rack.offer().await?.label();
+                        match completed {
+                            label if label == Returned::<OVEN>::LOGICAL_LABEL => {
+                                oven = rack.recv::<Returned<OVEN>>().await?;
+                                loop {
+                                    let next = rack.offer().await?.label();
+                                    if next == Returned::<STOVE>::LOGICAL_LABEL {
+                                        stove = rack.recv::<Returned<STOVE>>().await?;
+                                        break;
+                                    }
+                                    match next {
+                                        13 => rack.send::<Grant<OVEN, 13>>(oven).await?,
+                                        14 => rack.send::<Grant<OVEN, 14>>(oven).await?,
+                                        _ => {
+                                            return Err(ShellError::message(
+                                                "unexpected oven grant",
+                                            ));
+                                        }
+                                    }
+                                    oven = rack.recv::<Returned<OVEN>>().await?;
+                                }
+                            }
+                            label if label == Returned::<STOVE>::LOGICAL_LABEL => {
+                                stove = rack.recv::<Returned<STOVE>>().await?;
+                                loop {
+                                    let next = rack.offer().await?.label();
+                                    if next == Returned::<OVEN>::LOGICAL_LABEL {
+                                        oven = rack.recv::<Returned<OVEN>>().await?;
+                                        break;
+                                    }
+                                    match next {
+                                        15 => rack.send::<Grant<STOVE, 15>>(stove).await?,
+                                        16 => rack.send::<Grant<STOVE, 16>>(stove).await?,
+                                        _ => {
+                                            return Err(ShellError::message(
+                                                "unexpected stove grant",
+                                            ));
+                                        }
+                                    }
+                                    stove = rack.recv::<Returned<STOVE>>().await?;
+                                }
+                            }
+                            _ => return Err(ShellError::message("unexpected appliance return")),
                         }
-                        .await?;
                     }
                     Ok::<(), ShellError>(())
                 };
@@ -1054,7 +1114,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     .await?;
                     loop {
                         let label = cook.offer().await?.label();
-                        match label {
+                        let (oven, stove) = match label {
                             0 => {
                                 let admitted = cook.recv::<Submission<0>>().await?;
                                 let (mut oven, mut stove) = async {
@@ -1140,6 +1200,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                     Ok::<(), ShellError>(())
                                 }
                                 .await?;
+                                continue;
                             }
                             1 => {
                                 let admitted = cook.recv::<Submission<1>>().await?;
@@ -1226,132 +1287,85 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                     Ok::<(), ShellError>(())
                                 }
                                 .await?;
+                                continue;
                             }
                             2 | 5 => {
-                                let oven = if label == 2 {
-                                    let admitted = cook.recv::<Submission<2>>().await?;
-                                    let mut oven = cook.recv::<Grant<OVEN, 13>>().await?;
-                                    oven.send::<Work<13, 2>>(&admitted).await?;
-                                    oven
-                                } else {
-                                    let admitted = cook.recv::<Submission<5>>().await?;
-                                    let mut oven = cook.recv::<Grant<OVEN, 14>>().await?;
-                                    oven.send::<Work<14, 5>>(&admitted).await?;
-                                    oven
-                                };
-                                let next = cook.offer().await?.label();
-                                match next {
-                                    ended if ended == Reply::<OVEN>::LOGICAL_LABEL => {
-                                        cook.recv::<Reply<OVEN>>().await?;
-                                        cook.send::<Returned<OVEN>>(oven).await?;
-                                    }
-                                    3 => {
-                                        let admitted = cook.recv::<Submission<3>>().await?;
-                                        let [mut first, mut second] = cook.par()?;
-                                        async {
-                                            async {
-                                                first.recv::<Reply<OVEN>>().await?;
-                                                first.send::<Returned<OVEN>>(oven).await?;
-                                            };
-                                            async {
-                                                let mut stove =
-                                                    second.recv::<Grant<STOVE, 15>>().await?;
-                                                stove.send::<Work<15, 3>>(&admitted).await?;
-                                                second.recv::<Reply<STOVE>>().await?;
-                                                second.send::<Returned<STOVE>>(stove).await?;
-                                            };
-                                            Ok::<(), ShellError>(())
-                                        }
-                                        .await?;
-                                    }
-                                    4 => {
-                                        let admitted = cook.recv::<Submission<4>>().await?;
-                                        let [mut first, mut second] = cook.par()?;
-                                        async {
-                                            async {
-                                                first.recv::<Reply<OVEN>>().await?;
-                                                first.send::<Returned<OVEN>>(oven).await?;
-                                            };
-                                            async {
-                                                let mut stove =
-                                                    second.recv::<Grant<STOVE, 16>>().await?;
-                                                stove.send::<Work<16, 4>>(&admitted).await?;
-                                                second.recv::<Reply<STOVE>>().await?;
-                                                second.send::<Returned<STOVE>>(stove).await?;
-                                            };
-                                            Ok::<(), ShellError>(())
-                                        }
-                                        .await?;
-                                    }
-                                    _ => {
-                                        return Err(ShellError::message(
-                                            "unexpected appliance reply or file order",
-                                        ));
-                                    }
-                                }
-                            }
-                            3 | 4 => {
-                                let stove = if label == 3 {
-                                    let admitted = cook.recv::<Submission<3>>().await?;
-                                    let mut stove = cook.recv::<Grant<STOVE, 15>>().await?;
-                                    stove.send::<Work<15, 3>>(&admitted).await?;
-                                    stove
-                                } else {
-                                    let admitted = cook.recv::<Submission<4>>().await?;
-                                    let mut stove = cook.recv::<Grant<STOVE, 16>>().await?;
-                                    stove.send::<Work<16, 4>>(&admitted).await?;
-                                    stove
-                                };
-                                let next = cook.offer().await?.label();
-                                match next {
-                                    ended if ended == Reply::<STOVE>::LOGICAL_LABEL => {
-                                        cook.recv::<Reply<STOVE>>().await?;
-                                        cook.send::<Returned<STOVE>>(stove).await?;
-                                    }
+                                let oven = match label {
                                     2 => {
-                                        let admitted = cook.recv::<Submission<2>>().await?;
-                                        let [mut first, mut second] = cook.par()?;
-                                        async {
-                                            async {
-                                                first.recv::<Reply<STOVE>>().await?;
-                                                first.send::<Returned<STOVE>>(stove).await?;
-                                            };
-                                            async {
-                                                let mut oven =
-                                                    second.recv::<Grant<OVEN, 13>>().await?;
-                                                oven.send::<Work<13, 2>>(&admitted).await?;
-                                                second.recv::<Reply<OVEN>>().await?;
-                                                second.send::<Returned<OVEN>>(oven).await?;
-                                            };
-                                            Ok::<(), ShellError>(())
-                                        }
-                                        .await?;
+                                        let order = cook.recv::<Submission<2>>().await?;
+                                        let mut oven = cook.recv::<Grant<OVEN, 13>>().await?;
+                                        oven.send::<Work<13, 2>>(&order).await?;
+                                        oven
                                     }
                                     5 => {
-                                        let admitted = cook.recv::<Submission<5>>().await?;
-                                        let [mut first, mut second] = cook.par()?;
-                                        async {
-                                            async {
-                                                first.recv::<Reply<STOVE>>().await?;
-                                                first.send::<Returned<STOVE>>(stove).await?;
-                                            };
-                                            async {
-                                                let mut oven =
-                                                    second.recv::<Grant<OVEN, 14>>().await?;
-                                                oven.send::<Work<14, 5>>(&admitted).await?;
-                                                second.recv::<Reply<OVEN>>().await?;
-                                                second.send::<Returned<OVEN>>(oven).await?;
-                                            };
-                                            Ok::<(), ShellError>(())
-                                        }
-                                        .await?;
+                                        let order = cook.recv::<Submission<5>>().await?;
+                                        let mut oven = cook.recv::<Grant<OVEN, 14>>().await?;
+                                        oven.send::<Work<14, 5>>(&order).await?;
+                                        oven
                                     }
-                                    _ => {
-                                        return Err(ShellError::message(
-                                            "unexpected appliance reply or file order",
-                                        ));
-                                    }
+                                    _ => return Err(ShellError::message("unexpected oven order")),
+                                };
+                                let next = cook.offer().await?.label();
+                                if next == Reply::<OVEN>::LOGICAL_LABEL {
+                                    cook.recv::<Reply<OVEN>>().await?;
+                                    cook.send::<Returned<OVEN>>(oven).await?;
+                                    continue;
                                 }
+                                let stove = match next {
+                                    3 => {
+                                        let order = cook.recv::<Submission<3>>().await?;
+                                        let mut stove = cook.recv::<Grant<STOVE, 15>>().await?;
+                                        stove.send::<Work<15, 3>>(&order).await?;
+                                        stove
+                                    }
+                                    4 => {
+                                        let order = cook.recv::<Submission<4>>().await?;
+                                        let mut stove = cook.recv::<Grant<STOVE, 16>>().await?;
+                                        stove.send::<Work<16, 4>>(&order).await?;
+                                        stove
+                                    }
+                                    _ => return Err(ShellError::message("unexpected stove order")),
+                                };
+                                (oven, stove)
+                            }
+                            3 | 4 => {
+                                let stove = match label {
+                                    3 => {
+                                        let order = cook.recv::<Submission<3>>().await?;
+                                        let mut stove = cook.recv::<Grant<STOVE, 15>>().await?;
+                                        stove.send::<Work<15, 3>>(&order).await?;
+                                        stove
+                                    }
+                                    4 => {
+                                        let order = cook.recv::<Submission<4>>().await?;
+                                        let mut stove = cook.recv::<Grant<STOVE, 16>>().await?;
+                                        stove.send::<Work<16, 4>>(&order).await?;
+                                        stove
+                                    }
+                                    _ => return Err(ShellError::message("unexpected stove order")),
+                                };
+                                let next = cook.offer().await?.label();
+                                if next == Reply::<STOVE>::LOGICAL_LABEL {
+                                    cook.recv::<Reply<STOVE>>().await?;
+                                    cook.send::<Returned<STOVE>>(stove).await?;
+                                    continue;
+                                }
+                                let oven = match next {
+                                    2 => {
+                                        let order = cook.recv::<Submission<2>>().await?;
+                                        let mut oven = cook.recv::<Grant<OVEN, 13>>().await?;
+                                        oven.send::<Work<13, 2>>(&order).await?;
+                                        oven
+                                    }
+                                    5 => {
+                                        let order = cook.recv::<Submission<5>>().await?;
+                                        let mut oven = cook.recv::<Grant<OVEN, 14>>().await?;
+                                        oven.send::<Work<14, 5>>(&order).await?;
+                                        oven
+                                    }
+                                    _ => return Err(ShellError::message("unexpected oven order")),
+                                };
+                                (oven, stove)
                             }
                             label if label == Loan::<OVEN>::LOGICAL_LABEL => {
                                 let [mut o, mut s] = cook.par()?;
@@ -1370,6 +1384,76 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             _ => {
                                 return Err(ShellError::message("unexpected kitchen file request"));
                             }
+                        };
+                        let completed = cook.offer().await?.label();
+                        match completed {
+                            label if label == Reply::<OVEN>::LOGICAL_LABEL => {
+                                cook.recv::<Reply<OVEN>>().await?;
+                                cook.send::<Returned<OVEN>>(oven).await?;
+                                loop {
+                                    let next = cook.offer().await?.label();
+                                    if next == Reply::<STOVE>::LOGICAL_LABEL {
+                                        cook.recv::<Reply<STOVE>>().await?;
+                                        cook.send::<Returned<STOVE>>(stove).await?;
+                                        break;
+                                    }
+                                    let oven = match next {
+                                        2 => {
+                                            let order = cook.recv::<Submission<2>>().await?;
+                                            let mut oven = cook.recv::<Grant<OVEN, 13>>().await?;
+                                            oven.send::<Work<13, 2>>(&order).await?;
+                                            oven
+                                        }
+                                        5 => {
+                                            let order = cook.recv::<Submission<5>>().await?;
+                                            let mut oven = cook.recv::<Grant<OVEN, 14>>().await?;
+                                            oven.send::<Work<14, 5>>(&order).await?;
+                                            oven
+                                        }
+                                        _ => {
+                                            return Err(ShellError::message(
+                                                "unexpected oven order",
+                                            ));
+                                        }
+                                    };
+                                    cook.recv::<Reply<OVEN>>().await?;
+                                    cook.send::<Returned<OVEN>>(oven).await?;
+                                }
+                            }
+                            label if label == Reply::<STOVE>::LOGICAL_LABEL => {
+                                cook.recv::<Reply<STOVE>>().await?;
+                                cook.send::<Returned<STOVE>>(stove).await?;
+                                loop {
+                                    let next = cook.offer().await?.label();
+                                    if next == Reply::<OVEN>::LOGICAL_LABEL {
+                                        cook.recv::<Reply<OVEN>>().await?;
+                                        cook.send::<Returned<OVEN>>(oven).await?;
+                                        break;
+                                    }
+                                    let stove = match next {
+                                        3 => {
+                                            let order = cook.recv::<Submission<3>>().await?;
+                                            let mut stove = cook.recv::<Grant<STOVE, 15>>().await?;
+                                            stove.send::<Work<15, 3>>(&order).await?;
+                                            stove
+                                        }
+                                        4 => {
+                                            let order = cook.recv::<Submission<4>>().await?;
+                                            let mut stove = cook.recv::<Grant<STOVE, 16>>().await?;
+                                            stove.send::<Work<16, 4>>(&order).await?;
+                                            stove
+                                        }
+                                        _ => {
+                                            return Err(ShellError::message(
+                                                "unexpected stove order",
+                                            ));
+                                        }
+                                    };
+                                    cook.recv::<Reply<STOVE>>().await?;
+                                    cook.send::<Returned<STOVE>>(stove).await?;
+                                }
+                            }
+                            _ => return Err(ShellError::message("unexpected cooking result")),
                         }
                     }
                 };

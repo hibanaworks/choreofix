@@ -11,7 +11,7 @@ pub(super) const SESSION: u32 = 121;
 pub(super) type Grant<'r, const DEVICE: u8, const LABEL: u8> = g::Msg<LABEL, Endpoint<'r, DEVICE>>;
 pub(super) type Work<const LABEL: u8, const OP: u8> = g::Msg<LABEL, Arguments<OP>>;
 pub(super) type Reply<'r, const DEVICE: u8> = g::Msg<DEVICE, &'r [u8]>;
-pub(super) type Returned<'r, const DEVICE: u8> = g::Msg<43, Endpoint<'r, DEVICE>>;
+pub(super) type Returned<'r, const DEVICE: u8> = g::Msg<DEVICE, Endpoint<'r, DEVICE>>;
 
 pub(super) type Submission<const OP: u8> = g::Msg<OP, Arguments<OP, true>>;
 pub(super) type FileResult<'r, const OP: u8> = g::Msg<OP, &'r [u8]>;

@@ -4,7 +4,7 @@ use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -53,16 +53,6 @@ async fn read_job(guest: &process::Guest, job: usize) -> Result<()> {
     assert_eq!(actual["success"], true, "{reply}");
     assert_eq!(actual["data"]["job_id"], JOBS[job]);
     Ok(())
-}
-async fn recorded(path: &Path, matches: impl Fn(&Value) -> bool) -> Result<Value> {
-    loop {
-        for row in crate::journal::records(path)? {
-            if matches(&row) {
-                return Ok(row);
-            }
-        }
-        hibana_runtime::host::sleep(Duration::from_millis(1)).await?;
-    }
 }
 #[hibana_runtime::main]
 #[test]
@@ -330,7 +320,7 @@ async fn all_eight_busy_choices_and_late_first_retries_use_the_free_machine() ->
             async {
                 async {
                     write_job(&guest, first, "").await?;
-                    recorded(&events, |row| {
+                    crate::evidence::wait_for_record(&events, |row| {
                         row["direction"] == "domain_start"
                             && row["message"]["arguments"]["job_id"] == JOBS[first]
                     })

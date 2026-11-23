@@ -115,6 +115,21 @@ pub fn archive_build_receipt(runtime: &Path, input: &Path, directory: &Path) -> 
 }
 
 #[cfg(test)]
+pub(crate) async fn wait_for_record(
+    path: &Path,
+    matches: impl Fn(&Value) -> bool,
+) -> Result<Value> {
+    loop {
+        for row in crate::journal::records(path)? {
+            if matches(&row) {
+                return Ok(row);
+            }
+        }
+        hibana_runtime::host::sleep(std::time::Duration::from_millis(1)).await?;
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
