@@ -346,6 +346,24 @@ After each of the 24 initial build orders, we compared each object's recorded in
 
 The v36 simulator suite passed 330 tests, including 24 in `benchmark.tests.test_build_causality`. Run that module with `python -m unittest benchmark.tests.test_build_causality`. The two journals and exact simulator inputs are under `output/verification/10h-current-objects-20261123/`. The compressed v35 journal SHA-256 is `4f76c81ed4e605d6d3f9b6c36553294750c394bec7bf42bebb97e438d7cf9fd3`; the v36 digest is `4ffe557ada0c9fb01f04cf7f16e86313a1d93893c4e91ca30aaddf0c87eb91c8`. These trials ran the common simulator directly. A 10H ChoreoFix Wasm and live-agent qualification remains open.
 
+A native 10H choreography exercises the two anonymous build slots and the four
+shared inputs. A and B already contend for CORE_LIB, so either can use slot 0.
+C and D already contend for API_TYPES and can use slot 1. The remaining inputs
+leave two compatible pairs, A/C and B/D. Across two runtimes, each module
+could start alone, and each compatible pair could acquire all six Endpoints in
+either starting order before either build returned its resources. While the
+first module held its three Endpoints, neither conflicting file emitted a
+request frame. After the physical returns, a previously blocked file submitted
+successfully. EPF replay accepted all eight captures (960 records).
+
+In a separate common-world test, all twelve ordered pairs of distinct modules
+were attempted with overlapping compile calls. The four compatible orders
+all succeeded. In each of the other eight orders the second compile reported
+the exhausted shared artifact and succeeded when retried after release. The
+native fixture uses the original module argument bytes and supplies its own
+completion replies. The 10H seven-guest workflow and its live-model evaluation
+remain open. [Source hashes, captures and simulator results](10h-build-slots.json)
+
 ## Admission to a mechanism comparison
 
 For each paired task, record which first contenders are legal, which independent effects may overlap, when the agent receives a reply, and how the same agent proceeds after an early or malformed request. Use the same legal and prohibited examples, simulator, prompt information, action interface, budget and deadlines on both arms. Exercise an early call followed by a corrected call in the same session and observe whether either call produced an effect. A blocked call, a recoverable error and a terminated run are different outcomes.

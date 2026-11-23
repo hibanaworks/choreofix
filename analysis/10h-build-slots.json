@@ -1,0 +1,174 @@
+{
+  "task": "10H",
+  "task_qualified": false,
+  "scored_comparisons": 0,
+  "model_calls": 0,
+  "wasm_runs": 0,
+  "scope": "Native compilation resource admission only. Two session runtimes share the in-process transport. File requests use the real module argument bytes. Completion replies in the native test are fixture values. Validation, functional testing and integration are outside this source.",
+  "inputs": {
+    "src/tasks/cascading_build/tests/build_slots.rs": "43e4ac2f823e6dcc6972490ec5e1c78b0ecc913560953d8e73df45b2a094b64b",
+    "benchmark/tests/test_build_causality.py": "f404eb1aa91891f77317977760356ad00975685ab5581d16944fb6b0dab6a83d",
+    "benchmark/descriptions/10H/metadata.json": "bf205f15d4a425c50eb4402d1e2c2f636f7b58c74b165acbd63d751ec82dd5fa",
+    "benchmark/environments/10H/sim.py": "8262b257a99fc50674a48f073c898ea68da37a1b7443789d2e851f99dde547b8",
+    "benchmark/tools/sim_build.py": "e2b5d94b7c27fe5ab7516fee312301dfe7821ec6e09164a2876686a55b955492",
+    "benchmark/tools/sim_base.py": "6d1c284508764015b03194002040bd3bbeee8abb09617ebcee15613355088b84"
+  },
+  "protocol": {
+    "path": "output/verification/10h-build-slots-20261124/final/protocol.bin",
+    "sha256": "b13f6e06e7e5d98282aa4f0cba2eeeb018eeec05f70b5c97b2ca53b7b6bb4200"
+  },
+  "native_binary_sha256": "acbcf34b3b8f5e07bcc7b642eca605f039a7af6cc77cbb82f30ed8afa1be3ded",
+  "epf_binary_sha256": "52cc5dacbf7c00273dd70a8364d0b93ea2e80bb53c4ac6b8f338d7e6a76aa648",
+  "core": "16781059a2c10bb47bcbd66ec83ee0ccab3effa7",
+  "epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+  "native": [
+    {
+      "orders": [
+        "A"
+      ],
+      "producer_checkpoints": {
+        "host": 59,
+        "worker": 39
+      },
+      "accepted_sends": 16,
+      "certificate": "output/verification/10h-build-slots-20261124/final/3/epf.json",
+      "certificate_sha256": "5dccc7c32310e00353fa29d40e7d680ea8cf4a0ae9f5808d66fd210d5510ed2a",
+      "capture_sha256": {
+        "host": "c3ca32ba8581096e38ec5d25241de5fa0c6fd03d79062a6a3d0f5187b6cc8ffd",
+        "worker": "566cfe02e1fccb4bb1aee19842a5d6f22e18c451c979c7cfa743a2ebe762c187"
+      }
+    },
+    {
+      "orders": [
+        "A",
+        "C"
+      ],
+      "producer_checkpoints": {
+        "host": 81,
+        "worker": 61
+      },
+      "accepted_sends": 27,
+      "certificate": "output/verification/10h-build-slots-20261124/final/3-5/epf.json",
+      "certificate_sha256": "fd6dd1a524773ecfe61b91a1a5220f710815d43b67db9ff3409b80e820a757c8",
+      "capture_sha256": {
+        "host": "102240fd8045359e4e23f6deadb0028c09e3f6acf0f4bdb70de8bbaa710f43ad",
+        "worker": "7877b26236b3668d4ac43b953ce9ff1a05e1e2028e70135c788f44f0847795f4"
+      }
+    },
+    {
+      "orders": [
+        "B"
+      ],
+      "producer_checkpoints": {
+        "host": 59,
+        "worker": 39
+      },
+      "accepted_sends": 16,
+      "certificate": "output/verification/10h-build-slots-20261124/final/4/epf.json",
+      "certificate_sha256": "b7b54ad98d41948df5f70303efb9611494850b5738b3acd95942a125ad9902fb",
+      "capture_sha256": {
+        "host": "2d4a1ed4a669f9e320d7c890a63d5f4ab7f90ab71762cd5de54462c53114f946",
+        "worker": "e703fde2fb922e9310668cd9b38f520144a843df11859893c38cdf82a2338e96"
+      }
+    },
+    {
+      "orders": [
+        "B",
+        "D"
+      ],
+      "producer_checkpoints": {
+        "host": 81,
+        "worker": 61
+      },
+      "accepted_sends": 27,
+      "certificate": "output/verification/10h-build-slots-20261124/final/4-6/epf.json",
+      "certificate_sha256": "0620ee1d00d2c82c99966df8e5a77b46c150b9d591267434713ec0c90a39d38c",
+      "capture_sha256": {
+        "host": "e84dcfd204ca41a8f0353874230eda0e175b4bcea8b22a5f58046b8afa92161a",
+        "worker": "66b5b85a61db11c9469eb008a6a0b0c7d3812c33d98de21b9ab0e13e7fdef06c"
+      }
+    },
+    {
+      "orders": [
+        "C"
+      ],
+      "producer_checkpoints": {
+        "host": 59,
+        "worker": 39
+      },
+      "accepted_sends": 16,
+      "certificate": "output/verification/10h-build-slots-20261124/final/5/epf.json",
+      "certificate_sha256": "030cf727c8b1e8af8a1f792173e6f43ca313599477ba219e2baf2fffd0f9f208",
+      "capture_sha256": {
+        "host": "de8b3a369d427d11d93dd7af50c1ea6ca763ad60a7267509ccdd954e219f7deb",
+        "worker": "eec908bd93aa8c2b7c250a9940282a00ada98b8194c43758bfc98080b65efe56"
+      }
+    },
+    {
+      "orders": [
+        "C",
+        "A"
+      ],
+      "producer_checkpoints": {
+        "host": 81,
+        "worker": 61
+      },
+      "accepted_sends": 27,
+      "certificate": "output/verification/10h-build-slots-20261124/final/5-3/epf.json",
+      "certificate_sha256": "c063977ab6ea22bbfdb6fa57751508aa621355719bf757120ca243a7df9e6860",
+      "capture_sha256": {
+        "host": "05d843bad3b9ed36ecd96031e9d1c7642137516335bf085bbd9bbd6647339f60",
+        "worker": "551dadea2b808894b156dcfb2c629b7822381acb9156b03ce8b7b57e65eff3ea"
+      }
+    },
+    {
+      "orders": [
+        "D"
+      ],
+      "producer_checkpoints": {
+        "host": 59,
+        "worker": 39
+      },
+      "accepted_sends": 16,
+      "certificate": "output/verification/10h-build-slots-20261124/final/6/epf.json",
+      "certificate_sha256": "82a7626aeffd0a37be73c55ee2d340ae2c7e3f145929312a91975f4928e1b18e",
+      "capture_sha256": {
+        "host": "9f594526b1f899608f1a3198da10a886e34f97fea52ec86e17a6638bbce8f034",
+        "worker": "e070651be0a584dd59e4551943930f038dc16c84e21dcf532bbdba9fbf6325da"
+      }
+    },
+    {
+      "orders": [
+        "D",
+        "B"
+      ],
+      "producer_checkpoints": {
+        "host": 81,
+        "worker": 61
+      },
+      "accepted_sends": 27,
+      "certificate": "output/verification/10h-build-slots-20261124/final/6-4/epf.json",
+      "certificate_sha256": "08e9dc89c5ee34c177afb07521946747d45240db18b9e05fa41883e3914d8cf3",
+      "capture_sha256": {
+        "host": "ef9e8431f32fd7d3248f0b36f2d1110909084e5806fd2b16bf3a77fdd3ce059a",
+        "worker": "1314eee6a29155be565c071944e8eee81d6510542a0319f115eec38dccfd7621"
+      }
+    }
+  ],
+  "common_simulator": {
+    "journal": {
+      "path": "output/verification/10h-build-slots-20261124/common-world.json",
+      "sha256": "2e7aa935a6b300b46a721dba1a6b0dac9ac88d678415047743b0c078813c40c6"
+    },
+    "ordered_pairs": 12,
+    "disjoint_start_orders": [
+      "AC",
+      "BD",
+      "CA",
+      "DB"
+    ],
+    "conflicts_and_successful_retries": 8,
+    "controlled_compile_delay_seconds": 0.02
+  },
+  "comparison": "The native admission probes and the separate common-world trial agree on which two-module combinations can hold inputs concurrently. They do not bind a guest effect and an EPF occurrence from the same run."
+}

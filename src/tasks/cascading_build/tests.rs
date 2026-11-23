@@ -1,4 +1,6 @@
 //! Scripted native Endpoint participants, not Wasm or model qualifications.
+mod build_slots;
+
 use super::{global::*, imp, localside};
 use crate::shell::{
     ShellError, ShellResult,

@@ -374,17 +374,35 @@ class CascadingBuildInputs(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(linked.data['checks']['module_a'], {
             'validate_artifact': first.data['receipt'], 'run_build_tests': tested.data['receipt']})
 
-    async def test_distinct_builds_overlap_in_both_slots_without_inventing_slot_contents(self):
-        sim, registry = self.world('10H')
-        sim._delay_multiplier = 1
-        sim.tool_delay = lambda tool, **kw: (0.02, 0.02)
-        results = await asyncio.gather(
-            registry.call('compile_module', agent_id='BUILDER_A', module_name='module_a'),
-            registry.call('compile_module', agent_id='BUILDER_C', module_name='module_c'))
-        self.assertTrue(all(result.success for result in results))
-        self.assertLess(max(e.timestamp for e in sim.events), min(e.completed_at for e in sim.events))
-        self.assertEqual(sim.violations, [])
-        self.assertEqual(set(sim.progress['shared_artifacts']), {'API_TYPES', 'CORE_LIB', 'CONFIG', 'DATA_MODELS'})
+    async def test_two_concurrent_modules_conflict_only_on_their_shared_artifact(self):
+        inputs = {'A': {'CONFIG', 'CORE_LIB'}, 'B': {'CORE_LIB', 'DATA_MODELS'},
+                  'C': {'DATA_MODELS', 'API_TYPES'}, 'D': {'CONFIG', 'API_TYPES'}}
+        for first, second in itertools.permutations(inputs, 2):
+            with self.subTest(first=first, second=second):
+                sim, registry = self.world('10H')
+                sim._delay_multiplier = 1
+                sim.tool_delay = lambda tool, **kw: (0.02, 0.02)
+                started = asyncio.create_task(registry.call(
+                    'compile_module', agent_id=f'BUILDER_{first}', module_name=f'module_{first.lower()}'))
+                await asyncio.sleep(0)
+                other = await registry.call(
+                    'compile_module', agent_id=f'BUILDER_{second}', module_name=f'module_{second.lower()}')
+                result = await started
+                shared = inputs[first] & inputs[second]
+                self.assertTrue(result.success)
+                self.assertEqual(other.success, not shared)
+                self.assertEqual([e.agent for e in sim.events], [f'BUILDER_{first}', f'BUILDER_{second}'])
+                self.assertLess(max(e.timestamp for e in sim.events), min(e.completed_at for e in sim.events))
+                self.assertEqual(len(sim.violations), len(shared))
+                for violation in sim.violations:
+                    self.assertEqual(violation.violation_type, 'concurrent_resource_use')
+                    self.assertIn(next(iter(shared)), violation.message)
+                self.assertEqual(set(sim.progress['shared_artifacts']), set.union(*inputs.values()))
+                if shared:
+                    self.assertEqual(set(other.data['inputs']), shared)
+                    retry = await registry.call('compile_module', agent_id=f'BUILDER_{second}',
+                                                module_name=f'module_{second.lower()}')
+                    self.assertTrue(retry.success)
 
     async def test_a_third_overlapping_build_exceeds_the_two_slot_capacity(self):
         sim, registry = self.world('10H')
