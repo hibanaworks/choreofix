@@ -10,6 +10,29 @@ use std::{
     time::Duration,
 };
 
+fn review_results(reply: &Value) -> Result<Vec<Value>> {
+    let output = reply["stdout"]
+        .as_str()
+        .ok_or("tester terminal output")?
+        .strip_suffix("wash> ")
+        .ok_or("unterminated review read")?;
+    output
+        .lines()
+        .map(|line| Ok(serde_json::from_str(line)?))
+        .collect()
+}
+
+fn review_sources_closed(rows: &[Value]) -> bool {
+    ["service_a", "service_b", "frontend_dev"]
+        .iter()
+        .all(|service| {
+            rows.iter()
+                .filter(|row| row["status"] == "reviews_closed" && row["service"] == *service)
+                .count()
+                == 1
+        })
+}
+
 #[hibana_runtime::main]
 #[test]
 #[ignore = "requires the 8H preparation executable, build receipt and wash guest"]
@@ -155,8 +178,12 @@ async fn platform_reviewer_reads_builds_and_api_edits_in_either_order() -> Resul
                     }
                 }
                 assert_eq!(guest.command("REVIEWER", "exit 0".into()).await?["exit_status"], 0);
-                let end = guest.command("TESTER", "cat /service/reviews/service_a && echo end".into()).await?;
-                assert_eq!(end["stdout"].as_str().map(str::trim), Some("end\nwash>"), "{end}");
+                let records = loop {
+                    let reply = guest.command("TESTER", "cat /service/reviews".into()).await?;
+                    let rows = review_results(&reply)?;
+                    if review_sources_closed(&rows) { break rows; }
+                };
+                assert_eq!(records.len(), 3, "closing without reviews published a review result");
                 assert_eq!(guest.command("TESTER", "exit 0".into()).await?["exit_status"], 0);
                 if order == "no-edits" {
                     for service in ["frontend_dev", "service_b", "service_a"] {
@@ -591,7 +618,6 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                     let wrong = guest.command("FRONTEND_DEV", r#"echo '{"component":"service_b_order_proc"}' > /service/implement_frontend"#.into()).await?;
                     assert!(wrong["stdout"].as_str().is_some_and(|s|s.contains("Invalid argument")));
                     assert_eq!(process::response(&guest.command("FRONTEND_DEV",ui_build.into()).await?)?["status"],"services_not_registered");
-                    assert_eq!(process::response(&guest.command("REVIEWER",ui_review(&ui_pr)).await?)?["status"],"unavailable_inputs");
                     let wrong = guest.command("DEV_OPS",r#"echo '{"service_name":"service_a"}' > /service/register_service/service_b"#.into()).await?;
                     assert!(wrong["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")));
                     assert_eq!(process::response(&guest.command("DEV_OPS",deploy_b.into()).await?)?["status"], "unvalidated");
@@ -631,7 +657,16 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 assert!(invalid["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")));
                 assert_eq!(process::response(&guest.command("DEV_OPS", deploy.into()).await?)?["status"],"unvalidated");
                 assert_eq!(process::response(&guest.command("DEV_OPS", rollback.into()).await?)?["status"],"no_failed_deployment");
-                let verdict_file = "cat /service/reviews/service_a";
+                let verdict_file = "cat /service/reviews";
+                let mut delivered_a = 0;
+                let mut next_a = |reply: &Value| -> Result<Value> {
+                    let reviews = review_results(reply)?;
+                    let next = reviews.into_iter().filter(|row| {
+                        row["data"]["service"] == "service_a" || row["service"] == "service_a"
+                    }).nth(delivered_a).ok_or("missing delivered review of service A")?;
+                    delivered_a += 1;
+                    Ok(next)
+                };
                 let run = |args: &Value| format!("echo '{args}' > /service/run_integration_tests/service_a && cat /service/run_integration_tests/service_a");
                 let bad_suite = guest.command("TESTER", run(&json!({"suite":"wrong"}))).await?;
                 assert!(bad_suite["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")));
@@ -640,13 +675,20 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 let mut tested = Vec::new();
                 let bad = guest.command("REVIEWER", review(&json!({"pr_id":"service_b"}))).await?;
                 assert!(bad["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{bad}");
-                let early = process::response(&guest.command("REVIEWER", review(&current)).await?)?;
-                assert_eq!(early["status"], "unavailable_inputs", "{early}");
-                assert_eq!(process::response(&guest.command("TESTER",verdict_file.into()).await?)?, early);
+                assert!(review_results(&guest.command("TESTER", verdict_file.into()).await?)?.is_empty());
                 let wrong_target = guest.command("REVIEWER",review_b(&current)).await?;
                 assert!(wrong_target["stdout"].as_str().is_some_and(|s|s.contains("Invalid argument")));
                 let early_b_review = process::response(&guest.command("REVIEWER",review_b(&b_pr)).await?)?;
                 assert_eq!(early_b_review["status"],"unavailable_inputs");
+                assert_eq!(review_results(&guest.command("TESTER", verdict_file.into()).await?)?, [early_b_review]);
+                if register_get {
+                    let ui = process::response(&guest.command("REVIEWER",ui_review(&ui_pr)).await?)?;
+                    assert_eq!(ui["status"], "unavailable_inputs");
+                    assert_eq!(review_results(&guest.command("TESTER", verdict_file.into()).await?)?.last(), Some(&ui));
+                }
+                let early = process::response(&guest.command("REVIEWER", review(&current)).await?)?;
+                assert_eq!(early["status"], "unavailable_inputs", "{early}");
+                assert_eq!(next_a(&guest.command("TESTER", verdict_file.into()).await?)?, early);
                 assert!(world.observed_events().await?.is_empty());
                 let migration = process::response(&guest.command("DB_ADMIN", r#"echo '{"migration_name":"shared_db_schema"}' > /service/migrate_schema && cat /service/migrate_schema"#.into()).await?)?;
                 if register_get {
@@ -662,7 +704,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 assert_eq!(candidate, original);
                 let no_api = process::response(&guest.command("REVIEWER", review(&current)).await?)?;
                 assert_eq!(no_api["status"], "unavailable_inputs");
-                assert_eq!(process::response(&guest.command("TESTER",verdict_file.into()).await?)?, no_api);
+                assert_eq!(next_a(&guest.command("TESTER", verdict_file.into()).await?)?, no_api);
                 let get = process::response(&guest.command("BACKEND_A", edit("GET")).await?)?;
                 let actual = process::response(&guest.command("REVIEWER","cat /service/api_edits".into()).await?)?;
                 assert_eq!(actual, get);
@@ -715,10 +757,10 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 } else {
                     process::response(&guest.command("REVIEWER", review(&selected)).await?)?
                 };
-                let seen = process::response(&guest.command("TESTER", verdict_file.into()).await?)?;
+                let seen = next_a(&guest.command("TESTER", verdict_file.into()).await?)?;
                 assert_eq!(seen, first);
                 if reject_first {
-                    let repeated = process::response(&guest.command("TESTER",verdict_file.into()).await?)?;
+                    let repeated = next_a(&guest.command("TESTER", verdict_file.into()).await?)?;
                     assert_eq!(repeated["status"], "rework_required");
                 }
                 if case == "edit-during-test" || fail_test {
@@ -780,6 +822,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                             let denied = process::response(&guest.command("REVIEWER", review_b(&target)).await?)?;
                             assert_eq!(denied["data"]["status"],"changes_requested");
                             assert_eq!(denied["data"]["subject"],target["subject"]);
+                            assert!(review_results(&guest.command("TESTER", verdict_file.into()).await?)?.contains(&denied));
                             b_reviews.push(denied);
                             let failed = process::response(&guest.command("TESTER",test_b(&b_suite)).await?)?;
                             for reader in ["FRONTEND_DEV", "BACKEND_A", "DEV_OPS", "BACKEND_B"] {
@@ -825,6 +868,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                             let accepted = process::response(&accepted)?;
                             assert_eq!(accepted["success"],true);
                             assert_eq!(accepted["data"]["subject"],target["subject"]);
+                            assert!(review_results(&guest.command("TESTER", verdict_file.into()).await?)?.contains(&accepted));
                             b_reviews.push(accepted);
                             assert_eq!(process::response(&guest.command("REVIEWER","cat /service/api_edits".into()).await?)?,process::response(&edited)?);
                             let conflicting = process::response(&guest.command("REVIEWER",review_b(&b_pr)).await?)?;
@@ -946,20 +990,20 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 assert_eq!(first["success"], !reject_first);
                 let conflict = process::response(&guest.command("REVIEWER",review(&current)).await?)?;
                 assert_eq!(conflict["status"], "unavailable_inputs");
-                assert_eq!(process::response(&guest.command("TESTER",verdict_file.into()).await?)?, conflict);
+                assert_eq!(next_a(&guest.command("TESTER", verdict_file.into()).await?)?, conflict);
                 let revised = process::response(&guest.command("BACKEND_A", edit("POST")).await?)?;
                 let previous = json!({"suite":"service_a_integration","review":seen["data"]["receipt"]});
                 let changed = process::response(&guest.command("TESTER",run(&previous)).await?)?;
                 assert_eq!(changed["status"], "stale_review");
                 let stale = process::response(&guest.command("REVIEWER",review(&selected)).await?)?;
                 assert_eq!(stale["status"], "stale_subject");
-                assert_eq!(process::response(&guest.command("TESTER",verdict_file.into()).await?)?, stale);
+                assert_eq!(next_a(&guest.command("TESTER", verdict_file.into()).await?)?, stale);
                 let rebuilt = process::response(&guest.command("BACKEND_A", build.into()).await?)?;
                 let prior_build = json!({"pr_id":"service_a","subject":{"build":selected["subject"]["build"],
                     "api":{"endpoint":"service_a_api","method":revised["data"]["method"]}}});
                 let stale_build = process::response(&guest.command("REVIEWER",review(&prior_build)).await?)?;
                 assert_eq!(stale_build["status"], "stale_subject");
-                assert_eq!(process::response(&guest.command("TESTER",verdict_file.into()).await?)?, stale_build);
+                assert_eq!(next_a(&guest.command("TESTER", verdict_file.into()).await?)?, stale_build);
                 for file in ["/service/api_edits", "/service/api_edits", "/service/candidate/service_a"] {
                     let read = process::response(&guest.command("REVIEWER", format!("cat {file}")).await?)?;
                     assert_eq!(read["success"], true);
@@ -980,7 +1024,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                 if !register_get {
                     assert_eq!(guest.command("REVIEWER","exit 0".into()).await?["exit_status"],0);
                 }
-                let approval = process::response(&guest.command("TESTER",verdict_file.into()).await?)?;
+                let approval = next_a(&guest.command("TESTER", verdict_file.into()).await?)?;
                 assert_eq!(approval, second);
                 let old = json!({"suite":"service_a_integration","review":seen["data"]["receipt"]});
                 let expired = process::response(&guest.command("TESTER",run(&old)).await?)?;
@@ -1053,8 +1097,16 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                         assert_eq!(end["stdout"].as_str().map(str::trim),Some("end\nwash>"));
                     }
                     assert_eq!(guest.command("REVIEWER","exit 0".into()).await?["exit_status"],0);
-                    let end = guest.command("TESTER",format!("{verdict_file} && echo end")).await?;
-                    assert_eq!(end["stdout"].as_str().map(str::trim), Some("end\nwash>"));
+                    let records = loop {
+                        let reply = guest.command("TESTER", verdict_file.into()).await?;
+                        let rows = review_results(&reply)?;
+                        if review_sources_closed(&rows) {
+                            break rows;
+                        }
+                    };
+                    assert!(records.contains(&first) && b_reviews.iter().chain(&ui_reviews).all(|r| records.contains(r)));
+                    let reopened = guest.command("TESTER", verdict_file.into()).await?;
+                    assert_eq!(review_results(&reopened)?, records);
                     assert_eq!(guest.command("TESTER","exit 0".into()).await?["exit_status"], 0);
                     }
                 }
@@ -1083,6 +1135,7 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                         assert_eq!(final_test["data"]["review"],reviewed["data"]["receipt"]);
                         assert_eq!(final_test["success"],true);
                         ui_tests.push(final_test);
+                        assert!(review_results(&guest.command("TESTER", verdict_file.into()).await?)?.contains(&reviewed));
                         ui_reviews.push(reviewed);
                         let failed = process::response(&guest.command("DEV_OPS",deploy_ui.into()).await?)?;
                         assert_eq!(failed["data"]["status"],"deploy_failed");
@@ -1121,8 +1174,16 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
                         assert_eq!(end["stdout"].as_str().map(str::trim),Some("end\nwash>"));
                     }
                     assert_eq!(guest.command("REVIEWER","exit 0".into()).await?["exit_status"],0);
-                    let end = guest.command("TESTER",format!("{verdict_file} && echo end")).await?;
-                    assert_eq!(end["stdout"].as_str().map(str::trim), Some("end\nwash>"));
+                    let records = loop {
+                        let reply = guest.command("TESTER", verdict_file.into()).await?;
+                        let rows = review_results(&reply)?;
+                        if review_sources_closed(&rows) {
+                            break rows;
+                        }
+                    };
+                    assert!(records.contains(&first) && b_reviews.iter().chain(&ui_reviews).all(|r| records.contains(r)));
+                    let reopened = guest.command("TESTER", verdict_file.into()).await?;
+                    assert_eq!(review_results(&reopened)?, records);
                     assert_eq!(guest.command("TESTER","exit 0".into()).await?["exit_status"], 0);
                         let released = process::response(&guest.command("DEV_OPS",deploy_ui.into()).await?)?;
                         let checked = &ui_tests.last().unwrap()["data"];

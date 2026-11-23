@@ -345,7 +345,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
                 "/service/code_review/<service>. Read /service/candidate/service_a or /service/api_edits for delivered updates"
             }
             "TESTER" => {
-                "/service/run_integration_tests/<service>. Read /service/reviews/service_a for delivered reviews of A"
+                "/service/run_integration_tests/<service>. The read-only /service/reviews file contains delivered results for all services; reviews_closed names a service whose reviewer has finished"
             }
             "DEV_OPS" => {
                 "/service/deploy_service/<service>, /service/rollback_service/<service>, /service/register_service/<service>. Read /service/test_result/<service> for delivered test results"

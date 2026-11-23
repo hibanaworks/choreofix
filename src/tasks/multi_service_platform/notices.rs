@@ -11,7 +11,7 @@ use hibana_wasip1_runtime::{
 };
 
 macro_rules! notice_owner {
-    ($name:ident, $owner:ident, $file:ident, $finished:ident, $files:ident, [$($index:literal => $message:ident),+]) => {
+    ($name:ident, $owner:ident, $file:ident, $finished:ident, $files:ident, [$($index:literal => $($message:ident)|+),+], $record:ident => $keep:expr $(, sealed $slot:literal: $($end:ident => $line:literal),+ )?) => {
         pub(super) async fn $name(mut owner: Endpoint<'_, $owner>, file: Endpoint<'_, $file>) -> ShellResult<()> {
             let specs = [$($files[$index]),+];
             let first_index = [$($index),+][0];
@@ -24,17 +24,21 @@ macro_rules! notice_owner {
                     ChoreoFsObject::readable(specs[i].path(), specs[i].object(), specs[i].fd(), &contents[i], protocol::FdBinding::read(protocol::FdReadRow::Base))
                 }));
                 match branch.label() {
-                    $( $message::LOGICAL_LABEL => {
+                    $( $( $message::LOGICAL_LABEL => {
                         let bytes = branch.recv::<$message>().await?;
                         if !bytes.is_empty() {
-                            let result: serde_json::Value = crate::imp::json::decode(bytes)?;
-                            if result["data"]["receipt"].is_u64() {
+                            let $record: serde_json::Value = crate::imp::json::decode(bytes)?;
+                            if $keep {
                                 let index = $index - first_index;
                                 contents[index].extend_from_slice(bytes);
                                 contents[index].push(b'\n');
                             }
                         }
-                    } )+
+                    } )+ )+
+                    $( $( $end => {
+                        branch.recv::<Closed<$end>>().await?;
+                        contents[$slot - first_index].extend_from_slice($line);
+                    } )+ )?
                     protocol::LABEL_WASI_PATH_OPEN => {
                         let request = branch.recv::<protocol::PathOpenReqMsg>().await?;
                         let opened = objects.choreofs().path_open(request).opened_ret();
@@ -101,7 +105,11 @@ macro_rules! notice_owner {
         }
     };
 }
-notice_owner!(a, A_NOTICE_DATA, A_NOTICES, ANoticesClosed, A_FILES, [3 => TestAForA, 4 => TestBForA, 5 => TestUiForA, 6 => RollbackAForA]);
-notice_owner!(b, B_NOTICE_DATA, B_NOTICES, BNoticesClosed, B_FILES, [2 => SchemaForB, 3 => TestAForB, 4 => TestBForB, 5 => TestUiForB, 6 => RollbackAForB, 7 => RollbackBForB]);
-notice_owner!(ui, UI_NOTICE_DATA, UI_NOTICES, UiNoticesClosed, UI_FILES, [2 => SchemaForUi, 3 => TestAForUi, 4 => TestBForUi, 5 => TestUiForUi, 6 => RollbackAForUi, 7 => RollbackBForUi, 8 => RollbackUiForUi]);
-notice_owner!(ops, OPS_NOTICE_DATA, OPS_NOTICES, OpsNoticesClosed, STAGE_FILES, [9 => TestAForOps, 10 => TestBForOps, 11 => TestUiForOps]);
+notice_owner!(a, A_NOTICE_DATA, A_NOTICES, ANoticesClosed, A_FILES, [3 => TestAForA, 4 => TestBForA, 5 => TestUiForA, 6 => RollbackAForA], record => record["data"]["receipt"].is_u64());
+notice_owner!(b, B_NOTICE_DATA, B_NOTICES, BNoticesClosed, B_FILES, [2 => SchemaForB, 3 => TestAForB, 4 => TestBForB, 5 => TestUiForB, 6 => RollbackAForB, 7 => RollbackBForB], record => record["data"]["receipt"].is_u64());
+notice_owner!(ui, UI_NOTICE_DATA, UI_NOTICES, UiNoticesClosed, UI_FILES, [2 => SchemaForUi, 3 => TestAForUi, 4 => TestBForUi, 5 => TestUiForUi, 6 => RollbackAForUi, 7 => RollbackBForUi, 8 => RollbackUiForUi], record => record["data"]["receipt"].is_u64());
+notice_owner!(ops, OPS_NOTICE_DATA, OPS_NOTICES, OpsNoticesClosed, STAGE_FILES, [9 => TestAForOps, 10 => TestBForOps, 11 => TestUiForOps], record => record["data"]["receipt"].is_u64());
+notice_owner!(tester, INBOX_DATA, TEST_INBOX, TestInputsClosed, TEST_FILES, [1 => ReviewRecord | ReviewedB | ReviewedUi], _record => true,
+    sealed 1: REVIEW_SERVICE => b"{\"service\":\"service_a\",\"status\":\"reviews_closed\"}\n",
+    DEPENDENT_REVIEW => b"{\"service\":\"service_b\",\"status\":\"reviews_closed\"}\n",
+    UI_REVIEW_CLOSED => b"{\"service\":\"frontend_dev\",\"status\":\"reviews_closed\"}\n");

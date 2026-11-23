@@ -365,5 +365,65 @@
     "case_hashes_file": "output/verification/8h-candidate-fifo-20261123/scripted-summary.json",
     "case_hashes_sha256": "c6e18c5ea0049c2d036f3cac73825f2e9ed4d5658d04d01da7f9891b4b002c2d",
     "test_scope": "Eleven editor-order cases passed in the first invocation. Its release suite stopped while saving a projection to a full disk. All nine release cases passed when rerun on the same executable. The offline effect and EPF audits cover twenty distinct cases."
+  },
+  "tester_review_delivery": {
+    "directory": "output/verification/8h-review-deliveries-20261123/cases",
+    "runtime_binary_sha256": "2c512b6019f7b6c9b0eb87d6731db4f5e37bbe541d6cc7f60049af348470b621",
+    "source_manifest_sha256": "cd516dba3602a197b34aab61e6fcb8dcd1e6c2969c3cd95aeb1ea919df114791",
+    "scripted_wasm": {
+      "cases": 20,
+      "effects": 226,
+      "recoverable_refusals": 200,
+      "epf_records": 140754,
+      "violations": 0,
+      "completed_full_task": 1,
+      "model_calls": 0
+    },
+    "reviewer_replies_matching_tester_deliveries": {
+      "per_service": {
+        "service_a": 64,
+        "service_b": 20,
+        "frontend": 10
+      },
+      "cases_with_b_first": [
+        "dependent-review-rework",
+        "edit-during-staging",
+        "edit-during-test",
+        "register-before-edit",
+        "repair-failed-test",
+        "review-rejected",
+        "review-while-editing",
+        "rollback-after-repair",
+        "rollback-before-repair"
+      ],
+      "cases_without_reviews": [
+        "abc",
+        "acb",
+        "bac",
+        "bca",
+        "cab",
+        "candidate-closes-before-other-editors",
+        "cba",
+        "concurrent",
+        "edit-between-builds",
+        "no-edits",
+        "ui-exits-before-edits"
+      ],
+      "service_stream_closures": 60
+    },
+    "case_hashes_file": "output/verification/8h-review-deliveries-20261123/scripted-summary.json",
+    "case_hashes_sha256": "20c800b198521878f39b2792281f81a6f86d1284cf135228a2ded0f67dec8fea",
+    "scope": "In each run the reviewer's reply and tester publication have identical payload bytes in service order, including refusals. The tester read the first B result before A was reviewed. The three services each closed once. No live AI ran on this binary.",
+    "previous_live_replay": {
+      "status": "interrupted",
+      "epf_verdict": null,
+      "elapsed": "21:42",
+      "cpu_time": "21:41.47",
+      "rss_KiB": 1332832,
+      "phase": "EPF protocol route_choices/route_preference",
+      "events_sha256": "114eb7b1e0cfe5f00d46c682e8d7d878f05fddbf6a284c75d8487a41eb89bdd2",
+      "runtime_sha256": "2e44ca0e95d36155467acc632fdf6aa54e84c96c4a45e023ab0e03fd5aaddebe",
+      "reason": "Prioritize the revised 8H Wasm and tester delivery checks. The old run already failed the common task score; its complete event capture is retained for replay."
+    }
   }
 }

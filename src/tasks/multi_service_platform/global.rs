@@ -715,13 +715,7 @@ pub(super) const STAGE_FILES: [ChoreoFsObject<'static>; 12] = [
 
 pub(super) const TEST_FILES: [ChoreoFsObject<'static>; 4] = [
     operation(b"service/run_integration_tests/service_a", 4),
-    ChoreoFsObject::readable(
-        b"service/reviews/service_a",
-        ObjectId(5),
-        FdSpec::new(5, 2),
-        b"",
-        FdBinding::read(FdReadRow::Base),
-    ),
+    material(b"service/reviews", 5),
     operation(b"service/run_integration_tests/service_b", 6),
     operation(b"service/run_integration_tests/frontend_dev", 7),
 ];
@@ -905,15 +899,23 @@ pub(super) fn global() -> impl Projectable {
         g::send::<REVIEW_REQUEST, BUILDER_A, Closed<REVIEW_SERVICE>>(),
         g::seq(
             g::send::<BUILDER_A, API_STORE, Closed<REVIEW_SERVICE>>(),
-            g::send::<API_STORE, REVIEW_SERVICE, Closed<REVIEW_SERVICE>>(),
+            g::seq(
+                g::send::<API_STORE, REVIEW_SERVICE, Closed<REVIEW_SERVICE>>(),
+                g::send::<REVIEW_SERVICE, INBOX_DATA, Closed<REVIEW_SERVICE>>(),
+            ),
         ),
     );
-    // The tester reads one FIFO stream, including its final empty record.
-    let reviews = g::seq(
-        g::route(review, review_end),
-        g::send::<REVIEW_SERVICE, TEST_INBOX, ReviewRecord>(),
-    )
-    .roll();
+    let reviews = g::route(
+        g::seq(
+            g::seq(
+                review,
+                g::send::<REVIEW_SERVICE, INBOX_DATA, ReviewRecord>(),
+            )
+            .roll(),
+            review_end,
+        ),
+        review_end,
+    );
     let test = g::seq(
         g::send::<TEST_ENV, BUILDER_A, Test>(),
         g::seq(
@@ -993,11 +995,7 @@ pub(super) fn global() -> impl Projectable {
         ),
     );
     let test_file_exit = g::send::<TEST_ENV, TEST_DATA, FileExit>();
-    let inbox_exit = g::send::<TEST_INBOX, INBOX_DATA, FileExit>();
-    let inbox = g::route(
-        g::seq(file_metadata::<TEST_INBOX, INBOX_DATA>().roll(), inbox_exit),
-        inbox_exit,
-    );
+    let inbox = notice_metadata::<TEST_INBOX, INBOX_DATA>();
     let tester = g::par(
         g::par(
             g::seq(g::route(test, stop_testing), test_a_reports).roll(),
@@ -1200,7 +1198,10 @@ pub(super) fn global() -> impl Projectable {
                         g::send::<BUILDER_B, API_STORE, ReviewBSampled>(),
                         g::seq(
                             g::send::<DEPENDENT_REVIEW, BUILDER_B, ReviewBRecord>(),
-                            g::send::<BUILDER_B, REVIEW_REQUEST, ReviewedB>(),
+                            g::par(
+                                g::send::<BUILDER_B, REVIEW_REQUEST, ReviewedB>(),
+                                g::send::<DEPENDENT_REVIEW, INBOX_DATA, ReviewedB>(),
+                            ),
                         ),
                     ),
                 ),
@@ -1222,7 +1223,10 @@ pub(super) fn global() -> impl Projectable {
                         g::send::<BUILDER_UI, API_STORE, ReviewUiSampled>(),
                         g::seq(
                             g::send::<DEPENDENT_REVIEW, BUILDER_UI, ReviewUiRecord>(),
-                            g::send::<BUILDER_UI, REVIEW_REQUEST, ReviewedUi>(),
+                            g::par(
+                                g::send::<BUILDER_UI, REVIEW_REQUEST, ReviewedUi>(),
+                                g::send::<DEPENDENT_REVIEW, INBOX_DATA, ReviewedUi>(),
+                            ),
                         ),
                     ),
                 ),
@@ -1233,14 +1237,20 @@ pub(super) fn global() -> impl Projectable {
         g::send::<REVIEW_REQUEST, API_STORE, Closed<DEPENDENT_REVIEW>>(),
         g::seq(
             g::send::<API_STORE, BUILDER_B, Closed<DEPENDENT_REVIEW>>(),
-            g::send::<BUILDER_B, DEPENDENT_REVIEW, Closed<DEPENDENT_REVIEW>>(),
+            g::seq(
+                g::send::<BUILDER_B, DEPENDENT_REVIEW, Closed<DEPENDENT_REVIEW>>(),
+                g::send::<DEPENDENT_REVIEW, INBOX_DATA, Closed<DEPENDENT_REVIEW>>(),
+            ),
         ),
     );
     let end_review_ui = g::seq(
         g::send::<REVIEW_REQUEST, API_STORE, Closed<UI_REVIEW_CLOSED>>(),
         g::seq(
             g::send::<API_STORE, BUILDER_UI, Closed<UI_REVIEW_CLOSED>>(),
-            g::send::<BUILDER_UI, DEPENDENT_REVIEW, Closed<UI_REVIEW_CLOSED>>(),
+            g::seq(
+                g::send::<BUILDER_UI, DEPENDENT_REVIEW, Closed<UI_REVIEW_CLOSED>>(),
+                g::send::<DEPENDENT_REVIEW, INBOX_DATA, Closed<UI_REVIEW_CLOSED>>(),
+            ),
         ),
     );
     let dependent_reviews = g::seq(
@@ -1426,7 +1436,7 @@ pub(super) fn global() -> impl Projectable {
         g::par(
             g::par(
                 g::send::<REQUEST_DATA, REVIEW_FILE, ReviewInputsClosed>(),
-                g::send::<REQUEST_DATA, TEST_INBOX, TestInputsClosed>(),
+                g::send::<REQUEST_DATA, INBOX_DATA, TestInputsClosed>(),
             ),
             g::par(
                 g::par(

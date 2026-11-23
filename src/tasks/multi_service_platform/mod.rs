@@ -267,7 +267,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
             let mut a_io = rv.enter(session, &programs.a_io)?;
             let mut review_data = rv.enter(session, &programs.review_data)?;
             let review_file = rv.enter(session, &programs.review_file)?;
-            let mut inbox_data = rv.enter(session, &programs.inbox_data)?;
+            let inbox_data = rv.enter(session, &programs.inbox_data)?;
             let test_inbox = rv.enter(session, &programs.test_inbox)?;
             let mut stage_data = rv.enter(session, &programs.stage_data)?;
             let rollback_a_results = rv.enter(session, &programs.rollback_a_results)?;
@@ -879,7 +879,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         <Closed<REVIEW_SERVICE>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<REVIEW_SERVICE>>().await?;
-                            reviews.send::<ReviewRecord>(&[].as_slice()).await?;
+                            reviews.send::<Closed<REVIEW_SERVICE>>(&()).await?;
                             break;
                         }
                         label => return Err(ShellError::message(format!("unexpected 8H review {label}"))),
@@ -984,14 +984,14 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 test_data.send::<Loan<UI_TEST_RESULTS>>(test_ui_results).await?;
                 file_metadata::run(&mut test_data, test_env, [TEST_FILES[0],TEST_FILES[2],TEST_FILES[3]]).await };
             async {
-                file_metadata::run(&mut inbox_data, test_inbox, [TEST_FILES[1]]).await
+                notices::tester(inbox_data, test_inbox).await
             };
             async { private_io::run(&mut test_io, PrivateFs::new(test_terminal, bus, &TEST_FILES)).await };
             async {
                 let env = test_vm.recv::<Loan<TEST_ENV>>().await?;
                 let inbox = test_vm.recv::<Loan<TEST_INBOX>>().await?;
-                let [mut request, mut reply, mut record] = [(); 3].map(|_| vec![0; GUEST_MEMORY_BYTES]);
-                let outcomes = ChoreoFsFile::new(TEST_FILES[1], inbox).read_as::<ReviewRecord>(&mut record);
+                let [mut request, mut reply] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                let outcomes = ChoreoFsFile::new(TEST_FILES[1], inbox);
                 let [mut b_request, mut b_reply] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
                 let [mut ui_request, mut ui_reply] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
                 let suite = ChoreoFsFile::new(TEST_FILES[0], env)
@@ -1013,20 +1013,6 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                 env.send::<FileExit>(&status).await?;
                 let mut inbox = inbox.into_endpoint();
                 inbox.send::<FileExit>(&status).await?;
-                async {
-                    loop {
-                        let branch = inbox.offer().await?;
-                        match branch.label() {
-                            ReviewRecord::LOGICAL_LABEL => { branch.recv::<ReviewRecord>().await?; }
-                            TestInputsClosed::LOGICAL_LABEL => {
-                                branch.recv::<TestInputsClosed>().await?;
-                                break;
-                            }
-                            label => return Err(ShellError::message(format!("unexpected tester input {label}"))),
-                        }
-                    }
-                    Ok::<(), ShellError>(())
-                };
                 vm.send::<Exit>(&status).await?;
                 vm.send::<Loan<TEST_ENV>>(env).await?;
                 Ok::<(), ShellError>(())
@@ -1819,7 +1805,9 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                 || actual["data"]["pr_id"] != "frontend_dev" || actual["data"]["receipt"].as_u64().is_none_or(|id| id == 0) {
                                 return Err(ShellError::message("8H frontend review used a different build"));
                             }
-                            reviewer.send::<ReviewUiRecord>(&encode(&actual)?.as_slice()).await?;
+                            let record = encode(&actual)?;
+                            reviewer.send::<ReviewUiRecord>(&record.as_slice()).await?;
+                            reviewer.send::<ReviewedUi>(&record.as_slice()).await?;
                             continue;
                         }
                         ReviewUiUnavailable::LOGICAL_LABEL => {
@@ -1828,6 +1816,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             reviewer.send::<ReviewUiSampled>(&()).await?;
                             let result = encode(&json!({"success":false,"status":reason,"service":"frontend_dev"}))?;
                             reviewer.send::<ReviewUiRecord>(&result.as_slice()).await?;
+                            reviewer.send::<ReviewedUi>(&result.as_slice()).await?;
                             continue;
                         }
                         ReviewBSubject::LOGICAL_LABEL => {
@@ -1850,10 +1839,12 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         <Closed<DEPENDENT_REVIEW>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<DEPENDENT_REVIEW>>().await?;
+                            reviewer.send::<Closed<DEPENDENT_REVIEW>>(&()).await?;
                             continue;
                         }
                         <Closed<UI_REVIEW_CLOSED>>::LOGICAL_LABEL => {
                             branch.recv::<Closed<UI_REVIEW_CLOSED>>().await?;
+                            reviewer.send::<Closed<UI_REVIEW_CLOSED>>(&()).await?;
                             continue;
                         }
                         ReviewFileClosed::LOGICAL_LABEL => {
@@ -1862,7 +1853,9 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                         }
                         label => return Err(ShellError::message(format!("unexpected 8H dependent service review {label}"))),
                     };
-                    reviewer.send::<ReviewBRecord>(&encode(&result)?.as_slice()).await?;
+                    let record = encode(&result)?;
+                    reviewer.send::<ReviewBRecord>(&record.as_slice()).await?;
+                    reviewer.send::<ReviewedB>(&record.as_slice()).await?;
                 }
                 Ok::<(), ShellError>(())
             };
