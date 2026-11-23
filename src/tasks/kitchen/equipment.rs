@@ -23,6 +23,14 @@ pub(super) fn preparation<
     const O: u8,
     const S: u8,
 >() -> impl Projectable + Copy {
+    g::seq(
+        g::send::<FILE, CHEF, Submission<OP>>(),
+        paired_work::<CHEF, OP, O, S>(),
+    )
+}
+
+pub(super) fn paired_work<const CHEF: u8, const OP: u8, const O: u8, const S: u8>()
+-> impl Projectable + Copy {
     let grants = g::par(
         g::send::<RACK, CHEF, Grant<OVEN, O>>(),
         g::send::<RACK, CHEF, Grant<STOVE, S>>(),
@@ -35,10 +43,7 @@ pub(super) fn preparation<
         g::send::<OVEN, CHEF, Reply<OVEN>>(),
         g::send::<STOVE, CHEF, Reply<STOVE>>(),
     );
-    g::seq(
-        g::send::<FILE, CHEF, Submission<OP>>(),
-        g::seq(grants, g::seq(requests, replies)),
-    )
+    g::seq(grants, g::seq(requests, replies))
 }
 
 pub(super) fn returns<const CHEF: u8>() -> impl Projectable + Copy {

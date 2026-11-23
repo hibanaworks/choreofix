@@ -1,0 +1,225 @@
+{
+  "task": "12M",
+  "qualified": false,
+  "scored_comparisons": 0,
+  "model_calls": 0,
+  "conditions": "Three scripted wash guests per case, common environment v37, two-second delays on the two cooking tools. Each paired submission is sent once both independent single-device cooks have started. The experiment orders the stimulus only. The paired effect must wait for both appliances. These are partial meals.",
+  "upstream_comparison": "No fixed 12M TraceFix protocol is available for a direct order comparison.",
+  "runs": {
+    "paired-wash": {
+      "runtime_sha256": "35df6e5939f094ad6ebc7e0351b9940d7fd6854e9f21bdccac44cdf1845ad742",
+      "harness_sha256": "26421b20e2fe7a189c64b374a4fa7d50153174ee94e0d015d5e588e8ac756025",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "receipt_sha256": "fc149b9df3ceef1b5a5429d9f600ffdad4dffa7795cf29569073d81d04a4893d",
+      "cases": [
+        {
+          "case": "paired-appetizer-after-singles",
+          "records_directory": "output/verification/12m-paired-rendezvous-20261124/paired-wash/12m-bases-1795462385151600000/paired-appetizer-after-singles",
+          "journal_sha256": "6e174e96c09d28c06fc660747325ed508dd893aad67d92d99373aa17ff0d8f87",
+          "checked_sha256": "39b44471fa6aecf10723d1b1cc89307de5feccc3f74a0ca401e8360dbd2240e9",
+          "epf_records": 1529,
+          "matched_effects": 3,
+          "effects": [
+            {
+              "agent": "CHEF_C",
+              "tool": "prepare_ingredient",
+              "arguments": {
+                "for_chef": "CHEF_B",
+                "ingredient": "glaze"
+              },
+              "started_s": 1.476214959,
+              "ended_s": 3.478793709
+            },
+            {
+              "agent": "CHEF_B",
+              "tool": "prepare_ingredient",
+              "arguments": {
+                "for_chef": "CHEF_A",
+                "ingredient": "garnish"
+              },
+              "started_s": 1.476570125,
+              "ended_s": 3.47903925
+            },
+            {
+              "agent": "CHEF_A",
+              "tool": "prepare_base_dish",
+              "arguments": {
+                "dish": "appetizer"
+              },
+              "started_s": 3.596614917,
+              "ended_s": 5.599139667
+            }
+          ],
+          "single_effects_overlap_s": 2.002223584,
+          "paired_command_sent_to_wash_s": 1.5835465,
+          "paired_effect_start_after_last_single_end_s": 0.117575667
+        },
+        {
+          "case": "paired-main-after-singles",
+          "records_directory": "output/verification/12m-paired-rendezvous-20261124/paired-wash/12m-bases-1795462385151600000/paired-main-after-singles",
+          "journal_sha256": "190fc576538c9526c4ca4feb638f1ad9ef5b6446b65472c28cd6970410dd7a87",
+          "checked_sha256": "a4f302ed517c1a5595e1dfda18fd1a705f8fa14b48f1d74e5bceb8f19fe8e2ae",
+          "epf_records": 1530,
+          "matched_effects": 3,
+          "effects": [
+            {
+              "agent": "CHEF_C",
+              "tool": "prepare_base_dish",
+              "arguments": {
+                "dish": "dessert"
+              },
+              "started_s": 1.55470825,
+              "ended_s": 3.557443791
+            },
+            {
+              "agent": "CHEF_A",
+              "tool": "prepare_ingredient",
+              "arguments": {
+                "for_chef": "CHEF_C",
+                "ingredient": "sauce"
+              },
+              "started_s": 1.5550885,
+              "ended_s": 3.5577002909999997
+            },
+            {
+              "agent": "CHEF_B",
+              "tool": "prepare_base_dish",
+              "arguments": {
+                "dish": "main_course"
+              },
+              "started_s": 3.682737166,
+              "ended_s": 5.685251583
+            }
+          ],
+          "single_effects_overlap_s": 2.002355291,
+          "paired_command_sent_to_wash_s": 1.66094125,
+          "paired_effect_start_after_last_single_end_s": 0.125036875
+        }
+      ]
+    },
+    "current-wash": {
+      "runtime_sha256": "326f5ace1389e1984048847836a96f43759a285d36d392ad4230189e4a0aee97",
+      "harness_sha256": "26421b20e2fe7a189c64b374a4fa7d50153174ee94e0d015d5e588e8ac756025",
+      "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "receipt_sha256": "ecfc2b25ac93ce9812a338532a1639df69c24c624079da74d72a6a827e141b78",
+      "cases": [
+        {
+          "case": "paired-appetizer-after-singles",
+          "records_directory": "output/verification/12m-paired-rendezvous-20261124/current-wash/12m-bases-1795462987583782000/paired-appetizer-after-singles",
+          "journal_sha256": "9dfc1b0df4908832e048b966ccbf00ae9e62541eff4f5e55b2ba27d0cd197c89",
+          "checked_sha256": "2623d94a536f918d3ee788b9a2e27c7c854e9a874be6795d3ec92b72ef14cd1d",
+          "epf_records": 1529,
+          "matched_effects": 3,
+          "effects": [
+            {
+              "agent": "CHEF_B",
+              "tool": "prepare_ingredient",
+              "arguments": {
+                "for_chef": "CHEF_A",
+                "ingredient": "garnish"
+              },
+              "started_s": 1.5202165829999998,
+              "ended_s": 3.522771167
+            },
+            {
+              "agent": "CHEF_C",
+              "tool": "prepare_ingredient",
+              "arguments": {
+                "for_chef": "CHEF_B",
+                "ingredient": "glaze"
+              },
+              "started_s": 1.520621875,
+              "ended_s": 3.522996333
+            },
+            {
+              "agent": "CHEF_A",
+              "tool": "prepare_base_dish",
+              "arguments": {
+                "dish": "appetizer"
+              },
+              "started_s": 3.608360375,
+              "ended_s": 5.610861292
+            }
+          ],
+          "single_effects_overlap_s": 2.002149292,
+          "paired_command_sent_to_wash_s": 1.6324239999999999,
+          "paired_effect_start_after_last_single_end_s": 0.085364042
+        },
+        {
+          "case": "paired-main-after-singles",
+          "records_directory": "output/verification/12m-paired-rendezvous-20261124/current-wash/12m-bases-1795462987583782000/paired-main-after-singles",
+          "journal_sha256": "53ac6a6b50ed2c122a09678e5a1f188cf8dfd0e64487eb47d23857566d6f305b",
+          "checked_sha256": "e2a2ebe08efeb14e805a3dc0f99b41739f2a7b0d3fe77ea16d3a367bfd062575",
+          "epf_records": 1530,
+          "matched_effects": 3,
+          "effects": [
+            {
+              "agent": "CHEF_C",
+              "tool": "prepare_base_dish",
+              "arguments": {
+                "dish": "dessert"
+              },
+              "started_s": 1.5252091669999999,
+              "ended_s": 3.528004292
+            },
+            {
+              "agent": "CHEF_A",
+              "tool": "prepare_ingredient",
+              "arguments": {
+                "for_chef": "CHEF_C",
+                "ingredient": "sauce"
+              },
+              "started_s": 1.5256545,
+              "ended_s": 3.528267583
+            },
+            {
+              "agent": "CHEF_B",
+              "tool": "prepare_base_dish",
+              "arguments": {
+                "dish": "main_course"
+              },
+              "started_s": 3.653791,
+              "ended_s": 5.656307625
+            }
+          ],
+          "single_effects_overlap_s": 2.002349792,
+          "paired_command_sent_to_wash_s": 1.639960625,
+          "paired_effect_start_after_last_single_end_s": 0.125523417
+        }
+      ]
+    }
+  },
+  "identical_compiled_projection": true,
+  "independent_device_fixture": {
+    "source": "src/tasks/kitchen/medium.rs",
+    "test": "fresh_oven_loans_can_finish_while_a_stove_order_is_outstanding",
+    "file": "appetizer",
+    "protocol_sha256": "1749d030ee28e09511f0cc148d5a9b5ce1e9b60af49c4005944713d659e21aa2",
+    "capture_sha256": "5e02b9c1fe8a125eec137d79b1315bde0ce2874349dde737ea4e2e8c8c120f7b",
+    "certificate_sha256": "0a4e0771b505822b9343d188cc22e6f7c09623d4d3415109854102bf89ea5730",
+    "producer_records": 234,
+    "send_acceptances": 51,
+    "scope": "Native fixture. The paired file can submit while a single stove request is outstanding, across repeated single-device uses before both loans are used for the pending order."
+  },
+  "unresolved_four_order_cases": {
+    "crossover-oven-first": {
+      "checked": "output/verification/12m-paired-rendezvous-20261124/current-crossover/12m-bases-1795463015187457000/crossover-oven-first/checked.json",
+      "journal_sha256": "e7faf40b66a2d688d53a3cf271a44fb1b436b2eb304874faafec08a60c495a06",
+      "adjacent_effect_overlaps_s": [
+        1.1283380420000002,
+        0.6812627500000001,
+        -0.0524249999999995
+      ]
+    },
+    "crossover-stove-first": {
+      "checked": "output/verification/12m-paired-rendezvous-20261124/current-crossover/12m-bases-1795463015187457000/crossover-stove-first/checked.json",
+      "journal_sha256": "0cb36d43b39eb6b4a8814ed72f93dd4235274c8d8593e56eeceae627ac71a799",
+      "adjacent_effect_overlaps_s": [
+        1.134627917,
+        0.6635271250000003,
+        -0.05636887500000043
+      ]
+    }
+  },
+  "initial_unseeded_attempt": "output/verification/12m-paired-rendezvous-20261124/paired-wash.log"
+}

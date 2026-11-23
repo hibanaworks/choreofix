@@ -1474,7 +1474,10 @@ mod tests {
     async fn fresh_oven_loans_can_finish_while_a_stove_order_is_outstanding() -> ShellResult<()> {
         let mounts = g::par(
             mount::<C_VM, INGREDIENT_FILE_C, INGREDIENT_DATA_C>(),
-            mount::<A_VM, INGREDIENT_FILE_A, INGREDIENT_DATA_A>(),
+            g::seq(
+                mount::<A_VM, INGREDIENT_FILE_A, INGREDIENT_DATA_A>(),
+                g::send::<A_VM, RACK, Loan<BASE_FILE_A>>(),
+            ),
         );
         let orders = g::par(
             single::<INGREDIENT_FILE_C, INGREDIENT_DATA_C, 5, OVEN, 14>(appliance_result::<
@@ -1492,7 +1495,19 @@ mod tests {
             >())
             .roll(),
         );
-        let source = g::seq(mounts, orders);
+        let source = g::seq(
+            mounts,
+            g::seq(
+                g::par(orders, g::send::<BASE_FILE_A, COOKING, Submission<0>>()),
+                g::seq(
+                    paired_work::<COOKING, 0, 9, 10>(),
+                    g::par(
+                        g::send::<COOKING, BASE_FILE_A, FileResult<0>>(),
+                        returns::<COOKING>(),
+                    ),
+                ),
+            ),
+        );
         assert_eq!(g::diagnose(&source), None);
         let (rack, cook, oven, stove) = (
             project::<RACK>(&source),
@@ -1511,6 +1526,7 @@ mod tests {
             project::<INGREDIENT_DATA_C>(&source),
         );
         let id = SessionId::new(SESSION);
+        let appetizer = project::<BASE_FILE_A>(&source);
         let (bus, _io, []) = Bus::open(
             [],
             [
@@ -1520,6 +1536,7 @@ mod tests {
                 INGREDIENT_DATA_A,
                 INGREDIENT_FILE_C,
                 INGREDIENT_DATA_C,
+                BASE_FILE_A,
             ]
             .map(|role| (id, role)),
         );
@@ -1549,12 +1566,15 @@ mod tests {
                     .await?;
                 a.send::<Loan<INGREDIENT_DATA_A>>(rv.enter(id, &sauce_data)?)
                     .await?;
+                a.send::<Loan<BASE_FILE_A>>(rv.enter(id, &appetizer)?)
+                    .await?;
                 c.send::<Loan<INGREDIENT_FILE_C>>(rv.enter(id, &glaze_file)?)
                     .await?;
                 c.send::<Loan<INGREDIENT_DATA_C>>(rv.enter(id, &glaze_data)?)
                     .await?;
                 let mut sauce_file = rack.recv::<Loan<INGREDIENT_FILE_A>>().await?;
                 let mut sauce_data = rack.recv::<Loan<INGREDIENT_DATA_A>>().await?;
+                let mut appetizer = rack.recv::<Loan<BASE_FILE_A>>().await?;
                 let mut glaze_file = rack.recv::<Loan<INGREDIENT_FILE_C>>().await?;
                 let mut glaze_data = rack.recv::<Loan<INGREDIENT_DATA_C>>().await?;
 
@@ -1568,6 +1588,13 @@ mod tests {
                 let mut stove = cook.recv::<Grant<STOVE, 15>>().await?;
                 stove.send::<Work<15, 3>>(&order).await?;
                 assert_eq!(sauce_data.recv::<Work<15, 3>>().await?.as_bytes(), sauce);
+
+                // A paired order can arrive while the stove is occupied.
+                let base = imp::encode(&imp::expected(0).unwrap())?;
+                appetizer
+                    .send::<Submission<0>>(&imp::Arguments::from_bytes(&base)?)
+                    .await?;
+                let paired = cook.recv::<Submission<0>>().await?;
 
                 for (visit, reply) in [b"first".as_slice(), b"second", b"third", b"fourth"]
                     .into_iter()
@@ -1626,6 +1653,25 @@ mod tests {
                 sauce_data.send::<Stored<3>>(&()).await?;
                 sauce_file.recv::<Stored<3>>().await?;
                 cook.send::<Returned<STOVE>>(stove).await?;
+                let stove = rack.recv::<Returned<STOVE>>().await?;
+                rack.send::<Grant<OVEN, 9>>(oven).await?;
+                rack.send::<Grant<STOVE, 10>>(stove).await?;
+                let mut oven = cook.recv::<Grant<OVEN, 9>>().await?;
+                let mut stove = cook.recv::<Grant<STOVE, 10>>().await?;
+                cook.send::<Work<9, 0>>(&paired).await?;
+                cook.send::<Work<10, 0>>(&paired).await?;
+                assert_eq!(oven.recv::<Work<9, 0>>().await?.as_bytes(), base);
+                assert_eq!(stove.recv::<Work<10, 0>>().await?.as_bytes(), base);
+                let reply = b"appetizer".as_slice();
+                oven.send::<Reply<OVEN>>(&reply).await?;
+                stove.send::<Reply<STOVE>>(&reply).await?;
+                assert_eq!(cook.recv::<Reply<OVEN>>().await?, reply);
+                assert_eq!(cook.recv::<Reply<STOVE>>().await?, reply);
+                cook.send::<FileResult<0>>(&reply).await?;
+                assert_eq!(appetizer.recv::<FileResult<0>>().await?, reply);
+                cook.send::<Returned<OVEN>>(oven).await?;
+                cook.send::<Returned<STOVE>>(stove).await?;
+                let _oven = rack.recv::<Returned<OVEN>>().await?;
                 let _stove = rack.recv::<Returned<STOVE>>().await?;
                 Ok::<(), ShellError>(())
             },

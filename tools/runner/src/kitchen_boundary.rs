@@ -390,6 +390,17 @@ async fn either_appliance_can_finish_and_restart_during_its_peers_next_order() -
     .await
 }
 
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires three real wash guests and overlapping appliance effects"]
+async fn a_paired_order_waits_for_both_single_appliance_cooks() -> Result<()> {
+    check_medium_orders(&[
+        ("paired-main-after-singles", &[2, 3, 1]),
+        ("paired-appetizer-after-singles", &[5, 4, 0]),
+    ])
+    .await
+}
+
 #[hibana_runtime::scope]
 async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
     use crate::journal::Evidence;
@@ -427,6 +438,7 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
         let appliance_pair = case.starts_with("disjoint-") || case.starts_with("contended-");
         let reloan = case.starts_with("reloan-");
         let crossover = case.starts_with("crossover-");
+        let paired = case.starts_with("paired-");
         let timed = appliance_pair || case == "serve-while-cooking";
         let output = directory.join(case);
         fs::create_dir(&output)?;
@@ -441,7 +453,7 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
         )?;
         let events = output.join("events.jsonl");
         let trace = Trace::create(&events)?;
-        let delay = if timed || reloan || crossover {
+        let delay = if timed || reloan || crossover || paired {
             1.0
         } else {
             0.01
@@ -454,7 +466,7 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
                 (3.0, 0.10)
             };
             world.set_test_delays(json!({"prepare_base_dish":[base,base],"prepare_ingredient":[ingredient,ingredient]})).await?;
-        } else if crossover {
+        } else if crossover || paired {
             world
                 .set_test_delays(
                     json!({"prepare_base_dish":[2.0,2.0],"prepare_ingredient":[2.0,2.0]}),
@@ -488,6 +500,34 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
                     }
                     let mut answers = Vec::new();
                     match case {
+                        _ if paired => {
+                            let guest = &guest;
+                            let events = &events;
+                            let completed = async {
+                                for recipe in [order[0], order[1], order[2]] {
+                                    async move {
+                                        let chef = recipe % CHEFS.len();
+                                        if recipe == order[2] {
+                                            for &other in &order[..2] {
+                                                crate::evidence::wait_for_record(events, |row| {
+                                                    row["direction"] == "domain_start"
+                                                        && row["message"]["agent"]
+                                                            == CHEFS[other % CHEFS.len()]
+                                                })
+                                                .await?;
+                                            }
+                                        }
+                                        write(guest, chef, tool(recipe), "").await?;
+                                        Ok::<_, Box<dyn std::error::Error + Send + Sync>>((
+                                            recipe,
+                                            read(guest, chef, tool(recipe)).await?,
+                                        ))
+                                    };
+                                }
+                            }
+                            .await?;
+                            answers.extend(completed);
+                        }
                         _ if crossover => {
                             let guest = &guest;
                             let events = &events;
@@ -781,7 +821,37 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
                 } else {
                     None
                 };
-                let overlap = if timed {
+                let overlap = if paired {
+                    let [a, b, joint] = calls.as_slice() else {
+                        unreachable!()
+                    };
+                    assert_eq!(actual[2], expected[2]);
+                    assert_eq!(
+                        actual[..2].iter().collect::<BTreeSet<_>>(),
+                        expected[..2].iter().collect::<BTreeSet<_>>()
+                    );
+                    let at = evidence
+                        .rows
+                        .iter()
+                        .find(|row| {
+                            row["direction"] == "to_runtime"
+                                && row["message"]["agent"] == joint.agent
+                                && row["message"]["command"]
+                                    .as_str()
+                                    .is_some_and(|s| s.starts_with("printf"))
+                        })
+                        .and_then(|row| row["elapsed_seconds"].as_f64())
+                        .ok_or("paired shell submission")?;
+                    assert!(
+                        a.started.1.max(b.started.1) <= at && at < a.ended.1.min(b.ended.1),
+                        "paired order must reach the shell while both effects are running"
+                    );
+                    assert!(
+                        joint.started.1 >= a.ended.1.max(b.ended.1),
+                        "a paired effect started before both appliances were free"
+                    );
+                    Some(a.ended.1.min(b.ended.1) - a.started.1.max(b.started.1))
+                } else if timed {
                     let end = order.len() - 2;
                     assert_eq!(actual[..end], expected[..end]);
                     assert_eq!(
