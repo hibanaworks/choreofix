@@ -1,0 +1,193 @@
+{
+  "task": "12M",
+  "common_environment": "common-environment-v37",
+  "comparison_scope": "No pinned 12M TraceFix procedure is available. The four-order application trials use three real wash guests with scripted shell input. The common-world control calls the same task operations directly. Each device takes two seconds; the other chef starts 750 ms after the first starts. Each chef submits its next order after receiving the previous result.",
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "task_qualified": false,
+  "common_world": {
+    "path": "output/verification/12m-alternating-appliances-20261124/common-world.json",
+    "sha256": "4c8bf0651eea3ff7de5f16813cc623be20a31a474842a1e6b992db86b7c1bcf5",
+    "cases": {
+      "crossover-oven-first": {
+        "adjacent_overlap_seconds": [
+          1.250007833354175,
+          0.7522127497941256,
+          1.249990750104189
+        ],
+        "score_complete": false,
+        "violations": []
+      },
+      "crossover-stove-first": {
+        "adjacent_overlap_seconds": [
+          1.2499820832163095,
+          0.7522824574261904,
+          1.2499021664261818
+        ],
+        "score_complete": false,
+        "violations": []
+      }
+    }
+  },
+  "wasm": {
+    "baseline": {
+      "runtime_sha256": "2d0ccd2b133a2255fd05e5a924cbde2fef5be7e1e9ae26a1e9c4657d2c89bfd0",
+      "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "build_receipt_sha256": "a5302f53851f8fc5e90cdb1b07ad20130922b029cef8f119a0be5497b414210e",
+      "harness_sha256": "1e3182723fbefadfaa0989187eebac67bc73419db9c8d348b23fb403b59666a8",
+      "cases": {
+        "crossover-oven-first": {
+          "path": "output/verification/12m-alternating-appliances-20261124/baseline/12m-bases-1795455965639670000/crossover-oven-first",
+          "checked_sha256": "4ddd7ce71bba026f9fb7d1bea4d229ccfa4f048faa6f38717237cf22690752c5",
+          "journal_sha256": "a67194390ae3580cc472b1dab7f63a39349db5eb4b960a52c4dad4c97ecbb242",
+          "case_sha256": "aa2f4476513320b5363b7acfbbf289396a2fb2ea0cb3bf8b90233954f53c4542",
+          "intervals_seconds": [
+            [
+              1.449800625,
+              3.452406417
+            ],
+            [
+              2.319800459,
+              4.322320167
+            ],
+            [
+              3.649340709,
+              5.651803584
+            ],
+            [
+              5.955506167,
+              7.958037709
+            ]
+          ],
+          "consecutive_overlap_seconds": [
+            1.132605958,
+            0.6729794579999999,
+            -0.30370258300000064
+          ],
+          "epf_records": 1582,
+          "matched_effects": 4,
+          "score_complete": false,
+          "violations": []
+        },
+        "crossover-stove-first": {
+          "path": "output/verification/12m-alternating-appliances-20261124/baseline/12m-bases-1795455965639670000/crossover-stove-first",
+          "checked_sha256": "96bef326d84d8d3726cff7e54d804d3d8479d73a1a46af58eace0aab32173cc9",
+          "journal_sha256": "c02441c04936ed60d95343a7e4c7001dfb79c29e3fb06490f02c33b0bf604538",
+          "case_sha256": "e29521c949fdfb973dc8ca77e0b4f8fa6974d7c047ab084b405a39d57ddbbf63",
+          "intervals_seconds": [
+            [
+              1.320701125,
+              3.322588292
+            ],
+            [
+              2.189504125,
+              4.192008125
+            ],
+            [
+              3.524062625,
+              5.526529625
+            ],
+            [
+              5.838221334,
+              7.840754459
+            ]
+          ],
+          "consecutive_overlap_seconds": [
+            1.1330841669999998,
+            0.6679455000000001,
+            -0.31169170899999976
+          ],
+          "epf_records": 1582,
+          "matched_effects": 4,
+          "score_complete": false,
+          "violations": []
+        }
+      }
+    },
+    "parallel-cases": {
+      "runtime_sha256": "2fe9cf0bbfcc8a70f729e3869a3fd347ac36e546bea71c8bb895430585865d35",
+      "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "build_receipt_sha256": "ffb93f5ca3432556927453c45eac1d26d7b56b2816faf6a8dbd0534e8d8c61f2",
+      "harness_sha256": "1e3182723fbefadfaa0989187eebac67bc73419db9c8d348b23fb403b59666a8",
+      "cases": {
+        "crossover-oven-first": {
+          "path": "output/verification/12m-alternating-appliances-20261124/parallel-cases/12m-bases-1795457100527618000/crossover-oven-first",
+          "checked_sha256": "54f2fd1218c6078511bc4c88876870df94683f29a5d357322fbdc23d4567cfac",
+          "journal_sha256": "e5df29de10b82bb4d7b9f558e60e3198b26b6ef11fd4857a95e4c11c1c4f6585",
+          "case_sha256": "5735bb56451542dc0e1e72db90827c0d81b4373a418458d8e56820cab5d65f55",
+          "intervals_seconds": [
+            [
+              1.3693036250000001,
+              3.371893459
+            ],
+            [
+              2.2352415,
+              4.237742167
+            ],
+            [
+              3.5657131250000003,
+              5.5681857919999995
+            ],
+            [
+              5.6572885,
+              7.659762292
+            ]
+          ],
+          "consecutive_overlap_seconds": [
+            1.136651959,
+            0.6720290420000001,
+            -0.08910270800000042
+          ],
+          "epf_records": 1586,
+          "matched_effects": 4,
+          "score_complete": false,
+          "violations": []
+        },
+        "crossover-stove-first": {
+          "path": "output/verification/12m-alternating-appliances-20261124/parallel-cases/12m-bases-1795457100527618000/crossover-stove-first",
+          "checked_sha256": "7c9b053b211629024b7087d5008c9a511e4965340a06b232a932ceb3e583b4df",
+          "journal_sha256": "fd3937b6506f460c0be4a7fc826a3f3765bc6996eb48b4389913158cfa7b1e78",
+          "case_sha256": "e42700d2f3313d78f29a7be2aa09855b507582ec0b43405fd8936ea14247e7a9",
+          "intervals_seconds": [
+            [
+              1.337311625,
+              3.339831417
+            ],
+            [
+              2.199567083,
+              4.2015205
+            ],
+            [
+              3.540802167,
+              5.543331792
+            ],
+            [
+              5.6143345,
+              7.616825167
+            ]
+          ],
+          "consecutive_overlap_seconds": [
+            1.1402643340000003,
+            0.6607183330000002,
+            -0.07100270799999997
+          ],
+          "epf_records": 1586,
+          "matched_effects": 4,
+          "score_complete": false,
+          "violations": []
+        }
+      }
+    }
+  },
+  "native_endpoint": {
+    "test": "kitchen::medium::tests::fresh_oven_loans_can_finish_while_a_stove_order_is_outstanding",
+    "source": "Two independent single-appliance loops, using the application single-order operations and loan types. The fixture supplies the replies.",
+    "path": "output/verification/12m-alternating-appliances-20261124/endpoint-cross",
+    "records": 186,
+    "acceptances": 40,
+    "protocol_sha256": "813f1e989585e2b6179ff2d43acad8d375722eb14c70c9adf6e31ace695f0146",
+    "capture_sha256": "d3167cc202e69afb70a40a71230fd46e88ec120ebe1068d58c6ce7a73c2c1021",
+    "epf_sha256": "e2d7d5a45dc5b6e7abfc6ee185592319ff07db2fa9c3ed88ac4eb9483a1bbe48"
+  },
+  "finding": "The common world permits both crossovers. On the tagged application, order four started only after order three finished. Making the peer result parallel with fresh orders in alongside() alone also failed both cases; that edit was discarded. A smaller projection with independent resource loops completed a fresh stove loan during an outstanding oven order, after three fresh oven loans during the original stove order."
+}

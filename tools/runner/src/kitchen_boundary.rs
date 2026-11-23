@@ -379,6 +379,17 @@ async fn a_released_appliance_serves_fresh_orders_while_its_peer_cooks() -> Resu
     .await
 }
 
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the actual wash guests, both appliance loans and measured effect intervals"]
+async fn either_appliance_can_finish_and_restart_during_its_peers_next_order() -> Result<()> {
+    check_medium_orders(&[
+        ("crossover-oven-first", &[2, 3, 2, 3]),
+        ("crossover-stove-first", &[3, 2, 3, 2]),
+    ])
+    .await
+}
+
 #[hibana_runtime::scope]
 async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
     use crate::journal::Evidence;
@@ -415,6 +426,7 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
     for &(case, order) in cases {
         let appliance_pair = case.starts_with("disjoint-") || case.starts_with("contended-");
         let reloan = case.starts_with("reloan-");
+        let crossover = case.starts_with("crossover-");
         let timed = appliance_pair || case == "serve-while-cooking";
         let output = directory.join(case);
         fs::create_dir(&output)?;
@@ -429,7 +441,11 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
         )?;
         let events = output.join("events.jsonl");
         let trace = Trace::create(&events)?;
-        let delay = if timed || reloan { 1.0 } else { 0.01 };
+        let delay = if timed || reloan || crossover {
+            1.0
+        } else {
+            0.01
+        };
         let (world, _) = oracle::Simulator::new("12M", 0, delay, trace.clone(), &[])?;
         if reloan {
             let (base, ingredient) = if case == "reloan-oven" {
@@ -438,6 +454,12 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
                 (3.0, 0.10)
             };
             world.set_test_delays(json!({"prepare_base_dish":[base,base],"prepare_ingredient":[ingredient,ingredient]})).await?;
+        } else if crossover {
+            world
+                .set_test_delays(
+                    json!({"prepare_base_dish":[2.0,2.0],"prepare_ingredient":[2.0,2.0]}),
+                )
+                .await?;
         } else if timed {
             // The ordinary kitchen simulator has zero tool delay. Keep all
             // three operations in flight for the same measurable interval.
@@ -466,6 +488,36 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
                     }
                     let mut answers = Vec::new();
                     match case {
+                        _ if crossover => {
+                            let guest = &guest;
+                            let events = &events;
+                            let completed = async {
+                                for participant in [0usize, 1] {
+                                    async move {
+                                        let recipe = order[participant];
+                                        let chef = recipe % CHEFS.len();
+                                        if participant == 1 {
+                                            crate::evidence::wait_for_record(events, |row| {
+                                                row["direction"] == "domain_start"
+                                                    && row["message"]["agent"]
+                                                        == CHEFS[order[0] % CHEFS.len()]
+                                            })
+                                            .await?;
+                                            hibana_runtime::host::sleep(Duration::from_millis(750))
+                                                .await?;
+                                        }
+                                        let mut receipts = Vec::new();
+                                        for &op in order.iter().skip(participant).step_by(2) {
+                                            write(guest, chef, tool(op), "").await?;
+                                            receipts.push((op, read(guest, chef, tool(op)).await?));
+                                        }
+                                        Ok::<_, Box<dyn std::error::Error + Send + Sync>>(receipts)
+                                    };
+                                }
+                            }
+                            .await?;
+                            answers.extend(completed.into_iter().flatten());
+                        }
                         _ if reloan => {
                             let (&slow, short) = order.split_first().unwrap();
                             let (long, fresh) = async {
@@ -671,8 +723,8 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
         );
         assert_eq!(outcome["score"]["violations"], json!([]));
         let evidence = Evidence::open(&events)?;
-        let (audit, effect_order, tools, overlap, reloan_finishes) =
-            evidence.audit_with("12M", |journal, audit| {
+        let (audit, effect_order, tools, overlap, reloan_finishes, crossovers) = evidence
+            .audit_with("12M", |journal, audit| {
                 let calls = journal.issued_calls();
                 assert_eq!(calls.len(), order.len());
                 assert_eq!(answers.len(), calls.len());
@@ -702,6 +754,19 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
                     .iter()
                     .map(|&i| (CHEFS[i % CHEFS.len()], tool(i)))
                     .collect::<Vec<_>>();
+                let crossovers = if crossover {
+                    assert_eq!(actual, expected);
+                    Some(
+                        calls
+                            .windows(2)
+                            .map(|w| {
+                                w[0].ended.1.min(w[1].ended.1) - w[0].started.1.max(w[1].started.1)
+                            })
+                            .collect::<Vec<_>>(),
+                    )
+                } else {
+                    None
+                };
                 let reloan_finishes = if reloan {
                     assert_eq!(actual, expected);
                     let slow = calls[0];
@@ -742,6 +807,7 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
                     json!(actual.iter().map(|(_, tool)| tool).collect::<Vec<_>>()),
                     overlap,
                     reloan_finishes,
+                    crossovers,
                 ))
             })?;
         let denied = if case.ends_with("-plate") { 2 } else { 0 };
@@ -751,11 +817,15 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
             &json!({"task":"12M","scope":"appliance orders and independent dish completion","common_score_complete":outcome["score"]["complete"],"refused_plates":denied,"effect_order":effect_order,"tools":tools,"effect_overlap_seconds":overlap,
             "matched_effects":audit["domain_calls"],"matched_request_and_result_frames":audit["matched_request_and_result_frames"],"captured_records":audit["dynamic_protocol"]["captured_records"],
             "short_orders_finished_during_long_order":reloan_finishes,"shell_results":answers,"common_score_violations":outcome["score"]["violations"],"events_sha256":evidence.events_hash,
+            "consecutive_order_overlap_seconds":crossovers,
             "scored_comparison":false,"task_qualified":false}),
         )?;
-        if reloan_finishes
+        if crossovers
             .as_ref()
-            .is_some_and(|finishes| finishes.contains(&false))
+            .is_some_and(|overlaps| overlaps.iter().any(|&seconds| seconds <= 0.0))
+            || reloan_finishes
+                .as_ref()
+                .is_some_and(|finishes| finishes.contains(&false))
         {
             missed_overlap.push(case);
         }

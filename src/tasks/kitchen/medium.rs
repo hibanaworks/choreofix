@@ -1576,9 +1576,12 @@ mod tests {
                 rack.send::<Grant<STOVE, 15>>(stove).await?;
                 let mut stove = cook.recv::<Grant<STOVE, 15>>().await?;
                 stove.send::<Work<15, 3>>(&order).await?;
-                let pending = sauce_data.recv::<Work<15, 3>>().await?;
+                assert_eq!(sauce_data.recv::<Work<15, 3>>().await?.as_bytes(), sauce);
 
-                for reply in [b"first".as_slice(), b"second", b"third"] {
+                for (visit, reply) in [b"first".as_slice(), b"second", b"third", b"fourth"]
+                    .into_iter()
+                    .enumerate()
+                {
                     bus.transport.take_observations().for_each(drop);
                     let request = imp::Arguments::<5, true>::from_bytes(&glaze)?;
                     let ((), order) = async {
@@ -1598,6 +1601,26 @@ mod tests {
                     let mut borrowed = cook.recv::<Grant<OVEN, 14>>().await?;
                     borrowed.send::<Work<14, 5>>(&order).await?;
                     assert_eq!(glaze_data.recv::<Work<14, 5>>().await?.as_bytes(), glaze);
+                    // The first three oven orders finish during the original stove loan.
+                    // The next stove order starts while the fourth oven loan is still in use.
+                    if visit == 3 {
+                        sauce_data
+                            .send::<Reply<STOVE>>(&b"first sauce".as_slice())
+                            .await?;
+                        assert_eq!(cook.recv::<Reply<STOVE>>().await?, b"first sauce");
+                        sauce_data.send::<Stored<3>>(&()).await?;
+                        sauce_file.recv::<Stored<3>>().await?;
+                        cook.send::<Returned<STOVE>>(stove).await?;
+                        let returned = rack.recv::<Returned<STOVE>>().await?;
+                        sauce_file
+                            .send::<Submission<3>>(&imp::Arguments::from_bytes(&sauce)?)
+                            .await?;
+                        let next = cook.recv::<Submission<3>>().await?;
+                        rack.send::<Grant<STOVE, 15>>(returned).await?;
+                        stove = cook.recv::<Grant<STOVE, 15>>().await?;
+                        stove.send::<Work<15, 3>>(&next).await?;
+                        assert_eq!(sauce_data.recv::<Work<15, 3>>().await?.as_bytes(), sauce);
+                    }
                     glaze_data.send::<Reply<OVEN>>(&reply).await?;
                     assert_eq!(cook.recv::<Reply<OVEN>>().await?, reply);
                     glaze_data.send::<Stored<5>>(&()).await?;
@@ -1605,7 +1628,6 @@ mod tests {
                     cook.send::<Returned<OVEN>>(borrowed).await?;
                     oven = rack.recv::<Returned<OVEN>>().await?;
                 }
-                assert_eq!(pending.as_bytes(), sauce);
                 sauce_data
                     .send::<Reply<STOVE>>(&b"sauce".as_slice())
                     .await?;
