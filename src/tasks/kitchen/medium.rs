@@ -86,11 +86,11 @@ fn alongside<const FILE: u8, const DATA: u8, const OP: u8, const DEVICE: u8, con
     single::<FILE, DATA, OP, DEVICE, GRANT>(g::route(
         g::seq(
             first_result,
-            g::route(second_result, g::seq(first_orders, second_result)),
+            g::route(second_result, g::par(first_orders, second_result)),
         ),
         g::seq(
             second_result,
-            g::route(first_result, g::seq(second_orders, first_result)),
+            g::route(first_result, g::par(second_orders, first_result)),
         ),
     ))
 }
@@ -637,112 +637,113 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let rv = storage.init().rendezvous(&mut slab, &bus.transport)?;
     rv.observe(&observe);
     let producer = rv.tap();
-    let result = hibana_runtime::race(
-        async {
-            let mut rack = rv.enter(id, &p_rack)?;
-            let mut cook = rv.enter(id, &p_cook)?;
-            let oven = rv.enter(id, &p_oven)?;
-            let stove = rv.enter(id, &p_stove)?;
-            let mut vm_a = rv.enter(id, &p_vm_a)?;
-            let mut vm_b = rv.enter(id, &p_vm_b)?;
-            let mut vm_c = rv.enter(id, &p_vm_c)?;
-            let data_a = rv.enter(id, &p_data_a)?;
-            let data_b = rv.enter(id, &p_data_b)?;
-            let data_c = rv.enter(id, &p_data_c)?;
-            let file_a = rv.enter(id, &p_file_a)?;
-            let file_b = rv.enter(id, &p_file_b)?;
-            let file_c = rv.enter(id, &p_file_c)?;
-            let finish_a = rv.enter(id, &p_finish_a)?;
-            let finish_b = rv.enter(id, &p_finish_b)?;
-            let finish_c = rv.enter(id, &p_finish_c)?;
-            let plate_a = rv.enter(id, &p_plate_a)?;
-            let plate_data_a = rv.enter(id, &p_plate_data_a)?;
-            let plate_c = rv.enter(id, &p_plate_c)?;
-            let plate_data_c = rv.enter(id, &p_plate_data_c)?;
-            let plate = rv.enter(id, &p_plate)?;
-            let plate_data = rv.enter(id, &p_plate_data)?;
-            let sauce = rv.enter(id, &p_sauce)?;
-            let sauce_data = rv.enter(id, &p_sauce_data)?;
-            let garnish = rv.enter(id, &p_garnish)?;
-            let garnish_data = rv.enter(id, &p_garnish_data)?;
-            let glaze = rv.enter(id, &p_glaze)?;
-            let glaze_data = rv.enter(id, &p_glaze_data)?;
-            let mut io_a = rv.enter(id, &p_io_a)?;
-            let mut io_b = rv.enter(id, &p_io_b)?;
-            let mut io_c = rv.enter(id, &p_io_c)?;
-            let (
-                (file_a, data_a, sauce, mut sauce_data, plate_a, mut plate_data_a),
-                (file_b, data_b, garnish, mut garnish_data, plate, mut plate_data),
-                (file_c, data_c, glaze, mut glaze_data, plate_c, mut plate_data_c),
-            ) = async {
-                let [mut rack_a, mut rack_b, mut rack_c] = rack.par()?;
-                async {
-                    vm_a.send::<Loan<BASE_FILE_A>>(file_a).await?;
-                    let file = rack_a.recv::<Loan<BASE_FILE_A>>().await?;
-                    vm_a.send::<Loan<BASE_DATA_A>>(data_a).await?;
-                    let data = rack_a.recv::<Loan<BASE_DATA_A>>().await?;
-                    vm_a.send::<Loan<INGREDIENT_FILE_A>>(sauce).await?;
-                    let sauce = rack_a.recv::<Loan<INGREDIENT_FILE_A>>().await?;
-                    vm_a.send::<Loan<INGREDIENT_DATA_A>>(sauce_data).await?;
-                    let sauce_data = rack_a.recv::<Loan<INGREDIENT_DATA_A>>().await?;
-                    vm_a.send::<Loan<COMBINE_FILE_A>>(plate_a).await?;
-                    let plate = rack_a.recv::<Loan<COMBINE_FILE_A>>().await?;
-                    vm_a.send::<Loan<COMBINE_DATA_A>>(plate_data_a).await?;
-                    Ok::<_, ShellError>((
-                        file,
-                        data,
-                        sauce,
-                        sauce_data,
-                        plate,
-                        rack_a.recv::<Loan<COMBINE_DATA_A>>().await?,
-                    ))
-                };
-                async {
-                    vm_b.send::<Loan<BASE_FILE_B>>(file_b).await?;
-                    let file = rack_b.recv::<Loan<BASE_FILE_B>>().await?;
-                    vm_b.send::<Loan<BASE_DATA_B>>(data_b).await?;
-                    let data = rack_b.recv::<Loan<BASE_DATA_B>>().await?;
-                    vm_b.send::<Loan<INGREDIENT_FILE_B>>(garnish).await?;
-                    let garnish = rack_b.recv::<Loan<INGREDIENT_FILE_B>>().await?;
-                    vm_b.send::<Loan<INGREDIENT_DATA_B>>(garnish_data).await?;
-                    let garnish_data = rack_b.recv::<Loan<INGREDIENT_DATA_B>>().await?;
-                    vm_b.send::<Loan<COMBINE_FILE_B>>(plate).await?;
-                    let plate = rack_b.recv::<Loan<COMBINE_FILE_B>>().await?;
-                    vm_b.send::<Loan<COMBINE_DATA_B>>(plate_data).await?;
-                    Ok::<_, ShellError>((
-                        file,
-                        data,
-                        garnish,
-                        garnish_data,
-                        plate,
-                        rack_b.recv::<Loan<COMBINE_DATA_B>>().await?,
-                    ))
-                };
-                async {
-                    vm_c.send::<Loan<BASE_FILE_C>>(file_c).await?;
-                    let file = rack_c.recv::<Loan<BASE_FILE_C>>().await?;
-                    vm_c.send::<Loan<BASE_DATA_C>>(data_c).await?;
-                    let data = rack_c.recv::<Loan<BASE_DATA_C>>().await?;
-                    vm_c.send::<Loan<INGREDIENT_FILE_C>>(glaze).await?;
-                    let glaze = rack_c.recv::<Loan<INGREDIENT_FILE_C>>().await?;
-                    vm_c.send::<Loan<INGREDIENT_DATA_C>>(glaze_data).await?;
-                    let glaze_data = rack_c.recv::<Loan<INGREDIENT_DATA_C>>().await?;
-                    vm_c.send::<Loan<COMBINE_FILE_C>>(plate_c).await?;
-                    let plate = rack_c.recv::<Loan<COMBINE_FILE_C>>().await?;
-                    vm_c.send::<Loan<COMBINE_DATA_C>>(plate_data_c).await?;
-                    Ok::<_, ShellError>((
-                        file,
-                        data,
-                        glaze,
-                        glaze_data,
-                        plate,
-                        rack_c.recv::<Loan<COMBINE_DATA_C>>().await?,
-                    ))
-                };
-            }
-            .await?;
-            let (mut data_a, mut data_b, mut data_c) = (data_a, data_b, data_c);
-            let _owners = async {
+    let result =
+        hibana_runtime::race(
+            async {
+                let mut rack = rv.enter(id, &p_rack)?;
+                let mut cook = rv.enter(id, &p_cook)?;
+                let oven = rv.enter(id, &p_oven)?;
+                let stove = rv.enter(id, &p_stove)?;
+                let mut vm_a = rv.enter(id, &p_vm_a)?;
+                let mut vm_b = rv.enter(id, &p_vm_b)?;
+                let mut vm_c = rv.enter(id, &p_vm_c)?;
+                let data_a = rv.enter(id, &p_data_a)?;
+                let data_b = rv.enter(id, &p_data_b)?;
+                let data_c = rv.enter(id, &p_data_c)?;
+                let file_a = rv.enter(id, &p_file_a)?;
+                let file_b = rv.enter(id, &p_file_b)?;
+                let file_c = rv.enter(id, &p_file_c)?;
+                let finish_a = rv.enter(id, &p_finish_a)?;
+                let finish_b = rv.enter(id, &p_finish_b)?;
+                let finish_c = rv.enter(id, &p_finish_c)?;
+                let plate_a = rv.enter(id, &p_plate_a)?;
+                let plate_data_a = rv.enter(id, &p_plate_data_a)?;
+                let plate_c = rv.enter(id, &p_plate_c)?;
+                let plate_data_c = rv.enter(id, &p_plate_data_c)?;
+                let plate = rv.enter(id, &p_plate)?;
+                let plate_data = rv.enter(id, &p_plate_data)?;
+                let sauce = rv.enter(id, &p_sauce)?;
+                let sauce_data = rv.enter(id, &p_sauce_data)?;
+                let garnish = rv.enter(id, &p_garnish)?;
+                let garnish_data = rv.enter(id, &p_garnish_data)?;
+                let glaze = rv.enter(id, &p_glaze)?;
+                let glaze_data = rv.enter(id, &p_glaze_data)?;
+                let mut io_a = rv.enter(id, &p_io_a)?;
+                let mut io_b = rv.enter(id, &p_io_b)?;
+                let mut io_c = rv.enter(id, &p_io_c)?;
+                let (
+                    (file_a, data_a, sauce, mut sauce_data, plate_a, mut plate_data_a),
+                    (file_b, data_b, garnish, mut garnish_data, plate, mut plate_data),
+                    (file_c, data_c, glaze, mut glaze_data, plate_c, mut plate_data_c),
+                ) = async {
+                    let [mut rack_a, mut rack_b, mut rack_c] = rack.par()?;
+                    async {
+                        vm_a.send::<Loan<BASE_FILE_A>>(file_a).await?;
+                        let file = rack_a.recv::<Loan<BASE_FILE_A>>().await?;
+                        vm_a.send::<Loan<BASE_DATA_A>>(data_a).await?;
+                        let data = rack_a.recv::<Loan<BASE_DATA_A>>().await?;
+                        vm_a.send::<Loan<INGREDIENT_FILE_A>>(sauce).await?;
+                        let sauce = rack_a.recv::<Loan<INGREDIENT_FILE_A>>().await?;
+                        vm_a.send::<Loan<INGREDIENT_DATA_A>>(sauce_data).await?;
+                        let sauce_data = rack_a.recv::<Loan<INGREDIENT_DATA_A>>().await?;
+                        vm_a.send::<Loan<COMBINE_FILE_A>>(plate_a).await?;
+                        let plate = rack_a.recv::<Loan<COMBINE_FILE_A>>().await?;
+                        vm_a.send::<Loan<COMBINE_DATA_A>>(plate_data_a).await?;
+                        Ok::<_, ShellError>((
+                            file,
+                            data,
+                            sauce,
+                            sauce_data,
+                            plate,
+                            rack_a.recv::<Loan<COMBINE_DATA_A>>().await?,
+                        ))
+                    };
+                    async {
+                        vm_b.send::<Loan<BASE_FILE_B>>(file_b).await?;
+                        let file = rack_b.recv::<Loan<BASE_FILE_B>>().await?;
+                        vm_b.send::<Loan<BASE_DATA_B>>(data_b).await?;
+                        let data = rack_b.recv::<Loan<BASE_DATA_B>>().await?;
+                        vm_b.send::<Loan<INGREDIENT_FILE_B>>(garnish).await?;
+                        let garnish = rack_b.recv::<Loan<INGREDIENT_FILE_B>>().await?;
+                        vm_b.send::<Loan<INGREDIENT_DATA_B>>(garnish_data).await?;
+                        let garnish_data = rack_b.recv::<Loan<INGREDIENT_DATA_B>>().await?;
+                        vm_b.send::<Loan<COMBINE_FILE_B>>(plate).await?;
+                        let plate = rack_b.recv::<Loan<COMBINE_FILE_B>>().await?;
+                        vm_b.send::<Loan<COMBINE_DATA_B>>(plate_data).await?;
+                        Ok::<_, ShellError>((
+                            file,
+                            data,
+                            garnish,
+                            garnish_data,
+                            plate,
+                            rack_b.recv::<Loan<COMBINE_DATA_B>>().await?,
+                        ))
+                    };
+                    async {
+                        vm_c.send::<Loan<BASE_FILE_C>>(file_c).await?;
+                        let file = rack_c.recv::<Loan<BASE_FILE_C>>().await?;
+                        vm_c.send::<Loan<BASE_DATA_C>>(data_c).await?;
+                        let data = rack_c.recv::<Loan<BASE_DATA_C>>().await?;
+                        vm_c.send::<Loan<INGREDIENT_FILE_C>>(glaze).await?;
+                        let glaze = rack_c.recv::<Loan<INGREDIENT_FILE_C>>().await?;
+                        vm_c.send::<Loan<INGREDIENT_DATA_C>>(glaze_data).await?;
+                        let glaze_data = rack_c.recv::<Loan<INGREDIENT_DATA_C>>().await?;
+                        vm_c.send::<Loan<COMBINE_FILE_C>>(plate_c).await?;
+                        let plate = rack_c.recv::<Loan<COMBINE_FILE_C>>().await?;
+                        vm_c.send::<Loan<COMBINE_DATA_C>>(plate_data_c).await?;
+                        Ok::<_, ShellError>((
+                            file,
+                            data,
+                            glaze,
+                            glaze_data,
+                            plate,
+                            rack_c.recv::<Loan<COMBINE_DATA_C>>().await?,
+                        ))
+                    };
+                }
+                .await?;
+                let (mut data_a, mut data_b, mut data_c) = (data_a, data_b, data_c);
+                let _owners = async {
                 async {
                     contents::<BASE_DATA_A, 0>(&mut data_a, &effects).await?;
                 };
@@ -1053,11 +1054,11 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             _ => return Err(ShellError::message("unexpected appliance grant")),
                         }
 
-                        let completed = rack.offer().await?.label();
-                        match completed {
-                            label if label == Returned::<OVEN>::LOGICAL_LABEL => {
-                                oven = rack.recv::<Returned<OVEN>>().await?;
-                                loop {
+                        loop {
+                            let completed = rack.offer().await?;
+                            match completed.label() {
+                                label if label == Returned::<OVEN>::LOGICAL_LABEL => {
+                                    oven = completed.recv::<Returned<OVEN>>().await?;
                                     let next = rack.offer().await?.label();
                                     if next == Returned::<STOVE>::LOGICAL_LABEL {
                                         stove = rack.recv::<Returned<STOVE>>().await?;
@@ -1072,12 +1073,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                             ));
                                         }
                                     }
-                                    oven = rack.recv::<Returned<OVEN>>().await?;
                                 }
-                            }
-                            label if label == Returned::<STOVE>::LOGICAL_LABEL => {
-                                stove = rack.recv::<Returned<STOVE>>().await?;
-                                loop {
+                                label if label == Returned::<STOVE>::LOGICAL_LABEL => {
+                                    stove = completed.recv::<Returned<STOVE>>().await?;
                                     let next = rack.offer().await?.label();
                                     if next == Returned::<OVEN>::LOGICAL_LABEL {
                                         oven = rack.recv::<Returned<OVEN>>().await?;
@@ -1092,10 +1090,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                             ));
                                         }
                                     }
-                                    stove = rack.recv::<Returned<STOVE>>().await?;
                                 }
+                                _ => return Err(ShellError::message("unexpected appliance return")),
                             }
-                            _ => return Err(ShellError::message("unexpected appliance return")),
                         }
                     }
                     Ok::<(), ShellError>(())
@@ -1114,7 +1111,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     .await?;
                     loop {
                         let label = cook.offer().await?.label();
-                        let (oven, stove) = match label {
+                        let (mut oven, mut stove) = match label {
                             0 => {
                                 let admitted = cook.recv::<Submission<0>>().await?;
                                 let (mut oven, mut stove) = async {
@@ -1385,19 +1382,19 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                 return Err(ShellError::message("unexpected kitchen file request"));
                             }
                         };
-                        let completed = cook.offer().await?.label();
-                        match completed {
-                            label if label == Reply::<OVEN>::LOGICAL_LABEL => {
-                                cook.recv::<Reply<OVEN>>().await?;
-                                cook.send::<Returned<OVEN>>(oven).await?;
-                                loop {
+                        loop {
+                            let completed = cook.offer().await?;
+                            match completed.label() {
+                                label if label == Reply::<OVEN>::LOGICAL_LABEL => {
+                                    completed.recv::<Reply<OVEN>>().await?;
+                                    cook.send::<Returned<OVEN>>(oven).await?;
                                     let next = cook.offer().await?.label();
                                     if next == Reply::<STOVE>::LOGICAL_LABEL {
                                         cook.recv::<Reply<STOVE>>().await?;
                                         cook.send::<Returned<STOVE>>(stove).await?;
                                         break;
                                     }
-                                    let oven = match next {
+                                    oven = match next {
                                         2 => {
                                             let order = cook.recv::<Submission<2>>().await?;
                                             let mut oven = cook.recv::<Grant<OVEN, 13>>().await?;
@@ -1416,21 +1413,17 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                             ));
                                         }
                                     };
-                                    cook.recv::<Reply<OVEN>>().await?;
-                                    cook.send::<Returned<OVEN>>(oven).await?;
                                 }
-                            }
-                            label if label == Reply::<STOVE>::LOGICAL_LABEL => {
-                                cook.recv::<Reply<STOVE>>().await?;
-                                cook.send::<Returned<STOVE>>(stove).await?;
-                                loop {
+                                label if label == Reply::<STOVE>::LOGICAL_LABEL => {
+                                    completed.recv::<Reply<STOVE>>().await?;
+                                    cook.send::<Returned<STOVE>>(stove).await?;
                                     let next = cook.offer().await?.label();
                                     if next == Reply::<OVEN>::LOGICAL_LABEL {
                                         cook.recv::<Reply<OVEN>>().await?;
                                         cook.send::<Returned<OVEN>>(oven).await?;
                                         break;
                                     }
-                                    let stove = match next {
+                                    stove = match next {
                                         3 => {
                                             let order = cook.recv::<Submission<3>>().await?;
                                             let mut stove = cook.recv::<Grant<STOVE, 15>>().await?;
@@ -1449,21 +1442,19 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                             ));
                                         }
                                     };
-                                    cook.recv::<Reply<STOVE>>().await?;
-                                    cook.send::<Returned<STOVE>>(stove).await?;
                                 }
+                                _ => return Err(ShellError::message("unexpected cooking result")),
                             }
-                            _ => return Err(ShellError::message("unexpected cooking result")),
                         }
                     }
                 };
             }
             .await?;
-            Ok::<(), ShellError>(())
-        },
-        io.run(bus),
-    )
-    .await;
+                Ok::<(), ShellError>(())
+            },
+            io.run(bus),
+        )
+        .await;
     bus.checkpoint(SESSION, producer.checkpoint());
     io.finish(
         bus,

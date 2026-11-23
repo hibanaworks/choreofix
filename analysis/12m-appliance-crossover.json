@@ -177,6 +177,107 @@
           "violations": []
         }
       }
+    },
+    "independent-returns": {
+      "build_receipt_sha256": "e88afa64f246bda8a2a02c6817baf292692077c895749a6f6313eda9f88e4c5c",
+      "compiled_projection_sha256": "34e12ec79ad823a0f28d18ce2662d01591009f47e505920cb8d888c8c12e5e8b",
+      "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "harness_binary_sha256": "1e3182723fbefadfaa0989187eebac67bc73419db9c8d348b23fb403b59666a8",
+      "runtime_binary_sha256": "35df6e5939f094ad6ebc7e0351b9940d7fd6854e9f21bdccac44cdf1845ad742",
+      "source_manifest_sha256": "c755b3adacf9897db7117fcbb2a960e45ae130c9ab0950f05b0ee580b17f2d50",
+      "cases": {
+        "crossover-oven-first": {
+          "path": "output/verification/12m-appliance-turnover-20261124/turnover-cross/12m-bases-1795458378543915000/crossover-oven-first",
+          "journal_sha256": "aa1e1a3fac5ce906fe4c476a0aa26102ff9ef7a3ae6b89e7259e4dbc338d98c0",
+          "case_sha256": "92e4b648970bf4007ba28d3ec0c1c17100e15b05c934c72f9cdbe7fb62da526f",
+          "checked_sha256": "c518341fd8f2036333371aa32e6068e36a47858d67062a356360094ebe9b1338",
+          "intervals_seconds": [
+            [
+              1.567048125,
+              3.569445709
+            ],
+            [
+              2.433781334,
+              4.43613775
+            ],
+            [
+              3.758657667,
+              5.761162875
+            ],
+            [
+              5.812495084,
+              7.814946125
+            ]
+          ],
+          "original_peer_return_sent_seconds": 4.45010375,
+          "original_peer_return_frame": 166,
+          "fresh_shell_command_seconds": 4.5456840419999995,
+          "consecutive_overlap_seconds": [
+            1.1356643750000002,
+            0.6774800830000003,
+            -0.051332208999999906
+          ],
+          "matched_effects": 4,
+          "epf_records": 1586
+        },
+        "crossover-stove-first": {
+          "path": "output/verification/12m-appliance-turnover-20261124/turnover-cross/12m-bases-1795458378543915000/crossover-stove-first",
+          "journal_sha256": "147a756c968004699891b7dd2e2f0f9fb1220ca46d0352eb70d41c78769d177d",
+          "case_sha256": "0019de2ab4f128e76fb4f74243c575ff9c7a90e210b4c86277c3240e7383a4ed",
+          "checked_sha256": "0da7331518d4376625ffe80fcc940fbf8e8f6cf5bfe9e29e94ee0518884166a8",
+          "intervals_seconds": [
+            [
+              1.37815525,
+              3.380716
+            ],
+            [
+              2.248821125,
+              4.251345708
+            ],
+            [
+              3.5785806669999998,
+              5.5810955
+            ],
+            [
+              5.634226083,
+              7.636716292
+            ]
+          ],
+          "original_peer_return_sent_seconds": 4.276868208,
+          "original_peer_return_frame": 166,
+          "fresh_shell_command_seconds": 4.374799708,
+          "consecutive_overlap_seconds": [
+            1.131894875,
+            0.6727650409999995,
+            -0.05313058299999973
+          ],
+          "matched_effects": 4,
+          "epf_records": 1586
+        }
+      },
+      "suites": {
+        "turnover-regression": {
+          "cases": 28,
+          "matched_effects": 94,
+          "epf_records": 47983,
+          "overlap_failures": []
+        },
+        "turnover-reloan": {
+          "cases": 2,
+          "matched_effects": 8,
+          "epf_records": 3267,
+          "overlap_failures": []
+        },
+        "turnover-cross": {
+          "cases": 2,
+          "matched_effects": 8,
+          "epf_records": 3172,
+          "overlap_failures": [
+            "crossover-oven-first",
+            "crossover-stove-first"
+          ]
+        }
+      }
     }
   },
   "native_endpoint": {
@@ -189,5 +290,5 @@
     "capture_sha256": "d3167cc202e69afb70a40a71230fd46e88ec120ebe1068d58c6ce7a73c2c1021",
     "epf_sha256": "e2d7d5a45dc5b6e7abfc6ee185592319ff07db2fa9c3ed88ac4eb9483a1bbe48"
   },
-  "finding": "The common world permits both crossovers. On the tagged application, order four started only after order three finished. Making the peer result parallel with fresh orders in alongside() alone also failed both cases; that edit was discarded. A smaller projection with independent resource loops completed a fresh stove loan during an outstanding oven order, after three fresh oven loans during the original stove order."
+  "finding": "On the independent-returns build the cook returns either original peer appliance and its chef reads the result and submits another shell order while the third order is cooking. The fourth effect still starts after the third ends in both directions. The common world and isolated real Endpoints admit the overlap. Both crossover tests remain failing and 12M is unqualified."
 }
