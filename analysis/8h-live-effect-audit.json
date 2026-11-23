@@ -280,6 +280,47 @@
     }
   },
   "independent_editor_returns": {
+    "live_depth_zero": {
+      "directory": "output/verification/8h-candidate-fifo-20261123/live-depth0",
+      "source_revision": "db8523aed26703248c86ed584a198761059adf9c",
+      "runtime_sha256": "2e44ca0e95d36155467acc632fdf6aa54e84c96c4a45e023ab0e03fd5aaddebe",
+      "events_sha256": "114eb7b1e0cfe5f00d46c682e8d7d878f05fddbf6a284c75d8487a41eb89bdd2",
+      "result_sha256": "bf19554c5e83016186fe125e45919c58443ac2123dd75a3c46c0150ba32f7a2a",
+      "scope": "Unscored seven-agent Luna xhigh trial, depth zero, common environment v36.",
+      "elapsed_seconds": 911.24971775,
+      "participants_completed": 7,
+      "inclusive_tokens": 8759970,
+      "protocol_complete": true,
+      "effects": 12,
+      "installed": {
+        "frontend_dev": null,
+        "service_a": 7,
+        "service_b": null
+      },
+      "simulator_complete": false,
+      "violations": [],
+      "review_effects": [
+        {
+          "service": "service_a",
+          "receipt": 4,
+          "seconds": 44.493750042
+        },
+        {
+          "service": "service_b",
+          "receipt": 12,
+          "seconds": 306.632542958
+        }
+      ],
+      "tester_read": [
+        {
+          "command_id": 140,
+          "start": 249.794881417,
+          "returned": 618.854803958,
+          "output": "wash> "
+        }
+      ],
+      "tester_projection": "Only service_a review outcomes had a path to the tester. Service B received approval during the open read. The read returned an empty value when the reviewer exited."
+    },
     "directory": "output/verification/8h-candidate-fifo-20261123/cases",
     "runtime_binary_sha256": "2e44ca0e95d36155467acc632fdf6aa54e84c96c4a45e023ab0e03fd5aaddebe",
     "source_manifest_sha256": "ac7937c430a6bc641a914e0e044805bc531b3f48535cd41270ff3bccb9d34e42",
