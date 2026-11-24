@@ -689,6 +689,35 @@ async fn actual_five_wasm_build_test_repair_and_link() -> Result<()> {
 #[test]
 #[ignore = "uses the frozen Wasm build and the original 10H simulator"]
 async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
+    four_builder_trials(&[
+        ([['D', 'B'], ['A', 'C']], &[]),
+        ([['A', 'C'], ['D', 'B']], &[]),
+        ([['B', 'D'], ['C', 'A']], &[]),
+        ([['C', 'A'], ['B', 'D']], &[]),
+    ])
+    .await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "uses the frozen Wasm build and the original 10H simulator"]
+async fn four_builders_recover_from_actual_validation_and_test_failures() -> Result<()> {
+    // The common simulator counts only eligible checks for fault injection.
+    // Four current objects pass before a same-byte rebuild replaces one of them.
+    four_builder_trials(&[
+        ([['A', 'C'], ['D', 'B']], &[("run_build_tests", 4)]),
+        (
+            [['D', 'B'], ['A', 'C']],
+            &[("validate_artifact", 4), ("run_build_tests", 4)],
+        ),
+    ])
+    .await
+}
+
+type FourBuilderTrial<'a> = ([[char; 2]; 2], &'a [(&'a str, u32)]);
+
+#[hibana_runtime::scope]
+async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
     std::env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
     let root = PathBuf::from(
         std::env::var_os("CHOREOFIX_EVIDENCE_ROOT").ok_or("missing evidence directory")?,
@@ -712,27 +741,27 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
     let projection_path = matrix.join("projection.json");
     let projection_hash = digest(&projection_path)?;
     let mut first_builders = std::collections::BTreeSet::new();
-    for pairs in [
-        [['D', 'B'], ['A', 'C']],
-        [['A', 'C'], ['D', 'B']],
-        [['B', 'D'], ['C', 'A']],
-        [['C', 'A'], ['B', 'D']],
-    ] {
-        let output = matrix.join(format!("first-{}", pairs[0][0]));
+    for &(pairs, faults) in schedules {
+        let phase = if faults.is_empty() {
+            "first"
+        } else {
+            "recovery"
+        };
+        let output = matrix.join(format!("{phase}-{}", pairs[0][0]));
         fs::create_dir(&output)?;
         archive_build_receipt(&binary, &input, &output)?;
         fs::hard_link(&projection_path, output.join("projection.json"))?;
         save(
             &output.join("case.json"),
             &json!({
-                "task":"10H","scope":"four builders, repairs, same-byte rebuild and physical link","submitted_pairs":pairs,"model_calls":0,"scored_benchmark":false,
+                "task":"10H","scope":"four builders, repairs, same-byte rebuild and physical link","submitted_pairs":pairs,"failure_overrides":faults,"model_calls":0,"scored_benchmark":false,
                 "runtime_binary_sha256":artifact["runtime_binary_sha256"],"guest_wasm_sha256":digest(module)?,
                 "compiled_projection_sha256":projection_hash
             }),
         )?;
         let events = output.join("events.jsonl");
         let trace = Trace::create(&events)?;
-        let (world, fixture) = oracle::Simulator::new("10H", 0, 0.1, trace.clone(), &[])?;
+        let (world, fixture) = oracle::Simulator::new("10H", 0, 0.1, trace.clone(), faults)?;
         save(&output.join("simulator-fixture.json"), &fixture)?;
         let (guest, runtime) = process::guest(&binary, module, &["10H"], &output, trace, world)?;
         let trial = async {
@@ -941,70 +970,110 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                 let lower = letter.to_ascii_lowercase();
                 let name = format!("module_{lower}");
                 let builder = format!("BUILDER_{letter}");
-                let prior = tests
+                let previous = tests
                     .iter()
                     .find(|r| r["data"]["module"] == name)
                     .ok_or("no previous test")?;
+                let mut previous_object = previous["data"]["input_object"].clone();
                 let args = json!({"module_name":name});
-                let rebuilt=response(&guest.command(&builder,format!("echo '{args}' > /service/compile_module && cat /service/compile_module")).await?)?;
-                let object = &rebuilt["data"]["object"];
-                assert_eq!(object["bytes"], prior["data"]["input_object"]["bytes"]);
-                assert_ne!(object["id"], prior["data"]["input_object"]["id"]);
-                let stale = response(&guest.command("INTEGRATOR", order.into()).await?)?;
-                assert_eq!(stale["modules"], json!([name]));
-                assert_eq!(stale["success"], false);
-                let published = response(
-                    &guest
-                        .command("VALIDATOR", format!("cat /service/object_{lower}"))
-                        .await?,
-                )?;
-                assert_eq!(&published, object);
                 let validation_args = json!({"artifact":format!("{name}_artifact")});
-                let validated=response(&guest.command("VALIDATOR",format!("echo '{validation_args}' > /service/validate_{lower} && cat /service/validate_{lower}")).await?)?;
-                assert_eq!(validated["success"], true);
-                assert_eq!(&validated["data"]["input_object"], object);
-                let delivered = response(
-                    &guest
-                        .command("TEST_RUNNER", format!("cat /service/validation_{lower}"))
-                        .await?,
-                )?;
-                assert_eq!(delivered, validated);
-                let just_validated = response(&guest.command("INTEGRATOR", order.into()).await?)?;
-                assert_eq!(just_validated, stale);
-                let test=response(&guest.command("TEST_RUNNER",format!("echo '{args}' > /service/run_build_tests_{lower} && cat /service/run_build_tests_{lower}")).await?)?;
-                assert_eq!(test["success"], true);
-                assert_eq!(&test["data"]["input_object"], object);
-                assert_eq!(
-                    response(
+                let mut link_replies = vec![early_link];
+                let mut injected = Vec::new();
+                loop {
+                    let rebuilt = response(&guest.command(&builder, format!(
+                        "echo '{args}' > /service/compile_module && cat /service/compile_module")).await?)?;
+                    let object = rebuilt["data"]["object"].clone();
+                    assert_eq!(object["bytes"], previous_object["bytes"]);
+                    assert_ne!(object["id"], previous_object["id"]);
+                    previous_object = object.clone();
+                    replies.push(rebuilt);
+                    let stale = response(&guest.command("INTEGRATOR", order.into()).await?)?;
+                    assert_eq!(stale["modules"], json!([name]));
+                    assert_eq!(stale["success"], false);
+                    link_replies.push(stale.clone());
+                    let published = response(
                         &guest
-                            .command(&builder, "cat /service/assessment".into())
-                            .await?
-                    )?,
-                    test
-                );
-                assert_eq!(
-                    response(
+                            .command("VALIDATOR", format!("cat /service/object_{lower}"))
+                            .await?,
+                    )?;
+                    assert_eq!(published, object);
+                    let validated=response(&guest.command("VALIDATOR",format!(
+                        "echo '{validation_args}' > /service/validate_{lower} && cat /service/validate_{lower}")).await?)?;
+                    assert_eq!(validated["data"]["input_object"], object);
+                    let delivered = response(
                         &guest
-                            .command("INTEGRATOR", format!("cat /service/assessment_{lower}"))
-                            .await?
-                    )?,
-                    test
-                );
-                let linked = response(&guest.command("INTEGRATOR", order.into()).await?)?;
-                assert_eq!(linked["data"]["status"], "linked", "{linked}");
-                assert_eq!(linked["data"]["issues"], json!([]));
-                assert_eq!(&linked["data"]["inputs"][&name], object);
-                assert_eq!(
-                    linked["data"]["checks"][&name]["validate_artifact"],
-                    validated["data"]["receipt"]
-                );
-                assert_eq!(
-                    linked["data"]["checks"][&name]["run_build_tests"],
-                    test["data"]["receipt"]
-                );
-                let link_replies = [early_link, stale, just_validated, linked];
-                replies.push(rebuilt);
-                tests.push(test);
+                            .command("TEST_RUNNER", format!("cat /service/validation_{lower}"))
+                            .await?,
+                    )?;
+                    assert_eq!(delivered, validated);
+                    let submit = format!("echo '{args}' > /service/run_build_tests_{lower}");
+                    let assessed = if validated["success"] == true {
+                        let untested = response(&guest.command("INTEGRATOR", order.into()).await?)?;
+                        assert_eq!(untested, stale);
+                        link_replies.push(untested);
+                        let test = response(
+                            &guest
+                                .command(
+                                    "TEST_RUNNER",
+                                    format!("{submit} && cat /service/run_build_tests_{lower}"),
+                                )
+                                .await?,
+                        )?;
+                        assert_eq!(test["data"]["input_object"], object);
+                        tests.push(test.clone());
+                        test
+                    } else {
+                        let refused = guest.command("TEST_RUNNER", submit).await?;
+                        assert!(
+                            refused["stdout"]
+                                .as_str()
+                                .is_some_and(|s| s.contains("wash:")),
+                            "{refused}"
+                        );
+                        validated.clone()
+                    };
+                    assert_eq!(
+                        response(
+                            &guest
+                                .command(&builder, "cat /service/assessment".into())
+                                .await?
+                        )?,
+                        assessed
+                    );
+                    assert_eq!(
+                        response(
+                            &guest
+                                .command("INTEGRATOR", format!("cat /service/assessment_{lower}"))
+                                .await?
+                        )?,
+                        assessed
+                    );
+                    let link = response(&guest.command("INTEGRATOR", order.into()).await?)?;
+                    link_replies.push(link.clone());
+                    if assessed["success"] == true {
+                        assert_eq!(link["data"]["status"], "linked", "{link}");
+                        assert_eq!(link["data"]["issues"], json!([]));
+                        assert_eq!(link["data"]["inputs"][&name], object);
+                        assert_eq!(
+                            link["data"]["checks"][&name]["validate_artifact"],
+                            validated["data"]["receipt"]
+                        );
+                        assert_eq!(
+                            link["data"]["checks"][&name]["run_build_tests"],
+                            assessed["data"]["receipt"]
+                        );
+                        break;
+                    }
+                    assert_eq!(link, stale);
+                    assert_eq!(assessed["data"]["status"], "injected_failure");
+                    let tool = assessed["tool_name"]
+                        .as_str()
+                        .ok_or("missing failed tool")?
+                        .to_owned();
+                    assert_eq!(Some(tool.as_str()), faults.get(injected.len()).map(|f| f.0));
+                    injected.push(tool);
+                }
+                assert_eq!(injected.len(), faults.len());
                 for name in [
                     "BUILDER_A",
                     "BUILDER_B",
@@ -1040,7 +1109,13 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
         let actual = result["score"]["events"]
             .as_array()
             .ok_or("missing simulator events")?;
-        assert_eq!(actual.len(), 20);
+        // Each failed validation needs a new build and validation; a failed test needs all three.
+        let expected_effects = 20
+            + faults
+                .iter()
+                .map(|(tool, _)| if *tool == "validate_artifact" { 2 } else { 3 })
+                .sum::<usize>();
+        assert_eq!(actual.len(), expected_effects);
         let evidence = crate::journal::Evidence::open(&events)?;
         let (dynamic, contracts) = projection::audit(&evidence.projection, &evidence.rows)?;
         let participants = fixture["fixtures"]
@@ -1075,7 +1150,7 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
             assert_eq!(
                 builds.len(),
                 1 + usize::from(pairs[0].iter().any(|ch| ch.to_string() == letter))
-                    + usize::from(pairs[0][0].to_string() == letter)
+                    + usize::from(pairs[0][0].to_string() == letter) * (1 + faults.len())
             );
             for call in builds {
                 assert_eq!(call.tool, "compile_module");
@@ -1181,7 +1256,7 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                 uses.push((inputs, call));
             }
         }
-        assert_eq!(journal.calls.len(), 20);
+        assert_eq!(journal.calls.len(), expected_effects);
         let call =
             crate::journal::one(journal.calls.values().filter(|c| c.tool == "link_modules"))?;
         let link_file = journal.role("LINK_FILE")?;
@@ -1245,10 +1320,10 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
             .ok_or("no compile started")?;
         first_builders.insert(first.agent.to_owned());
     }
-    assert_eq!(
-        first_builders.len(),
-        4,
-        "observed first builders: {first_builders:?}"
-    );
+    let expected = schedules
+        .iter()
+        .map(|(pairs, _)| format!("BUILDER_{}", pairs[0][0]))
+        .collect();
+    assert_eq!(first_builders, expected);
     Ok(())
 }

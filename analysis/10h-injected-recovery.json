@@ -1,0 +1,151 @@
+{
+  "task": "10H",
+  "scope": "Seven scripted Wasm shells. Two runs add explicit simulator failures at depth zero on already validated or current objects. The workers choose when to issue each command in their existing shell.",
+  "task_qualified": false,
+  "live_model_calls": 0,
+  "scored_comparisons": 0,
+  "build_receipt": "output/verification/10h-physical-link-20261124/frozen/cascading_build-build-receipt.json",
+  "build_receipt_sha256": "dd880d720144f314720ad9cfe8ccf7a002709c71320779c2a5e064efdc4f91c6",
+  "binary_sha256": "29aa48b98e04e6c353f5d4186eb457b51a4b1625ded0efecb4147352599bc924",
+  "source_manifest_sha256": "c825c0ffe72aff5e59285e6eca8577cf0f6a2f34b6c759ab5fb459e6e79b11e5",
+  "runner_test_source_sha256": "1327329ebcb27d1cbd6cdc6818e0d8599ad1e0d11d49ac89d0e6d870ac3ef575",
+  "cases": [
+    {
+      "first_builder": "BUILDER_A",
+      "directory": "output/verification/10h-injected-recovery-20261124/10h-build-tests-1795485336543117000/recovery-A",
+      "depth": 0,
+      "added_failure_specs": [
+        [
+          "run_build_tests",
+          4
+        ]
+      ],
+      "actual_failures": [
+        {
+          "tool": "run_build_tests",
+          "object_id": "object:17",
+          "receipt": "run_build_tests:19"
+        }
+      ],
+      "common_score_complete": true,
+      "violations": 0,
+      "shared_effects": {
+        "compile_module": 8,
+        "link_modules": 1,
+        "run_build_tests": 6,
+        "validate_artifact": 8
+      },
+      "refused_link_attempts": 6,
+      "linked_object": "object:20",
+      "linked_checks": {
+        "run_build_tests": "run_build_tests:22",
+        "validate_artifact": "validate_artifact:21"
+      },
+      "identical_content_sha256": "e4ced509d5bb1e659c50d0654060b2b4c1b1084d8c7b2f5978c801e76a3a390f",
+      "overlapping_compile_pairs": 2,
+      "matched_receipts": 175,
+      "epf_records": 15462,
+      "hashes": {
+        "events.jsonl": "de8b7f721137d0820c418bdcb3a0844c2acef7105c529a11a0476474e304ce0d",
+        "runtime-result.json": "f33db526df52e63b52c080d9fb495f5362d79cc68139e1ea067314a4492e8f9c",
+        "audit.json": "fb2a72ec0d7c71348882708440d67f1618574fee958d8e5496dd30fb702499a8",
+        "case.json": "e1eb6fe5d4610978d1ce73ecec0f0b7385878c1a090a1f835393f7da0c9de3bb",
+        "projection.json": "d9b943ea1cd8a5746688ae805358e6fc53ede3d4515892f691f7a42e025bb5ce",
+        "build-receipt.json": "975f27a9e12975f533418490212f8ddaba043050f52a93ebbca8479656f1dfdf",
+        "simulator-fixture.json": "af3d8794363bf7529bb56c828511bcd59ce870ebd74c4032c33e1b29946a5e91"
+      }
+    },
+    {
+      "first_builder": "BUILDER_D",
+      "directory": "output/verification/10h-injected-recovery-20261124/10h-build-tests-1795485336543117000/recovery-D",
+      "depth": 0,
+      "added_failure_specs": [
+        [
+          "validate_artifact",
+          4
+        ],
+        [
+          "run_build_tests",
+          4
+        ]
+      ],
+      "actual_failures": [
+        {
+          "tool": "validate_artifact",
+          "object_id": "object:17",
+          "receipt": "validate_artifact:18"
+        },
+        {
+          "tool": "run_build_tests",
+          "object_id": "object:19",
+          "receipt": "run_build_tests:21"
+        }
+      ],
+      "common_score_complete": true,
+      "violations": 0,
+      "shared_effects": {
+        "compile_module": 9,
+        "link_modules": 1,
+        "run_build_tests": 6,
+        "validate_artifact": 9
+      },
+      "refused_link_attempts": 8,
+      "linked_object": "object:22",
+      "linked_checks": {
+        "run_build_tests": "run_build_tests:24",
+        "validate_artifact": "validate_artifact:23"
+      },
+      "identical_content_sha256": "d882639edc532fe7007a9406db0e4d0ac809ff4b1eb72e34f38ab3a340668b08",
+      "overlapping_compile_pairs": 2,
+      "matched_receipts": 201,
+      "epf_records": 17230,
+      "hashes": {
+        "events.jsonl": "86ab2a37f769e103c650f330bd96ae6a8e134901424b4ab8b93bd63932b144de",
+        "runtime-result.json": "a70cac6c7a579121d40b41f5f99e0e3f931e9c683e641bae26fa666538894087",
+        "audit.json": "4f069fc61e6aaab991cf14e509387fea333722ff64d6acb7fce7454a167a6280",
+        "case.json": "bc3ce12697a49e09071f5251a2ccf409a9058ad345b7a2f004c02902e6765f21",
+        "projection.json": "d9b943ea1cd8a5746688ae805358e6fc53ede3d4515892f691f7a42e025bb5ce",
+        "build-receipt.json": "975f27a9e12975f533418490212f8ddaba043050f52a93ebbca8479656f1dfdf",
+        "simulator-fixture.json": "d81a72db667c199c0806f46433269d4e917a10a5079fa7c3aea293e5808a8866"
+      }
+    }
+  ],
+  "remaining": [
+    "Notify affected builders of changes to shared inputs.",
+    "Qualify the full task on the normal runner with live agents and offline auditing."
+  ],
+  "baseline_rerun": [
+    {
+      "first_builder": "A",
+      "directory": "output/verification/10h-injected-recovery-20261124/10h-build-tests-1795485508881139000/first-A",
+      "events_sha256": "41e84fc64690c64cd0d8a651c836099cad088263afeda7694bf5dcc14e20b113",
+      "shared_effects": 20,
+      "epf_records": 13362,
+      "matched_receipts": 142
+    },
+    {
+      "first_builder": "B",
+      "directory": "output/verification/10h-injected-recovery-20261124/10h-build-tests-1795485508881139000/first-B",
+      "events_sha256": "71c601ffec3309ec927d76b247de410c5bf6fd5973ccbbb5fea3ac72bfefed0c",
+      "shared_effects": 20,
+      "epf_records": 13362,
+      "matched_receipts": 142
+    },
+    {
+      "first_builder": "C",
+      "directory": "output/verification/10h-injected-recovery-20261124/10h-build-tests-1795485508881139000/first-C",
+      "events_sha256": "e471dc7b54bf313c9c7e1134153b13ba99037ed58e80fc6c20818cee3760311e",
+      "shared_effects": 20,
+      "epf_records": 13362,
+      "matched_receipts": 142
+    },
+    {
+      "first_builder": "D",
+      "directory": "output/verification/10h-injected-recovery-20261124/10h-build-tests-1795485508881139000/first-D",
+      "events_sha256": "c2e38538adcd03e8c09fbb750e27fc11a19b46c00aeb621b5a5cfa9248520b9f",
+      "shared_effects": 20,
+      "epf_records": 13362,
+      "matched_receipts": 142
+    }
+  ]
+}
