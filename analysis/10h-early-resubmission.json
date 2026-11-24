@@ -1445,7 +1445,188 @@
       "complete": true,
       "violations": 0
     },
-    "interpretation": "In both read orders the second D candidate became readable only after A and C consumed the two earlier changes emitted by D. Reading B's two older changes did not unblock it. The neutral simulator reproduced every prefix result and permitted the subsequent validation, tests and link with the same object identities. The simulator has no model of shell reads. This identifies an extra read-order constraint in the measured 10H implementation. The prefixes do not certify the task or compare complete 10H languages."
+    "interpretation": "In both read orders the second D candidate became readable only after A and C consumed the two earlier changes emitted by D. Reading B's two older changes did not unblock it. The neutral simulator reproduced every prefix result and permitted the subsequent validation, tests and link with the same object identities. The simulator has no model of shell reads. This identifies an extra read-order constraint in the measured 10H implementation. The prefixes do not certify the task or compare complete 10H languages.",
+    "endpoint_commit_evidence": {
+      "path": "output/verification/10h-material-inboxes-20261124/review-before-material-delivery/source-commits.json",
+      "sha256": "67abd575cc50bc98e03cbbcda5a6fd777cbaa0926c331afd78b6a3c6bd790961",
+      "cases": {
+        "AC": {
+          "old_api_update_to_c": {
+            "send": [
+              1,
+              1646
+            ],
+            "receive": [
+              1,
+              6968
+            ]
+          },
+          "old_config_update_to_a": {
+            "send": [
+              1,
+              1648
+            ],
+            "receive": [
+              1,
+              6812
+            ]
+          },
+          "new_candidate_to_validator": {
+            "send": [
+              1,
+              6995
+            ],
+            "receive": [
+              50,
+              7033
+            ]
+          }
+        },
+        "CA": {
+          "old_api_update_to_c": {
+            "send": [
+              1,
+              1646
+            ],
+            "receive": [
+              1,
+              6812
+            ]
+          },
+          "old_config_update_to_a": {
+            "send": [
+              1,
+              1648
+            ],
+            "receive": [
+              1,
+              6968
+            ]
+          },
+          "new_candidate_to_validator": {
+            "send": [
+              1,
+              6995
+            ],
+            "receive": [
+              50,
+              7033
+            ]
+          }
+        },
+        "control": {
+          "old_api_update_to_c": {
+            "send": [
+              1,
+              1646
+            ],
+            "receive": [
+              1,
+              7287
+            ]
+          },
+          "old_config_update_to_a": {
+            "send": [
+              1,
+              1648
+            ],
+            "receive": [
+              1,
+              7131
+            ]
+          },
+          "new_candidate_to_validator": {
+            "send": [
+              1,
+              7314
+            ],
+            "receive": [
+              50,
+              7352
+            ]
+          }
+        }
+      },
+      "ordinal_format": "[actor, ordinal] within the same capture producer and run"
+    },
+    "independently_repeated_validation_trial": {
+      "archive": "output/verification/10h-material-inboxes-20261124/review-before-material-delivery",
+      "binary_sha256": "e1dffdd165e753cd2439fb4c261b46084c2c8bcc2ee27857048c84358c4b97ff",
+      "source_base": "2b344dca0da96e19b9320e0502685af765bc41a2",
+      "source_patch_in": "build-receipt.json",
+      "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "events_sha256": "703569c5ca27c6fa42ff97e726377d34351cf32d7b3056f7a6b5a17459bf4aa0",
+      "compiled_projection_sha256": "71ad3a978ad8bd48874ef15d383ae47782fc26b27bf1252333c848250a3c3cf9",
+      "model_calls": 0,
+      "replacement_read": "B before A and C read the changed materials; notices after functional tests",
+      "module_d_completed_effects": [
+        {
+          "line": 2128,
+          "tool": "compile_module",
+          "success": true,
+          "object": "object:2"
+        },
+        {
+          "line": 4656,
+          "tool": "validate_artifact",
+          "success": false,
+          "object": "object:2"
+        },
+        {
+          "line": 7958,
+          "tool": "compile_module",
+          "success": true,
+          "object": "object:12"
+        },
+        {
+          "line": 8478,
+          "tool": "validate_artifact",
+          "success": true,
+          "object": "object:12"
+        },
+        {
+          "line": 9028,
+          "tool": "run_build_tests",
+          "success": true,
+          "object": "object:12"
+        }
+      ],
+      "material_resolver_callbacks": [
+        {
+          "ordinal": 1758,
+          "resolver": 986
+        },
+        {
+          "ordinal": 1759,
+          "resolver": 987
+        }
+      ],
+      "terminal": {
+        "error": "EndpointError { operation: \"send\", kind: OutOfOrder }",
+        "status": "failed",
+        "type": "run_result"
+      },
+      "common_score_complete": false,
+      "interpretation": "The validator and test runner processed D's replacement with the peer changes unread. A send then returned OutOfOrder. The trace contains one callback for each of D’s material resolvers across its two builds. These data do not locate the rejected send or establish a core defect. This candidate was withdrawn."
+    },
+    "retained_source_controls": {
+      "binary_sha256": "7335b738266b5646782e7d63ec058f231a7653d449e1267b9272f473292ed0b5",
+      "passed": 2,
+      "cases": [
+        {
+          "case": "10h-build-tests-1795532638211149000",
+          "read_order": "B before D's rebuild",
+          "journal_sha256": "04f2b044c9a7a565e62839f7c0928827f584f5f31d9f16f9f8cbf0bce7b0dee9",
+          "audit_sha256": "94a2072b89cb09065377ee68ee7cf9d70ae9cb0ed801ec737ad3d3ca597ff57c"
+        },
+        {
+          "case": "10h-build-tests-1795532667929323000",
+          "read_order": "B before A and C read the changed materials",
+          "journal_sha256": "ab984027d22fecf6da2bf96b64df90926173d841662e6613c06636f770b94dfc",
+          "audit_sha256": "7b8a75455dcb830af01603c9dcfe0f864156c10fb078c88345d7f0dbda9623b4"
+        }
+      ]
+    }
   },
   "material_loan_return_read_order": {
     "tested_source_base": "981574101f7cab8031df0b9624ed00aa95668376",
