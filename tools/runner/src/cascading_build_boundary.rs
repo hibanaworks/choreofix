@@ -886,28 +886,27 @@ async fn four_builder_trials(
                 let early = guest
                     .command(
                         "VALIDATOR",
-                        "echo '{\"artifact\":\"module_a_artifact\"}' > /service/validate_a".into(),
+                        "echo '{\"artifact\":\"module_a_artifact\"}' > /service/validate_a; echo status=$?".into(),
                     )
                     .await?;
+                let output = early["stdout"].as_str().ok_or("early validation output")?;
                 assert!(
-                    early["stdout"]
-                        .as_str()
-                        .ok_or("early validation output")?
-                        .contains("wash:"),
+                    output.contains("close output /service/validate_a: Permission denied"),
                     "{early}"
                 );
+                assert!(output.ends_with("status=2\nwash> "), "{early}");
                 let early = guest
                     .command(
                         "INTEGRATOR",
-                        "dd if=/service/assessment_a iflag=nonblock".into(),
+                        "dd if=/service/assessment_a iflag=nonblock; echo status=$?".into(),
                     )
                     .await?;
+                let output = early["stdout"].as_str().ok_or("nonblocking read output")?;
                 assert!(
-                    early["stdout"]
-                        .as_str()
-                        .is_some_and(|text| text.contains("Resource temporarily unavailable")),
+                    output.contains("Resource temporarily unavailable"),
                     "{early}"
                 );
+                assert!(output.ends_with("status=2\nwash> "), "{early}");
                 let order = "echo '{\"modules\":\"module_d,module_c,module_b,module_a\"}' > /service/link_modules && cat /service/link_modules";
                 let early_link = response(&guest.command("INTEGRATOR", order.into()).await?)?;
                 assert_eq!(early_link["success"], false, "{early_link}");

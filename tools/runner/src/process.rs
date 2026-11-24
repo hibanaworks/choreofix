@@ -224,17 +224,20 @@ async fn runtime_loop(
     }.await;
     // A model driver retains its shared reply producer. Dropping these
     // per-command producers alone would leave their callers waiting forever.
+    let closed = match &verdict {
+        Ok(report) => report["error"]
+            .as_str()
+            .unwrap_or("guest runtime closed before command reply")
+            .to_owned(),
+        Err(error) => error.to_string(),
+    };
     for (id, reply) in pending.into_values().chain(
         commands
             .try_iter()
             .filter_map(std::result::Result::ok)
             .map(|(mut command, reply)| (command["id"].take(), reply)),
     ) {
-        if let Err(error) = wire::respond(
-            &reply,
-            id,
-            Err("guest runtime closed before command reply".into()),
-        ) {
+        if let Err(error) = wire::respond(&reply, id, Err(closed.clone().into())) {
             backend_errors.push(error.to_string());
         }
     }
@@ -324,7 +327,15 @@ mod tests {
                                     .await?
                                     .ok_or("shared response channel closed")?;
                                 ids.push(id.as_u64().ok_or("caller id")?);
-                                assert!(result.is_err(), "an interrupted command cannot succeed");
+                                let error = result.unwrap_err().to_string();
+                                assert_eq!(
+                                    error,
+                                    if name == "eof" {
+                                        "guest runtime closed before verdict"
+                                    } else {
+                                        "fixture closed before terminal reply"
+                                    }
+                                );
                             }
                             Ok::<_, Box<dyn std::error::Error + Send + Sync>>(ids)
                         };

@@ -113,20 +113,35 @@ pub(super) async fn run(
         let message = match incoming {
             Incoming::Frame(message) => message,
             Incoming::Reply(id, outcome) => {
-                let call = pending
-                    .iter_mut()
-                    .find(|call| call.original["id"] == id)
-                    .ok_or("tool reply has no matching request")?;
-                if call.response.is_some() {
-                    return Err("duplicate guest tool reply".into());
+                let mut failure = None;
+                for (id, outcome) in std::iter::once((id, outcome)).chain(receive.try_iter()) {
+                    let call = pending
+                        .iter_mut()
+                        .find(|call| call.original["id"] == id)
+                        .ok_or("tool reply has no matching request")?;
+                    if call.response.is_some() {
+                        return Err("duplicate guest tool reply".into());
+                    }
+                    let content = match &outcome {
+                        Ok(value) => value.to_string(),
+                        Err(error) => {
+                            json!({"status":"guest_runtime_failed","error":error.to_string()})
+                                .to_string()
+                        }
+                    };
+                    call.response = Some(
+                        json!({"success":outcome.is_ok(),"contentItems":[{"type":"inputText","text":content}]}),
+                    );
+                    if let Some(reply) = call.reply() {
+                        people[call.participant].trace.record("send", &reply)?;
+                        wire.send(&reply).await?;
+                    }
+                    if let Err(error) = outcome {
+                        failure.get_or_insert(error);
+                    }
                 }
-                let outcome = outcome?;
-                call.response = Some(
-                    json!({"success":true,"contentItems":[{"type":"inputText","text":outcome.to_string()}]}),
-                );
-                if let Some(reply) = call.reply() {
-                    people[call.participant].trace.record("send", &reply)?;
-                    wire.send(&reply).await?;
+                if let Some(error) = failure {
+                    return Err(error);
                 }
                 continue;
             }

@@ -8,7 +8,7 @@ use std::os::unix::net::UnixStream;
 // They do not replace participants in a benchmark trial.
 #[hibana_runtime::scope]
 async fn exchange(mode: &str) -> Result<(Vec<Conversation>, Vec<Value>)> {
-    let count = if mode == "parallel" || mode == "recover_before" {
+    let count = if matches!(mode, "parallel" | "recover_before" | "runtime_fault") {
         2
     } else {
         1
@@ -254,9 +254,23 @@ async fn exchange(mode: &str) -> Result<(Vec<Conversation>, Vec<Value>)> {
             let index = if mode.starts_with("parallel") {
                 calls - 1 - slot
             } else {
-                0
+                slot
             };
             assert_eq!(reply["id"], format!("call-{index}"));
+            if mode == "runtime_fault" {
+                assert_eq!(reply["result"]["success"], false);
+                let delivered: Value = serde_json::from_str(
+                    reply["result"]["contentItems"][0]["text"].as_str().unwrap(),
+                )?;
+                assert_eq!(
+                    delivered,
+                    json!({"status":"guest_runtime_failed","error":"EndpointDropped"})
+                );
+                if slot + 1 == calls {
+                    return Ok(());
+                }
+                continue;
+            }
             assert_eq!(
                 reply["result"]["contentItems"][0]["text"],
                 shell_result(
@@ -314,6 +328,15 @@ async fn exchange(mode: &str) -> Result<(Vec<Conversation>, Vec<Value>)> {
             .await?
             .ok_or("first shell request missing")??;
         if mode == "closed_before_reply" {
+            return Ok(());
+        }
+        if mode == "runtime_fault" {
+            let second = wire::receive(&commands, &mut ready)
+                .await?
+                .ok_or("second interrupted command missing")??;
+            for (request, reply) in [first, second] {
+                wire::respond(&reply, request["id"].clone(), Err("EndpointDropped".into()))?;
+            }
             return Ok(());
         }
         if mode == "recover_before" {
@@ -474,6 +497,9 @@ async fn model_must_acknowledge_the_actual_shell_reply() -> Result<()> {
     }
     let (_, reports) = exchange("shell_error").await?;
     assert_eq!(reports[0]["status"], "completed");
+    let (_, reports) = exchange("runtime_fault").await?;
+    assert_eq!(reports[0]["status"], "harness_error");
+    assert_eq!(reports[0]["error"], "EndpointDropped");
     Ok(())
 }
 

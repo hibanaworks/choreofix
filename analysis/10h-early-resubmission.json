@@ -2113,5 +2113,29 @@
     },
     "task_qualified": false,
     "scored_benchmark": false
+  },
+  "exit_replay_and_shell_errors": {
+    "directory": "output/verification/10h-exit-replay-20261125",
+    "source_run": "output/verification/10h-optional-close-20261125/live",
+    "runtime_sha256": "674a030022cd5a22cb83dd950c629789f68201ace9fd65b60123dfa0bcbf981b",
+    "input_events_sha256": "8e90f7940037599d8f5da0e25088f3dcc280da3301f486aa1b0f024c99ac95a9",
+    "replay": "Reissued the recorded shell commands to the frozen runtime and its wash module, matching 72 terminal transcripts, 18 effect requests and the builder's exit before the fault. Supplied the recorded simulator replies only to matching calls. This diagnostic used no model calls or new physical effects.",
+    "first_fault": "When command 69 exits the tester, the first poison_session breakpoint shows retire_view called by the destructor of Endpoint<55>, TEST_A. The positive validation of the replacement object was still unread on that endpoint.",
+    "debugger_sha256": "0f0e397b5abf69afbc2ab0e56e18fccf7c03d798495e563e70db79d3749d00ce",
+    "alternative": "At the same point the link-result file still returned the earlier refusal listing all four modules. Opening validation_a returned the successful validation for object:15. Submitting the replacement A test reached the runtime's physical run_build_tests request. The replay stopped before servicing that request.",
+    "alternative_log_sha256": "c898b3f569c6e4dda757ad6806b287eda6894f1b5f166f8df839a74397b30a5f",
+    "live_shell_delivery": "Across independent-review, link-result and optional-close, respectively, 9, 8 and 6 acknowledged shell tool replies contained wash diagnostic lines. All 23 carried success=true at the tool delivery layer. In the last run, a rejected A test returned its path and Permission denied, and a later request by the same tester successfully tested object:3. The final exit call has no acknowledged reply.",
+    "scripted_control": {
+      "scope": "Real Wasm with the actual common simulator. Rejected validate_a close and unavailable nonblocking assessment read both returned wash status 2. Legal retries and the physical link completed on the same guests.",
+      "runner_test_binary_sha256": "f53801de696e1e5e19d3956d71ccdce1e3b905a68ce2bef1fa6653831cf986f2",
+      "events_sha256": "0c6ed324c6e9e4f98ee0dc6327a247024e4271ae2e409cbc55bffcb63010890b",
+      "audit_sha256": "c2d1cf51d4613aae9b6644a057b1f5d3c31e3130face67b1c973a2807b236035",
+      "effects": 20,
+      "receipts": 166,
+      "epf_observations": 19610,
+      "violations": 0,
+      "model_calls": 0
+    },
+    "task_qualified": false
   }
 }
