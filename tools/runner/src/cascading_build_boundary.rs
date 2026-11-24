@@ -725,7 +725,7 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
         save(
             &output.join("case.json"),
             &json!({
-                "task":"10H","scope":"compile, validation, repair and testing","submitted_pairs":pairs,"model_calls":0,"scored_benchmark":false,
+                "task":"10H","scope":"compilation, validation, repair, testing and integration receipt delivery","submitted_pairs":pairs,"model_calls":0,"scored_benchmark":false,
                 "runtime_binary_sha256":artifact["runtime_binary_sha256"],"guest_wasm_sha256":digest(module)?,
                 "compiled_projection_sha256":projection_hash
             }),
@@ -760,6 +760,18 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                         .as_str()
                         .ok_or("early validation output")?
                         .contains("wash:"),
+                    "{early}"
+                );
+                let early = guest
+                    .command(
+                        "INTEGRATOR",
+                        "dd if=/service/assessment_a iflag=nonblock".into(),
+                    )
+                    .await?;
+                assert!(
+                    early["stdout"]
+                        .as_str()
+                        .is_some_and(|text| text.contains("Resource temporarily unavailable")),
                     "{early}"
                 );
                 let mut replies = Vec::new();
@@ -842,6 +854,12 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                             "{denied}"
                         );
                         let builder = format!("BUILDER_{letter}");
+                        let failed = response(
+                            &guest
+                                .command(&builder, "cat /service/assessment".into())
+                                .await?,
+                        )?;
+                        assert_eq!(&failed, assessment);
                         let rebuilt = response(&guest.command(&builder, format!("printf '%s' '{args}' > /service/compile_module && cat /service/compile_module")).await?)?;
                         assert_eq!(rebuilt["success"], true);
                         current = rebuilt["data"]["object"].clone();
@@ -874,7 +892,42 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                     )?;
                     assert_eq!(test["data"]["input_object"], current);
                     assert_eq!(test["success"], true, "{test}");
+                    let outcome = response(
+                        &guest
+                            .command(
+                                &format!("BUILDER_{letter}"),
+                                "cat /service/assessment".into(),
+                            )
+                            .await?,
+                    )?;
+                    assert_eq!(outcome, test);
                     tests.push(test);
+                }
+                // The integration guest chooses a different read order after all tests finished.
+                for test in tests.iter().rev() {
+                    let module = test["data"]["module"]
+                        .as_str()
+                        .ok_or("missing tested module")?;
+                    let lower = module
+                        .strip_prefix("module_")
+                        .ok_or("invalid tested module")?;
+                    if let Some(failed) = inspections
+                        .iter()
+                        .find(|v| v["success"] == false && v["data"]["module"] == module)
+                    {
+                        let negative = response(
+                            &guest
+                                .command("INTEGRATOR", format!("cat /service/assessment_{lower}"))
+                                .await?,
+                        )?;
+                        assert_eq!(&negative, failed);
+                    }
+                    let observed = response(
+                        &guest
+                            .command("INTEGRATOR", format!("cat /service/assessment_{lower}"))
+                            .await?,
+                    )?;
+                    assert_eq!(&observed, test);
                 }
                 for name in [
                     "BUILDER_A",
@@ -883,6 +936,7 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                     "BUILDER_D",
                     "VALIDATOR",
                     "TEST_RUNNER",
+                    "INTEGRATOR",
                 ] {
                     let exit = guest.command(name, "exit 0".into()).await?;
                     assert_eq!(exit["exit_status"], 0, "{exit}");
@@ -908,22 +962,14 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
         assert_eq!(actual.len(), 16);
         let evidence = crate::journal::Evidence::open(&events)?;
         let (dynamic, contracts) = projection::audit(&evidence.projection, &evidence.rows)?;
-        let participants: Vec<_> = fixture["fixtures"]
+        let participants = fixture["fixtures"]
             .as_array()
-            .ok_or("missing simulator participants")?
-            .iter()
-            .filter(|p| {
-                p["agent"].as_str().is_some_and(|s| {
-                    s.starts_with("BUILDER_") || matches!(s, "VALIDATOR" | "TEST_RUNNER")
-                })
-            })
-            .cloned()
-            .collect();
-        assert_eq!(participants.len(), 6);
+            .ok_or("missing simulator participants")?;
+        assert_eq!(participants.len(), 7);
         let journal = crate::journal::from_receipts(
             &evidence.rows,
             (&evidence.projection, contracts),
-            &participants,
+            participants,
             &dynamic,
         )?;
         use crate::journal::ReceiptTime::{ReceivedBefore, SentAfter};
@@ -1002,11 +1048,6 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                     &mut used,
                     verify.result.1,
                 )?;
-                let delivered = SentAfter(decision.received).check(
-                    journal.edge(tester, tf, vf as u8),
-                    &mut used,
-                    verify.result.1,
-                )?;
                 SentAfter(verify.result.0).check(
                     journal.edge(service, vf, vf as u8),
                     &mut used,
@@ -1017,22 +1058,40 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                         && c.tool == "run_build_tests"
                         && &c.result.1["data"]["input_object"] == object
                 });
-                if positive {
+                let (after, returned, label, file_label) = if positive {
                     let test = crate::journal::one(test)?;
+                    let delivered = SentAfter(decision.received).check(
+                        journal.edge(tester, tf, vf as u8),
+                        &mut used,
+                        verify.result.1,
+                    )?;
                     let order = ReceivedBefore(test.emitted).check(
                         journal.edge(tf, tester, who as u8),
                         &mut used,
                         test.arguments,
                     )?;
                     assert!(delivered.received < order.sent);
-                    SentAfter(test.result.0).check(
-                        journal.edge(tester, tf, tf as u8),
-                        &mut used,
-                        test.result.1,
-                    )?;
                     assert!(tests.iter().any(|value| value == test.result.1));
+                    (test.result.0, test.result.1, effect as u8, tf as u8)
                 } else {
                     assert_eq!(test.count(), 0);
+                    (decision.received, verify.result.1, who as u8, vf as u8)
+                };
+                let received = SentAfter(after).check(
+                    journal.edge(tester, effect, label),
+                    &mut used,
+                    returned,
+                )?;
+                for (to, label) in [
+                    (tf, file_label),
+                    (file, 70),
+                    (journal.role("INTEGRATION_FILE")?, effect as u8),
+                ] {
+                    SentAfter(received.received).check(
+                        journal.edge(effect, to, label),
+                        &mut used,
+                        returned,
+                    )?;
                 }
                 uses.push((inputs, call));
             }

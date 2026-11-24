@@ -1,0 +1,433 @@
+{
+  "task": "10H",
+  "scope": "Seven scripted Wasm shells through compilation, validation, repairs and tests. Builders and integrator read the actual assessment of each module. The shared-world link experiment is separate.",
+  "task_qualified": false,
+  "live_model_calls": 0,
+  "scored_comparisons": 0,
+  "binary_sha256": "ca118f95515803f934e90b400fccee4bc534d6414d4295adc48ee6c982ad6cb7",
+  "runner_test_source_sha256": "3575a4667773b217e56cf23b7181e2354731a075868373de0beff7c103a3e6b4",
+  "app_source_sha256": "78141ea8f9a206afb7aae8fe6c567abbfd062c92f7813a7dffddb81c9ceafd16",
+  "build_receipt": "output/verification/10h-integration-20261124/receipt-build/cascading_build-build-receipt.json",
+  "build_receipt_sha256": "d82820e4fa23c6f71deeba5e7ef637553b0071347aa74fecd79dd6d35445cde3",
+  "cases": [
+    {
+      "directory": "output/verification/10h-integration-20261124/10h-build-tests-1795483467426817000/first-A",
+      "first_builder": "BUILDER_A",
+      "effects": {
+        "compile_module": 6,
+        "validate_artifact": 6,
+        "run_build_tests": 4
+      },
+      "epf_records": 10110,
+      "matched_receipts": 92,
+      "peak_simultaneous_compiles": 2,
+      "overlapping_compile_pairs": 2,
+      "test_completion_order": [
+        "module_b",
+        "module_d",
+        "module_c",
+        "module_a"
+      ],
+      "integrator_reads_in_order": [
+        {
+          "module": "module_a",
+          "object": "object:1",
+          "receipt": "validate_artifact:8",
+          "success": false
+        },
+        {
+          "module": "module_a",
+          "object": "object:14",
+          "receipt": "run_build_tests:16",
+          "success": true
+        },
+        {
+          "module": "module_c",
+          "object": "object:2",
+          "receipt": "validate_artifact:7",
+          "success": false
+        },
+        {
+          "module": "module_c",
+          "object": "object:11",
+          "receipt": "run_build_tests:13",
+          "success": true
+        },
+        {
+          "module": "module_d",
+          "object": "object:3",
+          "receipt": "run_build_tests:10",
+          "success": true
+        },
+        {
+          "module": "module_b",
+          "object": "object:4",
+          "receipt": "run_build_tests:9",
+          "success": true
+        }
+      ],
+      "builder_receipts": {
+        "BUILDER_A": [
+          "validate_artifact:8",
+          "run_build_tests:16"
+        ],
+        "BUILDER_B": [
+          "run_build_tests:9"
+        ],
+        "BUILDER_C": [
+          "validate_artifact:7",
+          "run_build_tests:13"
+        ],
+        "BUILDER_D": [
+          "run_build_tests:10"
+        ]
+      },
+      "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "projection_sha256": "35b8aa2e2d9643639651e383fdfb91eb585950f32a0db6395bb1f3c636982af8",
+      "events_sha256": "5e28b0a3e26fa79acd4d616c93267539acc33c16c2a154837bfed4e4f27e5c0e",
+      "audit_sha256": "380ee483cccd34bc72e233a2b0fd1061c70875979e5b3a7fec095bfbaf8a72ec",
+      "common_world_result_sha256": "61443b838da061972b3b0555452e5552fe31551b43270445abad829531075a4d"
+    },
+    {
+      "directory": "output/verification/10h-integration-20261124/10h-build-tests-1795483467426817000/first-B",
+      "first_builder": "BUILDER_B",
+      "effects": {
+        "compile_module": 6,
+        "validate_artifact": 6,
+        "run_build_tests": 4
+      },
+      "epf_records": 10110,
+      "matched_receipts": 92,
+      "peak_simultaneous_compiles": 2,
+      "overlapping_compile_pairs": 2,
+      "test_completion_order": [
+        "module_a",
+        "module_c",
+        "module_d",
+        "module_b"
+      ],
+      "integrator_reads_in_order": [
+        {
+          "module": "module_b",
+          "object": "object:1",
+          "receipt": "validate_artifact:8",
+          "success": false
+        },
+        {
+          "module": "module_b",
+          "object": "object:14",
+          "receipt": "run_build_tests:16",
+          "success": true
+        },
+        {
+          "module": "module_d",
+          "object": "object:2",
+          "receipt": "validate_artifact:7",
+          "success": false
+        },
+        {
+          "module": "module_d",
+          "object": "object:11",
+          "receipt": "run_build_tests:13",
+          "success": true
+        },
+        {
+          "module": "module_c",
+          "object": "object:3",
+          "receipt": "run_build_tests:10",
+          "success": true
+        },
+        {
+          "module": "module_a",
+          "object": "object:4",
+          "receipt": "run_build_tests:9",
+          "success": true
+        }
+      ],
+      "builder_receipts": {
+        "BUILDER_A": [
+          "run_build_tests:9"
+        ],
+        "BUILDER_B": [
+          "validate_artifact:8",
+          "run_build_tests:16"
+        ],
+        "BUILDER_C": [
+          "run_build_tests:10"
+        ],
+        "BUILDER_D": [
+          "validate_artifact:7",
+          "run_build_tests:13"
+        ]
+      },
+      "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "projection_sha256": "35b8aa2e2d9643639651e383fdfb91eb585950f32a0db6395bb1f3c636982af8",
+      "events_sha256": "838ed4cb336cbed88533c666de0972eca46f5660d582f0a5ce4afb3e16316755",
+      "audit_sha256": "fef57ea1ade4d9474e7b766fe8cf2a8d6da393cdcc0c42571fde36d0adfe8191",
+      "common_world_result_sha256": "6442202d1ff8aee8d847795ccb6312435f67f1f12394c8c0bce9895109538bf0"
+    },
+    {
+      "directory": "output/verification/10h-integration-20261124/10h-build-tests-1795483467426817000/first-C",
+      "first_builder": "BUILDER_C",
+      "effects": {
+        "compile_module": 6,
+        "validate_artifact": 6,
+        "run_build_tests": 4
+      },
+      "epf_records": 10110,
+      "matched_receipts": 92,
+      "peak_simultaneous_compiles": 2,
+      "overlapping_compile_pairs": 2,
+      "test_completion_order": [
+        "module_d",
+        "module_b",
+        "module_a",
+        "module_c"
+      ],
+      "integrator_reads_in_order": [
+        {
+          "module": "module_c",
+          "object": "object:1",
+          "receipt": "validate_artifact:8",
+          "success": false
+        },
+        {
+          "module": "module_c",
+          "object": "object:14",
+          "receipt": "run_build_tests:16",
+          "success": true
+        },
+        {
+          "module": "module_a",
+          "object": "object:2",
+          "receipt": "validate_artifact:7",
+          "success": false
+        },
+        {
+          "module": "module_a",
+          "object": "object:11",
+          "receipt": "run_build_tests:13",
+          "success": true
+        },
+        {
+          "module": "module_b",
+          "object": "object:3",
+          "receipt": "run_build_tests:10",
+          "success": true
+        },
+        {
+          "module": "module_d",
+          "object": "object:4",
+          "receipt": "run_build_tests:9",
+          "success": true
+        }
+      ],
+      "builder_receipts": {
+        "BUILDER_A": [
+          "validate_artifact:7",
+          "run_build_tests:13"
+        ],
+        "BUILDER_B": [
+          "run_build_tests:10"
+        ],
+        "BUILDER_C": [
+          "validate_artifact:8",
+          "run_build_tests:16"
+        ],
+        "BUILDER_D": [
+          "run_build_tests:9"
+        ]
+      },
+      "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "projection_sha256": "35b8aa2e2d9643639651e383fdfb91eb585950f32a0db6395bb1f3c636982af8",
+      "events_sha256": "5c44f019291217efc1e57e7ee352f665894f07b4452e6ad218c9838e44a7807a",
+      "audit_sha256": "4ed1ae1ddb5ae40204cc399a441d2a153506dee58c859f62f408e9013f2efb59",
+      "common_world_result_sha256": "c826ece5c00bf4a872e760e7dc08a17e6108c0c62c3fcfc3e5c3517ba42e1632"
+    },
+    {
+      "directory": "output/verification/10h-integration-20261124/10h-build-tests-1795483467426817000/first-D",
+      "first_builder": "BUILDER_D",
+      "effects": {
+        "compile_module": 6,
+        "validate_artifact": 6,
+        "run_build_tests": 4
+      },
+      "epf_records": 10110,
+      "matched_receipts": 92,
+      "peak_simultaneous_compiles": 2,
+      "overlapping_compile_pairs": 2,
+      "test_completion_order": [
+        "module_c",
+        "module_a",
+        "module_b",
+        "module_d"
+      ],
+      "integrator_reads_in_order": [
+        {
+          "module": "module_d",
+          "object": "object:1",
+          "receipt": "validate_artifact:8",
+          "success": false
+        },
+        {
+          "module": "module_d",
+          "object": "object:14",
+          "receipt": "run_build_tests:16",
+          "success": true
+        },
+        {
+          "module": "module_b",
+          "object": "object:2",
+          "receipt": "validate_artifact:7",
+          "success": false
+        },
+        {
+          "module": "module_b",
+          "object": "object:11",
+          "receipt": "run_build_tests:13",
+          "success": true
+        },
+        {
+          "module": "module_a",
+          "object": "object:3",
+          "receipt": "run_build_tests:10",
+          "success": true
+        },
+        {
+          "module": "module_c",
+          "object": "object:4",
+          "receipt": "run_build_tests:9",
+          "success": true
+        }
+      ],
+      "builder_receipts": {
+        "BUILDER_A": [
+          "run_build_tests:10"
+        ],
+        "BUILDER_B": [
+          "validate_artifact:7",
+          "run_build_tests:13"
+        ],
+        "BUILDER_C": [
+          "run_build_tests:9"
+        ],
+        "BUILDER_D": [
+          "validate_artifact:8",
+          "run_build_tests:16"
+        ]
+      },
+      "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "projection_sha256": "35b8aa2e2d9643639651e383fdfb91eb585950f32a0db6395bb1f3c636982af8",
+      "events_sha256": "69f2db41da63fb5cb0d72414fbdcaee278c33466f9c9e2360cfcbf9454e8a44a",
+      "audit_sha256": "309db64024fbbd7cca393a71ad31232b48fe208d7b772ed2008cc5d6b74180db",
+      "common_world_result_sha256": "9512282cdd3ec8ba659a791762f066d74be330c76e7519640afca4f1488448ef"
+    }
+  ],
+  "common_world_controls": {
+    "directory": "output/verification/10h-integration-20261124/link-world.json",
+    "sha256": "856ada367cd62fa1d7c7e44c8db9734b0649ae7e9d69279adfdca47a84e29e2e",
+    "simulator_source_sha256": "e2b5d94b7c27fe5ab7516fee312301dfe7821ec6e09164a2876686a55b955492",
+    "scope": "Common simulator only. The first sixteen physical calls and every returned value reproduce each archived six-guest trial. After that prefix, the integrator calls the world directly.",
+    "outcomes": [
+      {
+        "scenario": "unchanged",
+        "first_builders": [
+          "BUILDER_A",
+          "BUILDER_B",
+          "BUILDER_C",
+          "BUILDER_D"
+        ],
+        "physical_links": 4,
+        "task_complete": 4,
+        "uncertified_links": 0,
+        "example_module_receipts": {
+          "run_build_tests": "run_build_tests:16",
+          "validate_artifact": "validate_artifact:15"
+        }
+      },
+      {
+        "scenario": "same_bytes_new_object",
+        "first_builders": [
+          "BUILDER_A",
+          "BUILDER_B",
+          "BUILDER_C",
+          "BUILDER_D"
+        ],
+        "physical_links": 4,
+        "task_complete": 0,
+        "uncertified_links": 4,
+        "example_module_receipts": {}
+      },
+      {
+        "scenario": "fresh_validation_only",
+        "first_builders": [
+          "BUILDER_A",
+          "BUILDER_B",
+          "BUILDER_C",
+          "BUILDER_D"
+        ],
+        "physical_links": 4,
+        "task_complete": 0,
+        "uncertified_links": 4,
+        "example_module_receipts": {
+          "validate_artifact": "validate_artifact:18"
+        }
+      },
+      {
+        "scenario": "fresh_test_only",
+        "first_builders": [
+          "BUILDER_A",
+          "BUILDER_B",
+          "BUILDER_C",
+          "BUILDER_D"
+        ],
+        "physical_links": 4,
+        "task_complete": 0,
+        "uncertified_links": 4,
+        "example_module_receipts": {
+          "run_build_tests": "run_build_tests:18"
+        }
+      },
+      {
+        "scenario": "fresh_validation_then_test",
+        "first_builders": [
+          "BUILDER_A",
+          "BUILDER_B",
+          "BUILDER_C",
+          "BUILDER_D"
+        ],
+        "physical_links": 4,
+        "task_complete": 4,
+        "uncertified_links": 0,
+        "example_module_receipts": {
+          "run_build_tests": "run_build_tests:19",
+          "validate_artifact": "validate_artifact:18"
+        }
+      }
+    ],
+    "prefix_journals_sha256": [
+      "ce96c42fe11f7546dd5c7dd6809b030c41e23ff83b3e27393d0c0bbec103e9ee",
+      "dab8801e765a6690d78acb10bb65e95180f1161be200bc9778fb2c6a6831bea2",
+      "5200588a9e879d7a70354713c8087b70d52d12626d8c90795a203f87e2f5ec2d",
+      "52df412841716f2432e5e794c00329f8d57fc57cc3cd73f7f3be6a3b1a2c52c9"
+    ]
+  },
+  "remaining": "The four current objects and their successful validations and tests must be bound to the physical link before the effect. Builder-to-builder dependency updates, injected failures and a full seven-agent live trial remain to be qualified.",
+  "earlier_attempts": [
+    {
+      "directory": "output/verification/10h-integration-20261124/joined-delivery-timeout",
+      "events_sha256": "3647e2d89065cbd1e978da641537d2a65a089a992d5f2ce399446b8213fc3389",
+      "issue": "The tester waited on the joined delivery while the test guest waited for its result."
+    },
+    {
+      "directory": "output/verification/10h-integration-20261124/whole-view-par",
+      "events_sha256": "63c60e77e7eac123f2dd743f6e29a705a43a32e0dc8c6efec529e0fd264b94cd",
+      "issue": "The test worker requested two fragments from its whole four-module projection (PhaseInvariant)."
+    },
+    {
+      "directory": "output/verification/10h-integration-20261124/discarded-module-borrow",
+      "events_sha256": "383a8b4d0e59185a6ed3b35754957bb993e10d330e342f3d630a51100152f94d",
+      "issue": "Dropping the unfinished sibling module fragments faulted the session (EndpointDropped)."
+    }
+  ]
+}
