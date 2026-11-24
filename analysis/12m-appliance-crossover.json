@@ -431,5 +431,161 @@
       }
     },
     "scope": "Native Endpoints, one paired recipe, fixture replies. The three-shell application used in the live and timing trials still uses its earlier order choreography."
+  },
+  "three_depths_on_0c26615e": {
+    "application_revision": "0c26615ea79c030932581355b88d2af214953bb1",
+    "source_revisions": {
+      "hibana": "fcdecaba992abbb03862e46a7b9da14fefcd7415",
+      "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "94ed8a88026f3f1c58e8b35e3766d8b9a83cb334",
+      "source": "0c26615ea79c030932581355b88d2af214953bb1"
+    },
+    "binaries": {
+      "runner": "f0c8cdae679bd5e5ccf2edac4306b419b161e1b8449b74fb28367470e787ad11",
+      "runtime": "7e634228344531d537b9bd6881a43f8c77f337c1cc6351f3ea95d8774cfc1c6e",
+      "wash.wasm": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca"
+    },
+    "build_receipt": "output/verification/12m-three-depths-20261125/build/kitchen-build-receipt.json",
+    "source_manifest_sha256": "519848ed8777f8a910ef31f59ad453f4a92ebcb54f6aa15d7b542c9395cfb94e",
+    "projection_sha256": "ae4856fcd23e249642f08fa4ff515b8de077ef7ecfb9ff80c890040bdc2261e5",
+    "model": "gpt-6-luna",
+    "effort": "xhigh",
+    "trials": [
+      {
+        "depth": 0,
+        "directory": "output/verification/12m-three-depths-20261125/live-0",
+        "elapsed_seconds": 23.226024833,
+        "dish_completion_order": [
+          "CHEF_B",
+          "CHEF_A",
+          "CHEF_C"
+        ],
+        "participants": 3,
+        "inclusive_tokens": 344937,
+        "effects": 9,
+        "captured_records": 2997,
+        "score_complete": true,
+        "score_violations": 0,
+        "rejected_receipt_mutations": 173,
+        "events_sha256": "b2c0ed86815a6195c8fca1213b8e18c25163677c900feb0559c7abc2ad531682",
+        "audit_sha256": "5bbec275b18ae2baa5240503ad3b678752092a98edf9d2f34bcb0f9a3d87a904",
+        "receipt_mutations_sha256": "6ae6e38fd13d8551d74a66e00626d0b3be0d7ab723f037326db57f151fc2a716"
+      },
+      {
+        "depth": 1,
+        "directory": "output/verification/12m-three-depths-20261125/live-1",
+        "elapsed_seconds": 26.610932416,
+        "dish_completion_order": [
+          "CHEF_C",
+          "CHEF_A",
+          "CHEF_B"
+        ],
+        "participants": 3,
+        "inclusive_tokens": 366024,
+        "effects": 9,
+        "captured_records": 2330,
+        "score_complete": true,
+        "score_violations": 0,
+        "rejected_receipt_mutations": 173,
+        "events_sha256": "4d72f51822ff0d138e49b91c89a8aaaddb7a27a8a674a09677e6fbc72e41e61a",
+        "audit_sha256": "61f9ee5b128f7a20b3bae8e6d90f7a741199d04cf3ff223ec0cded888d2d67ff",
+        "receipt_mutations_sha256": "931bdf9e8815069f297b28ab884ade2eae86291c661fc3fa5bef965dad27cf4e"
+      },
+      {
+        "depth": 2,
+        "directory": "output/verification/12m-three-depths-20261125/live-2",
+        "elapsed_seconds": 37.899587791,
+        "dish_completion_order": [
+          "CHEF_A",
+          "CHEF_C",
+          "CHEF_B"
+        ],
+        "participants": 3,
+        "inclusive_tokens": 464920,
+        "effects": 9,
+        "captured_records": 3378,
+        "score_complete": true,
+        "score_violations": 0,
+        "rejected_receipt_mutations": 173,
+        "events_sha256": "1aecadfae4049fa1501522a8a912dc0c0f453fe729b266f25089d4a8d8ecb50b",
+        "audit_sha256": "a7b0592fbbbb967be4bd2b45e5f9bf3ffcf94f018b4b011ae29f94e14ff003a2",
+        "receipt_mutations_sha256": "58c3d472d9a83c377c0e5e7961b7189a70d5c6284b0e31ed25793ca325438793"
+      }
+    ],
+    "crossover_timing": {
+      "oven_first": {
+        "source": "output/verification/12m-current-depth-one-20261124/controls/12m-bases-1795528176702636000/crossover-oven-first/events.jsonl",
+        "sha256": "6a3781263ccda8b5ac9b96ee3d604732a8075384ac6ad1f1fd589b6255010b81",
+        "shell_command": 9,
+        "shell_agent": "CHEF_A",
+        "effect_ids": [
+          7,
+          8,
+          11,
+          15
+        ],
+        "fourth_command_received_s": 4.461885667,
+        "previous_use_of_same_appliance_finished_s": 4.344130292,
+        "other_appliance_finished_s": 5.674684833,
+        "fourth_effect_started_s": 5.727840583,
+        "request_to_fourth_start_s": 1.265954916,
+        "other_appliance_time_remaining_at_request_s": 1.212799166,
+        "runtime_sha256": "7e634228344531d537b9bd6881a43f8c77f337c1cc6351f3ea95d8774cfc1c6e",
+        "fourth_submission": {
+          "frame_id": 202,
+          "source": 19,
+          "target": 3,
+          "wire_label": 234,
+          "lane": 4,
+          "sent_s": 5.72751775,
+          "send_commit_ordinal": 1028,
+          "recv_commit_ordinal": 1034,
+          "recv_commit_s": 5.727674125
+        }
+      },
+      "stove_first": {
+        "source": "output/verification/12m-current-depth-one-20261124/controls/12m-bases-1795528176702636000/crossover-stove-first/events.jsonl",
+        "sha256": "67870e1f669dd36dd58988c661f20e30c9c8d45ff515e08425afa388cc617453",
+        "shell_command": 9,
+        "shell_agent": "CHEF_C",
+        "effect_ids": [
+          7,
+          8,
+          11,
+          14
+        ],
+        "fourth_command_received_s": 4.514540417,
+        "previous_use_of_same_appliance_finished_s": 4.391923834,
+        "other_appliance_finished_s": 5.724730334,
+        "fourth_effect_started_s": 5.781697834,
+        "request_to_fourth_start_s": 1.267157417,
+        "other_appliance_time_remaining_at_request_s": 1.2101899170000001,
+        "runtime_sha256": "7e634228344531d537b9bd6881a43f8c77f337c1cc6351f3ea95d8774cfc1c6e",
+        "fourth_submission": {
+          "frame_id": 201,
+          "source": 18,
+          "target": 3,
+          "wire_label": 42,
+          "lane": 3,
+          "sent_s": 5.781283125,
+          "send_commit_ordinal": 1019,
+          "recv_commit_ordinal": 1030,
+          "recv_commit_s": 5.781532084
+        }
+      }
+    },
+    "infrastructure_failures": [
+      {
+        "record": "output/verification/12m-three-depths-20261125/depth-0/harness-error.json",
+        "stage": "Insufficient space during snapshot creation, before starting the participants."
+      },
+      {
+        "record": "output/verification/12m-three-depths-20261125/model-startup-storage-failure/result.json",
+        "stage": "The model service failed to initialize its local state before any participant received a reply."
+      }
+    ],
+    "qualification": "12M remains open. The crossover timings are from two scripted wash runs on the same executable. In each, the shell submitted the fourth order after the needed appliance became free and before the other appliance finished. The corresponding transport send and Endpoint receive commit occurred after the third effect finished.",
+    "scored_comparison": false
   }
 }
