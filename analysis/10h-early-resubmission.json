@@ -1949,5 +1949,56 @@
       "task_qualified": false,
       "scored_comparison": false
     }
+  },
+  "optional_link_result_observation": {
+    "trial_source_commit": "bb521ce374ba567c0c2e36425ab6bac474de92a0",
+    "core_commit": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "retained_working_source": "3ce7ba3f255c4c1e391bf91b66d307c483bf51f7",
+    "runtime_sha256": "cdc849bbbd69676c5afe40a182f7df2899dafd42f977b7ed55e3b3cdc5ee39af",
+    "evidence_root": "output/verification/10h-link-result-20261125",
+    "opened_by_both_roles": {
+      "directory": "control/first-B",
+      "model_calls": 0,
+      "score_complete": true,
+      "effects": 20,
+      "request_result_receipts": 166,
+      "epf_records": 19566,
+      "violations": 0,
+      "events_sha256": "88cc074f2ebcff02e4587a6709bb0b8c91131d4d99afcfd00c31dad82e5c8fc7",
+      "audit_sha256": "8d7107f6d6b525e0a7a1310bb8f86953012f16893b2a212e68a9efec6c932800",
+      "observation": "Both real wash shells read empty bytes before a link decision, rejected writes, then read the same refusal for B and the same successful physical reply as the integrator."
+    },
+    "unopened_after_success": {
+      "directory": "unopened-control/first-D",
+      "model_calls": 0,
+      "score_complete": true,
+      "effects": 20,
+      "violations": 0,
+      "status_reads": 0,
+      "protocol_error": "EndpointError { operation: \"offer\", kind: SessionFault(EndpointDropped) }",
+      "events_sha256": "247f94da0f5276caa6696d4ed9f887aec9f29ef0a896b09267ec3fbf3611a254",
+      "previously_passing_case": "output/verification/10h-independent-review-20261125/four-submission-orders/first-D"
+    },
+    "live_depth_zero": {
+      "directory": "live",
+      "participants": 7,
+      "model": "gpt-6-luna",
+      "reasoning_effort": "xhigh",
+      "elapsed_seconds": 79.066335,
+      "effects": 4,
+      "validation_calls": 0,
+      "successful_links": 0,
+      "status_reads": 0,
+      "score_complete": false,
+      "protocol_error": "EndpointError { operation: \"send\", kind: SessionFault(EndpointDropped) }",
+      "audit_passed": false,
+      "events_sha256": "71ab669b64e0aa78b04e66d46ddfc18c0d93e91e4c8a73738aef8fb5c4911294",
+      "result_sha256": "fb40a1bd2d9de88134382cb6740235d886d8b9d18903f7e539c2b37b43af39fa",
+      "source_manifest_sha256": "3fd1663f841eeb3ed59af5d2ec79980118819a6e2f5f49ccfe21c842763bbca8",
+      "commands": "The validator wrote its assigned arguments for A twice without receiving the candidate, saw Permission denied, and chose exit 0. No status file read occurred."
+    },
+    "decision": "Withdrawn. The actual reply was observable, but a previously passing legal schedule faulted on exit when the shell never opened the added file. The independent script isolates this failure from model choice or a timeout. The trace alone does not establish which Endpoint triggered the live fault.",
+    "task_qualified": false,
+    "scored_benchmark": false
   }
 }
