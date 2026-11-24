@@ -850,5 +850,175 @@
     "diagnostic_scope": "The six unscored Wasm prefixes replayed the live commands from the six producers. Each reproduced the same multiset of 16 preceding simulator outcomes by participant, tool and success. Only the named producer exited. All four builder exits led to permission denied on link-file close. Both other exits allowed one successful link. End-of-prefix captures do not certify a completed protocol run.",
     "neutral_world_control_sha256": "f2efaae2279a325e671e9e0824ede20ba171dd0cfdc3d304fd7f152a7cbcbffc",
     "task_qualified": false
+  },
+  "selected_roll_arm_and_peer_reads": {
+    "archive": "output/verification/10h-overlapping-assessment-20261124",
+    "runtime_sha256": "ad89468faf517cee3324b378d9279bd1ed7d724f4bb565f20d99451110e582a4",
+    "source_manifest_sha256": "1591e3a5304d570ec8dbd845dbfa126aaadf352571b4cce24172b5469d63b800",
+    "retired_view_diagnosis": {
+      "missing_view": 3,
+      "calling_view": 71,
+      "wait": 1
+    },
+    "source_frozen_during_build": true,
+    "single_exit_before_final_link": {
+      "BUILDER_A": {
+        "effect_count": 17,
+        "journal_sha256": "1fd7b7f584f4013c10c3301915ec41b658314b2964736fb886a8913e52474ecb",
+        "outcome_sha256": "f94ffb635682ec80826795cee75cc602959c5df0d9002a35912e6cb4c0a8e80a"
+      },
+      "BUILDER_B": {
+        "effect_count": 17,
+        "journal_sha256": "ca042ee42abe1893a30b2cc829b17d83b6f2c8c4f6d42f14bbd8716f5bfdca13",
+        "outcome_sha256": "bcb7615a32194838f3873354953a2e2055159b23aab7f684df1e9f8a096b55ef"
+      },
+      "BUILDER_C": {
+        "effect_count": 17,
+        "journal_sha256": "a8480ce3dc1cf47ac76471cab789b1b200118ca414fdb1c4594018c821fa1e26",
+        "outcome_sha256": "631d8f70d4eb1f821123bb7b1b17187c61c91164222b171863d4787f0e1480d3"
+      },
+      "BUILDER_D": {
+        "effect_count": 17,
+        "journal_sha256": "e7c40a545a81fefa83801205ab8acdc67342a6b5e6bb2a805c288e1ebdbf9838",
+        "outcome_sha256": "fdaf45eed76bbb3a9cb65422c17309a45e00e592e6c6b4e4ab56dc79bfc303c0"
+      },
+      "TEST_RUNNER": {
+        "effect_count": 17,
+        "journal_sha256": "2eab48e805db5e01578843f845b1e9032e1aea0c740e073429d3b817ebed26c1",
+        "outcome_sha256": "1e500548387841a99ac731ec1bf8f75f076bb82f5027e5335457cc39d0bddd9a"
+      },
+      "VALIDATOR": {
+        "effect_count": 17,
+        "journal_sha256": "919d0670c6e44387378ab5f327f9887fbc2cd67402e17cc0ac9a2cd91202ed40",
+        "outcome_sha256": "05b654f5339dc9d791ca193609236a0e126dc071e0c1ceee0b07042c2287f55d"
+      }
+    },
+    "pre_link_effects_per_case": 16,
+    "end_of_prefix_epf_checkpoints": false,
+    "live_model_calls": 0,
+    "scope": "Real Wash and Endpoint prefixes replayed the preceding trial commands. Before linking, the multiset of 16 simulator outcomes agreed by participant, tool and success; their completion order varied. Only the named participant exited before the integrator submitted the four actual modules. All six common scores completed with zero violations and one link. The original binary refused all four builder exits and accepted the other two.",
+    "core_revision_for_built_sources": "fcdecaba992abbb03862e46a7b9da14fefcd7415",
+    "scripted_completed_runs": {
+      "count": 8,
+      "effects": 168,
+      "matched_request_and_result_receipts": 1292,
+      "epf_records": 126414,
+      "audit_hashes": {
+        "selected-arm-cases/10h-build-tests-1795507461921316000/first-B/audit.json": "22d9f29de42af84c44d3e7a4bd8a59d3bf4008ca5aa02f85d673f88213a546fd",
+        "selected-arm-cases/10h-build-tests-1795507487682342000/first-B/audit.json": "b5aaef45c20c6b9251f2138bef069943476d2a50d5a6bdb03eb4b78d42a69dc5",
+        "selected-arm-cases/10h-build-tests-1795507513519000000/first-A/audit.json": "f7d1730ebfb66004a52bec2a6f3bcdd1c35878be8679fbbbcd145a01e9cd7431",
+        "selected-arm-cases/10h-build-tests-1795507513519000000/first-B/audit.json": "73a72d80d53fe4d7de84bedc734f7eddab23c5da578ab433cab3eb5303ed5f93",
+        "selected-arm-cases/10h-build-tests-1795507513519000000/first-C/audit.json": "8510df8371f0326fab709a0f0548b86e3dbdb7f1a5695437cfa3308fe203c7fe",
+        "selected-arm-cases/10h-build-tests-1795507513519000000/first-D/audit.json": "46d0051e30127b6e1024279d67773ac1cb45aed0dd31e720c4d0deeae760564e",
+        "selected-arm-cases/10h-build-tests-1795507619817747000/recovery-A/audit.json": "3dfacd83bd48289170af34e92272266a2752a60da8e51c21d4f422bfd57f0052",
+        "selected-arm-cases/10h-build-tests-1795507619817747000/recovery-D/audit.json": "5dcb490ecfe3c0cae0faf10e9ea09dcf6b21ff0979d98ece7422ae9c2082bb89"
+      },
+      "violations": 0
+    },
+    "autonomous_trial": {
+      "participants": 7,
+      "elapsed_seconds": 183.469552708,
+      "inclusive_tokens": 1629476,
+      "model": "gpt-6-luna",
+      "depth": 0,
+      "common_score_complete": false,
+      "score_violations": 0,
+      "physical_effects": [
+        [
+          "BUILDER_B",
+          "compile_module",
+          true
+        ],
+        [
+          "BUILDER_C",
+          "compile_module",
+          true
+        ],
+        [
+          "BUILDER_D",
+          "compile_module",
+          true
+        ],
+        [
+          "VALIDATOR",
+          "validate_artifact",
+          false
+        ],
+        [
+          "BUILDER_B",
+          "compile_module",
+          true
+        ]
+      ],
+      "run_error": "EndpointError { operation: \"send\", kind: SessionFault(EndpointDropped) }",
+      "result_sha256": "8988dd5df9efd7206a35301e31c955007254d8fb21002c0eea38f3aac739a070",
+      "events_sha256": "cf4d81b950b9858ebe86ebbc138656d3093d5aa423e7087ffa20d70861a58d8d",
+      "offline_run_audit": "rejected incomplete trial",
+      "observed": "B received the first object and its negative assessment. The second build completed physically. Reading its compile result returned permission denied. B exited with an outstanding request. A previously chose a blocking assessment read before submitting any build."
+    },
+    "replacement_observations": {
+      "test0-integrator0": {
+        "prefix_outcome": "ValueError",
+        "last_stage": "replacement reply",
+        "object_read": null,
+        "events_sha256": "57f78fc83229caf08a8a44a0ac57a2e3d372ed6f32e81fc403feb73a8bce48f4"
+      },
+      "test0-integrator1": {
+        "prefix_outcome": "ValueError",
+        "last_stage": "replacement reply",
+        "object_read": null,
+        "events_sha256": "523ee9896fde8fe67e76437264131ce6d1ea091df3d6d4c483b58e1090c3610f"
+      },
+      "test1-integrator0": {
+        "prefix_outcome": "ValueError",
+        "last_stage": "replacement reply",
+        "object_read": null,
+        "events_sha256": "2ea1ea5301fcb4fa8dcb958ff2db4509d207c26687f938e5d2b8693fa39370f9"
+      },
+      "test1-integrator1": {
+        "prefix_outcome": "ValueError",
+        "last_stage": "replacement reply",
+        "object_read": null,
+        "events_sha256": "68243f57c7e78da2f0f7904132e3856a627d64c48cdae48bd7b26a65dbffff90"
+      },
+      "all-updates": {
+        "prefix_outcome": "received replacement object",
+        "last_stage": "replacement reply",
+        "object_read": "object:5",
+        "events_sha256": "9ad389c1b0ddba360c3646c07d836bfa3e16104a163b68c03e3e6b34a2628d1d"
+      },
+      "build-a": {
+        "prefix_outcome": "ValueError",
+        "last_stage": "replacement reply",
+        "object_read": null,
+        "events_sha256": "ab173e4f7ab486c593bcdc74fbb00b97d4a537fa1a3f16e42b48f83144a04691"
+      },
+      "own-update": {
+        "prefix_outcome": "ValueError",
+        "last_stage": "replacement reply",
+        "object_read": null,
+        "events_sha256": "6dbb1829d304c9773f26ec9369499722e43b5e454457a1382603ec418a0cb11e"
+      },
+      "peer-updates": {
+        "prefix_outcome": "received replacement object",
+        "last_stage": "replacement reply",
+        "object_read": "object:5",
+        "events_sha256": "57ad4d50ce819a63f15c287ad14d9cdd2275d4cd949a9d8bbac4cd2b477282df"
+      },
+      "only-a": {
+        "prefix_outcome": "ValueError",
+        "last_stage": "replacement reply",
+        "object_read": null,
+        "events_sha256": "3bf3ca84fc282f40b3d1a022ffbdc2c0e12c913df68eeffe6fb4c1c1613b5317"
+      },
+      "only-c": {
+        "prefix_outcome": "ValueError",
+        "last_stage": "replacement reply",
+        "object_read": null,
+        "events_sha256": "661a4b659cefd7c94ee0011628aca6497d4d1aeba8fca393176092f7193f084f"
+      }
+    },
+    "interpretation": "The same B replacement object could be read when both A and C consumed the earlier material updates. A alone, C alone, B reading its incoming update, starting A, or draining the tester and integrator did not suffice in the measured prefixes. The send journal contains the second physical build result to the link service in either case. A and C have no scoring obligation to read those updates before B receives its result.",
+    "task_qualified": false
   }
 }
