@@ -5,6 +5,218 @@
   "scripted_cases_model_calls": 0,
   "scored_comparisons": 0,
   "task_qualified": false,
+  "native_single_and_paired_orders": {
+    "implementation": "Native reduced 12M global with one oven-only recipe, one stove-only recipe, one paired recipe, and unit payloads. All 24 scenarios used identical compiled protocol records. Three guests, material data, effects and scoring are outside this fixture.",
+    "app_git_base": "849d79f47b13dac22211bc832399058cb80f9b7f",
+    "runtime_inputs": {
+      "rustc": "1.100.0 (0ef1bc386 2026-11-09)",
+      "hibana_rlib_sha256": "dbdab7a52590a26ca821116ab46d1f6c31a0058b1545c6c6fdd7e848fe454d5b",
+      "compiled_protocol_sha256": "98bdf7fd0b3d8b8d757874b741ce30e1dcdedc6ef0b9194d6f2a347599176702",
+      "positive_driver_sha256": "1b2102039f86455fb0ad0b29934ceb10394112187babee6bd612f66f3280a2dd",
+      "premature_grant_driver_sha256": "779f339ff6a60006159408b4ead3768a51ad1d501ad3971c0f71cd25500f3ca2"
+    },
+    "record_directory": "output/verification/12m-demand-before-grants-20261125",
+    "closed_positive_cases": 22,
+    "premature_grants_rejected_before_send_commit": 2,
+    "epf_checked_cases": 24,
+    "epf_checked_observations": 2682,
+    "epf_checked_transport_acceptances": 588,
+    "qualification": "12M remains open. The full application must preserve these orders with all six recipes, the Wasm files and real effects, including the existing regression that submits a paired order during a single-device order. No live-model trial or scored comparison was added.",
+    "cases": [
+      {
+        "case": "both/0",
+        "schedule": "empty",
+        "checkpoint": 36,
+        "capture_sha256": "489da6e2122651115b84a00c2534aead57f628e124742f817a336051ded8dec7",
+        "acceptances": 6,
+        "epf_sha256": "116c5a2c6157540717b9e2dd1f94a120de262d46d095d6916165c531b9f57d72"
+      },
+      {
+        "case": "both/1",
+        "schedule": "paired only",
+        "checkpoint": 64,
+        "capture_sha256": "647ef1f45ecdd7e1083c251c5b00339fd5af532315976fc0e72e7788bb1b59d1",
+        "acceptances": 13,
+        "epf_sha256": "2fdcc37d7d4672e8aef4f3fc9a1db9b4de057d0f9003b112403177e5a65fd47c"
+      },
+      {
+        "case": "both/2",
+        "schedule": "oven only",
+        "checkpoint": 56,
+        "capture_sha256": "95e9cd5c89c950ef36ef77a1ac10bb14e693653955f67efc48493d69fd9b7b91",
+        "acceptances": 11,
+        "epf_sha256": "682e081abcfb7a7a4fd55429080b8a670baf60d80c6b6c3f9e442c51fe163eed"
+      },
+      {
+        "case": "both/3",
+        "schedule": "stove only",
+        "checkpoint": 56,
+        "capture_sha256": "1626ea20b4524973156d034d1bc7b2d77c3d3c4dc9d36190a3a1db4fdaa933b7",
+        "acceptances": 11,
+        "epf_sha256": "6f7ba24561fda577e6664524cd6877a6fd3cc2ef72bc609994f70809cf91846a"
+      },
+      {
+        "case": "both/4",
+        "schedule": "oven twice then paired",
+        "checkpoint": 106,
+        "capture_sha256": "11dbb5981d3709d8cff0d8e74d3b74db20c2add1bbf814f4348ec6f544b49249",
+        "acceptances": 23,
+        "epf_sha256": "8a86721daf5f1d28d86097358ad3e74667ee11a709747a60a1974dfa25e6a8bc"
+      },
+      {
+        "case": "both/5",
+        "schedule": "stove twice then paired",
+        "checkpoint": 106,
+        "capture_sha256": "c2fd81407f5639872edf157a634e165fc546adb6e594fbf7982636beef54b0d0",
+        "acceptances": 23,
+        "epf_sha256": "4c78b2946580303dbec00258b156a4ba00c3d4031fac25d6e114f3eb967e7831"
+      },
+      {
+        "case": "both/6",
+        "schedule": "oven then stove, then paired",
+        "checkpoint": 106,
+        "capture_sha256": "c5ff324c7e89ab75a2166ed2e0ea25913f6faf7295813f3e7d40ee3f0d68257a",
+        "acceptances": 23,
+        "epf_sha256": "f46badee26d718c101abc491beaf7be8653b580f4ee8acf2a194125a458d0585"
+      },
+      {
+        "case": "both/7",
+        "schedule": "stove then oven, then paired",
+        "checkpoint": 106,
+        "capture_sha256": "03f6161c31ae0580148625f4c1542160719ebf11e935aee9040323814d2b4d81",
+        "acceptances": 23,
+        "epf_sha256": "2a03c6779ca99911ba5a85f0ac266be2aa3b992267ba7a33b21633b8d3e14871"
+      },
+      {
+        "case": "both/8",
+        "schedule": "four alternating, oven first, then paired",
+        "checkpoint": 146,
+        "capture_sha256": "3b8d9c0509cdc5a5bdb94b503bfafd70b47790cf26060abdeb34093bcf9616c7",
+        "acceptances": 33,
+        "epf_sha256": "d696599e1caddc9b2466dd046faf62b484e18d2387a60adbae5edbf28363870d"
+      },
+      {
+        "case": "both/9",
+        "schedule": "four alternating, stove first, then paired",
+        "checkpoint": 146,
+        "capture_sha256": "74618a0deeb3648f1b5b0924209ff4549f6358b0ec6c9cacdd792bc3c1e7d7b5",
+        "acceptances": 33,
+        "epf_sha256": "a1706c0e953677f2f4afabd7e2e202db335c49cefcc0919a037943cf8b29fb04"
+      },
+      {
+        "case": "both/10",
+        "schedule": "oven renewed three times during a stove order",
+        "checkpoint": 140,
+        "capture_sha256": "068182985ccdead3f431f14afde0d234ea77e4f2a5e75ae921d6611626253a5f",
+        "acceptances": 31,
+        "epf_sha256": "3c61bcbcd82671fd441f551f5ed4e7b2bd4dadc9cb75cacef8e52111de9c7dc5"
+      },
+      {
+        "case": "both/11",
+        "schedule": "stove renewed three times during an oven order",
+        "checkpoint": 140,
+        "capture_sha256": "a0545a5c199754d371cdbcc4900d220a4f2a0460e7c062fe5c02fd028167c25d",
+        "acceptances": 31,
+        "epf_sha256": "dc29909ffc668208a8741080be30be86b9d5247374cb54a0f71700c72099d09c"
+      },
+      {
+        "case": "both/12",
+        "schedule": "two paired orders",
+        "checkpoint": 94,
+        "capture_sha256": "041c707e6f47417c56ab00b9563e9b0a56c58aecb78dbc94d1e66191ae7d6b49",
+        "acceptances": 20,
+        "epf_sha256": "9539c92fe7ac99918f6d42a143a4e4cf56ae24515147a9464592e3b16bb633f0"
+      },
+      {
+        "case": "both/13",
+        "schedule": "paired then separate oven and stove",
+        "checkpoint": 108,
+        "capture_sha256": "11cea863f68d183bdaf0c74ae5acb92abf2921dde575a2142c60384b5fb180f6",
+        "acceptances": 23,
+        "epf_sha256": "10831e0e28a67f218ee83381970ccb0142dc6c62b91783669d39fb474f6235a1"
+      },
+      {
+        "case": "both/14",
+        "schedule": "separate oven and stove then paired",
+        "checkpoint": 108,
+        "capture_sha256": "e99016258ab6da6be6cebb2f48d4d634ad668ffca5679174fb1cef153b641890",
+        "acceptances": 23,
+        "epf_sha256": "a6f26c4f6cb5828e9190e3fdc2ba4b9af23d9dfe33933e4253af9196d29a3486"
+      },
+      {
+        "case": "both/15",
+        "schedule": "separate stove and oven then paired",
+        "checkpoint": 108,
+        "capture_sha256": "0b6ff67333bd3ae5b428a89d25d5bf056068f9660aafbd90a095494e191eed05",
+        "acceptances": 23,
+        "epf_sha256": "75015c8a45663388916ae91a9b6c88c444a3be211fbe6f03e4a713222ef015d9"
+      },
+      {
+        "case": "both/16",
+        "schedule": "paired submission during first two cooks, oven first, then four alternating orders",
+        "checkpoint": 144,
+        "capture_sha256": "57d491f75515ae5f5dd2ab22ac8ea0370e5185bbd045247621c972963ec6c706",
+        "acceptances": 33,
+        "epf_sha256": "d844f40036bc64a4ea54b8d79a94ba7c9af757287c1333b72f17c7c7691dd5ab"
+      },
+      {
+        "case": "both/17",
+        "schedule": "symmetric early paired submission, stove first",
+        "checkpoint": 144,
+        "capture_sha256": "cd7dd294e5881966be878e4e053414864c9f37d1b8c29d93382c2b711aada86e",
+        "acceptances": 33,
+        "epf_sha256": "1080b9dcbeaae69ddd02527247493d9ae1b6beca336b8ca1d518f52c21ec6b21"
+      },
+      {
+        "case": "both/18",
+        "schedule": "paired submission after first oven reply, then four alternating orders",
+        "checkpoint": 144,
+        "capture_sha256": "5e188710894b76d321eeb787d2b8324bfeba5390c5e8d23f38e764981f9b3af4",
+        "acceptances": 33,
+        "epf_sha256": "ecfc265480c83e19bc2806a9b815561db7ddd6cb53b5e872188740029622ae3e"
+      },
+      {
+        "case": "both/19",
+        "schedule": "symmetric submission after first stove reply",
+        "checkpoint": 144,
+        "capture_sha256": "665950c60e6d0a95e7ae3942abb85db3e43031b7ebde6a5041f09072420dcc32",
+        "acceptances": 33,
+        "epf_sha256": "f8c4bde3a3e1c243c7bde39cdff2a523b86f1ceeef5ad09e386d9653406d0acd"
+      },
+      {
+        "case": "both/20",
+        "schedule": "paired submission before three oven renewals during stove work",
+        "checkpoint": 168,
+        "capture_sha256": "1c11a53df9c7bd94050fa00fcade5d25f9dafcd0bf0db606ad5ac566115492d4",
+        "acceptances": 38,
+        "epf_sha256": "158efbd3e4bd4eb841b6f7b8811bb1ed80cf7bbf5db88232d79dd5a6f296b849"
+      },
+      {
+        "case": "both/21",
+        "schedule": "symmetric paired submission during oven work",
+        "checkpoint": 168,
+        "capture_sha256": "e701bc99d08a1e6778e7edeb8091313b09e3047afe970dc8002a4f373c83d48a",
+        "acceptances": 38,
+        "epf_sha256": "d8fb621a5ab82190c8254a9fa5367d92a9a3189ff71693dcf86e9548d0842443"
+      },
+      {
+        "case": "nogrant/0",
+        "schedule": "oven grant with no paired request",
+        "checkpoint": 72,
+        "capture_sha256": "cdafe4d666c7cfbbc99ec913258b74777cce758592567c650f2f39c1fdd9fbab",
+        "acceptances": 15,
+        "epf_sha256": "86fb718c1cdd126095885bcb5531a954198e04f3001fc843af1b3314c77730b8"
+      },
+      {
+        "case": "nogrant/1",
+        "schedule": "stove grant with no paired request",
+        "checkpoint": 72,
+        "capture_sha256": "cdafe4d666c7cfbbc99ec913258b74777cce758592567c650f2f39c1fdd9fbab",
+        "acceptances": 15,
+        "epf_sha256": "86fb718c1cdd126095885bcb5531a954198e04f3001fc843af1b3314c77730b8"
+      }
+    ]
+  },
   "two_reloan_branches": {
     "decision": "Withdrew the candidate. After an appliance was reused, the parallel arm required a fresh order for the other appliance before closure. The retained global still delays the fourth alternating order.",
     "runtime_binary_sha256": "9c602e9a1e57da2a70452d56a0ccaed701deed28814730523887d80a77d672dd",
