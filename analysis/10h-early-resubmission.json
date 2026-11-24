@@ -1356,5 +1356,95 @@
         "VALIDATOR": "harness_error"
       }
     }
+  },
+  "validator_replacement_with_unread_material_changes": {
+    "runtime_binary_sha256": "7335b738266b5646782e7d63ec058f231a7653d449e1267b9272f473292ed0b5",
+    "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "source_prefix_sha256": "579d4e5ffbb3013256eadef94f2d6341d0f52fe9d470778bbb0e590616661f6d",
+    "evidence_root": "output/verification/10h-material-inboxes-20261124/candidate-notices",
+    "protocol_probe_sha256": "bac6abd86191a1cbd7f55e698aa8a7ca796c545e0137b4aafda8d0df65570f40",
+    "common_replay_sha256": "bc092cdc05ccc26c21830e1e1b665361882b0ce8254d1056d4a8ad4ad36cef57",
+    "scope": "Three seven-guest scripted prefixes on the frozen executable, no model calls. The validator attempts a nonblocking read of D's second candidate after the builder has received that actual new object.",
+    "cases": [
+      {
+        "trial": "AC",
+        "observed": [
+          [
+            "initial",
+            false
+          ],
+          [
+            "A config",
+            false
+          ],
+          [
+            "C api_types",
+            true
+          ]
+        ],
+        "result_sha256": "a4bd30c91450e509cb583cbff2df52e0aceca57fc091ba609836f7fb0da0921a",
+        "runtime_journal_sha256": "8b4cd519f8abb2230fa1c6a1c18e4c33d094dc4c6e71c86c2de8edb7f6c8457d"
+      },
+      {
+        "trial": "CA",
+        "observed": [
+          [
+            "initial",
+            false
+          ],
+          [
+            "C api_types",
+            false
+          ],
+          [
+            "A config",
+            true
+          ]
+        ],
+        "result_sha256": "5f6d42135e1e082d7badc1768143027b67f38cbe1824afef719cf92fc8f5b92b",
+        "runtime_journal_sha256": "7721f6551b9b180953b9c3d9dc052c04395fa458e83a2603f96c4211581e67c3"
+      },
+      {
+        "trial": "control",
+        "observed": [
+          [
+            "initial",
+            false
+          ],
+          [
+            "A core_lib",
+            false
+          ],
+          [
+            "C data_models",
+            false
+          ],
+          [
+            "A config",
+            false
+          ],
+          [
+            "C api_types",
+            true
+          ]
+        ],
+        "result_sha256": "9a908ab3f18628586e169093576de57b92334e004e2e482f762a054162d3c188",
+        "runtime_journal_sha256": "3901db8df96145a64a6556e8677068a2d4f166947d0aa363de9f2bf4cc8c8f4a"
+      }
+    ],
+    "common_score_control": {
+      "result_sha256": "dc43abf4ba2cd56cdae6253a00300cf38cee006f5794756c56eea6db73dd9123",
+      "matched_prefix_effects": 12,
+      "completed_effects_after_prefix": [
+        "validate D",
+        "test D",
+        "validate B",
+        "test B",
+        "link"
+      ],
+      "complete": true,
+      "violations": 0
+    },
+    "interpretation": "In both read orders the second D candidate became readable only after A and C consumed the two earlier changes emitted by D. Reading B's two older changes did not unblock it. The neutral simulator reproduced every prefix result and permitted the subsequent validation, tests and link with the same object identities. The simulator has no model of shell reads. This identifies an extra read-order constraint in the measured 10H implementation. The prefixes do not certify the task or compare complete 10H languages."
   }
 }
