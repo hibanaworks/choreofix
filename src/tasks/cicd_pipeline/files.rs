@@ -36,7 +36,10 @@ pub const SECURITY: [ChoreoFsObject<'static>; 2] = [
     write(b"service/pull_artifacts", 4),
     write(b"service/run_security_scan", 5),
 ];
-pub const SECURITY_REPORT: [ChoreoFsObject<'static>; 1] = [read(b"service/security_report", 4)];
+pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 2] = [
+    read(b"service/security_report", 4),
+    read(b"service/migration_report", 5),
+];
 
 pub const DEVELOPER: [ChoreoFsObject<'static>; 10] = [
     read(b"service/start", 4),

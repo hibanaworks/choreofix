@@ -78,7 +78,7 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
                 .await?;
         }
         let (guest, runtime) = process::guest(&binary, wasm, &["16H"], &directory, trace, world)?;
-        let (answers, (reviews, reports), verdict) = hibana_runtime::race(async {
+        let (answers, (reviews, (reports, migrations)), verdict) = hibana_runtime::race(async {
             async {
                 let denied = guest.command(agent, r#"echo '{"migration_type":"unknown"}' > /service/run_db_migration"#.into()).await?;
                 assert!(denied["stdout"].as_str().is_some_and(|line| line.contains("wash: close output /service/run_db_migration: Invalid argument")), "{denied}");
@@ -116,14 +116,25 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
                 };
                 let read_reports = async {
                     let mut reports = Vec::new();
-                    for _ in review {
-                        let result = guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?;
-                        reports.push(process::response(&result)?);
+                    let mut migrations = Vec::new();
+                    let mut streams = [
+                        ("security_report", review.len(), &mut reports),
+                        ("migration_report", requests.len(), &mut migrations),
+                    ];
+                    if timed {
+                        streams.reverse();
                     }
-                    let end = guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?;
-                    assert_eq!(end["stdout"], "wash> ", "{end}");
+                    for (file, count, received) in streams {
+                        let command = format!("cat /service/{file}");
+                        for _ in 0..count {
+                            let result = guest.command("BUILD_MASTER", command.clone()).await?;
+                            received.push(process::response(&result)?);
+                        }
+                        let end = guest.command("BUILD_MASTER", command).await?;
+                        assert_eq!(end["stdout"], "wash> ", "{file}: {end}");
+                    }
                     assert_eq!(guest.command("BUILD_MASTER", "exit 0".into()).await?["exit_status"], 0);
-                    Ok::<_, Box<dyn std::error::Error + Send + Sync>>(reports)
+                    Ok::<_, Box<dyn std::error::Error + Send + Sync>>((reports, migrations))
                 };
                 if timed {
                     async {
@@ -157,6 +168,12 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
         assert!(
             reports.iter().eq(outcomes),
             "master received {reports:?}; reviewer received {reviews:?}"
+        );
+        assert!(
+            migrations
+                .iter()
+                .eq(answers.iter().map(|(_, _, reply)| reply)),
+            "master received {migrations:?}; DB admin received {answers:?}"
         );
         let checked =
             journal::from_receipts(&rows, (&artifact, contracts), &participants, &execution)?;
@@ -240,23 +257,28 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
                     |f| f.value().is_ok_and(|v| &v == reply),
                 )?;
                 since = delivery.received + 1;
-                if actor == security {
-                    checked.unique_receive(
-                        (security, "MASTER_FILE", "RegistryReport"),
-                        call.result.0..rows.len(),
-                        &mut used,
-                        |f| f.value().is_ok_and(|v| &v == reply),
-                    )?;
-                }
+                let report = if actor == security {
+                    "RegistryReport"
+                } else {
+                    "MigrationReport"
+                };
+                checked.unique_receive(
+                    (actor, "MASTER_FILE", report),
+                    call.result.0..rows.len(),
+                    &mut used,
+                    |f| f.value().is_ok_and(|v| &v == reply),
+                )?;
             }
         }
         assert_eq!(scored.len(), count);
-        checked.unique_receive(
-            (security, "MASTER_FILE", "RegistryReport"),
-            0..rows.len(),
-            &mut used,
-            |frame| frame.bytes.is_empty(),
-        )?;
+        for (actor, label) in [(security, "RegistryReport"), (agent, "MigrationReport")] {
+            checked.unique_receive(
+                (actor, "MASTER_FILE", label),
+                0..rows.len(),
+                &mut used,
+                |frame| frame.bytes.is_empty(),
+            )?;
+        }
         let exits = [
             ("DB_FILE", "DB_ADMIN", 240),
             ("DB_ADMIN", "POOL", 240),
@@ -274,7 +296,7 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
         checked.check_application_data(|id, _| used.contains(&id) || exits.contains(&id))?;
         save(
             &directory.join("checked.json"),
-            &json!({"task":"16H","scope":"database migration, inspection of an empty registry and delivery of actual scan results to the build master","effects":count,"review_replies":reviews,"master_reports":reports,"cross_participant_effect_overlaps":overlaps,
+            &json!({"task":"16H","scope":"database migration, empty registry inspection and delivery of both independent result streams to the build master","effects":count,"review_replies":reviews,"master_reports":reports,"migration_reports":migrations,"cross_participant_effect_overlaps":overlaps,
             "shell_results":answers,"matched_request_and_reply_frames":used.len(),"captured_records":execution["captured_records"],
             "events_sha256":digest(&events)?,"runtime_sha256":artifact["runtime_binary_sha256"],"wash_sha256":wasm_hash,
             "failure_overrides":failures,"model_calls":0,"task_qualified":false,"scored_comparison":false}),

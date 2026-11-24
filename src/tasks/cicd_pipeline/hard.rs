@@ -56,6 +56,7 @@ type Scan = g::Msg<117, Arguments<SECURITY_COMPONENT>>;
 type Pulled<'a> = g::Msg<118, &'a [u8]>;
 type Scanned<'a> = g::Msg<119, &'a [u8]>;
 type RegistryReport<'a> = g::Msg<120, &'a [u8]>;
+type MigrationReport<'a> = g::Msg<121, &'a [u8]>;
 
 fn registry_inspection() -> impl Projectable + Copy {
     let checkout = g::send::<REGISTRY_OWNER, SECURITY, RegistryLoan>();
@@ -165,19 +166,26 @@ pub async fn run(path: &str) -> ShellResult<()> {
         g::send::<DB, POOL, BuildLoan>(),
         g::send::<DB, POOL, StagingLoan>(),
     );
-    let migrate = g::seq(
+    let migration_report = g::send::<DB, MASTER_FILE, MigrationReport>();
+    let migration = g::seq(
         g::send::<FILE, DB, Submit>(),
         g::seq(
             loans,
             g::seq(uses, g::par(returns, g::send::<DB, FILE, ResultBytes>())),
         ),
     );
-    let close = g::seq(g::send::<FILE, DB, Exit>(), g::send::<DB, POOL, Exit>());
+    let close = g::seq(
+        g::send::<FILE, DB, Exit>(),
+        g::seq(g::send::<DB, POOL, Exit>(), migration_report),
+    );
     let file_exit = g::send::<FILE, DATA, FileExit>();
     let database = g::seq(
         g::send::<DATA, POOL, Loan<FILE>>(),
         g::par(
-            g::route(g::seq(migrate.roll(), close), close),
+            g::route(
+                g::seq(g::seq(migration, migration_report).roll(), close),
+                close,
+            ),
             g::par(
                 g::route(
                     g::seq(file_metadata::<FILE, DATA>().roll(), file_exit),
@@ -224,12 +232,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
             g::send::<MASTER_VM, MASTER_IO, Exit>(),
         ),
     );
-    let source = g::par(
-        database,
-        g::seq(
-            g::send::<MASTER_DATA, MASTER_VM, Loan<MASTER_FILE>>(),
-            g::par(master, review),
-        ),
+    let source = g::seq(
+        g::send::<MASTER_DATA, MASTER_VM, Loan<MASTER_FILE>>(),
+        g::par(master, g::par(database, review)),
     );
     let master_file_p = project::<MASTER_FILE>(&source);
     let master_data_p = project::<MASTER_DATA>(&source);
@@ -256,7 +261,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         "MASTER_FILE":MASTER_FILE,"MASTER_DATA":MASTER_DATA,"MASTER_VM":MASTER_VM,"MASTER_IO":MASTER_IO,
         "SECURITY_REVIEWER":SECURITY,"REGISTRY_OWNER":REGISTRY_OWNER,"ARTIFACT_STORE":ARTIFACT_STORE,
         "REVIEW_FILE":REVIEW_FILE,"REVIEW_DATA":REVIEW_DATA,"REVIEW_VM":REVIEW_VM,"REVIEW_TERMINAL":REVIEW_TERMINAL},
-        "labels":{"Submit":110,"UseBuild":111,"UseStaging":112,"Result":113,"Pull":116,"Scan":117,"Pulled":118,"Scanned":119,"RegistryReport":120},
+        "labels":{"Submit":110,"UseBuild":111,"UseStaging":112,"Result":113,"Pull":116,"Scan":117,"Pulled":118,"Scanned":119,"RegistryReport":120,"MigrationReport":121},
         "programs":[rows(&master_file_p),rows(&master_data_p),rows(&master_vm_p),rows(&master_io_p),rows(&db_p),rows(&pool_p),rows(&build_p),rows(&stage_p),rows(&file_p),rows(&data_p),rows(&vm_p),rows(&terminal_p),
             rows(&sec_p),rows(&registry_p),rows(&store_p),rows(&review_file_p),rows(&review_data_p),rows(&review_vm_p),rows(&review_terminal_p)]});
     if path == "--projection" {
@@ -306,21 +311,24 @@ pub async fn run(path: &str) -> ShellResult<()> {
         let mut master_vm = rv.enter(session, &master_vm_p)?;
         let mut master_io = rv.enter(session, &master_io_p)?;
         async {
-            localside::file_metadata::run(&mut master_data, master_file, files::SECURITY_REPORT)
+            localside::file_metadata::run(&mut master_data, master_file, files::MASTER_REPORTS)
                 .await
         };
         async {
             localside::private_io::run(
                 &mut master_io,
-                PrivateFs::new(master_shell, bus, &files::SECURITY_REPORT),
+                PrivateFs::new(master_shell, bus, &files::MASTER_REPORTS),
             )
             .await
         };
         let report_inlet = master_vm.recv::<Loan<MASTER_FILE>>().await?;
         async {
             let mut reports = vec![0; GUEST_MEMORY_BYTES];
-            let file = ChoreoFsFile::new(files::SECURITY_REPORT[0], report_inlet)
-                .read_as::<RegistryReport>(&mut reports);
+            let mut migrations = vec![0; GUEST_MEMORY_BYTES];
+            let file = ChoreoFsFile::new(files::MASTER_REPORTS[0], report_inlet)
+                .read_as::<RegistryReport>(&mut reports)
+                .file(files::MASTER_REPORTS[1])?
+                .read_as::<MigrationReport>(&mut migrations);
             let mounts = ChoreoFsFiles::new(master_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -438,6 +446,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 if next.label() == <Exit as g::Message>::LOGICAL_LABEL {
                     let status = next.recv::<Exit>().await?;
                     db.send::<Exit>(&status).await?;
+                    db.send::<MigrationReport>(&&[][..]).await?;
                     break;
                 }
                 let arguments =
@@ -488,6 +497,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     Ok::<(), ShellError>(())
                 }
                 .await?;
+                db.send::<MigrationReport>(&result.as_slice()).await?;
             }
             Ok::<(), ShellError>(())
         };

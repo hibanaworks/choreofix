@@ -1,6 +1,88 @@
 {
   "task": "16H",
   "qualification": "16H is open. Native Endpoint trials, common simulator schedules and scripted Wasm runs cover separate parts of deployment. Seven-participant production Wasm and live AI qualification remain open.",
+  "migration_and_security_reports": {
+    "directory": "output/verification/16h-migration-reports-20261125",
+    "scope": "Three scripted wash guests read two independent streams of actual results through the master Endpoint. The production-first case reads migrations first and the retry case reads security reports first. The empty streams and the failed migration are retained. Seven-agent qualification is still open.",
+    "task_qualified": false,
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "build_receipt": "final-build/cicd_pipeline-build-receipt.json",
+    "source_manifest_sha256": "6987202bb695487141ef3b20f2f71db2cb8595a6d34dc4ae1ae472991c6d35e2",
+    "binary_sha256": "bd9b9ce3cb286497c5ddfd939907046e44b301c97985706ec0c05ae94b894b94",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "cases": {
+      "exit-unused": {
+        "effects": 0,
+        "epf_observations": 590,
+        "master_security_reports": 0,
+        "master_migration_reports": 0,
+        "migration_outcomes": [],
+        "overlapping_effect_pairs": 0,
+        "db_report_lanes": [
+          2
+        ],
+        "events_sha256": "dd6b428deb82de7b50982ee0b12ea9785b1ffa54461edb1599923603bc432b6d",
+        "checked_sha256": "f906611eea03a6380d2f9e9ac2164c7ef5643300f415945a89b49c8d3fc829cb"
+      },
+      "production-first": {
+        "effects": 5,
+        "epf_observations": 1801,
+        "master_security_reports": 3,
+        "master_migration_reports": 2,
+        "migration_outcomes": [
+          "migration_complete",
+          "migration_complete"
+        ],
+        "overlapping_effect_pairs": 2,
+        "db_report_lanes": [
+          2
+        ],
+        "events_sha256": "4634bf02c6f9895e7cd79bcab4b05687424e48c53d21997a5b6b06aba8a72eb0",
+        "checked_sha256": "1494d9d6a7a76c979f3133634d0790ea9d2418175f6d51bea1d7dc158cd1436a"
+      },
+      "retry": {
+        "effects": 8,
+        "epf_observations": 2523,
+        "master_security_reports": 5,
+        "master_migration_reports": 3,
+        "migration_outcomes": [
+          "migration_failed",
+          "migration_complete",
+          "migration_complete"
+        ],
+        "overlapping_effect_pairs": 0,
+        "db_report_lanes": [
+          2
+        ],
+        "events_sha256": "5836b93ad2b182baa411da61ecd3aa5b92cab1fd434c01b56fed036946af3737",
+        "checked_sha256": "91725d600b135fa3840a50550875fdec22e5948e99fd5bf771218135dbc4771e"
+      }
+    },
+    "earlier_attempt": {
+      "record": "before-fifo/retry/events.jsonl",
+      "events_sha256": "c97874ef0abe16cdc4193ef03753c3065c0706823da4d22955bd3de10d99e24a",
+      "sent_migration_receipts": [
+        1,
+        3,
+        5
+      ],
+      "data_lanes": [
+        6
+      ],
+      "end_lanes": [
+        3
+      ],
+      "observation": "After the first migration report the master read empty output while more reports had already been sent."
+    },
+    "same_binary_16m": {
+      "record": "cicd-pipeline-wasi/boundary.json",
+      "sha256": "7c4695fbeb6eb1fc512cb0c38410b2517f84c827bf16f5ff3826b1dc17633007",
+      "conditions": 12,
+      "effects": 207,
+      "epf_observations": 65852
+    }
+  },
   "registry_reports_to_master": {
     "directory": "output/verification/16h-registry-reports-20261125",
     "task_qualified": false,
