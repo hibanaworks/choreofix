@@ -972,5 +972,85 @@
       "loan-medium": "A required read of the growth reply blocked sampling on a loaded wafer.",
       "per-agent-injection": "Failure injection affected the first measurement per agent; the previous test expected the lithographer to succeed on that first call."
     }
+  },
+  "single_pass_equipment_admission": {
+    "scope": "One lossless in-process transport; one load and one successful cross-calibration per operator. The native test omits the monitor calls and uses unit payloads. No Wasm, EPF, application effects or AI are claimed by this test.",
+    "revisions": {
+      "choreofix": "d30857816edd8a3199b0d582ccd040bfe8f5f6ef",
+      "hibana": "fcdecaba992abbb03862e46a7b9da14fefcd7415",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5"
+    },
+    "archive": "output/verification/15m-cross-calibration-orders-20261125",
+    "receipt_sha256": "8d6d3c6ec2aad2cc5f91e2fc719458da8838dd1246fc524b49f4e17c10c3615a",
+    "common_simulator": {
+      "mount_monitor_calibrate_interleavings": 1680,
+      "completed_all_22_effects_without_violations": 141,
+      "first_instrument_still_loaded": 1539,
+      "three_mounted_first_orders_checked": 6,
+      "calibration_attempts_blocked_after_all_three_mounts": 18
+    },
+    "native_endpoints": {
+      "mount_and_calibrate_interleavings": 90,
+      "completed": 24,
+      "stopped_at_first_prefix_with_no_successful_common_extension": 66,
+      "first_mount_pair_orders": [
+        "AB",
+        "AC",
+        "BA",
+        "BC",
+        "CA",
+        "CB"
+      ],
+      "trials_retrying_the_third_mount_in_the_same_session_and_completing": 12,
+      "letters": "A/a stepper mount/OPC; B/b CVD mount/alignment; C/c etch mount/stress",
+      "completed_words": [
+        "ABaCbc",
+        "ABabCc",
+        "ACcBab",
+        "ACcaBb",
+        "AaBCbc",
+        "AaBbCc",
+        "AaCBbc",
+        "AaCcBb",
+        "BAaCbc",
+        "BAabCc",
+        "BCbAca",
+        "BCbcAa",
+        "BbACca",
+        "BbAaCc",
+        "BbCAca",
+        "BbCcAa",
+        "CAcBab",
+        "CAcaBb",
+        "CBbAca",
+        "CBbcAa",
+        "CcABab",
+        "CcAaBb",
+        "CcBAab",
+        "CcBbAa"
+      ],
+      "binary_sha256": "7d263723749f09803587018d363ffdb770caf3318ba78efe06f74d5c19c4db45",
+      "source_sha256": "18d3ed60e0782e1b1b831cf5b8980f3ae3d14265512a1af03c83d52490978abd",
+      "runtime_record_sha256": "dc35ea6ea407b49f31e98309e3b5158a348165c82291fab558311f4764131640",
+      "common_record_sha256": "7bf3d92291f1b397a86b9e06c05ad0eb167701fb050cd5226ee1fafa5a245fee"
+    },
+    "qualified": false,
+    "scored_comparisons": 0
+  },
+  "early_exit_without_processing_probe": {
+    "scope": "Four scripted wash shells exited before processing any wafer. No model calls or shared effects.",
+    "observed": {
+      "original-15m": {
+        "error": "EndpointError { operation: \"send\", kind: Unavailable }",
+        "trace_sha256": "71d79769c3ec88d1009568baa7392f359c2e58cf19d4449bb8fd09a86fd8368c",
+        "trace": "original-15m.jsonl.xz"
+      },
+      "optional-15m": {
+        "error": "EndpointError { operation: \"send\", kind: SessionFault(EndpointDropped) }",
+        "trace_sha256": "cb1cc96fb32db9bbf7aa5c9e469749e990857ed0af5def3b4651b7fadb3ff203",
+        "trace": "optional-15m.jsonl.xz"
+      }
+    },
+    "candidate_adopted": false
   }
 }
