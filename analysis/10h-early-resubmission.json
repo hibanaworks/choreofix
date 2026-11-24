@@ -736,5 +736,46 @@
       }
     },
     "interpretation": "D received the replacement order. All three resource requests committed on their senders. The capture contains no matching receiver commits for the replacement and no fifth compilation. The validator was waiting to read B’s replacement object. The live runner terminated after B’s model turn ended with a tool request outstanding. Neither the incomplete capture nor the simulator-only continuations qualify this run."
+  },
+  "paired_inspection_order": {
+    "task": "10H",
+    "source_revision": "2045f349f0710476459315a7e18b730599834d83",
+    "runtime_sha256": "9ac36f6782eb78a9426e9d02f35e29b1c90cbd20e29096848e6005c886a1fe7e",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "driver_sha256": "ac92124f62fb60f7cc138c71f4a0f9f8775e634f67f367d8d0e2b2dcab72c04f",
+    "model_calls": 0,
+    "qualification": false,
+    "completion_checked": false,
+    "epf_completed": false,
+    "delay_multiplier": 0.02,
+    "depth": 0,
+    "wait_seconds_before_releasing_D": 1.5,
+    "cases": {
+      "early": {
+        "journal_sha256": "2d373db5d25d57dd4f49c7e3997876cbc08801009a63516c2702d970a65fc712",
+        "summary_sha256": "08f885ce2bd02117e3585043893223a9c35b1ec9f5e99c4be61e896a723499bb",
+        "builds": 6,
+        "violations": 0,
+        "inspected_d_before_submitting_replacements": false,
+        "b_write_complete_while_d_inspection_withheld": false,
+        "physical_builds_before_d_inspection": 4
+      },
+      "control": {
+        "journal_sha256": "c54a1a6a4598259725ddfb691ab1284df2d05eee752a2bf46a777fb98d98a698",
+        "summary_sha256": "9627baa4858e59efa9ed4498e85d3fa5e66a8f5ef05eee76e1bf8fd9fe63a2f8",
+        "builds": 6,
+        "violations": 0,
+        "inspected_d_before_submitting_replacements": true
+      }
+    },
+    "attempted_fix": {
+      "runtime_integration": "direct compiler roles instead of four startup loans to the shared rack",
+      "outcome": "projection rejected different controllers of the next build or the previous build result",
+      "projection_scope": 28,
+      "source_change_retained": false
+    },
+    "archive": "output/verification/10h-replacement-read-20261124/paired-rebuild",
+    "scope": "Two unscored seven-shell prefixes on the same executable. After B failed validation, the same pending B submission completed when D was inspected. Both prefixes stopped at the sixth physical build, before linking or closing capture.",
+    "summary_sha256": "f3139882f3c9f91b6eb19a3e0af5aa7822408b49a2a14c83a695ac660dc3e9f8"
   }
 }
