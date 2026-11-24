@@ -1,5 +1,25 @@
 {
   "task": "15M",
+  "deposition_before_first_exposure": {
+    "scope": "Four scripted wash guests exercised the existing 15M application. Only the test driver changed. The six-engineer task remains open.",
+    "archive": "output/verification/15m-rate-before-exposure-20261125",
+    "build_git_base": "d3612e758223dcd4ef1583e8cce42e0192ba9441",
+    "runner_test_source_sha256": "3efcd6748375916630e9d60f3b576bae22de1445b5ce2e686d6f6733d176968b",
+    "runtime_binary_sha256": "95b4195e84a3c4a6363e7eb2ee5a1ab03f5053d6ecf75c7cf95090329b961d72",
+    "source_manifest_sha256": "96e596ff9c18a175b9ce69adbd1024824c658228e2d2a097f01ca9af6f0d3c84",
+    "wash_records_index_sha256": "ab22e76dae662c830c33dbc29e7498b050d266bfa81a440faeaeed0d61e611ee",
+    "case": "rate-before-exposure",
+    "observed": "The first three completed effects were CVD growth (receipt 1) and two distinct successful rate measurements (receipts 2 and 3), both naming load 1. The lithographer first exposed a wafer at receipt 4. The depositor kept its growth reply unread throughout both measurements.",
+    "case_effects": 9,
+    "case_epf_records": 2525,
+    "all_scripted_conditions": 16,
+    "all_effects": 120,
+    "all_epf_records": 37223,
+    "score_violations": 0,
+    "full_task_completions": 0,
+    "same_binary_15e_regression_conditions_completed": 7,
+    "model_calls": 0
+  },
   "simulator_contract": "common-environment-v34",
   "method": "Use each of the six serial fabrication orders, six report orders and six postvalidation group orders with the original public tools. The separate overlap trials start two calls with real mounted wafers and compare recorded intervals; simulator delays are synthetic.",
   "legal_orders": {

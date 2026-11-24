@@ -1040,6 +1040,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let mut runs = Vec::new();
     for (case, failure, lots, measurements) in [
         ("one-wafer", None, 1usize, 1),
+        ("rate-before-exposure", None, 1, 1),
         ("rate-before-dose", None, 1, 1),
         ("dose-before-rate", None, 1, 1),
         ("rate-retry", Some(("check_monitoring", 0)), 1, 1),
@@ -1060,8 +1061,10 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             1,
         ),
     ] {
-        let rate_first = matches!(case, "rate-before-dose" | "rate-retry");
-        let has_rate = rate_first || case == "dose-before-rate";
+        let has_rate = matches!(
+            case,
+            "rate-before-exposure" | "rate-before-dose" | "rate-retry" | "dose-before-rate"
+        );
         let directory = output.join(case);
         fs::create_dir(&directory)?;
         let path = directory.join("events.jsonl");
@@ -1077,6 +1080,14 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         let ((), outcome) = hibana_runtime::race(
             async {
                 async {
+                    if case == "rate-before-exposure" {
+                        assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
+                        let first = shell_json_result(&guest.command(depositor, rate.into()).await?)?;
+                        let second = shell_json_result(&guest.command(depositor, rate.into()).await?)?;
+                        assert_eq!(first["success"], true, "{first}");
+                        assert_eq!(second["success"], true, "{second}");
+                        assert_ne!(first["data"]["receipt"], second["data"]["receipt"]);
+                    }
                     let empty = guest.command(controller, "dd if=/service/pattern_report iflag=nonblock".into()).await?;
                     let out = empty["stdout"].as_str().ok_or("premature report read")?;
                     assert!(out.contains("Resource temporarily unavailable") || out.contains("Permission denied"), "{empty}");
@@ -1094,7 +1105,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         let malformed = guest.command(depositor, r#"echo '{"process":"film_integrity_check"}' > /service/run_deposition"#.into()).await?;
                         assert!(malformed["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{malformed}");
                     }
-                    if has_rate {
+                    if has_rate && case != "rate-before-exposure" {
                         let early = guest.command(depositor, r#"echo '{"check_type":"deposition_rate"}' | dd of=/service/check_monitoring/deposition_rate oflag=nonblock"#.into()).await?;
                         assert!(early["stdout"].as_str().is_some_and(|s| s.contains("Permission denied") || s.contains("temporarily unavailable")), "{early}");
                         assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
@@ -1118,7 +1129,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                                     == true
                             );
                         }
-                        if rate_first {
+                        if matches!(case, "rate-before-dose" | "rate-retry") {
                             let mut result = shell_json_result(&guest.command(depositor, rate.into()).await?)?;
                             if case == "rate-retry" {
                                 assert_eq!(result["success"], false, "{result}");
@@ -1276,14 +1287,14 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 + 2
                 + measurements
                 + usize::from(failure.is_some())
-                + usize::from(case == "rate-retry")
+                + usize::from(matches!(case, "rate-retry" | "rate-before-exposure"))
                 + usize::from(matches!(
                     case,
                     "one-wafer" | "two-wafers" | "overlapping-loads"
                 ))
                 + 2 * usize::from(matches!(
                     case,
-                    "rate-retry" | "rate-before-dose" | "dose-before-rate"
+                    "rate-retry" | "rate-before-dose" | "dose-before-rate" | "rate-before-exposure"
                 ))
         );
         let mut used = BTreeSet::new();
@@ -1425,7 +1436,10 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 .map(|c| (["monitor"], *c))
                 .collect::<Vec<_>>(),
         )?;
-        if matches!(case, "rate-retry" | "rate-before-dose" | "dose-before-rate") {
+        if matches!(
+            case,
+            "rate-retry" | "rate-before-dose" | "dose-before-rate" | "rate-before-exposure"
+        ) {
             let modes: Vec<_> = monitored
                 .iter()
                 .map(|c| c.arguments["check_type"].as_str().unwrap())
@@ -1438,6 +1452,21 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     "exposure_dose",
                     "etch_endpoint",
                 ],
+                "rate-before-exposure" => {
+                    let exposure = journal::one(
+                        checked
+                            .calls
+                            .values()
+                            .filter(|c| c.tool == "run_stepper_exposure"),
+                    )?;
+                    assert!(monitored[1].result.0 < exposure.emitted);
+                    vec![
+                        "deposition_rate",
+                        "deposition_rate",
+                        "exposure_dose",
+                        "etch_endpoint",
+                    ]
+                }
                 "rate-before-dose" => vec!["deposition_rate", "exposure_dose", "etch_endpoint"],
                 _ => vec!["exposure_dose", "deposition_rate", "etch_endpoint"],
             };
