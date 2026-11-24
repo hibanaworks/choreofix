@@ -777,5 +777,78 @@
     "archive": "output/verification/10h-replacement-read-20261124/paired-rebuild",
     "scope": "Two unscored seven-shell prefixes on the same executable. After B failed validation, the same pending B submission completed when D was inspected. Both prefixes stopped at the sixth physical build, before linking or closing capture.",
     "summary_sha256": "f3139882f3c9f91b6eb19a3e0af5aa7822408b49a2a14c83a695ac660dc3e9f8"
+  },
+  "independent_rebuild_and_role_exit": {
+    "archive": "output/verification/10h-overlapping-assessment-20261124",
+    "runtime_sha256": "e74898048c58e966f146c5cf6442362a0fe52a2bc11b58bec3c0ef411cb5bb52",
+    "source_manifest_sha256": "fd880f3db08ddc37a399194e02e68e16a21c02661384658f1533f9583e84286b",
+    "wasm_conditions": 8,
+    "wasm_effects": 168,
+    "wasm_epf_records": 126414,
+    "wasm_request_and_result_receipts": 1292,
+    "controlled_rebuilds_before_peer_inspection": [
+      "A before C",
+      "B before D",
+      "C before A",
+      "D before B"
+    ],
+    "write_rejected_then_shell_reused": {
+      "10H": 24,
+      "10M": 14
+    },
+    "scripted_evidence_sha256": "b208277e884c8f47f171754c212c3370eef10f3f314c950c2eb5c3e450683532",
+    "live": {
+      "participants": 7,
+      "depth": 0,
+      "elapsed_seconds": 263.826898542,
+      "inclusive_tokens": 2303722,
+      "journal_sha256": "7f604b460db273e20f650a7d4a1abf6e011b10e66a1191413c8a4965ae40891b",
+      "audit_sha256": "da2097955a3011f57cfb722764b5a45d9bb7b255c1f5dd883fe866237ccf976e",
+      "epf_records": 17942,
+      "request_and_result_receipts": 112,
+      "effects": {
+        "compile_module": 6,
+        "validate_artifact": 6,
+        "run_build_tests": 4
+      },
+      "physical_links": 0,
+      "common_score_complete": false,
+      "violations": 0
+    },
+    "single_exit_before_final_link": {
+      "BUILDER_A": {
+        "link_effects": 0,
+        "common_score_complete": false,
+        "raw_sha256": "a28af4563eed0d9cd7ef66dd25d62ed67449dec1b07f6f06d4fedd9190f8370e"
+      },
+      "BUILDER_B": {
+        "link_effects": 0,
+        "common_score_complete": false,
+        "raw_sha256": "55e134ba724cd6d720edf699f0ed930d74339de77550db9ae6706db134cb0f4c"
+      },
+      "BUILDER_C": {
+        "link_effects": 0,
+        "common_score_complete": false,
+        "raw_sha256": "93dc050ce1ce7c69b492755000914df23647ee356c109640964768b5aff49b37"
+      },
+      "BUILDER_D": {
+        "link_effects": 0,
+        "common_score_complete": false,
+        "raw_sha256": "2552bd64c52699107d16b51f67d4e4a3a885a031fb99e58b40147e0dee962742"
+      },
+      "TEST_RUNNER": {
+        "link_effects": 1,
+        "common_score_complete": true,
+        "raw_sha256": "a5b6238ef0113952852b3ccc9352f4b03de968154d25b335a0ca58d05f1ec5a4"
+      },
+      "VALIDATOR": {
+        "link_effects": 1,
+        "common_score_complete": true,
+        "raw_sha256": "919d0670c6e44387378ab5f327f9887fbc2cd67402e17cc0ac9a2cd91202ed40"
+      }
+    },
+    "diagnostic_scope": "The six unscored Wasm prefixes replayed the live commands from the six producers. Each reproduced the same multiset of 16 preceding simulator outcomes by participant, tool and success. Only the named producer exited. All four builder exits led to permission denied on link-file close. Both other exits allowed one successful link. End-of-prefix captures do not certify a completed protocol run.",
+    "neutral_world_control_sha256": "f2efaae2279a325e671e9e0824ede20ba171dd0cfdc3d304fd7f152a7cbcbffc",
+    "task_qualified": false
   }
 }

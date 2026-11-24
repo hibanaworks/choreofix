@@ -95,56 +95,56 @@ const FEEDBACK_DATA_C: u8 = 82;
 const FEEDBACK_D: u8 = 79;
 const FEEDBACK_DATA_D: u8 = 83;
 const INTEGRATION_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 5] = [
-    super::global::object(b"service/assessment_a", 4),
-    super::global::object(b"service/assessment_b", 5),
-    super::global::object(b"service/assessment_c", 6),
-    super::global::object(b"service/assessment_d", 7),
+    super::global::readable(b"service/assessment_a", 4),
+    super::global::readable(b"service/assessment_b", 5),
+    super::global::readable(b"service/assessment_c", 6),
+    super::global::readable(b"service/assessment_d", 7),
     super::global::object(b"service/link_modules", 8),
 ];
 const INSPECT_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 8] = [
-    super::global::object(b"service/object_a", 4),
+    super::global::readable(b"service/object_a", 4),
     super::global::object(b"service/validate_a", 5),
-    super::global::object(b"service/object_b", 6),
+    super::global::readable(b"service/object_b", 6),
     super::global::object(b"service/validate_b", 7),
-    super::global::object(b"service/object_c", 8),
+    super::global::readable(b"service/object_c", 8),
     super::global::object(b"service/validate_c", 9),
-    super::global::object(b"service/object_d", 10),
+    super::global::readable(b"service/object_d", 10),
     super::global::object(b"service/validate_d", 11),
 ];
 const TEST_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 8] = [
-    super::global::object(b"service/validation_a", 4),
+    super::global::readable(b"service/validation_a", 4),
     super::global::object(b"service/run_build_tests_a", 5),
-    super::global::object(b"service/validation_b", 6),
+    super::global::readable(b"service/validation_b", 6),
     super::global::object(b"service/run_build_tests_b", 7),
-    super::global::object(b"service/validation_c", 8),
+    super::global::readable(b"service/validation_c", 8),
     super::global::object(b"service/run_build_tests_c", 9),
-    super::global::object(b"service/validation_d", 10),
+    super::global::readable(b"service/validation_d", 10),
     super::global::object(b"service/run_build_tests_d", 11),
 ];
 const BUILDER_FILES: [[hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 4]; 4] = [
     [
         super::global::BUILDER_FILES[0],
-        super::global::object(b"service/assessment", 5),
-        super::global::object(b"service/updates/core_lib", 6),
-        super::global::object(b"service/updates/config", 7),
+        super::global::readable(b"service/assessment", 5),
+        super::global::readable(b"service/updates/core_lib", 6),
+        super::global::readable(b"service/updates/config", 7),
     ],
     [
         super::global::BUILDER_FILES[0],
-        super::global::object(b"service/assessment", 5),
-        super::global::object(b"service/updates/core_lib", 6),
-        super::global::object(b"service/updates/data_models", 7),
+        super::global::readable(b"service/assessment", 5),
+        super::global::readable(b"service/updates/core_lib", 6),
+        super::global::readable(b"service/updates/data_models", 7),
     ],
     [
         super::global::BUILDER_FILES[0],
-        super::global::object(b"service/assessment", 5),
-        super::global::object(b"service/updates/api_types", 6),
-        super::global::object(b"service/updates/data_models", 7),
+        super::global::readable(b"service/assessment", 5),
+        super::global::readable(b"service/updates/api_types", 6),
+        super::global::readable(b"service/updates/data_models", 7),
     ],
     [
         super::global::BUILDER_FILES[0],
-        super::global::object(b"service/assessment", 5),
-        super::global::object(b"service/updates/api_types", 6),
-        super::global::object(b"service/updates/config", 7),
+        super::global::readable(b"service/assessment", 5),
+        super::global::readable(b"service/updates/api_types", 6),
+        super::global::readable(b"service/updates/config", 7),
     ],
 ];
 const MATERIAL_NAMES: [&str; 4] = ["CORE_LIB", "CONFIG", "DATA_MODELS", "API_TYPES"];
@@ -756,45 +756,47 @@ async fn compiler<
     effects: &impl PairedEffects,
     published: &Cell<Option<Value>>,
 ) -> ShellResult<()> {
-    // Both outer fragments contain repeated work. Their borrows span all builds.
+    use crate::shell::imp::service::ResourceReceipt;
+
     let [mut build, mut publication] = receiver.par()?;
+    // The prior object remains immutable while its assessment and the next
+    // request's resource receives proceed in their independent global branches.
+    let mut compiled: Option<(Value, Vec<u8>)> = None;
     loop {
-        // A receipt from each physical input must belong to this module and
-        // carry the arguments admitted through the slot.
-        // A file submission selects the module before its three inputs fork.
-        let arrived = build.offer().await?;
-        if ![SLOT, X, Y].contains(&arrived.label()) {
-            return Err(ShellError::message("unexpected compile input"));
-        }
-        drop(arrived);
-        let [mut slot, mut x, mut y] = build.par()?;
-        let (order, first, second) = async {
-            async { slot.recv::<Work<SLOT, WHO>>().await };
-            async { x.recv::<Work<X, WHO>>().await };
-            async { y.recv::<Work<Y, WHO>>().await };
-        }
-        .await?;
-        if order.as_bytes() != first.as_bytes() || order.as_bytes() != second.as_bytes() {
-            return Err(ShellError::message(
-                "build inputs differ from the slot request",
-            ));
-        }
-        let mut result = effects.apply_pair(first, second).await?;
-        let bytes = serde_json::to_vec(&result).map_err(|e| ShellError::message(e.to_string()))?;
-        drop((slot, x, y));
-        let outputs = result["data"]["shared_outputs"].take();
-        let object = &result["data"]["object"];
-        if result["success"] != true || object["module"] != MODULES[usize::from(WHO - A)] {
-            return Err(ShellError::message(
-                "compiler did not produce its module object",
-            ));
-        }
-        let candidate = super::imp::encode(object)?;
-        async {
+        let ((first, second), ()) = async {
             async {
-                build.send::<ResultBytes<WHO>>(&bytes.as_slice()).await?;
+                if let Some((_, bytes)) = &compiled {
+                    build.send::<ResultBytes<WHO>>(&bytes.as_slice()).await?;
+                }
+                // A receipt from each physical input must belong to this module and
+                // carry the arguments admitted through the slot.
+                // A file submission selects the module before its three inputs fork.
+                let arrived = build.offer().await?;
+                if ![SLOT, X, Y].contains(&arrived.label()) {
+                    return Err(ShellError::message("unexpected compile input"));
+                }
+                drop(arrived);
+                let [mut slot, mut x, mut y] = build.par()?;
+                let (order, first, second) = async {
+                    async { slot.recv::<Work<SLOT, WHO>>().await };
+                    async { x.recv::<Work<X, WHO>>().await };
+                    async { y.recv::<Work<Y, WHO>>().await };
+                }
+                .await?;
+                if order.as_bytes() != first.as_bytes() || order.as_bytes() != second.as_bytes() {
+                    return Err(ShellError::message(
+                        "build inputs differ from the slot request",
+                    ));
+                }
+                Ok::<_, ShellError>((ResourceReceipt::retain(first), ResourceReceipt::retain(second)))
             };
             async {
+                let Some((result, bytes)) = &compiled else {
+                    return Ok::<(), ShellError>(());
+                };
+                let outputs = &result["data"]["shared_outputs"];
+                let object = &result["data"]["object"];
+                let candidate = super::imp::encode(object)?;
                 let materials = outputs.as_object().ok_or_else(|| ShellError::message("compiler omitted shared outputs"))?;
                 let change = |resource: u8| -> ShellResult<Option<Vec<u8>>> {
                     let name = MATERIAL_NAMES[usize::from(resource - CORE)];
@@ -807,7 +809,7 @@ async fn compiler<
                 if materials.len() != usize::from(x.is_some()) + usize::from(y.is_some()) {
                     return Err(ShellError::message("compiler changed a material outside its inputs"));
                 }
-                published.set(Some(outputs));
+                published.set(Some(outputs.clone()));
                 publication.send::<Candidate>(&candidate.as_slice()).await?;
                 let (mut reply, mut validation, first, second) = match (x, y) {
                     (Some(x), Some(y)) => {
@@ -843,46 +845,55 @@ async fn compiler<
                     Ok::<(), ShellError>(())
                 };
                 async {
-                let returned = validation.offer().await?;
-                let label = returned.label();
-                let receipt = match label {
-                    n if n == WHO => returned.recv::<Failed<WHO>>().await?.to_vec(),
-                    n if n == EFFECT => returned.recv::<ResultBytes<EFFECT>>().await?.to_vec(),
-                    _ => {
+                    let returned = validation.offer().await?;
+                    let label = returned.label();
+                    let receipt = match label {
+                        n if n == WHO => returned.recv::<Failed<WHO>>().await?.to_vec(),
+                        n if n == EFFECT => returned.recv::<ResultBytes<EFFECT>>().await?.to_vec(),
+                        _ => {
+                            return Err(ShellError::message(
+                                "unexpected assessment for compiled object",
+                            ));
+                        }
+                    };
+                    let assessed = super::imp::decode(&receipt)?;
+                    if &assessed["data"]["input_object"] != object {
                         return Err(ShellError::message(
-                            "unexpected assessment for compiled object",
+                            "assessment references a different compiled object",
                         ));
                     }
+                    let [mut tests, mut builder, mut integrator] = validation.par()?;
+                    async {
+                        match label {
+                            n if n == WHO => tests.send::<ResultBytes<VF>>(&receipt.as_slice()).await?,
+                            _ => tests.send::<ResultBytes<TF>>(&receipt.as_slice()).await?,
+                        }
+                        Ok::<(), ShellError>(())
+                    };
+                    async {
+                        builder
+                            .send::<BuilderAssessment>(&receipt.as_slice())
+                            .await?;
+                    };
+                    async {
+                        integrator
+                            .send::<ResultBytes<EFFECT>>(&receipt.as_slice())
+                            .await?;
+                    };
                 };
-                let assessed = super::imp::decode(&receipt)?;
-                if &assessed["data"]["input_object"] != object {
-                    return Err(ShellError::message(
-                        "assessment references a different compiled object",
-                    ));
-                }
-                let [mut tests, mut builder, mut integrator] = validation.par()?;
-                async {
-                    match label {
-                        n if n == WHO => tests.send::<ResultBytes<VF>>(&receipt.as_slice()).await?,
-                        _ => tests.send::<ResultBytes<TF>>(&receipt.as_slice()).await?,
-                    }
-                    Ok::<(), ShellError>(())
-                };
-                async {
-                    builder
-                        .send::<BuilderAssessment>(&receipt.as_slice())
-                        .await?;
-                };
-                async {
-                    integrator
-                        .send::<ResultBytes<EFFECT>>(&receipt.as_slice())
-                        .await?;
-                };
-                };
+                Ok::<(), ShellError>(())
             };
-            Ok::<(), ShellError>(())
         }
         .await?;
+        let result = effects.apply_pair(first, second).await?;
+        let object = &result["data"]["object"];
+        if result["success"] != true || object["module"] != MODULES[usize::from(WHO - A)] {
+            return Err(ShellError::message(
+                "compiler did not produce its module object",
+            ));
+        }
+        let bytes = super::imp::encode(&result)?;
+        compiled = Some((result, bytes));
     }
 }
 

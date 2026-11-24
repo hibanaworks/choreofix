@@ -114,6 +114,23 @@ pub type FileFinished<'a> = g::Msg<74, &'a [u8]>;
 pub type FileReady<'a> = g::Msg<75, ReviewReply<'a, true>>;
 pub type FileRepair<'a> = g::Msg<77, RepairNotice<'a>>;
 pub type ChooseRepair<'a> = g::Msg<76, &'a [u8]>;
+pub(super) const fn readable(
+    path: &'static [u8],
+    fd: u8,
+) -> hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static> {
+    use hibana_wasip1_runtime::{
+        choreofs::{ChoreoFsObject, FdSpec, ObjectId},
+        protocol::{FdBinding, FdReadRow},
+    };
+    ChoreoFsObject::readable(
+        path,
+        ObjectId(fd as u32),
+        FdSpec::new(fd, 2),
+        b"",
+        FdBinding::read(FdReadRow::Base),
+    )
+}
+
 pub(super) const fn object(
     path: &'static [u8],
     fd: u8,
@@ -136,20 +153,20 @@ pub(super) const fn object(
 }
 pub const BUILDER_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 5] = [
     object(b"service/compile_module", 4),
-    object(b"service/updates", 5),
-    object(b"service/test_result", 6),
-    object(b"service/reconsideration", 7),
-    object(b"service/outcome", 8),
+    readable(b"service/updates", 5),
+    readable(b"service/test_result", 6),
+    readable(b"service/reconsideration", 7),
+    readable(b"service/outcome", 8),
 ];
 pub const TESTER_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 4] = [
     object(b"service/run_build_tests_a", 4),
     object(b"service/run_build_tests_b", 5),
     object(b"service/run_build_tests_c", 6),
-    object(b"service/next_object", 7),
+    readable(b"service/next_object", 7),
 ];
 pub const INTEGRATOR_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 3] = [
     object(b"service/link_modules", 4),
-    object(b"service/candidate", 5),
+    readable(b"service/candidate", 5),
     object(b"service/rebuild", 6),
 ];
 

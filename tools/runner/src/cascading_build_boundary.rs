@@ -807,6 +807,20 @@ async fn four_builder_trials(
             .ok_or("missing builder dependencies")?;
         let trial = async {
             async {
+                for (role, path) in [
+                    ("BUILDER_D", "/service/updates/config"),
+                    ("VALIDATOR", "/service/object_b"),
+                    ("TEST_RUNNER", "/service/validation_a"),
+                    ("INTEGRATOR", "/service/assessment_c"),
+                ] {
+                    let denied = guest.command(role, format!("echo x > {path}")).await?;
+                    assert!(
+                        denied["stdout"]
+                            .as_str()
+                            .is_some_and(|out| out.contains("Permission denied")),
+                        "{denied}"
+                    );
+                }
                 let refused = guest
                     .command(
                         "BUILDER_D",
