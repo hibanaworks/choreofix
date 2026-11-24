@@ -1,0 +1,210 @@
+{
+  "task": "10H",
+  "scope": "Four build modules and one validator using five scripted wash guests. Validation can be deferred across independent builds. The common simulator checks the current inputs of the exact object examined.",
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "task_qualified": false,
+  "simulator_depth": 0,
+  "remaining": [
+    "testing and acceptance",
+    "repair and integration",
+    "complete live-agent trial"
+  ],
+  "executable": "output/verification/10h-validation-20261124/frozen/cascading-build-wasi",
+  "executable_sha256": "3a671eb8d1e78a594f3109f26a27136c29bceb2beda73b4ad32fc4a2b0e9ae71",
+  "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "projection_sha256": "63bb111bef01a34224615b1178d26cd79403687cf4a605693d9ba1fd778dd6bd",
+  "runner_test_source_sha256": "eb2fba697ef02a21b098f7bd1a6f7c8ce8b9441e1da58e5f98ade69c605c6205",
+  "build_receipt": "output/verification/10h-validation-20261124/module-build/cascading_build-build-receipt.json",
+  "build_receipt_sha256": "7aef2699c9c93e7347e13cf211241d5c1a13488b88073ecaafd78785a33d2212",
+  "cases": [
+    {
+      "directory": "output/verification/10h-validation-20261124/module-runs/10h-compile-1795480159507338000",
+      "sha256": {
+        "events.jsonl": "799e037c9b8502c583fd9bfc76a93514a8af70a2c9c6365ba0db76fd0c5b9187",
+        "case.json": "a0358c70285ff6ce7cf2d0e24a6eae114c4b9498483de9a87dadddffbfd3b71a",
+        "audit.json": "6fc6bdb7074c44907fe29a1ccadcea97b1211650673707530e1954b5400a933b",
+        "runtime-result.json": "395e0ff45787de7852565a616ce5c26213e546ae9d5d9af9a4a00bc96c119337",
+        "build-source.sha256": "a29af64650be63147741246ac85d74ed69a283e582f6895fff253ae43e03cdf5"
+      },
+      "submitted_pairs": [
+        [
+          "D",
+          "B"
+        ],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      "compile_start_order": [
+        "D",
+        "B",
+        "A",
+        "C"
+      ],
+      "overlap_ms": {
+        "DB": 211.461,
+        "AC": 191.792
+      },
+      "inspection_order": [
+        "module_c",
+        "module_a",
+        "module_b",
+        "module_d"
+      ],
+      "inspection_outcomes": [
+        "passed",
+        "passed",
+        "inputs_unavailable",
+        "inputs_unavailable"
+      ],
+      "epf_records": 3572,
+      "matched_receipts": 36,
+      "effects": 8,
+      "business_score_complete": false,
+      "violations": []
+    },
+    {
+      "directory": "output/verification/10h-validation-20261124/module-runs/10h-compile-1795480164117403000",
+      "sha256": {
+        "events.jsonl": "25116ad0dfad318ab4467b1ed69997b40d0db20bba10cc9382d9c7645a12d498",
+        "case.json": "e674ce425c4af84098ef3e7632480f2738a58d3c4d3736ef9cfd6a1e4b3195a0",
+        "audit.json": "c2e859f2a0c1267d51ab2738b59b9dada72e6f0a32b144a7779a7f8fcb4c5b92",
+        "runtime-result.json": "8544d2597da912161ab6108825520e7918a731b94a3a89bf6608481e6c17de47",
+        "build-source.sha256": "a29af64650be63147741246ac85d74ed69a283e582f6895fff253ae43e03cdf5"
+      },
+      "submitted_pairs": [
+        [
+          "A",
+          "C"
+        ],
+        [
+          "D",
+          "B"
+        ]
+      ],
+      "compile_start_order": [
+        "A",
+        "C",
+        "D",
+        "B"
+      ],
+      "overlap_ms": {
+        "AC": 192.99,
+        "DB": 211.479
+      },
+      "inspection_order": [
+        "module_b",
+        "module_d",
+        "module_c",
+        "module_a"
+      ],
+      "inspection_outcomes": [
+        "passed",
+        "passed",
+        "inputs_unavailable",
+        "inputs_unavailable"
+      ],
+      "epf_records": 3572,
+      "matched_receipts": 36,
+      "effects": 8,
+      "business_score_complete": false,
+      "violations": []
+    },
+    {
+      "directory": "output/verification/10h-validation-20261124/module-runs/10h-compile-1795480168056241000",
+      "sha256": {
+        "events.jsonl": "45ef42cc75f22501646b61338d6796451a69e04e8e8b2cf154b93dda6dfea323",
+        "case.json": "d6873eebacf12d7572dcf53e43a52c4058d8b0a0727457d75440f4acfd1610fd",
+        "audit.json": "0a062f7c34d3710b1a1e59ff279578b7b984c717f4f9ff63fe6e3ef7a03b5fce",
+        "runtime-result.json": "0f397a1cf1aeba3728fc7d3462051ea0cd49e020796e406bde975863c8b222b5",
+        "build-source.sha256": "a29af64650be63147741246ac85d74ed69a283e582f6895fff253ae43e03cdf5"
+      },
+      "submitted_pairs": [
+        [
+          "B",
+          "D"
+        ],
+        [
+          "C",
+          "A"
+        ]
+      ],
+      "compile_start_order": [
+        "B",
+        "D",
+        "C",
+        "A"
+      ],
+      "overlap_ms": {
+        "BD": 171.357,
+        "CA": 234.017
+      },
+      "inspection_order": [
+        "module_a",
+        "module_c",
+        "module_d",
+        "module_b"
+      ],
+      "inspection_outcomes": [
+        "passed",
+        "passed",
+        "inputs_unavailable",
+        "inputs_unavailable"
+      ],
+      "epf_records": 3572,
+      "matched_receipts": 36,
+      "effects": 8,
+      "business_score_complete": false,
+      "violations": []
+    },
+    {
+      "directory": "output/verification/10h-validation-20261124/module-runs/10h-compile-1795480172031696000",
+      "sha256": {
+        "events.jsonl": "7ff0196557b114f3491d59ecf288836aae2f12cca42d9d959f02769260c0e219",
+        "case.json": "9288d3da8468482d652c81d21fd28f93a1c30ff768adaa9d33f02c05e93c5a9e",
+        "audit.json": "d143d73704a4201bcde64beed2c500631e5dcfa40e74499a1245a88f4f2dc2b9",
+        "runtime-result.json": "dffbb0c5dab1a318ccb2faeb620aaaec46af62b8243e7b3789e1b3b46c17e231",
+        "build-source.sha256": "a29af64650be63147741246ac85d74ed69a283e582f6895fff253ae43e03cdf5"
+      },
+      "submitted_pairs": [
+        [
+          "C",
+          "A"
+        ],
+        [
+          "B",
+          "D"
+        ]
+      ],
+      "compile_start_order": [
+        "C",
+        "A",
+        "B",
+        "D"
+      ],
+      "overlap_ms": {
+        "CA": 234.081,
+        "BD": 167.602
+      },
+      "inspection_order": [
+        "module_d",
+        "module_b",
+        "module_a",
+        "module_c"
+      ],
+      "inspection_outcomes": [
+        "passed",
+        "passed",
+        "inputs_unavailable",
+        "inputs_unavailable"
+      ],
+      "epf_records": 3572,
+      "matched_receipts": 36,
+      "effects": 8,
+      "business_score_complete": false,
+      "violations": []
+    }
+  ]
+}

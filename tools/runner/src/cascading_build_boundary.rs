@@ -720,7 +720,7 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
         save(
             &output.join("case.json"),
             &json!({
-                "task":"10H","scope":"compile_module","submitted_pairs":pairs,"model_calls":0,"scored_benchmark":false,
+                "task":"10H","scope":"compile_module and validate_artifact","submitted_pairs":pairs,"model_calls":0,"scored_benchmark":false,
                 "runtime_binary_sha256":artifact["runtime_binary_sha256"],"guest_wasm_sha256":digest(module)?,
                 "compiled_projection_sha256":digest(&output.join("projection.json"))?
             }),
@@ -743,6 +743,19 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                         .as_str()
                         .is_some_and(|s| s.contains("wash:")),
                     "{refused}"
+                );
+                let early = guest
+                    .command(
+                        "VALIDATOR",
+                        "echo '{\"artifact\":\"module_a_artifact\"}' > /service/validate_a".into(),
+                    )
+                    .await?;
+                assert!(
+                    early["stdout"]
+                        .as_str()
+                        .ok_or("early validation output")?
+                        .contains("wash:"),
+                    "{early}"
                 );
                 let mut replies = Vec::new();
                 for pair in pairs {
@@ -775,15 +788,44 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                     .await?;
                     replies.extend(objects);
                 }
-                for name in ["BUILDER_A", "BUILDER_B", "BUILDER_C", "BUILDER_D"] {
+                let mut inspections = Vec::new();
+                for (index, letter) in pairs.as_flattened().iter().copied().enumerate().rev() {
+                    let lower = letter.to_ascii_lowercase();
+                    let artifact = format!("module_{lower}_artifact");
+                    let object = response(
+                        &guest
+                            .command("VALIDATOR", format!("cat /service/object_{lower}"))
+                            .await?,
+                    )?;
+                    assert_eq!(object, replies[index]["data"]["object"]);
+                    let command = format!(
+                        "echo '{{\"artifact\":\"{artifact}\"}}' > /service/validate_{lower} && cat /service/validate_{lower}"
+                    );
+                    let reply = response(&guest.command("VALIDATOR", command).await?)?;
+                    assert_eq!(reply["data"]["input_object"], object, "{reply}");
+                    assert_eq!(reply["data"]["artifact"], artifact);
+                    assert_eq!(
+                        reply["success"],
+                        index >= 2,
+                        "the second pair modified inputs of the first pair: {reply}"
+                    );
+                    inspections.push(reply);
+                }
+                for name in [
+                    "BUILDER_A",
+                    "BUILDER_B",
+                    "BUILDER_C",
+                    "BUILDER_D",
+                    "VALIDATOR",
+                ] {
                     let exit = guest.command(name, "exit 0".into()).await?;
                     assert_eq!(exit["exit_status"], 0, "{exit}");
                 }
-                Ok::<_, Box<dyn std::error::Error + Send + Sync>>(replies)
+                Ok::<_, Box<dyn std::error::Error + Send + Sync>>((replies, inspections))
             };
             async { runtime.await };
         };
-        let (replies, result) = hibana_runtime::race(
+        let ((replies, inspections), result) = hibana_runtime::race(
             trial,
             hibana_runtime::host::deadline(Duration::from_secs(40)),
         )
@@ -797,7 +839,7 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
         let actual = result["score"]["events"]
             .as_array()
             .ok_or("missing simulator events")?;
-        assert_eq!(actual.len(), 4);
+        assert_eq!(actual.len(), 8);
         for (reply, letter) in replies.iter().zip(pairs.into_iter().flatten()) {
             let name = format!("module_{}", letter.to_ascii_lowercase());
             assert_eq!(reply["success"], true);
@@ -811,22 +853,22 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
         }
         let evidence = crate::journal::Evidence::open(&events)?;
         let (dynamic, contracts) = projection::audit(&evidence.projection, &evidence.rows)?;
-        let builders: Vec<_> = fixture["fixtures"]
+        let participants: Vec<_> = fixture["fixtures"]
             .as_array()
             .ok_or("missing simulator participants")?
             .iter()
             .filter(|p| {
                 p["agent"]
                     .as_str()
-                    .is_some_and(|s| s.starts_with("BUILDER_"))
+                    .is_some_and(|s| s.starts_with("BUILDER_") || s == "VALIDATOR")
             })
             .cloned()
             .collect();
-        assert_eq!(builders.len(), 4);
+        assert_eq!(participants.len(), 5);
         let journal = crate::journal::from_receipts(
             &evidence.rows,
             (&evidence.projection, contracts),
-            &builders,
+            &participants,
             &dynamic,
         )?;
         use crate::journal::ReceiptTime::{ReceivedBefore, SentAfter};
@@ -868,14 +910,48 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                 &mut used,
                 call.result.1,
             )?;
+            let vf = journal.role(&format!("VERIFY_{letter}"))?;
+            let service = journal.role("INSPECTOR")?;
+            let object = &call.result.1["data"]["object"];
+            let artifact = format!("module_{}_artifact", letter.to_ascii_lowercase());
+            let verify = crate::journal::one(journal.calls.values().filter(|c| {
+                c.tool == "validate_artifact"
+                    && c.agent == "VALIDATOR"
+                    && c.arguments == &json!({"artifact":artifact})
+            }))?;
+            let candidate = SentAfter(call.result.0).check_only(
+                journal.edge(effect, vf, 54),
+                &mut used,
+                object,
+            )?;
+            let requested = ReceivedBefore(verify.emitted).check_only(
+                journal.edge(vf, service, who as u8),
+                &mut used,
+                verify.arguments,
+            )?;
+            assert!(candidate.received < requested.sent);
+            SentAfter(verify.result.0).check_only(
+                journal.edge(service, vf, vf as u8),
+                &mut used,
+                verify.result.1,
+            )?;
+            assert_eq!(&verify.result.1["data"]["input_object"], object);
+            assert!(inspections.iter().any(|r| r == verify.result.1));
+            let event = crate::journal::one(
+                actual
+                    .iter()
+                    .filter(|e| e["tool"] == verify.tool && &e["args"] == verify.arguments),
+            )?;
+            assert_eq!(event["result"], verify.result.1["data"]);
+            assert_eq!(event["success"], verify.result.1["success"]);
             uses.push((inputs, call));
         }
-        assert_eq!(journal.calls.len(), 4);
+        assert_eq!(journal.calls.len(), 8);
         let overlap = crate::journal::exclusive_use(&uses)?;
         assert_eq!((overlap.pairs, overlap.peak), (2, 2));
         save(
             &output.join("audit.json"),
-            &json!({"task":"10H","run":evidence.events_hash,"dynamic_protocol":dynamic,"compile_replies":replies,
+            &json!({"task":"10H","run":evidence.events_hash,"dynamic_protocol":dynamic,"compile_replies":replies,"inspections":inspections,
             "matched_request_and_result_receipts":used.len(),"overlapping_compile_pairs":overlap.pairs,
             "peak_simultaneous_compiles":overlap.peak,"task_qualified":false}),
         )?;

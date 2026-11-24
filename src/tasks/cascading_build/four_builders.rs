@@ -2,7 +2,7 @@
 use crate::shell::{
     ShellError, ShellResult,
     global::{Exit, FileExit, file_metadata, private_io},
-    imp::service::{PairedEffects, SimulatorOperation},
+    imp::service::{PairedEffects, ReceivedEffects, SimulatorOperation},
 };
 use hibana::{
     Endpoint, g,
@@ -53,6 +53,27 @@ const A_DATA: u8 = 35;
 const B_DATA: u8 = 36;
 const C_DATA: u8 = 37;
 const D_DATA: u8 = 38;
+const VERIFY_A: u8 = 39;
+const INSPECTOR: u8 = 40;
+const VERIFY_VM: u8 = 45;
+const VERIFY_IO: u8 = 46;
+const DATA_A: u8 = 47;
+const VERIFY_B: u8 = 48;
+const VERIFY_C: u8 = 49;
+const VERIFY_D: u8 = 50;
+const DATA_B: u8 = 51;
+const DATA_C: u8 = 52;
+const DATA_D: u8 = 53;
+const INSPECT_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 8] = [
+    super::global::object(b"service/object_a", 4),
+    super::global::object(b"service/validate_a", 5),
+    super::global::object(b"service/object_b", 6),
+    super::global::object(b"service/validate_b", 7),
+    super::global::object(b"service/object_c", 8),
+    super::global::object(b"service/validate_c", 9),
+    super::global::object(b"service/object_d", 10),
+    super::global::object(b"service/validate_d", 11),
+];
 const SESSION: u32 = 103;
 const AGENTS: [&str; 4] = ["BUILDER_A", "BUILDER_B", "BUILDER_C", "BUILDER_D"];
 const MODULES: [&str; 4] = ["module_a", "module_b", "module_c", "module_d"];
@@ -89,10 +110,53 @@ impl<const WHO: u8> WirePayload for Compile<'_, WHO> {
 impl<const WHO: u8> SimulatorOperation<2> for Compile<'_, WHO> {
     const RPC: (&'static str, &'static str) = (AGENTS[(WHO - A) as usize], "compile_module");
 }
+const ARTIFACTS: [&str; 4] = [
+    "module_a_artifact",
+    "module_b_artifact",
+    "module_c_artifact",
+    "module_d_artifact",
+];
+fn artifact(value: &Value) -> Result<usize, CodecError> {
+    let name = value
+        .as_object()
+        .filter(|fields| fields.len() == 1)
+        .and_then(|fields| fields.get("artifact"))
+        .and_then(Value::as_str)
+        .ok_or(CodecError::Malformed)?;
+    let name = name.trim().to_ascii_lowercase().replace(' ', "_");
+    ARTIFACTS
+        .iter()
+        .position(|&artifact| artifact == name)
+        .ok_or(CodecError::Malformed)
+}
+struct Verify<'a, const WHO: u8>(&'a [u8]);
+impl<const WHO: u8> WireEncode for Verify<'_, WHO> {
+    fn encode_into(&self, out: &mut [u8]) -> Result<usize, CodecError> {
+        self.0.encode_into(out)
+    }
+}
+impl<const WHO: u8> WirePayload for Verify<'_, WHO> {
+    const SCHEMA_ID: u32 = 0x4348_0100 | WHO as u32;
+    type Decoded<'a> = ReceivedPayload<'a, Self>;
+    fn validate_payload(input: Payload<'_>) -> Result<(), CodecError> {
+        let value = serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
+        (artifact(&value)? == usize::from(WHO - A))
+            .then_some(())
+            .ok_or(CodecError::Malformed)
+    }
+    fn decode_validated_payload<'a>(input: ReceivedPayload<'a, Self>) -> Self::Decoded<'a> {
+        input
+    }
+}
+impl<const WHO: u8> SimulatorOperation for Verify<'_, WHO> {
+    const RPC: (&'static str, &'static str) = ("VALIDATOR", "validate_artifact");
+}
+type VerifyFile<'a, const WHO: u8> = g::Msg<WHO, Verify<'a, WHO>>;
 type Loan<'r, const R: u8> = g::Msg<R, Endpoint<'r, R>>;
 type Grant<'r, const WHO: u8, const R: u8> = g::Msg<WHO, Endpoint<'r, R>>;
 type Order<'a, const WHO: u8> = g::Msg<WHO, Compile<'a, WHO>>;
 type Work<'a, const R: u8, const WHO: u8> = g::Msg<R, Compile<'a, WHO>>;
+type Candidate<'a> = g::Msg<54, &'a [u8]>;
 type ResultBytes<'a, const WHO: u8> = g::Msg<WHO, &'a [u8]>;
 
 fn input<const WHO: u8, const RESOURCE: u8, const STORE: u8, const EFFECT: u8>()
@@ -118,6 +182,16 @@ fn finish<const FILE: u8, const WHO: u8, const EFFECT: u8>(
         g::par(returns, g::send::<WHO, FILE, ResultBytes<WHO>>()),
     )
 }
+fn validate<const WHO: u8, const EFFECT: u8, const VF: u8>() -> impl Projectable {
+    g::seq(
+        g::send::<EFFECT, VF, Candidate>(),
+        g::seq(
+            g::send::<VF, INSPECTOR, VerifyFile<WHO>>(),
+            g::send::<INSPECTOR, VF, ResultBytes<VF>>(),
+        ),
+    )
+    .roll()
+}
 fn mount<const ROLE: u8, const OWNER: u8>() -> impl Projectable {
     g::send::<MOUNT, OWNER, Loan<ROLE>>()
 }
@@ -128,6 +202,12 @@ fn access<const FILE: u8, const DATA: u8, const VM: u8, const IO: u8>() -> impl 
             file_metadata::<FILE, DATA>().roll(),
             g::send::<FILE, DATA, FileExit>(),
         ),
+    )
+}
+fn meta<const FILE: u8, const DATA: u8>() -> impl Projectable {
+    g::seq(
+        file_metadata::<FILE, DATA>().roll(),
+        g::send::<FILE, DATA, FileExit>(),
     )
 }
 fn source() -> impl Projectable {
@@ -228,7 +308,19 @@ fn source() -> impl Projectable {
     g::seq(
         mounts,
         g::par(
-            batches.roll(),
+            g::par(
+                batches.roll(),
+                g::par(
+                    g::par(
+                        validate::<A, EFFECT_A, VERIFY_A>(),
+                        validate::<B, EFFECT_B, VERIFY_B>(),
+                    ),
+                    g::par(
+                        validate::<C, EFFECT_C, VERIFY_C>(),
+                        validate::<D, EFFECT_D, VERIFY_D>(),
+                    ),
+                ),
+            ),
             g::par(
                 g::par(
                     access::<FILE_A, A_DATA, A_VM, A_IO>(),
@@ -236,7 +328,16 @@ fn source() -> impl Projectable {
                 ),
                 g::par(
                     access::<FILE_C, C_DATA, C_VM, C_IO>(),
-                    access::<FILE_D, D_DATA, D_VM, D_IO>(),
+                    g::par(
+                        access::<FILE_D, D_DATA, D_VM, D_IO>(),
+                        g::par(
+                            access::<VERIFY_A, DATA_A, VERIFY_VM, VERIFY_IO>(),
+                            g::par(
+                                meta::<VERIFY_B, DATA_B>(),
+                                g::par(meta::<VERIFY_C, DATA_C>(), meta::<VERIFY_D, DATA_D>()),
+                            ),
+                        ),
+                    ),
                 ),
             ),
         ),
@@ -314,16 +415,17 @@ async fn compiler<const WHO: u8, const EFFECT: u8, const SLOT: u8, const X: u8, 
     mut receiver: Endpoint<'_, EFFECT>,
     effects: &impl PairedEffects,
 ) -> ShellResult<()> {
+    let [mut build, mut publication] = receiver.par()?;
     loop {
         // A receipt from each physical input must belong to this module and
         // carry the arguments admitted through the slot.
         // A file submission selects the module before its three inputs fork.
-        let arrived = receiver.offer().await?;
+        let arrived = build.offer().await?;
         if ![SLOT, X, Y].contains(&arrived.label()) {
             return Err(ShellError::message("unexpected compile input"));
         }
         drop(arrived);
-        let [mut slot, mut x, mut y] = receiver.par()?;
+        let [mut slot, mut x, mut y] = build.par()?;
         let (order, first, second) = async {
             async { slot.recv::<Work<SLOT, WHO>>().await };
             async { x.recv::<Work<X, WHO>>().await };
@@ -338,10 +440,66 @@ async fn compiler<const WHO: u8, const EFFECT: u8, const SLOT: u8, const X: u8, 
         let result = effects.apply_pair(first, second).await?;
         let bytes = serde_json::to_vec(&result).map_err(|e| ShellError::message(e.to_string()))?;
         drop((slot, x, y));
-        receiver.send::<ResultBytes<WHO>>(&bytes.as_slice()).await?;
+        let object = &result["data"]["object"];
+        if result["success"] != true || object["module"] != MODULES[usize::from(WHO - A)] {
+            return Err(ShellError::message(
+                "compiler did not produce its module object",
+            ));
+        }
+        let candidate = super::imp::encode(object)?;
+        async {
+            async {
+                build.send::<ResultBytes<WHO>>(&bytes.as_slice()).await?;
+            };
+            async {
+                publication.send::<Candidate>(&candidate.as_slice()).await?;
+            };
+            Ok::<(), ShellError>(())
+        }
+        .await?;
     }
 }
 
+async fn inspector(
+    mut endpoint: Endpoint<'_, INSPECTOR>,
+    effects: &impl ReceivedEffects,
+) -> ShellResult<()> {
+    loop {
+        let branch = endpoint.offer().await?;
+        let label = branch.label();
+        let result = match label {
+            A => effects.apply(branch.recv::<VerifyFile<A>>().await?).await?,
+            B => effects.apply(branch.recv::<VerifyFile<B>>().await?).await?,
+            C => effects.apply(branch.recv::<VerifyFile<C>>().await?).await?,
+            D => effects.apply(branch.recv::<VerifyFile<D>>().await?).await?,
+            _ => return Err(ShellError::message("unexpected inspection request")),
+        };
+        let bytes = super::imp::encode(&result)?;
+        match label {
+            A => {
+                endpoint
+                    .send::<ResultBytes<VERIFY_A>>(&bytes.as_slice())
+                    .await?
+            }
+            B => {
+                endpoint
+                    .send::<ResultBytes<VERIFY_B>>(&bytes.as_slice())
+                    .await?
+            }
+            C => {
+                endpoint
+                    .send::<ResultBytes<VERIFY_C>>(&bytes.as_slice())
+                    .await?
+            }
+            D => {
+                endpoint
+                    .send::<ResultBytes<VERIFY_D>>(&bytes.as_slice())
+                    .await?
+            }
+            _ => unreachable!(),
+        }
+    }
+}
 #[hibana_runtime::scope]
 async fn wash<'r, const WHO: u8, const FILE: u8, const VM: u8>(
     module: &[u8],
@@ -413,7 +571,29 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let p_d_vm = project::<D_VM>(&src);
     let p_d_io = project::<D_IO>(&src);
     let p_d_data = project::<D_DATA>(&src);
+    let p_verify_a = project::<VERIFY_A>(&src);
+    let p_inspector = project::<INSPECTOR>(&src);
+    let p_verify_vm = project::<VERIFY_VM>(&src);
+    let p_verify_io = project::<VERIFY_IO>(&src);
+    let p_data_a = project::<DATA_A>(&src);
+    let p_verify_b = project::<VERIFY_B>(&src);
+    let p_verify_c = project::<VERIFY_C>(&src);
+    let p_verify_d = project::<VERIFY_D>(&src);
+    let p_data_b = project::<DATA_B>(&src);
+    let p_data_c = project::<DATA_C>(&src);
+    let p_data_d = project::<DATA_D>(&src);
     let roles = [
+        ("VERIFY_A", VERIFY_A),
+        ("INSPECTOR", INSPECTOR),
+        ("VERIFY_VM", VERIFY_VM),
+        ("VERIFY_IO", VERIFY_IO),
+        ("DATA_A", DATA_A),
+        ("VERIFY_B", VERIFY_B),
+        ("VERIFY_C", VERIFY_C),
+        ("VERIFY_D", VERIFY_D),
+        ("DATA_B", DATA_B),
+        ("DATA_C", DATA_C),
+        ("DATA_D", DATA_D),
         ("MOUNT", MOUNT),
         ("RACK", RACK),
         ("BUILDERS", BUILDERS),
@@ -457,6 +637,17 @@ pub async fn run(path: &str) -> ShellResult<()> {
     .into_iter()
     .collect::<std::collections::BTreeMap<_, _>>();
     let programs = [
+        rows(&p_verify_a),
+        rows(&p_inspector),
+        rows(&p_verify_vm),
+        rows(&p_verify_io),
+        rows(&p_data_a),
+        rows(&p_verify_b),
+        rows(&p_verify_c),
+        rows(&p_verify_d),
+        rows(&p_data_b),
+        rows(&p_data_c),
+        rows(&p_data_d),
         rows(&p_mount),
         rows(&p_rack),
         rows(&p_builders),
@@ -504,9 +695,14 @@ pub async fn run(path: &str) -> ShellResult<()> {
     }
     let module = std::fs::read(path)?;
     let id = SessionId::new(SESSION);
-    let (mut connection, mut io, [term_a, term_b, term_c, term_d]) = Bus::open(
-        AGENTS,
+    let (mut connection, mut io, [term_a, term_b, term_c, term_d, term_v]) = Bus::open(
+        [AGENTS[0], AGENTS[1], AGENTS[2], AGENTS[3], "VALIDATOR"],
         [
+            VERIFY_A,
+            VERIFY_B,
+            VERIFY_C,
+            VERIFY_D,
+            INSPECTOR,
             FILE_A,
             FILE_B,
             FILE_C,
@@ -603,6 +799,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let c = builders.recv::<Loan<C>>().await?;
             mount.send::<Loan<D>>(rv.enter(id, &p_d)?).await?;
             let d = builders.recv::<Loan<D>>().await?;
+            let inspection = rv.enter(id, &p_inspector)?;
+            let verify_a = rv.enter(id, &p_verify_a)?;
+            let verify_b = rv.enter(id, &p_verify_b)?;
+            let verify_c = rv.enter(id, &p_verify_c)?;
+            let verify_d = rv.enter(id, &p_verify_d)?;
+
             hibana_runtime::race(
                 async {
                     async {
@@ -677,9 +879,107 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         )
                         .await?;
                     };
+                    async {
+                        let mut memory = vec![0; crate::shell::GUEST_MEMORY_BYTES];
+                        let [
+                            mut oa,
+                            mut va,
+                            mut ra,
+                            mut ob,
+                            mut vb,
+                            mut rb,
+                            mut oc,
+                            mut vc,
+                            mut rc,
+                            mut od,
+                            mut vd,
+                            mut rd,
+                        ] = core::array::from_fn(|_| vec![0; crate::shell::GUEST_MEMORY_BYTES]);
+                        let files = ChoreoFsFiles::new(rv.enter(id, &p_verify_vm)?)
+                            .file(
+                                ChoreoFsFile::new(INSPECT_FILES[0], verify_a)
+                                    .read_as::<Candidate>(&mut oa)
+                                    .file(INSPECT_FILES[1])?
+                                    .write_as::<VerifyFile<A>>(&mut va)
+                                    .read_as::<ResultBytes<VERIFY_A>>(&mut ra),
+                            )?
+                            .file(
+                                ChoreoFsFile::new(INSPECT_FILES[2], verify_b)
+                                    .read_as::<Candidate>(&mut ob)
+                                    .file(INSPECT_FILES[3])?
+                                    .write_as::<VerifyFile<B>>(&mut vb)
+                                    .read_as::<ResultBytes<VERIFY_B>>(&mut rb),
+                            )?
+                            .file(
+                                ChoreoFsFile::new(INSPECT_FILES[4], verify_c)
+                                    .read_as::<Candidate>(&mut oc)
+                                    .file(INSPECT_FILES[5])?
+                                    .write_as::<VerifyFile<C>>(&mut vc)
+                                    .read_as::<ResultBytes<VERIFY_C>>(&mut rc),
+                            )?
+                            .file(
+                                ChoreoFsFile::new(INSPECT_FILES[6], verify_d)
+                                    .read_as::<Candidate>(&mut od)
+                                    .file(INSPECT_FILES[7])?
+                                    .write_as::<VerifyFile<D>>(&mut vd)
+                                    .read_as::<ResultBytes<VERIFY_D>>(&mut rd),
+                            )?;
+                        let mut storage = HibanaWasiGuestStorage::uninit();
+                        let guest = storage.init(&module, GuestMemory::new(&mut memory), files)?;
+                        let (exit, files) = guest.run().await?;
+                        let (mut vm, (d, (c, (b, (a, ()))))) = files.into_parts();
+                        let status = exit.status() as i32;
+                        a.into_endpoint().send::<FileExit>(&status).await?;
+                        b.into_endpoint().send::<FileExit>(&status).await?;
+                        c.into_endpoint().send::<FileExit>(&status).await?;
+                        d.into_endpoint().send::<FileExit>(&status).await?;
+                        vm.send::<Exit>(&status).await?;
+                    };
+                    async {
+                        private_io::run(
+                            &mut rv.enter(id, &p_verify_io)?,
+                            PrivateFs::new(term_v, bus, &INSPECT_FILES),
+                        )
+                        .await?;
+                    };
+                    async {
+                        let mut ep = rv.enter(id, &p_data_a)?;
+                        file_metadata::serve(
+                            &mut ep.borrow(&mut ()),
+                            [INSPECT_FILES[0], INSPECT_FILES[1]],
+                        )
+                        .await?;
+                    };
+                    async {
+                        let mut ep = rv.enter(id, &p_data_b)?;
+                        file_metadata::serve(
+                            &mut ep.borrow(&mut ()),
+                            [INSPECT_FILES[2], INSPECT_FILES[3]],
+                        )
+                        .await?;
+                    };
+                    async {
+                        let mut ep = rv.enter(id, &p_data_c)?;
+                        file_metadata::serve(
+                            &mut ep.borrow(&mut ()),
+                            [INSPECT_FILES[4], INSPECT_FILES[5]],
+                        )
+                        .await?;
+                    };
+                    async {
+                        let mut ep = rv.enter(id, &p_data_d)?;
+                        file_metadata::serve(
+                            &mut ep.borrow(&mut ()),
+                            [INSPECT_FILES[6], INSPECT_FILES[7]],
+                        )
+                        .await?;
+                    };
                     Ok::<(), ShellError>(())
                 },
                 async {
+                    async {
+                        inspector(inspection, &effects).await?;
+                    };
                     async {
                         store::<CORE_STORE, CORE, A, B>(core_store, rv.enter(id, &p_core)?).await?;
                     };
@@ -738,7 +1038,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
     io.finish(
         bus,
         result,
-        Some("10H compilation with two slots and four material inputs"),
+        Some("10H four-builder compilation and artifact validation"),
     )
     .await
 }

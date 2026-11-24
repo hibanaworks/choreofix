@@ -114,7 +114,7 @@ pub type FileFinished<'a> = g::Msg<74, &'a [u8]>;
 pub type FileReady<'a> = g::Msg<75, ReviewReply<'a, true>>;
 pub type FileRepair<'a> = g::Msg<77, RepairNotice<'a>>;
 pub type ChooseRepair<'a> = g::Msg<76, &'a [u8]>;
-const fn object(
+pub(super) const fn object(
     path: &'static [u8],
     fd: u8,
 ) -> hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static> {
