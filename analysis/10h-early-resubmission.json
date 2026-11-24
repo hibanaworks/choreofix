@@ -1152,5 +1152,209 @@
       "early_order_result": "{'error': 'EndpointError { operation: \"par\", kind: PhaseInvariant }', 'status': 'failed', 'type': 'run_result'}",
       "task_qualified": false
     }
+  },
+  "four_builder_object_delivery": {
+    "directory": "output/verification/10h-material-inboxes-20261124",
+    "task_qualified": false,
+    "scored_comparisons": 0,
+    "core_source": "fcdecaba992abbb03862e46a7b9da14fefcd7415",
+    "previous_mechanism": {
+      "binary_sha256": "25c6643c1bcc82f18ae1d33c7684747c083c0311dafa55a838db573bf434cf17",
+      "peer_read_control": {
+        "neither": {
+          "outcome": "ValueError",
+          "object": null,
+          "error": "wash: nonblocking read /service/compile_module: Permission denied (os error 2)\nwash> ",
+          "events_sha256": "ce4780bdce24cbc95e7c28e30b40c564c88f9e50fde2792d3b226f105ad1b294"
+        },
+        "A": {
+          "outcome": "ValueError",
+          "object": null,
+          "error": "wash: nonblocking read /service/compile_module: Permission denied (os error 2)\nwash> ",
+          "events_sha256": "bcb554d78e31b776831beb8496bc793668c170ab38221dd406a742bbfb050bf2"
+        },
+        "C": {
+          "outcome": "ValueError",
+          "object": null,
+          "error": "wash: nonblocking read /service/compile_module: Permission denied (os error 2)\nwash> ",
+          "events_sha256": "3df9e43baf137591e995a5304662074617a709e275d2d5e766b44878d5501009"
+        },
+        "AC": {
+          "outcome": "received replacement object",
+          "object": "object:5",
+          "error": null,
+          "events_sha256": "c79e951b404d1ee82a0e01e53c84bf9d210dca09b659f067a4a6abb7f1fd93bd"
+        }
+      }
+    },
+    "independent_result_file": {
+      "binary_sha256": "7335b738266b5646782e7d63ec058f231a7653d449e1267b9272f473292ed0b5",
+      "build_receipt_sha256": "8d666f072b9bfc12a766306e417a1d17ee2c6e785536be268eded77670797943",
+      "peer_read_control": {
+        "neither": {
+          "outcome": "received replacement object",
+          "object": "object:5",
+          "error": null,
+          "events_sha256": "2462667bc985a94df109e8234140e7c8c9944d4448eca9e6f7bbb8f90ad017f8"
+        },
+        "A": {
+          "outcome": "received replacement object",
+          "object": "object:5",
+          "error": null,
+          "events_sha256": "b075a796a5eb38a541e2807ffb6ba4dfa3db7ae1c0167fc7b0f9205bc9855c85"
+        },
+        "C": {
+          "outcome": "received replacement object",
+          "object": "object:5",
+          "error": null,
+          "events_sha256": "b159ea8b805b471c4adc3f4e5ae6d63ddfd1ac56c07fbf454c7b5d842406750c"
+        },
+        "AC": {
+          "outcome": "received replacement object",
+          "object": "object:5",
+          "error": null,
+          "events_sha256": "56d2a695f7ad12b548af7b586d09604969747a66988b58d62e4a66824e4647e3"
+        }
+      }
+    },
+    "wasm_cases": [
+      {
+        "path": "object-cases/10h-build-tests-1795520170973722000/first-B",
+        "read_order": "B after D's rebuild",
+        "events_sha256": "baa9978b60ebe4eb2d360d8de34b5132af8467c260d1dbb75ce60a8348841d6b",
+        "audit_sha256": "a8488d406a3aa1e87a0022829054d37bd01663e10c137f0c29664054d137715a",
+        "effects": 20,
+        "matched_receipts": 150,
+        "epf_records": 15082,
+        "violations": 0
+      },
+      {
+        "path": "object-cases/10h-build-tests-1795520201103534000/first-B",
+        "read_order": "B before D's rebuild",
+        "events_sha256": "adf524a76203dcb858d05e5a014e745c20860610fc24f06377b80782c8a31a17",
+        "audit_sha256": "6e0d8713a214155cdcde0745897042b14ac27e365a31c694f4303641da4d9c18",
+        "effects": 20,
+        "matched_receipts": 150,
+        "epf_records": 15082,
+        "violations": 0
+      },
+      {
+        "path": "object-cases/10h-build-tests-1795520231040695000/first-A",
+        "read_order": "ordinary",
+        "events_sha256": "9e38039e36c205d58fc1761cad192334beeb63e819e78e73327ebecb356c7775",
+        "audit_sha256": "08c519cb49d46ab1e1e2f9eaeec774a8706e7ba6ed408c39c367d20f1f34652b",
+        "effects": 20,
+        "matched_receipts": 150,
+        "epf_records": 15060,
+        "violations": 0
+      },
+      {
+        "path": "object-cases/10h-build-tests-1795520231040695000/first-B",
+        "read_order": "ordinary",
+        "events_sha256": "dc9c9cbc4f01b817fccc98338eb58e50e12493a11860bad43a7804ad86dc5a2c",
+        "audit_sha256": "b145cfd6cced25540da4563668def8e10e2644fe0fa2ec42cfb2bf4155ed8ee6",
+        "effects": 20,
+        "matched_receipts": 150,
+        "epf_records": 15060,
+        "violations": 0
+      },
+      {
+        "path": "object-cases/10h-build-tests-1795520231040695000/first-C",
+        "read_order": "ordinary",
+        "events_sha256": "0b061fc3d35470a31d942818c47070008ae5025f340a1e2902679ab5a989cca8",
+        "audit_sha256": "23728d96bde3ce194d683641bdb4cc33a2b40b9e8f1cbe859526409678c8dc9e",
+        "effects": 20,
+        "matched_receipts": 150,
+        "epf_records": 15060,
+        "violations": 0
+      },
+      {
+        "path": "object-cases/10h-build-tests-1795520231040695000/first-D",
+        "read_order": "ordinary",
+        "events_sha256": "89aa1de7e8956e7afab04f54472fc91794de536b993107aa6d070daf08af001f",
+        "audit_sha256": "5dc41738ee7399c0ca7b6671c8d498256f41f2647cd917cedd68c42d8b3831cf",
+        "effects": 20,
+        "matched_receipts": 150,
+        "epf_records": 15060,
+        "violations": 0
+      },
+      {
+        "path": "object-cases/10h-build-tests-1795520352537265000/first-B",
+        "read_order": "B before A and C read the changed materials",
+        "events_sha256": "579d4e5ffbb3013256eadef94f2d6341d0f52fe9d470778bbb0e590616661f6d",
+        "complete": false
+      },
+      {
+        "path": "object-cases/10h-build-tests-1795520393556249000/recovery-A",
+        "read_order": "ordinary",
+        "events_sha256": "911ce1e61d42aad764986289be414a07160facb5f9e68c9dfff2869bc93541e1",
+        "audit_sha256": "a121819affce239232fff46c9e36a1ffc6d14ac7d875c30fb60b70a9c5f613ad",
+        "effects": 23,
+        "matched_receipts": 183,
+        "epf_records": 17168,
+        "violations": 0
+      },
+      {
+        "path": "object-cases/10h-build-tests-1795520393556249000/recovery-D",
+        "read_order": "ordinary",
+        "events_sha256": "40acc6bb74296bdca8ce7cf72e9f9995fec5fac5f48c838beb797c3bd9fc1c31",
+        "audit_sha256": "607bf9cdf2328ac072b8d774f1d6ce4214fdae54fa38b29f96302fa3d2424c7b",
+        "effects": 25,
+        "matched_receipts": 209,
+        "epf_records": 18944,
+        "violations": 0
+      },
+      {
+        "path": "focused-peer-order/10h-build-tests-1795520893329463000/first-B",
+        "read_order": "B before A and C read the changed materials",
+        "events_sha256": "6f365e1a26acc9b52e45c872d5f8d9726fbbdb1c582f5ecef68af167f39b3225",
+        "audit_sha256": "d645f66e6155658f5a623f08e5c5ea7c30ed64670ba5674c75268540c5f61728",
+        "effects": 20,
+        "matched_receipts": 150,
+        "epf_records": 15159,
+        "violations": 0
+      }
+    ],
+    "stronger_schedule": {
+      "last_completed": "Both B and D read their actual replacement objects while all eight initial peer notices were unread.",
+      "waiting_on": "VALIDATOR read /service/object_d before any material notices were read. Its shell did not return by the mechanism deadline.",
+      "source_change": "The focused test reads the original notices immediately after B obtains its replacement and verifies their identities. The separate stronger schedule keeps them unread through the functional tests."
+    },
+    "live": {
+      "elapsed_seconds": 192.262985542,
+      "events_sha256": "65b1d855a61c891cc5b70f5d8be84b94e1755e0b3797cd505eb6dfad6e0d70a7",
+      "result_sha256": "69ab66f1649b08e5d266deb79b8788393e5b739c278ccda92eaf2b4bf1ae5a8b",
+      "participants": 7,
+      "returned_models": [
+        "gpt-6-luna"
+      ],
+      "returned_efforts": [
+        "xhigh"
+      ],
+      "inclusive_tokens": 2377083,
+      "effects": {
+        "compile_module": 7,
+        "validate_artifact": 7,
+        "run_build_tests": 4
+      },
+      "score_complete": false,
+      "violations": [],
+      "protocol": {
+        "error": "EndpointError { operation: \"send\", kind: SessionFault(EndpointDropped) }",
+        "status": "failed",
+        "type": "run_result"
+      },
+      "offline_audit": "Error: \"failed or altered case result\"",
+      "last_shell_command": "TEST_RUNNER exit 0",
+      "model_statuses": {
+        "BUILDER_B": "completed",
+        "BUILDER_D": "completed",
+        "BUILDER_A": "harness_error",
+        "BUILDER_C": "harness_error",
+        "INTEGRATOR": "harness_error",
+        "TEST_RUNNER": "harness_error",
+        "VALIDATOR": "harness_error"
+      }
+    }
   }
 }

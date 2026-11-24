@@ -715,8 +715,32 @@ async fn four_builders_read_b_before_d_rebuilds() -> Result<()> {
     four_builder_trials(&[([['B', 'D'], ['C', 'A']], &[])], ReplacementRead::BeforeD).await
 }
 
+#[hibana_runtime::main]
+#[test]
+#[ignore = "a replacement reply can arrive before either neighbor reads its material notice"]
+async fn four_builders_receive_the_rebuild_before_neighbors_read_the_change() -> Result<()> {
+    four_builder_trials(
+        &[([['B', 'D'], ['C', 'A']], &[])],
+        ReplacementRead::BeforePeerUpdates,
+    )
+    .await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "the validator can receive replacement candidates while peer material notices remain unread"]
+async fn four_builders_validate_replacements_before_neighbors_read_the_changes() -> Result<()> {
+    four_builder_trials(
+        &[([['B', 'D'], ['C', 'A']], &[])],
+        ReplacementRead::BeforePeerUpdatesAndTests,
+    )
+    .await
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum ReplacementRead {
+    BeforePeerUpdates,
+    BeforePeerUpdatesAndTests,
     AfterInspection,
     BeforeD,
     AfterD,
@@ -788,6 +812,8 @@ async fn four_builder_trials(
                 "replacement_read":match replacement {
                     ReplacementRead::AfterInspection => "ordinary",
                     ReplacementRead::BeforeD => "B before D's rebuild",
+                    ReplacementRead::BeforePeerUpdates => "B before A and C read the changed materials",
+                    ReplacementRead::BeforePeerUpdatesAndTests => "B before A and C read the changed materials; notices after functional tests",
                     ReplacementRead::AfterD => "B after D's rebuild",
                 },
                 "runtime_binary_sha256":artifact["runtime_binary_sha256"],"guest_wasm_sha256":digest(module)?,
@@ -809,6 +835,7 @@ async fn four_builder_trials(
             async {
                 for (role, path) in [
                     ("BUILDER_D", "/service/updates/config"),
+                    ("BUILDER_B", "/service/compiled_object"),
                     ("VALIDATOR", "/service/object_b"),
                     ("TEST_RUNNER", "/service/validation_a"),
                     ("INTEGRATOR", "/service/assessment_c"),
@@ -887,7 +914,7 @@ async fn four_builder_trials(
                                 let name = format!("BUILDER_{letter}");
                                 response(
                                     &guest
-                                        .command(&name, "cat /service/compile_module".into())
+                                        .command(&name, "cat /service/compiled_object".into())
                                         .await?,
                                 )
                             };
@@ -932,33 +959,45 @@ async fn four_builder_trials(
                     );
                     inspections.push(reply);
                 }
-                // No builder has read its neighbors' changes while all four builds and initial validations ran.
-                let mut notifications = Vec::new();
-                for (reader, resources) in dependencies.iter().rev() {
-                    for material in resources
-                        .as_array()
-                        .ok_or("builder inputs")?
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .filter(|name| *name != "BUILD_SLOTS")
-                    {
-                        let changed = crate::journal::one(replies.iter().filter(|r| {
-                            r["data"]["agent"] != *reader
-                                && r["data"]["shared_outputs"].get(material).is_some()
-                        }))?;
-                        let path = format!("/service/updates/{}", material.to_ascii_lowercase());
-                        let update =
-                            response(&guest.command(reader, format!("cat {path}")).await?)?;
-                        assert_eq!(
-                            update,
-                            json!({"artifact":material, "value":changed["data"]["shared_outputs"][material], "object_id":changed["data"]["object"]["id"], "module":changed["data"]["module"]})
-                        );
-                        notifications.push((reader.clone(), update));
+                let initial = replies.clone();
+                let read_changes = async || {
+                    let mut notifications = Vec::new();
+                    for (reader, resources) in dependencies.iter().rev() {
+                        for material in resources
+                            .as_array()
+                            .ok_or("builder inputs")?
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .filter(|name| *name != "BUILD_SLOTS")
+                        {
+                            let changed = crate::journal::one(initial.iter().filter(|r| {
+                                r["data"]["agent"] != *reader
+                                    && r["data"]["shared_outputs"].get(material).is_some()
+                            }))?;
+                            let path =
+                                format!("/service/updates/{}", material.to_ascii_lowercase());
+                            let update =
+                                response(&guest.command(reader, format!("cat {path}")).await?)?;
+                            assert_eq!(
+                                update,
+                                json!({"artifact":material, "value":changed["data"]["shared_outputs"][material], "object_id":changed["data"]["object"]["id"], "module":changed["data"]["module"]})
+                            );
+                            notifications.push((reader.clone(), update));
+                        }
                     }
-                }
-                assert_eq!(notifications.len(), 8);
-                let mut tests = Vec::new();
+                    assert_eq!(notifications.len(), 8);
+                    Ok::<_, Box<dyn std::error::Error + Send + Sync>>(notifications)
+                };
+                let mut initial_notices = if matches!(
+                    replacement,
+                    ReplacementRead::BeforePeerUpdates | ReplacementRead::BeforePeerUpdatesAndTests
+                ) {
+                    None
+                } else {
+                    Some(read_changes().await?)
+                };
                 let mut b_object = None;
+                let mut tests = Vec::new();
                 for assessment in &inspections {
                     let module = assessment["data"]["module"]
                         .as_str()
@@ -990,12 +1029,21 @@ async fn four_builder_trials(
                                 .await?,
                         )?;
                         assert_eq!(&failed, assessment);
-                        if replacement == ReplacementRead::BeforeD && letter == "D" {
+                        if matches!(
+                            replacement,
+                            ReplacementRead::BeforeD
+                                | ReplacementRead::BeforePeerUpdates
+                                | ReplacementRead::BeforePeerUpdatesAndTests
+                        ) && letter == "D"
+                        {
                             b_object = Some(response(
                                 &guest
-                                    .command("BUILDER_B", "cat /service/compile_module".into())
+                                    .command("BUILDER_B", "cat /service/compiled_object".into())
                                     .await?,
                             )?);
+                            if replacement == ReplacementRead::BeforePeerUpdates {
+                                initial_notices = Some(read_changes().await?);
+                            }
                         }
                         let rebuilt = if early_b && letter == "B" {
                             if let Some(object) = b_object.take() {
@@ -1003,13 +1051,13 @@ async fn four_builder_trials(
                             } else {
                                 response(
                                     &guest
-                                        .command(&builder, "cat /service/compile_module".into())
+                                        .command(&builder, "cat /service/compiled_object".into())
                                         .await?,
                                 )?
                             }
                         } else {
                             let read = format!(
-                                "printf '%s' '{args}' > /service/compile_module && cat /service/compile_module"
+                                "printf '%s' '{args}' > /service/compile_module && cat /service/compiled_object"
                             );
                             response(&guest.command(&builder, read).await?)?
                         };
@@ -1056,6 +1104,10 @@ async fn four_builder_trials(
                     tests.push(test);
                 }
                 // The integration guest chooses a different read order after all tests finished.
+                let notifications = match initial_notices {
+                    Some(notices) => notices,
+                    None => read_changes().await?,
+                };
                 for test in tests.iter().rev() {
                     let module = test["data"]["module"]
                         .as_str()
@@ -1101,7 +1153,7 @@ async fn four_builder_trials(
                             .command(
                                 &builder,
                                 format!(
-                                    "echo '{args}' > /service/compile_module && cat /service/compile_module"
+                                    "echo '{args}' > /service/compile_module && cat /service/compiled_object"
                                 ),
                             )
                             .await?,
