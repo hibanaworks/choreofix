@@ -76,13 +76,13 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                     &mut used,
                     result,
                 )?;
-                let builder_receipt = SentAfter(stored.received).check(
+                SentAfter(stored.received).check(
                     journal.edge(physical, who, who as u8),
                     &mut used,
                     result,
                 )?;
-                SentAfter(builder_receipt.received).check(
-                    journal.edge(who, journal.role(&format!("OBJECT_{letter}"))?, 75),
+                SentAfter(at).check(
+                    journal.edge(effect, journal.role(&format!("OBJECT_{letter}"))?, 75),
                     &mut used,
                     result,
                 )?;

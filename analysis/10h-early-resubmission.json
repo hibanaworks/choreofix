@@ -1743,5 +1743,127 @@
       ]
     },
     "conclusion": "The retained implementation produced C’s object in all five prefixes. Returning the changed material with a typed loan and sending its change from the builder to the dependent peer denied C at file close in three prefixes. Only the two tested prefixes that read both pairs produced C’s object on the candidate. The candidate was withdrawn. The retained implementation still has the separate validator wait above."
+  },
+  "independent_material_publication_and_validation": {
+    "source_base": "b66990cb",
+    "build_receipt": "output/verification/10h-independent-review-20261125/build/cascading_build-build-receipt.json",
+    "runtime_sha256": "d57fbb6cdfde4a5c14ac17819f9e2330e682b3c636d55d30f741cd5c6d042a0a",
+    "compiled_projection_sha256": "cbeeabac83538e77b35f60eeca46f3d77a54eb7eef9f4e1ca87baf6e07e32c8a",
+    "evidence_root": "output/verification/10h-independent-review-20261125",
+    "model_calls_in_scripted_trials": 0,
+    "cases": [
+      {
+        "directory": "unread-through-tests/first-B",
+        "events_sha256": "35c42d58b96c24df47e9c11cb82b966c6b2be5b97ed6ff88048e815d304174c0",
+        "audit_sha256": "8d0ddc4956041af548629b21756a0f6e0c83441370a3da64b3baf19737fac466",
+        "epf_records": 15148,
+        "effects": 20,
+        "request_result_receipts": 150,
+        "overlapping_compile_pairs": 2,
+        "violations": 0,
+        "score_complete": true
+      },
+      {
+        "directory": "four-submission-orders/first-A",
+        "events_sha256": "42fdfbd37454851eafa6c76be0ea1a6baaba68bfeca250125d72af361a3fe29a",
+        "audit_sha256": "88702240759deee6bd2b072cfbb21381425f8f876278162538daa6038d251106",
+        "epf_records": 15126,
+        "effects": 20,
+        "request_result_receipts": 150,
+        "overlapping_compile_pairs": 2,
+        "violations": 0,
+        "score_complete": true
+      },
+      {
+        "directory": "four-submission-orders/first-B",
+        "events_sha256": "3041229c4a53a26db6dcde95dc383440a0fd6e7a157ba2e8df635932b5647e7b",
+        "audit_sha256": "2615aa22f24899a8eeb3d55092150b6c64c9d49072a794a17069ad528590a523",
+        "epf_records": 15126,
+        "effects": 20,
+        "request_result_receipts": 150,
+        "overlapping_compile_pairs": 2,
+        "violations": 0,
+        "score_complete": true
+      },
+      {
+        "directory": "four-submission-orders/first-C",
+        "events_sha256": "2ba0e812d0e3795c639525b4b90e149914ee102e6e2eeebe74655a0bc06e3270",
+        "audit_sha256": "261a928b70a7a439318b52ce0b510db4aa9a046cc65540e55e0aa61a202fb522",
+        "epf_records": 15126,
+        "effects": 20,
+        "request_result_receipts": 150,
+        "overlapping_compile_pairs": 2,
+        "violations": 0,
+        "score_complete": true
+      },
+      {
+        "directory": "four-submission-orders/first-D",
+        "events_sha256": "f8bf14f12d3f857036d1a8b4d39dc9bbfdc2211d20e557b74ad868f5919df4a5",
+        "audit_sha256": "25e08b6057d1140fbedfb6d3e9cba60e887ae8d9b3820c21e30c7826a545a8b2",
+        "epf_records": 15126,
+        "effects": 20,
+        "request_result_receipts": 150,
+        "overlapping_compile_pairs": 2,
+        "violations": 0,
+        "score_complete": true
+      },
+      {
+        "directory": "after-d/first-B",
+        "events_sha256": "2428caf2de71c99b86a6f29c46decaa32b8006ef65b3fa557041fa5ff04efcac",
+        "audit_sha256": "0cb246d7c08d80e643cc225cdc5fbb626f19c10ff1f1e0d3d309aed4ff30fb22",
+        "epf_records": 15148,
+        "effects": 20,
+        "request_result_receipts": 150,
+        "overlapping_compile_pairs": 2,
+        "violations": 0,
+        "score_complete": true
+      },
+      {
+        "directory": "before-d/first-B",
+        "events_sha256": "a9682ed5b67826f309dafc3be92803493c49d54da0c8ae707a98bace38636af8",
+        "audit_sha256": "15bb35537d9a6f78df7fccb2c176ca800d9e1978647e5769fee3756fe819cce5",
+        "epf_records": 15148,
+        "effects": 20,
+        "request_result_receipts": 150,
+        "overlapping_compile_pairs": 2,
+        "violations": 0,
+        "score_complete": true
+      },
+      {
+        "directory": "before-peer-updates/first-B",
+        "events_sha256": "bc28a90568ff33d7719c6f4889c9abae46e6c3fe2d588e819fb801bd77efd091",
+        "audit_sha256": "087b789d76bcc2d42a9542fdceb3f25204fdb0646a5d17e26f4dc94f79571109",
+        "epf_records": 15148,
+        "effects": 20,
+        "request_result_receipts": 150,
+        "overlapping_compile_pairs": 2,
+        "violations": 0,
+        "score_complete": true
+      },
+      {
+        "directory": "recovery/recovery-A",
+        "events_sha256": "038dd6fa3e045416f9f0d586ff917b90d72489b2facede4503a3b19932d887e1",
+        "audit_sha256": "abd59eb32f06fb413e9f776e08251a7bc02a94f2a41a1e54a2d9c1a3b9dd0caf",
+        "epf_records": 17229,
+        "effects": 23,
+        "request_result_receipts": 183,
+        "overlapping_compile_pairs": 2,
+        "violations": 0,
+        "score_complete": true
+      },
+      {
+        "directory": "recovery/recovery-D",
+        "events_sha256": "5dd3576315c69419e4f5ea91c4104699ed2919fba3b573ab656c500e9a1cff4e",
+        "audit_sha256": "035b8cfe28567c3e83830a69674ef3b4c3a5f78b0af5c600901b6e5e17c699a4",
+        "epf_records": 19000,
+        "effects": 25,
+        "request_result_receipts": 209,
+        "overlapping_compile_pairs": 2,
+        "violations": 0,
+        "score_complete": true
+      }
+    ],
+    "scope": "Seven real wash guests per scripted trial. Builders A, B, C and D each submitted first. Replacement reads before or after D rebuilt and before neighbors read their changes completed. A separate case kept eight material notices unread throughout validation and tests. The two fault-injected trials required fresh work. Each trial's physical effects, source observations and common score were checked together.",
+    "live_qualification": "Open. In a separate live depth-0 trial the validator exited before B submitted a fresh compilation; its earlier assessment refers to a different object."
   }
 }

@@ -400,15 +400,13 @@ fn validate<
     );
     let x = g::send::<EFFECT, PX, ResultBytes<X>>();
     let y = g::send::<EFFECT, PY, ResultBytes<Y>>();
-    let both = g::seq(candidate, g::par(inspect, g::par(x, y)));
-    let first = g::seq(candidate, g::par(inspect, x));
-    let second = g::seq(candidate, g::par(inspect, y));
-    let assessment = g::route(
-        g::route(both, first).resolve::<CHANGED_Y>(),
-        g::route(second, g::seq(candidate, inspect)).resolve::<CHANGED_Y>(),
+    let reply = g::send::<EFFECT, OBJECT, CompileReply>().roll();
+    let publication = g::route(
+        g::route(g::par(reply, g::par(x, y)), g::par(reply, x)).resolve::<CHANGED_Y>(),
+        g::route(g::par(reply, y), reply).resolve::<CHANGED_Y>(),
     )
     .resolve::<CHANGED_X>();
-    g::par(g::send::<WHO, OBJECT, CompileReply>(), assessment).roll()
+    g::par(publication.roll(), g::seq(candidate, inspect).roll())
 }
 fn mount<const ROLE: u8, const OWNER: u8>() -> impl Projectable {
     g::send::<MOUNT, OWNER, Loan<ROLE>>()
@@ -714,9 +712,8 @@ async fn store<'r, const STORE: u8, const RESOURCE: u8, const LEFT: u8, const RI
 
 #[hibana_runtime::scope]
 async fn builder<const WHO: u8, const SLOT: u8, const X: u8, const Y: u8>(
-    mut endpoint: Endpoint<'_, WHO>,
+    mut builder: Endpoint<'_, WHO>,
 ) -> ShellResult<()> {
-    let [mut builder, mut reply] = endpoint.par()?;
     loop {
         let bytes = builder.recv::<Order<WHO>>().await?.as_bytes().to_vec();
         let order = Compile::<WHO>(&bytes);
@@ -739,12 +736,9 @@ async fn builder<const WHO: u8, const SLOT: u8, const X: u8, const Y: u8>(
             };
         }
         .await?;
-        let result = builder.recv::<ResultBytes<WHO>>().await?.to_vec();
+        builder.recv::<ResultBytes<WHO>>().await?;
         async {
             let [mut slot_return, mut x_return, mut y_return] = builder.par()?;
-            async {
-                reply.send::<CompileReply>(&result.as_slice()).await?;
-            };
             async {
                 slot_return.send::<Loan<SLOT>>(slot).await?;
             };
@@ -793,7 +787,7 @@ async fn compiler<
 ) -> ShellResult<()> {
     use crate::shell::imp::service::ResourceReceipt;
 
-    let [mut build, mut publication] = receiver.par()?;
+    let [mut build, mut publication, mut validation] = receiver.par()?;
     // The prior object remains immutable while its assessment and the next
     // request's resource receives proceed in their independent global branches.
     let mut compiled: Option<(Value, Vec<u8>)> = None;
@@ -826,7 +820,7 @@ async fn compiler<
                 Ok::<_, ShellError>((ResourceReceipt::retain(first), ResourceReceipt::retain(second)))
             };
             async {
-                let Some((result, _)) = &compiled else {
+                let Some((result, bytes)) = &compiled else {
                     return Ok::<(), ShellError>(());
                 };
                 let outputs = &result["data"]["shared_outputs"];
@@ -845,36 +839,39 @@ async fn compiler<
                     return Err(ShellError::message("compiler changed a material outside its inputs"));
                 }
                 published.set(Some(outputs.clone()));
-                let [mut publication] = publication.par()?;
-                publication.send::<Candidate>(&candidate.as_slice()).await?;
-                let (mut validation, first, second) = match (x, y) {
-                    (Some(x), Some(y)) => {
-                        let [validation, a, b] = publication.par()?;
-                        (validation, Some((a, x)), Some((b, y)))
-                    }
-                    (Some(x), None) => {
-                        let [validation, a] = publication.par()?;
-                        (validation, Some((a, x)), None)
-                    }
-                    (None, Some(y)) => {
-                        let [validation, b] = publication.par()?;
-                        (validation, None, Some((b, y)))
-                    }
-                    (None, None) => (publication, None, None),
-                };
                 async {
-                    if let Some((mut view, data)) = first {
-                        view.send::<ResultBytes<X>>(&data.as_slice()).await?;
-                    }
+                    publication.send::<CompileReply>(&bytes.as_slice()).await?;
+                    let (first, second) = match (x, y) {
+                        (Some(x), Some(y)) => {
+                            let [_, a, b] = publication.par()?;
+                            (Some((a, x)), Some((b, y)))
+                        }
+                        (Some(x), None) => {
+                            let [_, a] = publication.par()?;
+                            (Some((a, x)), None)
+                        }
+                        (None, Some(y)) => {
+                            let [_, b] = publication.par()?;
+                            (None, Some((b, y)))
+                        }
+                        (None, None) => (None, None),
+                    };
+                    async {
+                        if let Some((mut view, data)) = first {
+                            view.send::<ResultBytes<X>>(&data.as_slice()).await?;
+                        }
+                        Ok::<(), ShellError>(())
+                    };
+                    async {
+                        if let Some((mut view, data)) = second {
+                            view.send::<ResultBytes<Y>>(&data.as_slice()).await?;
+                        }
+                        Ok::<(), ShellError>(())
+                    };
                     Ok::<(), ShellError>(())
                 };
                 async {
-                    if let Some((mut view, data)) = second {
-                        view.send::<ResultBytes<Y>>(&data.as_slice()).await?;
-                    }
-                    Ok::<(), ShellError>(())
-                };
-                async {
+                    validation.send::<Candidate>(&candidate.as_slice()).await?;
                     let returned = validation.offer().await?;
                     let label = returned.label();
                     let receipt = match label {
