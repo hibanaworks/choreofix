@@ -13,6 +13,23 @@
   },
   "changed_application": "Keep the build and publication Endpoint borrows alive across the repetitions in their respective branches of the global.",
   "compiled_binary_sha256": "59b450f303af4edd8999884d1fe128e7834822472fe9caab9c97f78329ca943a",
+  "live_on_compiler_scope_binary": {
+    "directory": "output/verification/10h-live-runner-20261124/live-compiler-scope",
+    "events_sha256": "8bb007d8279286c06f319e38c157303b46322b976e00aa13dbca77c1c46d3326",
+    "result_sha256": "2fa81f101ed3e12e44929c382aa326e243c448f9be78409fc294d1fb9d5d61be",
+    "versions_sha256": "3ef221f17f74b4681e5116a397d7c3f8519b5858261ea96e5b32c759fad97781",
+    "depth": 0,
+    "participant_group_timeouts": 7,
+    "elapsed_seconds": 1800.108509417,
+    "builds": 6,
+    "validations_passed": 2,
+    "validations_failed": 2,
+    "build_tests": 0,
+    "links": 0,
+    "score_complete": false,
+    "common_violations": 0,
+    "terminal_protocol_record": null
+  },
   "old_six_journals_reaudited": [
     "50f440889f1cb192876449c04882364634172491ca0fe075ecfe4f7d93582eef",
     "722880dc744d14f0fb729a17a08f7c422ea0d29958b199bc2da551bc8f4c9217",

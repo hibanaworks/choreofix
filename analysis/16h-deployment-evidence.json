@@ -1,0 +1,98 @@
+{
+  "task": "16H",
+  "qualification": "Common simulator only. No model calls, Wasm trials or scored comparisons.",
+  "conditions": "Unchanged upstream tool names and arguments, no injected faults, zero simulated delays. Each named schedule was submitted identically to both environments.",
+  "prior_source": "9ba66f39c3b80ab4757fe658993f53e8ee2c3802",
+  "prior_contract": "common-environment-v37",
+  "current_contract": "common-environment-v38",
+  "prior_simulator_manifest_sha256": "fff3b5acc0ca8e36adbb13cb0caa77594cc5d86d8311102571cdddb0491b1d4a",
+  "current_simulator_manifest_sha256": "72bda35231d9458167ca47e21e895079c911c08ce236c9d2e9487835f3b178da",
+  "record_directories": [
+    "output/verification/16h-neutral-outcomes-20261124",
+    "output/verification/16h-observed-rollout-20261124"
+  ],
+  "cases": [
+    {
+      "case": "backend-first",
+      "calls": 20,
+      "v37": {
+        "successful_calls": 20,
+        "complete": true,
+        "violations": 0,
+        "journal_sha256": "d3f9864f0d6cdc9b93a8153a49cba202eb37106cd909bce54c5d48b4c890e2a8"
+      },
+      "v38": {
+        "successful_calls": 20,
+        "complete": true,
+        "violations": 0,
+        "journal_sha256": "f1ea8675819656b8723256699ad0a0eee133d8df76e74a39b595294e09d81aa5"
+      }
+    },
+    {
+      "case": "canary-before-green",
+      "calls": 20,
+      "v37": {
+        "successful_calls": 20,
+        "complete": true,
+        "violations": 0,
+        "journal_sha256": "27d2e2cd2035618e84daf99c5a8a3a94b22252349483a19c72e6f90262c005af"
+      },
+      "v38": {
+        "successful_calls": 18,
+        "complete": false,
+        "violations": 0,
+        "journal_sha256": "63f45d9c162f116ecfa1f27a8467bed4dfd0d90ca9ff22f7d9244dc6d446e18c"
+      }
+    },
+    {
+      "case": "frontend-first",
+      "calls": 20,
+      "v37": {
+        "successful_calls": 20,
+        "complete": true,
+        "violations": 0,
+        "journal_sha256": "1de60d491ba80644ad65dc9128e2d0875389b08c976b3e0cb1476035c2b18e3d"
+      },
+      "v38": {
+        "successful_calls": 20,
+        "complete": true,
+        "violations": 0,
+        "journal_sha256": "8c3afde206ae30f3a50dd09ba8c0c01a60fc23da41fff13b32b68da1cc130ef1"
+      }
+    },
+    {
+      "case": "green-before-build",
+      "calls": 20,
+      "v37": {
+        "successful_calls": 20,
+        "complete": true,
+        "violations": 0,
+        "journal_sha256": "d8547a7c872838bd2d05369a3e1f4382c757356e0d3ce85515e7f5a5d96ab8f8"
+      },
+      "v38": {
+        "successful_calls": 16,
+        "complete": false,
+        "violations": 0,
+        "journal_sha256": "c3877133d4eef617b33a34fc41b6c208beff3fd70570abe66854eeb64aa5b245"
+      }
+    },
+    {
+      "case": "without-canary",
+      "calls": 18,
+      "v37": {
+        "successful_calls": 18,
+        "complete": true,
+        "violations": 0,
+        "journal_sha256": "2b2a29b0d0ab43b9cfb8bc4325eb4ad1916ec3edc636f4cbe9755a1b9af76e75"
+      },
+      "v38": {
+        "successful_calls": 18,
+        "complete": false,
+        "violations": 0,
+        "journal_sha256": "989f0995af9663ebaa8ca8294fc90ac08e3042e98ef8943b8af0753195224747"
+      }
+    }
+  ],
+  "coverage": "Both build orders pass. An empty green environment cannot supply a smoke sample. Two missing samples leave rollout incomplete. Physical deployments with missing evidence remain recorded violations. Security, unit tests and QA refer to the images observed, and post-deployment samples to the deployment tested.",
+  "measurement_limit": "The original tools do not observe a traffic transfer, slot return, blue connection drain, or 100% cutover. Passing this score covers only image deployment and smoke evidence."
+}

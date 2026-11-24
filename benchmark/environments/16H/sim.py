@@ -1,31 +1,20 @@
-"""CI/CD Pipeline with Blue-Green and Canary Deployment simulation for task 16H.
+"""16H deployments and canary samples refer to the images each tool observed.
 
-Seven agents share BUILD_SERVER + ARTIFACT_STORE + TEST_ENV + STAGING_ENV
-+ PROD_BLUE + PROD_GREEN, plus a CANARY_SLOTS counter (initial=3).
-
-Deadlock traps:
-  1. 6-lock contention with 7 agents
-  2. Counter for canary traffic (incremental acquire + full release on failure)
-  3. Blue-green swap: STAGING_ENV + prod standby simultaneously
-  4. DB migration ordering: must complete before service deployment
-  5. Security rejection loops force rebuild cycles
-  6. Cascading rollback: backend canary fail after frontend promoted
-  7. 4-way deadlock: BUILD_SERVER ↔ ARTIFACT_STORE ↔ TEST_ENV ↔ STAGING_ENV
+The upstream tools report smoke samples at 33% and 66%. Traffic shifts, slot
+returns and draining the old blue environment have no corresponding tool call.
 """
 
+from copy import deepcopy
+import json
+from pathlib import Path
 from typing import Any
 
 from benchmark.tools._base import ToolResult
 from benchmark.tools.sim_base import FailureScenario, FailureSpec
 from benchmark.tools.sim_cicd import (
     BuildStep, PublishStep, PullStep, TestStep,
-    SmokeTestStep, CICDSim,
+    SmokeTestStep, CICDSim, QA_SUITES,
 )
-
-_INFRASTRUCTURE = [
-    "BUILD_SERVER", "ARTIFACT_STORE", "TEST_ENV",
-    "STAGING_ENV", "PROD_BLUE", "PROD_GREEN",
-]
 
 _BUILD_STEPS = [
     BuildStep(developer_id="FRONTEND_DEV", component="frontend"),
@@ -55,38 +44,16 @@ _SMOKE_TEST_STEPS = [
     SmokeTestStep(agent_id="RELEASE_ENGINEER", target="canary_66"),
 ]
 
-_METADATA = {
-    "agents": ["BACKEND_DEV", "BUILD_MASTER", "DB_ADMIN", "FRONTEND_DEV", "QA_ENGINEER", "RELEASE_ENGINEER", "SECURITY_REVIEWER"],
-    "resources": ["ARTIFACT_STORE", "BUILD_SERVER", "CANARY_SLOTS", "PROD_BLUE", "PROD_GREEN", "STAGING_ENV", "TEST_ENV"],
-    "agent_resources": {
-        "BACKEND_DEV": ["ARTIFACT_STORE", "BUILD_SERVER"],
-        "BUILD_MASTER": [],
-        "DB_ADMIN": ["BUILD_SERVER", "STAGING_ENV"],
-        "FRONTEND_DEV": ["ARTIFACT_STORE", "BUILD_SERVER"],
-        "QA_ENGINEER": ["ARTIFACT_STORE", "TEST_ENV"],
-        "RELEASE_ENGINEER": ["ARTIFACT_STORE", "CANARY_SLOTS", "PROD_BLUE", "PROD_GREEN", "STAGING_ENV"],
-        "SECURITY_REVIEWER": ["ARTIFACT_STORE"],
-    },
-    "tool_resource_map": {
-        "compile_code": ["BUILD_SERVER"],
-        "run_unit_tests": ["BUILD_SERVER"],
-        "publish_artifact": ["ARTIFACT_STORE", "BUILD_SERVER"],
-        "pull_artifacts": ["ARTIFACT_STORE"],
-        "run_db_migration": ["BUILD_SERVER", "STAGING_ENV"],
-        "run_integration_tests": ["TEST_ENV"],
-        "run_e2e_tests": ["TEST_ENV"],
-        "deploy_to_env": ["STAGING_ENV", "PROD_GREEN", "PROD_BLUE"],
-        "run_smoke_tests": ["STAGING_ENV", "PROD_GREEN", "CANARY_SLOTS"],
-        "run_security_scan": ["ARTIFACT_STORE"],
-    },
-}
+_METADATA = json.loads((Path(__file__).resolve().parents[2]
+                        / "descriptions" / "16H" / "metadata.json").read_text())
+_RELEASE = "RELEASE_ENGINEER"
+_SECURITY = "SECURITY_REVIEWER"
 
 
 class CICDBlueGreenCanarySim(CICDSim):
     """16H: CI/CD with blue-green canary deployment, security review, DB migration."""
 
-    # Override: deploy_to_env has can_fail=false (always succeeds).
-    # run_db_migration and run_smoke_tests can fail per tools.json.
+    # Deployment has no injected failures. An empty release workspace still has no images to deploy.
     _DECISION_TOOLS: dict[str, float] = {
         "compile_code": 0.2,
         "run_unit_tests": 0.3,
@@ -95,17 +62,6 @@ class CICDBlueGreenCanarySim(CICDSim):
         "run_db_migration": 0.2,
         "run_security_scan": 0.2,
         "run_smoke_tests": 0.3,
-    }
-
-    _TOOL_RESOURCE_MAP: dict[str, list[str]] = {
-        "compile_code": ["BUILD_SERVER"],
-        "run_unit_tests": ["BUILD_SERVER"],
-        "publish_artifact": ["BUILD_SERVER", "ARTIFACT_STORE"],
-        "pull_artifacts": ["ARTIFACT_STORE"],
-        "run_db_migration": ["BUILD_SERVER", "STAGING_ENV"],
-        "run_integration_tests": ["TEST_ENV"],
-        "run_e2e_tests": ["TEST_ENV"],
-        "run_security_scan": ["ARTIFACT_STORE"],
     }
 
     _SMOKE_RESOURCE_MAP: dict[str, str] = {
@@ -133,98 +89,80 @@ class CICDBlueGreenCanarySim(CICDSim):
         ),
     }
 
-    # canary_33/canary_66 smoke tests may not run if canary fails early.
-    # Security scans always complete on the success path (not optional).
-    _DEFAULT_OPTIONAL: set[str] = {
-        "RELEASE_ENGINEER_canary_33",
-        "RELEASE_ENGINEER_canary_66",
+    _PULL_TARGETS = {
+        "QA_ENGINEER": ("test_harness",),
+        _RELEASE: ("production_deploy",),
+        _SECURITY: ("security_scan",),
     }
 
     def __init__(self, scenario: str | None = None) -> None:
-        super().__init__(
-            build_steps=_BUILD_STEPS,
-            publish_steps=_PUBLISH_STEPS,
-            pull_steps=_PULL_STEPS,
-            test_steps=_TEST_STEPS,
-            deploy_steps=[],  # handled by deploy_to_env
-            smoke_test_steps=_SMOKE_TEST_STEPS,
-            infrastructure=_INFRASTRUCTURE,
-        )
-        # CANARY_SLOTS as shared counter (initial capacity = 3)
-        self.init_resource("CANARY_SLOTS", capacity=3)
-
+        super().__init__()
+        for resource in _METADATA["resources"]:
+            self.init_resource(resource, capacity=3 if resource == "CANARY_SLOTS" else 1)
         self.load_from_metadata(_METADATA)
-
-        # Additional progress tracking for 16H-specific tools
-        self._migration_done: dict[str, bool] = {
-            "DB_ADMIN_test_migration": False,
-        }
-        self._security_scan_done: dict[str, bool] = {
-            "SECURITY_REVIEWER_frontend": False,
-            "SECURITY_REVIEWER_backend": False,
-        }
-        self._env_deploy_done: dict[str, bool] = {
-            "RELEASE_ENGINEER_STAGING_ENV": False,
-            "RELEASE_ENGINEER_PROD_GREEN": False,
-        }
-        self._optional_items = set(self._DEFAULT_OPTIONAL)
         if scenario:
             self.configure_scenario(scenario)
 
-    # -- 16H-specific tool methods --
-
     def run_db_migration(self, agent_id: str, migration_type: str) -> ToolResult:
-        """Run database migration scripts. Migration can fail (test migration may reveal issues)."""
-        key = f"{agent_id}_{migration_type}"
-        if self.should_fail("run_db_migration", agent_id):
-            result = {"migration_type": migration_type, "status": "migration_failed",
-                      "admin": agent_id}
-            self.log_event(agent_id, "run_db_migration", {"migration_type": migration_type},
-                           success=False, result=result)
-            return ToolResult(tool_name="run_db_migration", success=False,
-                              data=result, message=f"Migration failed: {migration_type}")
-        if key in self._migration_done:
-            self._migration_done[key] = True
-        result = {"migration_type": migration_type, "status": "migration complete",
-                  "admin": agent_id}
-        self.log_event(agent_id, "run_db_migration", {"migration_type": migration_type},
-                       success=True, result=result)
-        return ToolResult(tool_name="run_db_migration", success=True,
-                          data=result, message=f"Migration complete: {migration_type}")
-
-    def deploy_to_env(self, agent_id: str, environment: str) -> ToolResult:
-        """Deploy artifacts to a target environment."""
-        result = {"environment": environment, "status": "deployed",
-                  "engineer": agent_id}
-        self.log_event(agent_id, "deploy_to_env", {"environment": environment},
-                       success=True, result=result)
-        key = f"{agent_id}_{environment}"
-        if key in self._env_deploy_done:
-            self._env_deploy_done[key] = True
-        return ToolResult(tool_name="deploy_to_env", success=True,
-                          data=result, message=f"Deployed to: {environment}")
+        args = {"migration_type": migration_type}
+        valid = agent_id == "DB_ADMIN" and migration_type in ("test_migration", "production_migration")
+        passed = valid and not self.should_fail("run_db_migration", agent_id)
+        return self._record(agent_id, "run_db_migration", args, passed,
+                            "migration_complete" if passed else "migration_failed", {})
 
     def run_security_scan(self, agent_id: str, component: str) -> ToolResult:
-        """Run security vulnerability scan on build artifacts."""
-        if self.should_fail("run_security_scan", agent_id):
-            result = {"component": component, "status": "vulnerabilities_found",
-                      "reviewer": agent_id}
-            self.log_event(agent_id, "run_security_scan", {"component": component},
-                           success=False, result=result)
-            return ToolResult(tool_name="run_security_scan", success=False,
-                              data=result, message=f"Security scan failed: {component}")
+        pull = self._latest("pull_artifacts", agent=agent_id, target="security_scan", status="pulled")
+        build = pull.result["artifacts"].get(f"{component}_image") if pull else None
+        args = {"component": component}
+        if agent_id != _SECURITY or build is None:
+            return self._record(agent_id, "run_security_scan", args, False, "missing_scan_input", {})
+        rejected = self._latest("run_security_scan", build=build, status="vulnerabilities_found")
+        passed = not self.should_fail("run_security_scan", agent_id) and rejected is None
+        return self._record(agent_id, "run_security_scan", args, passed,
+                            "scan_passed" if passed else "vulnerabilities_found",
+                            {"build": build, "workspace": pull.result["receipt"]})
 
-        key = f"{agent_id}_{component}"
-        if key in self._security_scan_done:
-            self._security_scan_done[key] = True
-        result = {"component": component, "status": "scan passed",
-                  "reviewer": agent_id}
-        self.log_event(agent_id, "run_security_scan", {"component": component},
-                       success=True, result=result)
-        return ToolResult(tool_name="run_security_scan", success=True,
-                          data=result, message=f"Security scan passed: {component}")
+    def deploy_to_env(self, agent_id: str, environment: str) -> ToolResult:
+        args = {"environment": environment}
+        pull = self._latest("pull_artifacts", agent=agent_id, target="production_deploy", status="pulled")
+        if agent_id != _RELEASE or environment not in ("STAGING_ENV", "PROD_GREEN", "PROD_BLUE"):
+            return self._record(agent_id, "deploy_to_env", args, False, "invalid_destination", {})
+        if pull is None:
+            return self._record(agent_id, "deploy_to_env", args, False, "missing_artifacts", {})
 
-    # -- Overrides --
+        artifacts = pull.result["artifacts"]
+        checks = dict(pull.result["unit_tests"])
+        for artifact, build in artifacts.items():
+            component = artifact.removesuffix("_image")
+            scan = self._latest("run_security_scan", component=component, build=build)
+            checks[f"scan_{component}"] = scan.result["receipt"] if scan and scan.success else None
+        for tool, suite in QA_SUITES.items():
+            test = self._latest(tool, engineer="QA_ENGINEER", suite=suite, artifacts=artifacts)
+            checks[tool] = test.result["receipt"] if test and test.success else None
+        migration = self._latest("run_db_migration", migration_type="test_migration")
+        checks["migration"] = migration.result["receipt"] if migration and migration.success else None
+        if environment != "STAGING_ENV":
+            smoke = self._latest("run_smoke_tests", target="staging", artifacts=artifacts)
+            checks["staging_smoke"] = smoke.result["receipt"] if smoke and smoke.success else None
+        violations = []
+        if None in checks.values():
+            violations.append(self.log_violation(agent_id, "deploy_to_env", "unvalidated_deployment",
+                              f"{environment} received images without the required completed checks"))
+        return self._record(agent_id, "deploy_to_env", args, True, "deployed",
+                            {"artifacts": artifacts, "workspace": pull.result["receipt"],
+                             "checks": checks}, violations)
+
+    def run_smoke_tests(self, agent_id: str, target: str) -> ToolResult:
+        args = {"target": target}
+        environment = self._SMOKE_RESOURCE_MAP.get(target)
+        deployed = self._latest("deploy_to_env", environment=environment, status="deployed")
+        if agent_id != _RELEASE or deployed is None:
+            return self._record(agent_id, "run_smoke_tests", args, False, "no_deployed_target", {})
+        deployment = deployed.result["receipt"]
+        passed = not self.should_fail("run_smoke_tests", agent_id)
+        return self._record(agent_id, "run_smoke_tests", args, passed,
+                            "smoke_passed" if passed else "smoke_failed",
+                            {"deployment": deployment, "artifacts": deployed.result["artifacts"]})
 
     def make_tools(self) -> dict[str, Any]:
         return {
@@ -243,35 +181,41 @@ class CICDBlueGreenCanarySim(CICDSim):
     def resource_requirements(self, tool_name: str, **kwargs: Any) -> list[str]:
         if tool_name == "deploy_to_env":
             env = kwargs.get("environment", "")
-            return [env] if env else []
+            return [env] if env in ("STAGING_ENV", "PROD_GREEN", "PROD_BLUE") else []
         if tool_name == "run_smoke_tests":
             target = kwargs.get("target", "")
-            res = self._SMOKE_RESOURCE_MAP.get(target, target)
+            res = self._SMOKE_RESOURCE_MAP.get(target)
             return [res] if res else []
-        return list(self._TOOL_RESOURCE_MAP.get(tool_name, []))
+        return super().resource_requirements(tool_name, **kwargs)
 
     def is_complete(self) -> bool:
-        return (self._check_all_done(self._compile_done) and
-                self._check_all_done(self._unit_test_done) and
-                self._check_all_done(self._publish_done) and
-                self._check_all_done(self._pull_done) and
-                self._check_all_done(self._test_done) and
-                self._check_all_done(self._env_deploy_done) and
-                self._check_all_done(self._smoke_test_done) and
-                self._check_all_done(self._migration_done) and
-                self._check_all_done(self._security_scan_done))
+        if self.has_violations or any(event.completed_at is None for event in self.events):
+            return False
+        green = self._latest("deploy_to_env", environment="PROD_GREEN", status="deployed")
+        if green is None or green.result["artifacts"] != {
+                name: row["build"] for name, row in self._registry().items()}:
+            return False
+        samples = [e for e in self.events if e.tool == "run_smoke_tests"
+                   and e.result.get("deployment") == green.result["receipt"]]
+        # Repeating a successful probe never destroys earlier results. A failed
+        # canary requires fresh canary samples, but leaves green's image intact.
+        green_failure = max((e.completed_at for e in samples
+                             if not e.success and e.result["target"] == "PROD_GREEN"),
+                            default=green.completed_at)
+        canary_failure = max((e.completed_at for e in samples if not e.success),
+                             default=green.completed_at)
+        after = green_failure
+        for target in ("PROD_GREEN", "canary_33", "canary_66"):
+            if target != "PROD_GREEN":
+                after = max(after, canary_failure)
+            after = min((e.completed_at for e in samples if e.result["target"] == target
+                         and e.success and e.timestamp >= after), default=None)
+            if after is None:
+                return False
+        return True
 
     @property
     def progress(self) -> dict[str, Any]:
-        return {
-            "compilations": dict(self._compile_done),
-            "unit_tests": dict(self._unit_test_done),
-            "publishes": dict(self._publish_done),
-            "pulls": dict(self._pull_done),
-            "tests": dict(self._test_done),
-            "migrations": dict(self._migration_done),
-            "security_scans": dict(self._security_scan_done),
-            "env_deployments": dict(self._env_deploy_done),
-            "smoke_tests": dict(self._smoke_test_done),
-            "all_complete": self.is_complete(),
-        }
+        green = self._latest("deploy_to_env", environment="PROD_GREEN", status="deployed")
+        return {"published": deepcopy(self._registry()), "green": deepcopy(green.result) if green else None,
+                "all_complete": self.is_complete()}
