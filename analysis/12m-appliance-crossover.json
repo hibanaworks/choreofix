@@ -352,5 +352,84 @@
     "earlier_launch": "output/verification/12m-appliance-turnover-20261124/live/harness-error.json",
     "earlier_launch_scope": "The only changed input in the previous build manifest was benchmark/ports/12M.md. Source verification stopped the earlier launch before the participants started."
   },
-  "finding": "On the independent-returns build the cook returns either original peer appliance and its chef reads the result and submits another shell order while the third order is cooking. The fourth effect still starts after the third ends in both directions. The common world and isolated real Endpoints admit the overlap. Both crossover tests remain failing and 12M is unqualified."
+  "finding": "On the independent-returns build the cook returns either original peer appliance and its chef reads the result and submits another shell order while the third order is cooking. The fourth effect still starts after the third ends in both directions. The common world and isolated real Endpoints admit the overlap. Both crossover tests remain failing and 12M is unqualified.",
+  "live_and_controls_on_core_fcdecaba": {
+    "build_receipt": "output/verification/12m-current-depth-one-20261124/verified-build/kitchen-build-receipt.json",
+    "build_receipt_sha256": "2b944240e7b4f279edaf7d682d79b2295b1b9e1890a031a7f640c6eb4ee62d4f",
+    "application_source": "8ff971523cc5832ffcc80691e246b6d4f9d70b4d",
+    "core": "fcdecaba992abbb03862e46a7b9da14fefcd7415",
+    "runtime_sha256": "7e634228344531d537b9bd6881a43f8c77f337c1cc6351f3ea95d8774cfc1c6e",
+    "runner_sha256": "f0c8cdae679bd5e5ccf2edac4306b419b161e1b8449b74fb28367470e787ad11",
+    "live_depth": 1,
+    "live_directory": "output/verification/12m-current-depth-one-20261124/live",
+    "participants": [
+      "CHEF_A",
+      "CHEF_B",
+      "CHEF_C"
+    ],
+    "model": "gpt-6-luna",
+    "effort": "xhigh",
+    "elapsed_seconds": 44.105888208,
+    "inclusive_tokens": 388687,
+    "dish_completion_order": [
+      "CHEF_A",
+      "CHEF_B",
+      "CHEF_C"
+    ],
+    "effects": 9,
+    "epf_records": 2430,
+    "events_sha256": "4c3bbd64185654af42a3d2ee15d733dbedc16d2d5027944547edadf615318e68",
+    "audit_sha256": "27096b7c0fbb5f6eda3e19756dae430503ecac33b81715b0d5c66363df572428",
+    "score_complete": true,
+    "score_violations": 0,
+    "rejected_record_mutations": 194,
+    "controls": {
+      "crossover-oven-first": {
+        "result": "output/verification/12m-current-depth-one-20261124/controls/12m-bases-1795528176702636000/crossover-oven-first/checked.json",
+        "events_sha256": "6a3781263ccda8b5ac9b96ee3d604732a8075384ac6ad1f1fd589b6255010b81",
+        "matched_effects": 4,
+        "consecutive_order_overlap_seconds": [
+          1.1257268749999998,
+          0.671971042,
+          -0.05315575000000017
+        ]
+      },
+      "crossover-stove-first": {
+        "result": "output/verification/12m-current-depth-one-20261124/controls/12m-bases-1795528176702636000/crossover-stove-first/checked.json",
+        "events_sha256": "67870e1f669dd36dd58988c661f20e30c9c8d45ff515e08425afa388cc617453",
+        "matched_effects": 4,
+        "consecutive_order_overlap_seconds": [
+          1.126708041,
+          0.6696531669999999,
+          -0.05696749999999984
+        ]
+      }
+    },
+    "scored_comparison": false,
+    "task_qualified": false
+  },
+  "paired_grants_endpoint_fixture": {
+    "test_source_sha256": "270114e6fee35afb23ebe39b3a7e8de1b3d31f88c8d1024d8eb5ad8d52d323b9",
+    "test": "fresh_oven_loans_can_finish_while_a_stove_order_is_outstanding",
+    "source": "Each appliance permits zero or more single-device orders before its actual grant for the paired dish. Cooking the paired dish requires both grants and the file submission.",
+    "runs": {
+      "four_oven_orders": {
+        "directory": "output/verification/12m-current-depth-one-20261124/paired-grants/capture",
+        "protocol_sha256": "b5c5bc5a553a71a8ada51fc0c5ad5c4d279345bc919f41516ace3e83cbdd424c",
+        "records": 234,
+        "capture_sha256": "0acf4c57286284c4da3b6a092d1b4e01542fe22f5604dec6af25b0ec26dee70f",
+        "accepted_sends": 51,
+        "certificate_sha256": "5b1b3b6e73affa148684d558ba7502fb37115a8a5af80aca35b01fbb4478a4f6"
+      },
+      "no_oven_order": {
+        "directory": "output/verification/12m-current-depth-one-20261124/paired-grants/capture/stove-only",
+        "protocol_sha256": "b5c5bc5a553a71a8ada51fc0c5ad5c4d279345bc919f41516ace3e83cbdd424c",
+        "records": 132,
+        "capture_sha256": "17cc10090d6d839b3484be8c291537ce65f9a201ee1953cfc689f01de63f64cd",
+        "accepted_sends": 27,
+        "certificate_sha256": "b2408fadb6962f97371d5b164652720db02083170d0de8034bfb88be4fcfec56"
+      }
+    },
+    "scope": "Native Endpoints, one paired recipe, fixture replies. The three-shell application used in the live and timing trials still uses its earlier order choreography."
+  }
 }
