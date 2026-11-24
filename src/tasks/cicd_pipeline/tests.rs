@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use std::{cell::Cell, time::Duration};
 
 #[derive(Default)]
-struct Calls(Cell<Vec<Value>>, Option<(&'static str, &'static str)>);
+pub(super) struct Calls(Cell<Vec<Value>>, Option<(&'static str, &'static str)>);
 
 impl Calls {
     fn record(

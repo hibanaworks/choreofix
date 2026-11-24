@@ -1,6 +1,71 @@
 {
   "task": "16H",
-  "qualification": "16H is open. The simulator comparison, one-guest migration trial and two-guest empty-registry trial used zero model calls and zero scored comparisons.",
+  "qualification": "16H is open. The native endpoint fixture, common simulator schedules and two-guest Wasm runs are separate experiments. Seven-participant production Wasm and live AI qualification remain open.",
+  "early_image_inspection": {
+    "directory": "output/verification/16h-partial-publication-20261125",
+    "task_qualified": false,
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "build_receipt": "final-build/cicd_pipeline-build-receipt.json",
+    "source_manifest_sha256": "d525d1144b0422ca827ec826747bd520d98f470282bb716cee06935130fcc4f1",
+    "runtime_binary_sha256": "6ba0fca783b90a2ccf3cb7e04d9603bc38bebec1e95075aaca1050ff61a85366",
+    "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "native_endpoints": {
+      "test": "registry_inspection_can_finish_while_the_other_developer_holds_the_build_server",
+      "first_publisher": [
+        "frontend",
+        "backend"
+      ],
+      "scope": "Each order has its own projected test global combining the production publication and inspection fragments. The registry Endpoint returned by the publisher is loaned to the production security reviewer. The other developer holds the build Endpoint with an accepted compile request; its reply is withheld until the reviewer returns the registry. Calls records typed effect arguments in memory. This fixture has neither a live image registry nor model participants.",
+      "test_binary_sha256": "bdfe9f89eedad825941f37e0f8f0c995ec1d54d12132701f5ac2ddf4786f40d2",
+      "test_log": "native-final.log",
+      "test_log_sha256": "6de23a1fd2e54775b57c139f24486b77757022cdfe7e7237aa6588fde24d5b1e"
+    },
+    "common_simulator": {
+      "test": "test_partial_registry_snapshot_across_both_developers_build_orders",
+      "scope": "After the first image is published, interleave a pull followed by a scan with the second developer's compile, unit test and publication. These runs call the common simulator directly.",
+      "completed_schedules": 20,
+      "effects": 440,
+      "violations": 0,
+      "second_image_already_in_original_pull": 2,
+      "schedules": "schedules-final/cases.json",
+      "schedules_sha256": "36dda355d1de534c403699efb271432f6c0b3d6d01de9180617f0593e1545ec1",
+      "overlap": "overlap/cases.json",
+      "overlap_sha256": "6b2d5e4765175de8aa06af30a7629fbf099385f7220df5e023f209f014551780",
+      "overlap_scope": "For either first publisher, the first scan completed while the other developer's delayed compile was still running. The delay is an input to the experiment."
+    },
+    "wasm": {
+      "scope": "Two scripted wash guests exercised DB migrations and an empty registry. The seven-agent integration with a developer-published image remains open.",
+      "record_directory": "final-wash/16h-migration",
+      "runner_test_binary_sha256": "e29f2af7d0e7dc96835380835d4deb5d3748af180274a3e2e2737054c6fdd63e",
+      "cases": {
+        "exit-unused": {
+          "effects": 0,
+          "captured_records": 376,
+          "checked_sha256": "2a3ffde56f201182a32a03cef9086e90dda7ac981a11ba40815258a5db68cde4"
+        },
+        "retry": {
+          "effects": 8,
+          "captured_records": 1622,
+          "checked_sha256": "290939f72f9bda753aba1825a91fea4274ba1618fa496e60fa950d7a91179b49"
+        },
+        "production-first": {
+          "effects": 5,
+          "captured_records": 1157,
+          "checked_sha256": "036d9dcbe18ccea0cec977265cee60263e0b6d51b5e7180046e03b3383fb829b"
+        }
+      }
+    },
+    "same_binary_16m": {
+      "conditions": 12,
+      "effects": 207,
+      "captured_records": 65852,
+      "record": "regression-final/cicd-pipeline-wasi/boundary.json",
+      "record_sha256": "d88291b86ccb169de879899515e776f3c80ecdb55f7220365a7b7335e5d0251c",
+      "projection_sha256": "a14439d6272235b0770497558fcc1efa37d085cdb3880aa332c42ce2b396bdfa",
+      "source_manifest_at_run_sha256": "4183b623899ac6642561b9cf340c6b011318fa05b834a12bb2ca29b7ebbc06d0"
+    }
+  },
   "registry_inspection_wash": {
     "directory": "output/verification/16h-security-registry-20261125",
     "scope": "Two real wash guests. DB migrations and security inspection use independent resource endpoints. The registry begins empty. Positive security approval and the full seven-participant release remain open.",

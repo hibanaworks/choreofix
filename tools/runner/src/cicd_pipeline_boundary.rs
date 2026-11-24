@@ -260,6 +260,10 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
     fs::create_dir(&output)?;
     let build = archive_build_receipt(&runtime, &receipt, &output)?;
     let runtime_sha = digest(&runtime)?;
+    let artifact = projection::archive(&runtime, &output, "16M")?;
+    assert_eq!(artifact["runtime_binary_sha256"], runtime_sha);
+    let projection = output.join("projection.json");
+    let projection_sha = digest(&projection)?;
     let wasm = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
     let wasm_sha = digest(wasm)?;
     let mut cases = Vec::new();
@@ -362,7 +366,8 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
         let directory = output.join(case);
         fs::create_dir(&directory)?;
         let trace = Trace::create(&directory.join("events.jsonl"))?;
-        projection::archive(&runtime, &directory, "16M")?;
+        assert_eq!(digest(&runtime)?, runtime_sha);
+        fs::hard_link(&projection, directory.join("projection.json"))?;
         let (simulator, fixture) = oracle::Simulator::new("16M", 0, 0.01, trace.clone(), failures)?;
         let complete = repair.map_or_else(
             || {
@@ -376,7 +381,7 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
             &directory.join("case.json"),
             &json!({
                 "task":"16M","runtime_binary_sha256":runtime_sha,
-                "compiled_projection_sha256":digest(&directory.join("projection.json"))?,
+                "compiled_projection_sha256":projection_sha,
                 "wasm_sha256":wasm_sha,"fixture":fixture,"model_calls":0,
                 "scored_benchmark":false,"expected_complete":complete,"failure_overrides":failures,
                 "qa_repair":repair.map(|(component, _)| component)

@@ -53,6 +53,95 @@ type Scan = g::Msg<117, Arguments<SECURITY_COMPONENT>>;
 type Pulled<'a> = g::Msg<118, &'a [u8]>;
 type Scanned<'a> = g::Msg<119, &'a [u8]>;
 
+fn registry_inspection() -> impl Projectable + Copy {
+    let checkout = g::send::<REGISTRY_OWNER, SECURITY, RegistryLoan>();
+    let release = g::send::<SECURITY, REGISTRY_OWNER, RegistryLoan>();
+    let pull = g::seq(
+        g::send::<REVIEW_FILE, SECURITY, Pull>(),
+        g::seq(
+            checkout,
+            g::seq(
+                g::send::<SECURITY, ARTIFACT_STORE, Pull>(),
+                g::seq(g::send::<ARTIFACT_STORE, REVIEW_FILE, Pulled>(), release),
+            ),
+        ),
+    );
+    let scan = g::seq(
+        g::send::<REVIEW_FILE, SECURITY, Scan>(),
+        g::seq(
+            checkout,
+            g::seq(
+                g::send::<SECURITY, ARTIFACT_STORE, Scan>(),
+                g::seq(g::send::<ARTIFACT_STORE, REVIEW_FILE, Scanned>(), release),
+            ),
+        ),
+    );
+    let close_review = g::seq(
+        g::send::<REVIEW_FILE, SECURITY, Exit>(),
+        g::send::<SECURITY, REGISTRY_OWNER, Exit>(),
+    );
+    g::route(
+        g::seq(g::route(pull, scan).roll(), close_review),
+        close_review,
+    )
+}
+
+async fn security_reviewer(
+    mut reviewer: hibana::Endpoint<'_, SECURITY>,
+    effects: &impl ReceivedEffects,
+) -> ShellResult<()> {
+    loop {
+        let next = reviewer.offer().await?;
+        match next.label() {
+            <Pull as g::Message>::LOGICAL_LABEL => {
+                let args = Arguments::<SECURITY_WORKSPACE>::from_bytes(
+                    next.recv::<Pull>().await?.as_bytes(),
+                )?;
+                let mut store = reviewer.recv::<RegistryLoan>().await?;
+                reviewer.send::<Pull>(&args).await?;
+                let request = store.recv::<Pull>().await?;
+                if request.as_bytes() != args.as_bytes() {
+                    return Err(ShellError::message(
+                        "registry pull differs from the admitted request",
+                    ));
+                }
+                let reply = serde_json::to_vec(&effects.apply(request).await?)
+                    .map_err(|e| ShellError::message(e.to_string()))?;
+                store.send::<Pulled>(&reply.as_slice()).await?;
+                reviewer.send::<RegistryLoan>(store).await?;
+            }
+            <Scan as g::Message>::LOGICAL_LABEL => {
+                let args = Arguments::<SECURITY_COMPONENT>::from_bytes(
+                    next.recv::<Scan>().await?.as_bytes(),
+                )?;
+                let mut store = reviewer.recv::<RegistryLoan>().await?;
+                reviewer.send::<Scan>(&args).await?;
+                let request = store.recv::<Scan>().await?;
+                if request.as_bytes() != args.as_bytes() {
+                    return Err(ShellError::message(
+                        "registry scan differs from the admitted request",
+                    ));
+                }
+                let reply = serde_json::to_vec(&effects.apply(request).await?)
+                    .map_err(|e| ShellError::message(e.to_string()))?;
+                store.send::<Scanned>(&reply.as_slice()).await?;
+                reviewer.send::<RegistryLoan>(store).await?;
+            }
+            <Exit as g::Message>::LOGICAL_LABEL => {
+                let status = next.recv::<Exit>().await?;
+                reviewer.send::<Exit>(&status).await?;
+                break;
+            }
+            label => {
+                return Err(ShellError::message(format!(
+                    "unexpected review operation {label}"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 #[hibana_runtime::scope]
 pub async fn run(path: &str) -> ShellResult<()> {
     let loans = g::par(
@@ -92,40 +181,11 @@ pub async fn run(path: &str) -> ShellResult<()> {
             ),
         ),
     );
-    let checkout = g::send::<REGISTRY_OWNER, SECURITY, RegistryLoan>();
-    let release = g::send::<SECURITY, REGISTRY_OWNER, RegistryLoan>();
-    let pull = g::seq(
-        g::send::<REVIEW_FILE, SECURITY, Pull>(),
-        g::seq(
-            checkout,
-            g::seq(
-                g::send::<SECURITY, ARTIFACT_STORE, Pull>(),
-                g::seq(g::send::<ARTIFACT_STORE, REVIEW_FILE, Pulled>(), release),
-            ),
-        ),
-    );
-    let scan = g::seq(
-        g::send::<REVIEW_FILE, SECURITY, Scan>(),
-        g::seq(
-            checkout,
-            g::seq(
-                g::send::<SECURITY, ARTIFACT_STORE, Scan>(),
-                g::seq(g::send::<ARTIFACT_STORE, REVIEW_FILE, Scanned>(), release),
-            ),
-        ),
-    );
-    let close_review = g::seq(
-        g::send::<REVIEW_FILE, SECURITY, Exit>(),
-        g::send::<SECURITY, REGISTRY_OWNER, Exit>(),
-    );
     let close_file = g::send::<REVIEW_FILE, REVIEW_DATA, FileExit>();
     let review = g::seq(
         g::send::<REVIEW_DATA, REGISTRY_OWNER, Loan<REVIEW_FILE>>(),
         g::par(
-            g::route(
-                g::seq(g::route(pull, scan).roll(), close_review),
-                close_review,
-            ),
+            registry_inspection(),
             g::par(
                 g::route(
                     g::seq(
@@ -184,7 +244,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
     rv.observe(&capture);
     let tap = rv.tap();
     let trial = async {
-        let mut reviewer = rv.enter(session, &sec_p)?;
+        let reviewer = rv.enter(session, &sec_p)?;
         let mut registry = rv.enter(session, &registry_p)?;
         let mut asset = rv.enter(session, &store_p)?;
         let mut review_data = rv.enter(session, &review_data_p)?;
@@ -250,58 +310,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             }
             Ok::<(), ShellError>(())
         };
-        async {
-            loop {
-                let next = reviewer.offer().await?;
-                match next.label() {
-                    <Pull as g::Message>::LOGICAL_LABEL => {
-                        let args = Arguments::<SECURITY_WORKSPACE>::from_bytes(
-                            next.recv::<Pull>().await?.as_bytes(),
-                        )?;
-                        let mut store = reviewer.recv::<RegistryLoan>().await?;
-                        reviewer.send::<Pull>(&args).await?;
-                        let request = store.recv::<Pull>().await?;
-                        if request.as_bytes() != args.as_bytes() {
-                            return Err(ShellError::message(
-                                "registry pull differs from the admitted request",
-                            ));
-                        }
-                        let reply = serde_json::to_vec(&effects.apply(request).await?)
-                            .map_err(|e| ShellError::message(e.to_string()))?;
-                        store.send::<Pulled>(&reply.as_slice()).await?;
-                        reviewer.send::<RegistryLoan>(store).await?;
-                    }
-                    <Scan as g::Message>::LOGICAL_LABEL => {
-                        let args = Arguments::<SECURITY_COMPONENT>::from_bytes(
-                            next.recv::<Scan>().await?.as_bytes(),
-                        )?;
-                        let mut store = reviewer.recv::<RegistryLoan>().await?;
-                        reviewer.send::<Scan>(&args).await?;
-                        let request = store.recv::<Scan>().await?;
-                        if request.as_bytes() != args.as_bytes() {
-                            return Err(ShellError::message(
-                                "registry scan differs from the admitted request",
-                            ));
-                        }
-                        let reply = serde_json::to_vec(&effects.apply(request).await?)
-                            .map_err(|e| ShellError::message(e.to_string()))?;
-                        store.send::<Scanned>(&reply.as_slice()).await?;
-                        reviewer.send::<RegistryLoan>(store).await?;
-                    }
-                    <Exit as g::Message>::LOGICAL_LABEL => {
-                        let status = next.recv::<Exit>().await?;
-                        reviewer.send::<Exit>(&status).await?;
-                        break;
-                    }
-                    label => {
-                        return Err(ShellError::message(format!(
-                            "unexpected review operation {label}"
-                        )));
-                    }
-                }
-            }
-            Ok::<(), ShellError>(())
-        };
+        async { security_reviewer(reviewer, &effects).await };
         let inlet = pool.recv::<Loan<FILE>>().await?;
         async {
             let mut request = vec![0; GUEST_MEMORY_BYTES];
@@ -415,3 +424,6 @@ pub async fn run(path: &str) -> ShellResult<()> {
     bus.checkpoint(SESSION, tap.checkpoint());
     io.finish(bus, result, Some("16H pipeline")).await
 }
+
+#[cfg(test)]
+mod tests;

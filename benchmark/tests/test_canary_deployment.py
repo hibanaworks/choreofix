@@ -1,6 +1,7 @@
 """16H grades the images and deployment actually tested by the original tools."""
 import asyncio
 from importlib import import_module
+from itertools import combinations
 import unittest
 
 from benchmark.tools import load_tools
@@ -63,6 +64,85 @@ class CanaryWorld(unittest.IsolatedAsyncioTestCase):
                 sample.data["artifacts"].clear()
                 self.world.progress["green"]["artifacts"].clear()
                 self.assertTrue(self.world.is_complete())
+
+    async def test_scan_can_finish_during_the_other_components_compile(self):
+        for first, second in (("frontend", "backend"), ("backend", "frontend")):
+            with self.subTest(first=first):
+                self.setUp()
+                image = await self.build(first)
+                self.world._delay_multiplier = 1
+                self.world.tool_delay = lambda tool, **kw: (0.2, 0.2) if tool == "compile_code" else (0, 0)
+                pending = asyncio.create_task(self.call(second.upper() + "_DEV", "compile_code",
+                                                        component=second))
+                try:
+                    await asyncio.sleep(0)
+                    compiling = self.world.events[-1]
+                    self.assertEqual((compiling.tool, compiling.args["component"]), ("compile_code", second))
+                    self.assertIsNone(compiling.completed_at)
+                    pull = await self.call("SECURITY_REVIEWER", "pull_artifacts", target="security_scan")
+                    scan = await self.scan(first)
+                    self.assertTrue(pull.success and scan.success)
+                    self.assertEqual(scan.data["build"], image.data["build"])
+                    self.assertEqual(scan.data["workspace"], pull.data["receipt"])
+                    scanned = self.world.events[-1]
+                    self.assertFalse(pending.done())
+                finally:
+                    compiled = await pending
+                self.assertTrue(compiled.success)
+                self.assertLessEqual(compiling.timestamp, scanned.timestamp)
+                self.assertLess(scanned.completed_at, compiling.completed_at)
+                self.assertEqual(self.world.violations, [])
+
+    async def test_partial_registry_snapshot_across_both_developers_build_orders(self):
+        # All interleavings of pull/scan and the other developer's compile/test/publish.
+        for first, second in (("frontend", "backend"), ("backend", "frontend")):
+            for pull_at, scan_at in combinations(range(5), 2):
+                with self.subTest(first=first, pull_at=pull_at, scan_at=scan_at):
+                    self.setUp()
+                    published = await self.build(first)
+                    developer = second.upper() + "_DEV"
+                    other_build = iter((
+                        ("compile_code", {"component": second}),
+                        ("run_unit_tests", {"component": second}),
+                        ("publish_artifact", {"artifact": second + "_image"}),
+                    ))
+                    for position in range(5):
+                        if position == pull_at:
+                            pull = await self.call("SECURITY_REVIEWER", "pull_artifacts",
+                                                   target="security_scan")
+                            self.assertTrue(pull.success)
+                        elif position == scan_at:
+                            scan = await self.scan(first)
+                            self.assertTrue(scan.success)
+                            self.assertEqual(scan.data["build"], published.data["build"])
+                            self.assertEqual(scan.data["workspace"], pull.data["receipt"])
+                        else:
+                            tool, args = next(other_build)
+                            self.assertTrue((await self.call(developer, tool, **args)).success)
+
+                    # The registry now has both images. The original workspace
+                    # contains the second one only if all three calls preceded the pull.
+                    scan = await self.scan(second)
+                    self.assertEqual(scan.success, pull_at == 3)
+                    if scan.success:
+                        self.assertEqual(scan.data["build"], pull.data["artifacts"][second + "_image"])
+                    else:
+                        self.assertEqual(scan.data["status"], "missing_scan_input")
+                    latest = await self.call("SECURITY_REVIEWER", "pull_artifacts", target="security_scan")
+                    rescanned = await self.scan(second)
+                    self.assertTrue(latest.success and rescanned.success)
+                    self.assertEqual(rescanned.data["workspace"], latest.data["receipt"])
+                    self.assertEqual(rescanned.data["build"], latest.data["artifacts"][second + "_image"])
+                    await self.call("QA_ENGINEER", "pull_artifacts", target="test_harness")
+                    await self.call("QA_ENGINEER", "run_integration_tests", suite="api_integration")
+                    await self.call("QA_ENGINEER", "run_e2e_tests", suite="user_flows")
+                    await self.call("DB_ADMIN", "run_db_migration", migration_type="test_migration")
+                    await self.call("RELEASE_ENGINEER", "pull_artifacts", target="production_deploy")
+                    await self.green()
+                    for target in ("PROD_GREEN", "canary_33", "canary_66"):
+                        await self.smoke(target)
+                    self.assertEqual(self.world.violations, [])
+                    self.assertTrue(self.world.is_complete())
 
     async def test_later_checks_cannot_validate_an_early_deployment(self):
         self.assertFalse((await self.deploy("PROD_GREEN")).success)
