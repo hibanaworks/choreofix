@@ -5,6 +5,18 @@
   "scripted_cases_model_calls": 0,
   "scored_comparisons": 0,
   "task_qualified": false,
+  "native_endpoint_investigation": {
+    "application_revision": "0b57614a821e30042f165a8179b513f24e21324a",
+    "record_directory": "output/verification/12m-independent-loans-20261125",
+    "source_and_log_manifest_sha256": "6f72691a6f4dccbf74f026fc136c3537333915c66c2162bb663fa4ff57bc4e03",
+    "full_application_candidate": "Expanding both reloan branches and balancing the six order choices reached the const evaluation limit in the rack projection. No executable or wash result was produced for this candidate.",
+    "three_native_probes": {
+      "paired_request": "One paired order arrived before either paired grant. After both loans, the cook and the receiver exchanged both resource messages.",
+      "alternating_requests": "Four alternating resource operations completed for each starting appliance. Each resource was returned and reissued while the peer kept its outstanding loan. A paired order then arrived before the last two returns.",
+      "premature_grants": "The smaller global also allowed both paired grants before any paired order. An oven-only submission then returned Unavailable. A paired work send timed out after 80 ms. After the actual paired order arrived, both work messages completed."
+    },
+    "decision": "The premature grants exclude an independent oven order. This candidate was not adopted. The native probes exercised in-process Endpoints and one paired recipe. They do not qualify the kitchen application."
+  },
   "common_world": {
     "path": "output/verification/12m-alternating-appliances-20261124/common-world.json",
     "sha256": "4c8bf0651eea3ff7de5f16813cc623be20a31a474842a1e6b992db86b7c1bcf5",
