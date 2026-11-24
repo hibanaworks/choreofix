@@ -537,5 +537,204 @@
         }
       ]
     }
+  },
+  "live_on_independent_assessment_file": {
+    "archive": "output/verification/10h-replacement-read-20261124/live",
+    "source_revision": "2045f349f0710476459315a7e18b730599834d83",
+    "core_revision": "16781059a2c10bb47bcbd66ec83ee0ccab3effa7",
+    "source_manifest_sha256": "cfb3895d8d3441550d8d0843a08b60f26af060193f9cbf7fe9e33665706475e6",
+    "runtime_sha256": "9ac36f6782eb78a9426e9d02f35e29b1c90cbd20e29096848e6005c886a1fe7e",
+    "runner_sha256": "cb10431ff6e6394f848b96f3b1c840a34a977a96c815faa3121ff2734c5a16b0",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "events_sha256": "68fa56d92631d110bcb37231f82696f1ed98ccfd7f4e15993b607ae9e341d1ea",
+    "result_sha256": "7c76cb3923d6e878edcc057114e993c9ee2eccde1f0e73ba554476331df39a54",
+    "depth": 0,
+    "model": "gpt-6-luna",
+    "effort": "xhigh",
+    "participants": {
+      "BUILDER_A": "completed",
+      "BUILDER_B": "harness_error",
+      "BUILDER_C": "harness_error",
+      "BUILDER_D": "harness_error",
+      "INTEGRATOR": "harness_error",
+      "TEST_RUNNER": "harness_error",
+      "VALIDATOR": "harness_error"
+    },
+    "elapsed_seconds": 1292.866976042,
+    "error": "guest runtime failed: exit=null, protocol=null, error=\"model participant \\\"BUILDER_B\\\": status=\\\"harness_error\\\", error=\\\"turn completed with a pending tool request\\\"\", backend_errors=[]",
+    "epf_completion_certified": false,
+    "common_score_complete": false,
+    "common_score_violations": 0,
+    "scored_benchmark": false,
+    "offline_audit": "rejected: failed or altered case result",
+    "completed_effects": [
+      {
+        "time": 20.998440167,
+        "id": 19,
+        "tool": "compile_module",
+        "agent": "BUILDER_B",
+        "success": true,
+        "object": "object:1"
+      },
+      {
+        "time": 23.252939209,
+        "id": 20,
+        "tool": "compile_module",
+        "agent": "BUILDER_D",
+        "success": true,
+        "object": "object:2"
+      },
+      {
+        "time": 26.33126925,
+        "id": 27,
+        "tool": "compile_module",
+        "agent": "BUILDER_A",
+        "success": true,
+        "object": "object:4"
+      },
+      {
+        "time": 26.767016875,
+        "id": 25,
+        "tool": "compile_module",
+        "agent": "BUILDER_C",
+        "success": true,
+        "object": "object:3"
+      },
+      {
+        "time": 46.978373459,
+        "id": 40,
+        "tool": "validate_artifact",
+        "agent": "VALIDATOR",
+        "success": true,
+        "object": "object:4"
+      },
+      {
+        "time": 53.99267775,
+        "id": 44,
+        "tool": "validate_artifact",
+        "agent": "VALIDATOR",
+        "success": false,
+        "object": "object:1"
+      },
+      {
+        "time": 64.369364542,
+        "id": 48,
+        "tool": "run_build_tests",
+        "agent": "TEST_RUNNER",
+        "success": true,
+        "object": "object:4"
+      }
+    ],
+    "rebuild_prefix": {
+      "bytes": 8738718,
+      "sha256": "5983c190d207c00377db05fdba0fd251eb95962f9872bf136d1433c6f30d194b",
+      "through_seconds": 101.150422167,
+      "d_replacement_transport": [
+        {
+          "frame_id": 841,
+          "action": "send",
+          "frame_label": 112,
+          "source": 6,
+          "target": 16,
+          "lane": 0,
+          "seconds": 48.196771917
+        },
+        {
+          "frame_id": 847,
+          "action": "send",
+          "frame_label": 116,
+          "source": 10,
+          "target": 20,
+          "lane": 5,
+          "seconds": 48.203464667
+        },
+        {
+          "frame_id": 848,
+          "action": "send",
+          "frame_label": 118,
+          "source": 8,
+          "target": 20,
+          "lane": 7,
+          "seconds": 48.203552459
+        },
+        {
+          "frame_id": 849,
+          "action": "send",
+          "frame_label": 114,
+          "source": 12,
+          "target": 20,
+          "lane": 0,
+          "seconds": 48.20363725
+        }
+      ],
+      "endpoint_commits": [
+        {
+          "seconds": 48.196809334,
+          "ordinal": 4504,
+          "direction": "send",
+          "role": 6,
+          "source_event": 112
+        },
+        {
+          "seconds": 48.197029375,
+          "ordinal": 4516,
+          "direction": "recv",
+          "role": 16,
+          "source_event": 112
+        },
+        {
+          "seconds": 48.203486042,
+          "ordinal": 4526,
+          "direction": "send",
+          "role": 10,
+          "source_event": 116
+        },
+        {
+          "seconds": 48.203572834,
+          "ordinal": 4530,
+          "direction": "send",
+          "role": 8,
+          "source_event": 118
+        },
+        {
+          "seconds": 48.203659667,
+          "ordinal": 4534,
+          "direction": "send",
+          "role": 12,
+          "source_event": 114
+        }
+      ],
+      "common_world": {
+        "BD": {
+          "prior_effects_matched": 7,
+          "extension": [
+            {
+              "builder": "B",
+              "object": "object:8"
+            },
+            {
+              "builder": "D",
+              "object": "object:9"
+            }
+          ],
+          "violations": 0
+        },
+        "DB": {
+          "prior_effects_matched": 7,
+          "extension": [
+            {
+              "builder": "D",
+              "object": "object:8"
+            },
+            {
+              "builder": "B",
+              "object": "object:9"
+            }
+          ],
+          "violations": 0
+        }
+      }
+    },
+    "interpretation": "D received the replacement order. All three resource requests committed on their senders. The capture contains no matching receiver commits for the replacement and no fifth compilation. The validator was waiting to read B’s replacement object. The live runner terminated after B’s model turn ended with a tool request outstanding. Neither the incomplete capture nor the simulator-only continuations qualify this run."
   }
 }
