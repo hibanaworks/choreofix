@@ -1,4 +1,5 @@
 //! Offline actual-data/receipt correspondence; EPF alone interprets the source.
+pub(crate) mod four;
 use crate::evidence::{Result, save};
 use crate::journal::{
     Journal,

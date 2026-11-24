@@ -1,0 +1,215 @@
+{
+  "task": "10H",
+  "task_qualified": false,
+  "scored_comparisons": 0,
+  "first_live_run": "interrupted before any physical build while the participants waited on service reads",
+  "live_on_old_binary": {
+    "events_sha256": "030b06c3e72d050918ca81a55ff41480cd79eddaffc3a6a86f355247c7117108",
+    "elapsed_seconds": 69.521863709,
+    "participants": 7,
+    "error": "guest runtime failed: exit=null, protocol={\"error\":\"EndpointError { operation: \\\"par\\\", kind: SessionFault(EndpointDropped) }\",\"status\":\"failed\",\"type\":\"run_result\"}, error=null, backend_errors=[]",
+    "source": "output/verification/10h-live-runner-20261124/live-file-contract",
+    "first_fault_debugger_log_sha256": "a55ffc95b7b7b2b7f661266c58b91bea8261e55e57da83f6f4c597d03e743e04"
+  },
+  "changed_application": "Keep the build and publication Endpoint borrows alive across the repetitions in their respective branches of the global.",
+  "compiled_binary_sha256": "59b450f303af4edd8999884d1fe128e7834822472fe9caab9c97f78329ca943a",
+  "old_six_journals_reaudited": [
+    "50f440889f1cb192876449c04882364634172491ca0fe075ecfe4f7d93582eef",
+    "722880dc744d14f0fb729a17a08f7c422ea0d29958b199bc2da551bc8f4c9217",
+    "8986f704c77e3ed859be845077cb01f9e2abf78e62d7d4e5b67108461ce72b8b",
+    "98c86bf846533e4175d48449db9083d89e6b4171d75a02c527dc8aa7e4208997",
+    "be478ac1751febebc4ffebc908398335366ded9044208051ad25222f3bafdb7a",
+    "d20ddc171777e126220628e7bff422f78b0cc33a11f4eba38b426598af9074b4"
+  ],
+  "new_wasm_trials": [
+    {
+      "condition": "first-A",
+      "events_sha256": "a22872f3ce843117168a0ec6b948347dfe835c9e0c7493b3a6f473f9a7b24487",
+      "audit_sha256": "235295a724a9624b24634dd4281e26803f8eceb0832da9e39a5d7f7590d48d73",
+      "simulator_complete": true,
+      "domain_calls": 20,
+      "epf_observations": 14723
+    },
+    {
+      "condition": "first-B",
+      "events_sha256": "1d488d9c85c8e1eb1474e5e4cfba38c0db874ce86707e7ebdb27c2fc9e43c690",
+      "status": "deadline before the D resubmission completed"
+    },
+    {
+      "condition": "first-D",
+      "events_sha256": "740adbf59f47c1332deae0af56468c822e450f93451a44d871249297a950b7cb",
+      "audit_sha256": "be5806dabadf2c68ff9f7158adf3ae791e0d8eef8b9c165ab39da87e3b54b56e",
+      "simulator_complete": true,
+      "domain_calls": 20,
+      "epf_observations": 14723
+    },
+    {
+      "condition": "recovery-A",
+      "events_sha256": "3dbf274ac3ad05816989ac52816f5712eb890a4b87bd710ab00a96b3e3b37023",
+      "audit_sha256": "847e4efb755b4b2ea8305a86ca124915b0de390c62d2eb7ee6e0a14909934ada",
+      "simulator_complete": true,
+      "domain_calls": 23,
+      "epf_observations": 16828
+    },
+    {
+      "condition": "recovery-D",
+      "events_sha256": "551e35e9b75978dc2ab6c24d4edc6c554a886adbc05e9ab783a2c05c68e20766",
+      "audit_sha256": "be9607cb48941100d32cb37a8c61de8c3713df17fbf22dcfcc67e86d4024bbbd",
+      "simulator_complete": true,
+      "domain_calls": 25,
+      "epf_observations": 18601
+    }
+  ],
+  "early_resubmission_trace": [
+    [
+      6.76466375,
+      "BUILDER_B submitted",
+      "printf '%s' '{\"module_name\":\"module_b\"}' > /service/compile_module"
+    ],
+    [
+      6.827172334,
+      "BUILDER_B",
+      "compile_module"
+    ],
+    [
+      7.845227834,
+      "BUILDER_B submitted",
+      "echo '{\"module_name\":\"module_b\"}' > /service/compile_module"
+    ],
+    [
+      8.800245084,
+      "VALIDATOR",
+      "validate_artifact"
+    ],
+    [
+      8.959638042,
+      "BUILDER_B",
+      "compile_module"
+    ],
+    [
+      9.306590292,
+      "Endpoint send",
+      4604,
+      2,
+      14,
+      98
+    ],
+    [
+      9.306644959,
+      "Endpoint send",
+      4606,
+      2,
+      14,
+      99
+    ],
+    [
+      9.306696209,
+      "Endpoint send",
+      4608,
+      2,
+      14,
+      100
+    ],
+    [
+      9.306967,
+      "Endpoint send",
+      4610,
+      2,
+      14,
+      101
+    ],
+    [
+      9.315786792,
+      "Endpoint receive",
+      4612,
+      1,
+      21,
+      99
+    ],
+    [
+      9.315850917,
+      "Endpoint receive",
+      4614,
+      1,
+      23,
+      100
+    ],
+    [
+      9.315884917,
+      "Endpoint receive",
+      4616,
+      1,
+      25,
+      98
+    ]
+  ],
+  "outstanding_condition": "B has rebuilt and returned its three resources; its result frame was sent and not yet received by FILE_B. A later D shell request waited to the fixture deadline. The last observation alone does not identify the cause.",
+  "older_binary_sha256": "bc7211029a0db7df3c47ee861b61311bd5a40768d7c5aef7bd43f1a84c53b0b8",
+  "common_simulator_probe": {
+    "scope": "Replayed the physical effect prefix without model or Wasm delays, then submitted D for a new build. Shell reads do not exist in the common simulator.",
+    "prefix_effects": [
+      [
+        "BUILDER_B",
+        "compile_module",
+        true
+      ],
+      [
+        "BUILDER_D",
+        "compile_module",
+        true
+      ],
+      [
+        "BUILDER_C",
+        "compile_module",
+        true
+      ],
+      [
+        "BUILDER_A",
+        "compile_module",
+        true
+      ],
+      [
+        "VALIDATOR",
+        "validate_artifact",
+        true
+      ],
+      [
+        "VALIDATOR",
+        "validate_artifact",
+        true
+      ],
+      [
+        "VALIDATOR",
+        "validate_artifact",
+        false
+      ],
+      [
+        "VALIDATOR",
+        "validate_artifact",
+        false
+      ],
+      [
+        "BUILDER_B",
+        "compile_module",
+        true
+      ],
+      [
+        "TEST_RUNNER",
+        "run_build_tests",
+        true
+      ],
+      [
+        "TEST_RUNNER",
+        "run_build_tests",
+        true
+      ]
+    ],
+    "next_request": {
+      "agent": "BUILDER_D",
+      "tool": "compile_module",
+      "module_name": "module_d"
+    },
+    "success": true,
+    "violations": 0
+  }
+}

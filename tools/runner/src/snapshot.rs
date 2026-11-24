@@ -77,7 +77,7 @@ pub fn freeze(task: &str, output: &Path) -> Result<Value> {
         "7E" | "7M" => "DOCUMENT",
         "7H" => "LARGE_DOCUMENT",
         "10E" => "BUILD",
-        "10M" => "CASCADING_BUILD",
+        "10M" | "10H" => "CASCADING_BUILD",
         "11E" | "11M" => "MANUFACTURING",
         "11H" => "FLEXIBLE_MANUFACTURING",
         "12E" | "12M" | "12H" => "KITCHEN",

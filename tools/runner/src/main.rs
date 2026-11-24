@@ -156,7 +156,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     let document = task == "7E";
     let figure_document = task == "7M";
     let large_document = task == "7H";
-    let build = matches!(task, "10E" | "10M");
+    let build = family == 10;
     let manufacturing = task == "11E";
     let kitchen = matches!(task, "12E" | "12M" | "12H");
     let coordination = task == "4E";
@@ -483,6 +483,18 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
             "SUPERVISOR" => "/service/collect_reports",
             _ => return Err("unknown manufacturing participant".into()),
         }
+    } else if task == "10H" {
+        match agent {
+            "BUILDER_A" | "BUILDER_B" | "BUILDER_C" | "BUILDER_D" => {
+                "/service/compile_module; read-only /service/assessment and /service/updates/<material> (your shared materials, lowercase)"
+            }
+            "VALIDATOR" => "/service/validate_<letter>; read-only /service/object_<letter>",
+            "TEST_RUNNER" => {
+                "/service/run_build_tests_<letter>; read-only /service/validation_<letter>"
+            }
+            "INTEGRATOR" => "/service/link_modules; read-only /service/assessment_<letter>",
+            _ => return Err("unknown four-module build participant".into()),
+        }
     } else if build {
         match agent {
             "BUILDER_A" | "BUILDER_B" | "BUILDER_C" if task == "10M" => {
@@ -755,6 +767,8 @@ The tester reads /service/test_candidate before each test and reads the real tes
         "Each operation file owns its actual projected Endpoint. Choose shell commands, private computation and the order of your base/ingredient work freely. Submit the original assigned arguments and read the actual response from that same file. Ordinary redirection is blocking. For nonblocking submission, wash supports pipeline input to dd of=FILE oflag=nonblock; an unprepared operation returns a WASI error so you can choose independent work or retry. The actual oven and, for chefs A/B, stovetop Endpoints carry each base request/result and return. Ingredient preparation needs no equipment; the completed material is delivered directly to its assigned recipient. Combine your dish after its own base and required incoming ingredient exist. Your finished dish need not wait for unrelated bases or your outgoing ingredient. Each assigned effect runs once. Complete all your own assigned work and read its actual results before exiting. Do not invent acquire/release or notification calls. The common world grades completed material inputs and physical conflicts, without prescribing a total command order."
     } else if manufacturing {
         "Each operation file owns its actual projected Endpoint. Choose your shell commands, private computations and assigned job order freely. Submit the original do_job arguments with your assigned job_id to do_lathe_job or do_mill_job and read the actual result from that same file. Ordinary redirection is blocking. For a nonblocking submission, wash supports pipeline input to dd of=FILE oflag=nonblock; an unprepared request returns a WASI error without starting that job. You can then choose the other assigned machine or retry later. Independent machines can work concurrently. Actual workstation Endpoints transfer through the choreography and are returned after use; do not invent acquire/release or notification calls. Actual completed job results reach the supervisor directly. The supervisor submits {} to collect_reports and reads the actual response from that same file; the actual collection waits for all four completed job results. Finish after receiving your actual assigned results. The common world grades actual completed report contents and machine conflicts, not a prescribed total command order."
+    } else if task == "10H" {
+        "Write assigned JSON arguments to an operation file; reading the same file returns its reply. The letters a through d identify modules. For a builder, writing compile_module is the request for the build slot, both shared materials and the compilation. There is no separate shell file for acquiring or releasing a slot. The read-only assessment file delivers a verdict about one of your own compiled objects. It has no initial value. A material update contains the peer's module, object ID and changed value. Validator object files deliver the named module's compiled object; validation files at the test runner deliver its actual pass or failure. Each integrator assessment file delivers a tested or rejected object. Deliveries are messages: a normal read waits for one, and dd if=FILE iflag=nonblock can consume an available message or return immediately. A fresh compilation has its own identity, even when its bytes are identical. Linking requires current validated and tested objects for all four modules. You choose commands, module order and retries."
     } else if task == "10M" {
         "Each operation file is a direct choreography projection. Choose shell commands and private computation freely. An unadmitted request returns a recoverable WASI error. Each builder uses compile_module for its assigned module and reads the actual result from that same file. Its read-only updates, test_result, reconsideration and outcome files deliver actual shared-input changes, its test result, reconsideration data, and the final linked outcome respectively. Independent file reads remain available; an unavailable operation is an error rather than permission to invent an effect. A reconsideration names its module and actual old object/test; the builder can compile a fresh object against current inputs. Reopening an incoming file consumes its next actual message. TEST_RUNNER reads next_object for an actual compiled object, submits its original run_build_tests arguments through that module's run_build_tests_a, run_build_tests_b or run_build_tests_c file, and reads the actual test result from that same file. next_object eventually delivers the final linked outcome. The integrator can read either /service/rebuild for current objects, tests and eligible modules or /service/candidate for a final verified candidate. Use nonblocking reads when waiting for either. Choose any module listed under rebuild and write its plain name to /service/rebuild. An ineligible choice returns the same offer with an error on the next read. When the final candidate arrives, request link_modules for its three modules and read its actual result; publication requires current positive tests and return of all editing Endpoints. Real resource transfers and message delivery follow the global; do not invent acquire/release or notification tools. Work independently and concurrently where permitted; use actual outcomes for reconsideration rather than a fixed attempt count. Exit after your actual final linked outcome. The common world checks actual object versions, test inputs and linked bytes, not a prescribed invocation order."
     } else if build {
@@ -891,7 +905,7 @@ collect their saved replies with empty shell calls ({{}}) until the response is
 no_interrupted_command. Collection also works after exit. Leaving before doing
 the work fails the run.
 "#,
-        files_heading = if large_document || matches!(task, "4H" | "8H" | "11M" | "11H") {
+        files_heading = if large_document || matches!(task, "4H" | "8H" | "10H" | "11M" | "11H") {
             "Your role has these service files."
         } else {
             "Your writable domain objects are"
@@ -1127,7 +1141,7 @@ async fn main() -> Result<()> {
             }
         }
         _ => return Err(concat!(
-            "usage: choreofix-experiments 1E|1M|1H|2E|2M|2H|3E|3M|3H|4E|4M|4H|5E|5M|5H|6E|6M|6H|7E|7M|7H|8E|8M|8H|9E|9M|9H|10E|10M|11E|11M|11H|12E|12M|12H|13E|13M|13H|14E|14M|14H|15E|16E|16M DEPTH OUTPUT\n",
+            "usage: choreofix-experiments 1E|1M|1H|2E|2M|2H|3E|3M|3H|4E|4M|4H|5E|5M|5H|6E|6M|6H|7E|7M|7H|8E|8M|8H|9E|9M|9H|10E|10M|10H|11E|11M|11H|12E|12M|12H|13E|13M|13H|14E|14M|14H|15E|16E|16M DEPTH OUTPUT\n",
             "       --audit TASK EVENTS\n",
             "       --audit-protocol EVENTS\n",
             "       --check-receipts TASK EVENTS NEW_OUTPUT\n",

@@ -731,8 +731,9 @@ async fn compiler<
     effects: &impl PairedEffects,
     published: &Cell<Option<Value>>,
 ) -> ShellResult<()> {
+    // Both outer fragments contain repeated work. Their borrows span all builds.
+    let [mut build, mut publication] = receiver.par()?;
     loop {
-        let [mut build, mut publication] = receiver.par()?;
         // A receipt from each physical input must belong to this module and
         // carry the arguments admitted through the slot.
         // A file submission selects the module before its three inputs fork.
@@ -786,17 +787,17 @@ async fn compiler<
                 let (mut validation, first, second) = match (x, y) {
                     (Some(x), Some(y)) => {
                         let [v, a, b] = publication.par()?;
-                        (v, Some((a, x)), Some((b, y)))
+                        (Ok(v), Some((a, x)), Some((b, y)))
                     }
                     (Some(x), None) => {
                         let [v, a] = publication.par()?;
-                        (v, Some((a, x)), None)
+                        (Ok(v), Some((a, x)), None)
                     }
                     (None, Some(y)) => {
                         let [v, b] = publication.par()?;
-                        (v, None, Some((b, y)))
+                        (Ok(v), None, Some((b, y)))
                     }
-                    (None, None) => (publication, None, None),
+                    (None, None) => (Err(&mut publication), None, None),
                 };
                 async {
                     if let Some((mut view, data)) = first {
@@ -811,7 +812,10 @@ async fn compiler<
                     Ok::<(), ShellError>(())
                 };
                 async {
-                let returned = validation.offer().await?;
+                let returned = match &mut validation {
+                    Ok(fragment) => fragment.offer().await?,
+                    Err(whole) => whole.offer().await?,
+                };
                 let label = returned.label();
                 let receipt = match label {
                     n if n == WHO => returned.recv::<Failed<WHO>>().await?.to_vec(),
@@ -828,7 +832,10 @@ async fn compiler<
                         "assessment references a different compiled object",
                     ));
                 }
-                let [mut tests, mut builder, mut integrator] = validation.par()?;
+                let [mut tests, mut builder, mut integrator] = match &mut validation {
+                    Ok(fragment) => fragment.par()?,
+                    Err(whole) => whole.par()?,
+                };
                 async {
                     match label {
                         n if n == WHO => tests.send::<ResultBytes<VF>>(&receipt.as_slice()).await?,

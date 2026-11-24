@@ -440,6 +440,7 @@ pub(crate) fn task_audit(task: &str) -> Result<(&'static str, &'static str, Effe
         "9H" => philosophers_audit,
         "10E" => build_audit,
         "10M" => cascading_build_audit,
+        "10H" => cascading_build_audit::four,
         "11E" => manufacturing_audit,
         "11M" => manufacturing_rework_audit,
         "11H" => manufacturing_audit::flexible,

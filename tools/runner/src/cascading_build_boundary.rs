@@ -847,6 +847,19 @@ async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
                     .await?;
                     replies.extend(objects);
                 }
+                // A builder may submit its replacement while its first object still awaits inspection.
+                let early_b = pairs[0][0] == 'B';
+                if early_b {
+                    let write = r#"echo '{"module_name":"module_b"}' > /service/compile_module"#;
+                    let closed = guest.command("BUILDER_B", write.into()).await?;
+                    assert!(
+                        !closed["stdout"]
+                            .as_str()
+                            .ok_or("no shell output")?
+                            .contains("wash:"),
+                        "{closed}"
+                    );
+                }
                 let mut inspections = Vec::new();
                 for (index, letter) in pairs.as_flattened().iter().copied().enumerate().rev() {
                     let lower = letter.to_ascii_lowercase();
@@ -927,7 +940,14 @@ async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
                                 .await?,
                         )?;
                         assert_eq!(&failed, assessment);
-                        let rebuilt = response(&guest.command(&builder, format!("printf '%s' '{args}' > /service/compile_module && cat /service/compile_module")).await?)?;
+                        let read = if early_b && letter == "B" {
+                            "cat /service/compile_module".into()
+                        } else {
+                            format!(
+                                "printf '%s' '{args}' > /service/compile_module && cat /service/compile_module"
+                            )
+                        };
+                        let rebuilt = response(&guest.command(&builder, read).await?)?;
                         assert_eq!(rebuilt["success"], true);
                         current = rebuilt["data"]["object"].clone();
                         assert_ne!(current["id"], object["id"]);
@@ -1168,238 +1188,52 @@ async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
                 .sum::<usize>();
         assert_eq!(actual.len(), expected_effects);
         let evidence = crate::journal::Evidence::open(&events)?;
-        let (dynamic, contracts) = projection::audit(&evidence.projection, &evidence.rows)?;
-        let participants = fixture["fixtures"]
-            .as_array()
-            .ok_or("missing simulator participants")?;
-        assert_eq!(participants.len(), 7);
-        let journal = crate::journal::from_receipts(
-            &evidence.rows,
-            (&evidence.projection, contracts),
-            participants,
-            &dynamic,
-        )?;
-        use crate::journal::ReceiptTime::{ReceivedBefore, SentAfter};
-        let mut used = std::collections::BTreeSet::new();
-        let mut uses = Vec::new();
-        let physical = journal.role("LINK_SERVICE")?;
-        for (letter, inputs) in [
-            ("A", ["SLOT_0", "CORE", "CONFIG"]),
-            ("B", ["SLOT_0", "CORE", "MODELS"]),
-            ("C", ["SLOT_1", "API", "MODELS"]),
-            ("D", ["SLOT_1", "API", "CONFIG"]),
-        ] {
-            let name = format!("BUILDER_{letter}");
-            let who = journal.role(letter)?;
-            let file = journal.role(&format!("FILE_{letter}"))?;
-            let effect = journal.role(&format!("EFFECT_{letter}"))?;
-            let vf = journal.role(&format!("VERIFY_{letter}"))?;
-            let tf = journal.role(&format!("TEST_{letter}"))?;
-            let service = journal.role("INSPECTOR")?;
-            let tester = journal.role("TESTER")?;
-            let builds: Vec<_> = journal.calls.values().filter(|c| c.agent == name).collect();
-            assert_eq!(
-                builds.len(),
-                1 + usize::from(pairs[0].iter().any(|ch| ch.to_string() == letter))
-                    + usize::from(pairs[0][0].to_string() == letter) * (1 + faults.len())
-            );
-            for call in builds {
-                assert_eq!(call.tool, "compile_module");
-                assert!(replies.iter().any(|reply| reply == call.result.1));
-                let order = ReceivedBefore(call.emitted).check(
-                    journal.edge(file, who, who as u8),
-                    &mut used,
-                    call.arguments,
-                )?;
-                for input in inputs {
-                    let resource = journal.role(input)?;
-                    let work = ReceivedBefore(call.emitted).check(
-                        journal.edge(resource, effect, resource as u8),
-                        &mut used,
-                        call.arguments,
-                    )?;
-                    assert!(order.received < work.sent);
-                }
-                let stored = SentAfter(call.result.0).check(
-                    journal.edge(effect, physical, who as u8),
-                    &mut used,
-                    call.result.1,
-                )?;
-                let built = SentAfter(stored.received).check(
-                    journal.edge(physical, who, who as u8),
-                    &mut used,
-                    call.result.1,
-                )?;
-                SentAfter(built.received).check(
-                    journal.edge(who, file, who as u8),
-                    &mut used,
-                    call.result.1,
-                )?;
-                let object = &call.result.1["data"]["object"];
-                let verify = crate::journal::one(journal.calls.values().filter(|c| {
-                    c.tool == "validate_artifact"
-                        && c.agent == "VALIDATOR"
-                        && &c.result.1["data"]["input_object"] == object
-                }))?;
-                let candidate = SentAfter(call.result.0).check(
-                    journal.edge(effect, vf, 54),
-                    &mut used,
-                    object,
-                )?;
-                let requested = ReceivedBefore(verify.emitted).check(
-                    journal.edge(vf, service, who as u8),
-                    &mut used,
-                    verify.arguments,
-                )?;
-                assert!(candidate.received < requested.sent);
-                let positive = verify.result.1["success"] == true;
-                let decision = SentAfter(verify.result.0).check(
-                    journal.edge(service, tester, if positive { vf as u8 } else { tf as u8 }),
-                    &mut used,
-                    verify.result.1,
-                )?;
-                SentAfter(verify.result.0).check(
-                    journal.edge(service, vf, vf as u8),
-                    &mut used,
-                    verify.result.1,
-                )?;
-                let test = journal.calls.values().filter(|c| {
-                    c.agent == "TEST_RUNNER"
-                        && c.tool == "run_build_tests"
-                        && &c.result.1["data"]["input_object"] == object
-                });
-                let (after, returned, label, file_label) = if positive {
-                    let test = crate::journal::one(test)?;
-                    let delivered = SentAfter(decision.received).check(
-                        journal.edge(tester, tf, vf as u8),
-                        &mut used,
-                        verify.result.1,
-                    )?;
-                    let order = ReceivedBefore(test.emitted).check(
-                        journal.edge(tf, tester, who as u8),
-                        &mut used,
-                        test.arguments,
-                    )?;
-                    assert!(delivered.received < order.sent);
-                    assert!(tests.iter().any(|value| value == test.result.1));
-                    (test.result.0, test.result.1, effect as u8, tf as u8)
-                } else {
-                    assert_eq!(test.count(), 0);
-                    (decision.received, verify.result.1, who as u8, vf as u8)
-                };
-                let received = SentAfter(after).check(
-                    journal.edge(tester, effect, label),
-                    &mut used,
-                    returned,
-                )?;
-                for (to, label) in [(tf, file_label), (file, 70), (physical, effect as u8)] {
-                    SentAfter(received.received).check(
-                        journal.edge(effect, to, label),
-                        &mut used,
-                        returned,
+        evidence.audit_with("10H", |journal, mut report| {
+            assert_eq!(journal.participants.len(), 7);
+            assert_eq!(journal.calls.len(), expected_effects);
+            assert_eq!(report["overlapping_compile_pairs"], 2);
+            assert_eq!(report["peak_simultaneous_compiles"], 2);
+            assert_eq!(report["material_notifications"], notifications.len());
+            assert_eq!(report["link_attempts"], link_replies.len());
+            for letter in ['A', 'B', 'C', 'D'] {
+                let agent = format!("BUILDER_{letter}");
+                let count = 1
+                    + usize::from(pairs[0].contains(&letter))
+                    + usize::from(pairs[0][0] == letter) * (1 + faults.len());
+                assert_eq!(
+                    journal.calls.values().filter(|c| c.agent == agent).count(),
+                    count
+                );
+            }
+            for (tool, guest_replies) in [
+                ("compile_module", &replies),
+                ("validate_artifact", &inspections),
+                ("run_build_tests", &tests),
+            ] {
+                for reply in guest_replies {
+                    crate::journal::one(
+                        journal
+                            .calls
+                            .values()
+                            .filter(|c| c.tool == tool && c.result.1 == reply),
                     )?;
                 }
-                SentAfter(received.received).check(
-                    journal.edge(physical, journal.role("INTEGRATION_FILE")?, effect as u8),
-                    &mut used,
-                    returned,
-                )?;
-                uses.push((inputs, call));
             }
-        }
-        for (reader, update) in &notifications {
-            let name = update["artifact"].as_str().ok_or("missing update name")?;
-            let resource = journal.role(match name {
-                "CORE_LIB" => "CORE",
-                "DATA_MODELS" => "MODELS",
-                "API_TYPES" => "API",
-                "CONFIG" => "CONFIG",
-                _ => return Err("unexpected shared build material".into()),
-            })?;
-            let built = crate::journal::one(journal.calls.values().filter(|call| {
-                call.tool == "compile_module"
-                    && call.result.1["data"]["object"]["id"] == update["object_id"]
-            }))?;
-            assert_eq!(
-                built.result.1["data"]["shared_outputs"][name],
-                update["value"]
-            );
-            let from = journal.role(&format!(
-                "EFFECT_{}",
-                built.agent.trim_start_matches("BUILDER_")
-            ))?;
-            let to = journal.role(&format!("FILE_{}", reader.trim_start_matches("BUILDER_")))?;
-            let edge = journal.edge(from, to, resource as u8);
-            assert_eq!(edge.count(), 1);
-            SentAfter(built.result.0).check(
-                journal.edge(from, to, resource as u8),
-                &mut used,
-                update,
-            )?;
-        }
-        assert_eq!(journal.calls.len(), expected_effects);
-        let call =
-            crate::journal::one(journal.calls.values().filter(|c| c.tool == "link_modules"))?;
-        let link_file = journal.role("LINK_FILE")?;
-        let linker = journal.role("LINKER")?;
-        let mut after = 0;
-        for reply in &link_replies {
-            let order = SentAfter(after).check(
-                journal.edge(link_file, linker, linker as u8),
-                &mut used,
-                call.arguments,
-            )?;
-            let mut last = order.received;
-            for slot in ["SLOT_0", "SLOT_1"] {
-                let slot = journal.role(slot)?;
-                let received = SentAfter(order.received).check(
-                    journal.edge(slot, physical, slot as u8),
-                    &mut used,
-                    call.arguments,
-                )?;
-                last = last.max(received.received);
-            }
-            if reply["success"] == true {
-                assert_eq!(call.result.1, reply);
-                assert!(last < call.emitted);
-                last = call.result.0;
-            }
-            let r = SentAfter(last).check(
-                journal.edge(physical, linker, physical as u8),
-                &mut used,
-                reply,
-            )?;
-            after = SentAfter(r.received)
-                .check(
-                    journal.edge(linker, link_file, physical as u8),
-                    &mut used,
-                    reply,
-                )?
-                .received;
-        }
-        for call in journal.calls.values() {
-            let event = crate::journal::one(actual.iter().filter(|e| {
-                e["tool"] == call.tool
-                    && e["agent"] == call.agent
-                    && &e["args"] == call.arguments
-                    && e["result"] == call.result.1["data"]
-            }))?;
-            assert_eq!(event["success"], call.result.1["success"]);
-        }
-        let overlap = crate::journal::exclusive_use(&uses)?;
-        assert_eq!((overlap.pairs, overlap.peak), (2, 2));
-        save(
-            &output.join("audit.json"),
-            &json!({"task":"10H","run":evidence.events_hash,"dynamic_protocol":dynamic,"compile_replies":replies,"material_notifications":notifications,"initial_inspections":inspections,"tests":tests,"link_attempts":link_replies,
-            "matched_request_and_result_receipts":used.len(),"overlapping_compile_pairs":overlap.pairs,
-            "peak_simultaneous_compiles":overlap.peak,"task_qualified":false}),
-        )?;
-        let first = journal
-            .calls
-            .values()
-            .min_by_key(|call| call.started.0)
-            .ok_or("no compile started")?;
-        first_builders.insert(first.agent.to_owned());
+            report["compile_replies"] = json!(replies);
+            report["initial_inspections"] = json!(inspections);
+            report["tests"] = json!(tests);
+            report["link_attempts"] = json!(link_replies);
+            report["material_notifications"] = json!(notifications);
+            report["task_qualified"] = json!(false);
+            save(&output.join("audit.json"), &report)?;
+            let first = journal
+                .calls
+                .values()
+                .min_by_key(|call| call.started.0)
+                .ok_or("no compile started")?;
+            first_builders.insert(first.agent.to_owned());
+            Ok(())
+        })?;
     }
     let expected = schedules
         .iter()

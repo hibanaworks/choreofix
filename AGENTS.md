@@ -551,6 +551,12 @@ Start independent work before awaiting its results and join only where the
 global requires both. Keep overlapping participant calls and admitted effects
 visible in the persisted evidence. Treat resource conflicts and data dependencies
 separately from historical procedural order when documenting fidelity.
+When claiming greater freedom, identify the visible actions being compared.
+For a finite baseline, exercise every legal baseline sequence and at least one
+additional task-valid sequence on the same ChoreoFix executable, or state the
+tested subset. Tie the extra sequence to its resource receipts, EPF and the
+same common score. A scripted witness establishes an available choice. Live
+agent choices and scored comparisons need their own records.
 Exclusive access alone gives no named participant priority. When the task
 allows either contender to act first, express that choice in the global using
 their actual requests. Test each contender while the others are idle. For a

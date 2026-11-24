@@ -16,6 +16,13 @@ protocol execution with EPF, match admitted requests to actual simulator effects
 and score the business outcome. Whether this design preserves the original
 choices or makes a workflow cheaper to change is an empirical question.
 
+In 9E, one ChoreoFix executable completed all 90 thinking and eating sequences
+of the pinned TraceFix protocol model. It also completed a sequence in which
+A thought three times while B and C ate. All 91 scripted Wasm trials returned
+the six borrowed forks and passed EPF, effect matching and the common score.
+This establishes a strict extension for those visible actions in 9E.
+[9E action sequences and executable](analysis/arbitration.md#scoring-and-recorded-orders)
+
 ## Status
 
 | Question | Evidence through 24 November 2026 |
