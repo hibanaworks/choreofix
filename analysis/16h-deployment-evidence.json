@@ -1,6 +1,69 @@
 {
   "task": "16H",
-  "qualification": "16H is open. The v37/v38 deployment comparison used only the common simulator. The migration trials below used one real wash guest. Both used zero model calls and zero scored comparisons.",
+  "qualification": "16H is open. The simulator comparison, one-guest migration trial and two-guest empty-registry trial used zero model calls and zero scored comparisons.",
+  "registry_inspection_wash": {
+    "directory": "output/verification/16h-security-registry-20261125",
+    "scope": "Two real wash guests. DB migrations and security inspection use independent resource endpoints. The registry begins empty. Positive security approval and the full seven-participant release remain open.",
+    "task_qualified": false,
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "runtime_sha256": "389cfbe6860696825f73a564b164b223eda81183afe51f2fb465b2a6e74d7242",
+    "source_manifest_sha256": "d169c536a6cf923bd93c5afb7ec8ef9805dcd45617b94ed4da472d5dc8f4a98c",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "cases": [
+      {
+        "case": "exit-unused",
+        "effects": 0,
+        "captured_records": 376,
+        "matched_request_and_reply_frames": 0,
+        "cross_participant_effect_overlaps": 0,
+        "review_results": [],
+        "events_sha256": "2a5e51c261ebe092a5f7ad088ed1dc29a541e7c9d38cb2a5a2e653590ba5faa4",
+        "checked_sha256": "b0596801648d590367695d96fc463d42eb9a4a618b6c9dde030d6342eb007f5a"
+      },
+      {
+        "case": "production-first",
+        "effects": 5,
+        "captured_records": 1157,
+        "matched_request_and_reply_frames": 17,
+        "cross_participant_effect_overlaps": 2,
+        "review_results": [
+          "missing_scan_input",
+          "missing_artifacts",
+          "missing_scan_input"
+        ],
+        "events_sha256": "25e02c42fe7be67a38e5d914b4ca2a082910cafb0557593bea7529ddfc010644",
+        "checked_sha256": "f776551e547088f34dfcbb979349c8e3b8eb5e13b150960188141e6804f33c8b"
+      },
+      {
+        "case": "retry",
+        "effects": 8,
+        "captured_records": 1622,
+        "matched_request_and_reply_frames": 27,
+        "cross_participant_effect_overlaps": 1,
+        "review_results": [
+          "missing_artifacts",
+          "missing_scan_input",
+          "missing_scan_input",
+          "missing_scan_input",
+          "missing_artifacts"
+        ],
+        "events_sha256": "fac384dbc378fa2654133fb38061309345fd0f1751e1a34a729cab069be90201",
+        "checked_sha256": "5f79f233b52f978b87d01cd62977856f4c37bb3062ae0bb7e7b4a6b2127c23f3"
+      }
+    ],
+    "same_binary_16m": {
+      "conditions": 12,
+      "effects": 207,
+      "captured_records": 65852,
+      "record": "owner-regression/cicd-pipeline-wasi/boundary.json",
+      "sha256": "68b874032fc9e8d4122f195fb628a939ad682e288829c787fc8c9783bd8d9636"
+    },
+    "earlier_attempts": {
+      "initial_attachment": "InitialActorUnavailable (file role 41, initial actor 42). The initial actor must enter before its file endpoint. See wash/16h-migration/exit-unused/runtime-stderr.log.",
+      "invalid_build": "Disk exhaustion during debug stripping produced an unlaunchable binary. Projection export failed before guest execution. The successful run used verified-build/cicd-pipeline-wasi."
+    }
+  },
   "database_migration_wash": {
     "directory": "output/verification/16h-database-migration-20261125",
     "scope": "One DB_ADMIN wash guest exercising the migration resource contract. Build requests, security approval, contention with other participants, QA and release are outside this segment.",

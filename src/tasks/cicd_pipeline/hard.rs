@@ -1,8 +1,8 @@
-//! 16H database migrations hold both the build server and the staging environment.
+//! Registry inspection and database migration use disjoint infrastructure.
 use super::{
-    arguments::{Arguments, MIGRATION},
+    arguments::{Arguments, MIGRATION, SECURITY_COMPONENT, SECURITY_WORKSPACE},
     files,
-    global::BUILD_SERVER,
+    global::{ARTIFACT_STORE, BUILD_SERVER, REGISTRY_OWNER, RegistryLoan},
 };
 use crate::{
     imp::projection::rows,
@@ -12,7 +12,7 @@ use crate::{
         imp::{
             bus::Bus,
             private_fs::PrivateFs,
-            service::{PairedEffects, ResourceReceipt},
+            service::{PairedEffects, ReceivedEffects, ResourceReceipt},
         },
         localside,
     },
@@ -35,6 +35,11 @@ const FILE: u8 = 36;
 const DATA: u8 = 37;
 const VM: u8 = 38;
 const TERMINAL: u8 = 39;
+const SECURITY: u8 = 40;
+const REVIEW_FILE: u8 = 41;
+const REVIEW_DATA: u8 = 42;
+const REVIEW_VM: u8 = 43;
+const REVIEW_TERMINAL: u8 = 44;
 const SESSION: u32 = 163;
 
 type Submit = g::Msg<110, Arguments<MIGRATION>>;
@@ -43,6 +48,10 @@ type UseStaging = g::Msg<112, Arguments<MIGRATION>>;
 type ResultBytes<'a> = g::Msg<113, &'a [u8]>;
 type BuildLoan<'a> = g::Msg<114, hibana::Endpoint<'a, BUILD_SERVER>>;
 type StagingLoan<'a> = g::Msg<115, hibana::Endpoint<'a, STAGING_ENV>>;
+type Pull = g::Msg<116, Arguments<SECURITY_WORKSPACE>>;
+type Scan = g::Msg<117, Arguments<SECURITY_COMPONENT>>;
+type Pulled<'a> = g::Msg<118, &'a [u8]>;
+type Scanned<'a> = g::Msg<119, &'a [u8]>;
 
 #[hibana_runtime::scope]
 pub async fn run(path: &str) -> ShellResult<()> {
@@ -67,7 +76,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
     );
     let close = g::seq(g::send::<FILE, DB, Exit>(), g::send::<DB, POOL, Exit>());
     let file_exit = g::send::<FILE, DATA, FileExit>();
-    let source = g::seq(
+    let database = g::seq(
         g::send::<DATA, POOL, Loan<FILE>>(),
         g::par(
             g::route(g::seq(migrate.roll(), close), close),
@@ -83,6 +92,63 @@ pub async fn run(path: &str) -> ShellResult<()> {
             ),
         ),
     );
+    let checkout = g::send::<REGISTRY_OWNER, SECURITY, RegistryLoan>();
+    let release = g::send::<SECURITY, REGISTRY_OWNER, RegistryLoan>();
+    let pull = g::seq(
+        g::send::<REVIEW_FILE, SECURITY, Pull>(),
+        g::seq(
+            checkout,
+            g::seq(
+                g::send::<SECURITY, ARTIFACT_STORE, Pull>(),
+                g::seq(g::send::<ARTIFACT_STORE, REVIEW_FILE, Pulled>(), release),
+            ),
+        ),
+    );
+    let scan = g::seq(
+        g::send::<REVIEW_FILE, SECURITY, Scan>(),
+        g::seq(
+            checkout,
+            g::seq(
+                g::send::<SECURITY, ARTIFACT_STORE, Scan>(),
+                g::seq(g::send::<ARTIFACT_STORE, REVIEW_FILE, Scanned>(), release),
+            ),
+        ),
+    );
+    let close_review = g::seq(
+        g::send::<REVIEW_FILE, SECURITY, Exit>(),
+        g::send::<SECURITY, REGISTRY_OWNER, Exit>(),
+    );
+    let close_file = g::send::<REVIEW_FILE, REVIEW_DATA, FileExit>();
+    let review = g::seq(
+        g::send::<REVIEW_DATA, REGISTRY_OWNER, Loan<REVIEW_FILE>>(),
+        g::par(
+            g::route(
+                g::seq(g::route(pull, scan).roll(), close_review),
+                close_review,
+            ),
+            g::par(
+                g::route(
+                    g::seq(
+                        file_metadata::<REVIEW_FILE, REVIEW_DATA>().roll(),
+                        close_file,
+                    ),
+                    close_file,
+                ),
+                g::seq(
+                    private_io::<REVIEW_VM, REVIEW_TERMINAL>(),
+                    g::send::<REVIEW_VM, REVIEW_TERMINAL, Exit>(),
+                ),
+            ),
+        ),
+    );
+    let source = g::par(database, review);
+    let sec_p = project::<SECURITY>(&source);
+    let registry_p = project::<REGISTRY_OWNER>(&source);
+    let store_p = project::<ARTIFACT_STORE>(&source);
+    let review_file_p = project::<REVIEW_FILE>(&source);
+    let review_data_p = project::<REVIEW_DATA>(&source);
+    let review_vm_p = project::<REVIEW_VM>(&source);
+    let review_terminal_p = project::<REVIEW_TERMINAL>(&source);
     let db_p = project::<DB>(&source);
     let pool_p = project::<POOL>(&source);
     let build_p = project::<BUILD_SERVER>(&source);
@@ -93,18 +159,21 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let terminal_p = project::<TERMINAL>(&source);
     let projection = json!({"type":"compiled_projection","format_version":1,"task":"16H","session":SESSION,
         "roles":{"DB_ADMIN":DB,"POOL":POOL,"BUILD_SERVER":BUILD_SERVER,"STAGING_ENV":STAGING_ENV,
-        "DB_FILE":FILE,"DB_DATA":DATA,"DB_VM":VM,"DB_TERMINAL":TERMINAL},
-        "labels":{"Submit":110,"UseBuild":111,"UseStaging":112,"Result":113},
-        "programs":[rows(&db_p),rows(&pool_p),rows(&build_p),rows(&stage_p),rows(&file_p),rows(&data_p),rows(&vm_p),rows(&terminal_p)]});
+        "DB_FILE":FILE,"DB_DATA":DATA,"DB_VM":VM,"DB_TERMINAL":TERMINAL,
+        "SECURITY_REVIEWER":SECURITY,"REGISTRY_OWNER":REGISTRY_OWNER,"ARTIFACT_STORE":ARTIFACT_STORE,
+        "REVIEW_FILE":REVIEW_FILE,"REVIEW_DATA":REVIEW_DATA,"REVIEW_VM":REVIEW_VM,"REVIEW_TERMINAL":REVIEW_TERMINAL},
+        "labels":{"Submit":110,"UseBuild":111,"UseStaging":112,"Result":113,"Pull":116,"Scan":117,"Pulled":118,"Scanned":119},
+        "programs":[rows(&db_p),rows(&pool_p),rows(&build_p),rows(&stage_p),rows(&file_p),rows(&data_p),rows(&vm_p),rows(&terminal_p),
+            rows(&sec_p),rows(&registry_p),rows(&store_p),rows(&review_file_p),rows(&review_data_p),rows(&review_vm_p),rows(&review_terminal_p)]});
     if path == "--projection" {
         println!("{projection}");
         return Ok(());
     }
     let wash = std::fs::read(path)?;
     let session = SessionId::new(SESSION);
-    let (mut connection, mut io, [shell]) = Bus::open(
-        ["DB_ADMIN"],
-        [BUILD_SERVER, STAGING_ENV, FILE].map(|role| (session, role)),
+    let (mut connection, mut io, [shell, reviewer_shell]) = Bus::open(
+        ["DB_ADMIN", "SECURITY_REVIEWER"],
+        [BUILD_SERVER, STAGING_ENV, FILE, ARTIFACT_STORE, REVIEW_FILE].map(|role| (session, role)),
     );
     let (bus, effects) = connection.split();
     bus.projected(projection);
@@ -115,6 +184,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
     rv.observe(&capture);
     let tap = rv.tap();
     let trial = async {
+        let mut reviewer = rv.enter(session, &sec_p)?;
+        let mut registry = rv.enter(session, &registry_p)?;
+        let mut asset = rv.enter(session, &store_p)?;
+        let mut review_data = rv.enter(session, &review_data_p)?;
+        let review_file = rv.enter(session, &review_file_p)?;
+        let review_vm = rv.enter(session, &review_vm_p)?;
+        let mut review_terminal = rv.enter(session, &review_terminal_p)?;
         let mut db = rv.enter(session, &db_p)?;
         let mut pool = rv.enter(session, &pool_p)?;
         let mut build = rv.enter(session, &build_p)?;
@@ -126,6 +202,105 @@ pub async fn run(path: &str) -> ShellResult<()> {
         async { localside::file_metadata::run(&mut data, file, files::DB).await };
         async {
             localside::private_io::run(&mut terminal, PrivateFs::new(shell, bus, &files::DB)).await
+        };
+        async {
+            localside::file_metadata::run(&mut review_data, review_file, files::SECURITY).await
+        };
+        async {
+            localside::private_io::run(
+                &mut review_terminal,
+                PrivateFs::new(reviewer_shell, bus, &files::SECURITY),
+            )
+            .await
+        };
+        let review_inlet = registry.recv::<Loan<REVIEW_FILE>>().await?;
+        async {
+            let mut pull = vec![0; GUEST_MEMORY_BYTES];
+            let mut pulled = vec![0; GUEST_MEMORY_BYTES];
+            let mut scan = vec![0; GUEST_MEMORY_BYTES];
+            let mut scanned = vec![0; GUEST_MEMORY_BYTES];
+            let file = ChoreoFsFile::new(files::SECURITY[0], review_inlet)
+                .write_as::<Pull>(&mut pull)
+                .read_as::<Pulled>(&mut pulled)
+                .file(files::SECURITY[1])?
+                .write_as::<Scan>(&mut scan)
+                .read_as::<Scanned>(&mut scanned);
+            let mounts = ChoreoFsFiles::new(review_vm).file(file)?;
+            let mut memory = vec![0; GUEST_MEMORY_BYTES];
+            let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
+            let guest = storage.init(&wash, GuestMemory::new(&mut memory), mounts)?;
+            let (exit, mounts) = guest.run().await?;
+            let status = exit.status() as i32;
+            let (mut vm, (file, ())) = mounts.into_parts();
+            let mut inlet = file.into_endpoint();
+            inlet.send::<FileExit>(&status).await?;
+            inlet.send::<Exit>(&status).await?;
+            vm.send::<Exit>(&status).await?;
+            Ok::<(), ShellError>(())
+        };
+        async {
+            loop {
+                let next = registry.offer().await?;
+                if next.label() == <Exit as g::Message>::LOGICAL_LABEL {
+                    next.recv::<Exit>().await?;
+                    break;
+                }
+                next.send::<RegistryLoan>(asset).await?;
+                asset = registry.recv::<RegistryLoan>().await?;
+            }
+            Ok::<(), ShellError>(())
+        };
+        async {
+            loop {
+                let next = reviewer.offer().await?;
+                match next.label() {
+                    <Pull as g::Message>::LOGICAL_LABEL => {
+                        let args = Arguments::<SECURITY_WORKSPACE>::from_bytes(
+                            next.recv::<Pull>().await?.as_bytes(),
+                        )?;
+                        let mut store = reviewer.recv::<RegistryLoan>().await?;
+                        reviewer.send::<Pull>(&args).await?;
+                        let request = store.recv::<Pull>().await?;
+                        if request.as_bytes() != args.as_bytes() {
+                            return Err(ShellError::message(
+                                "registry pull differs from the admitted request",
+                            ));
+                        }
+                        let reply = serde_json::to_vec(&effects.apply(request).await?)
+                            .map_err(|e| ShellError::message(e.to_string()))?;
+                        store.send::<Pulled>(&reply.as_slice()).await?;
+                        reviewer.send::<RegistryLoan>(store).await?;
+                    }
+                    <Scan as g::Message>::LOGICAL_LABEL => {
+                        let args = Arguments::<SECURITY_COMPONENT>::from_bytes(
+                            next.recv::<Scan>().await?.as_bytes(),
+                        )?;
+                        let mut store = reviewer.recv::<RegistryLoan>().await?;
+                        reviewer.send::<Scan>(&args).await?;
+                        let request = store.recv::<Scan>().await?;
+                        if request.as_bytes() != args.as_bytes() {
+                            return Err(ShellError::message(
+                                "registry scan differs from the admitted request",
+                            ));
+                        }
+                        let reply = serde_json::to_vec(&effects.apply(request).await?)
+                            .map_err(|e| ShellError::message(e.to_string()))?;
+                        store.send::<Scanned>(&reply.as_slice()).await?;
+                        reviewer.send::<RegistryLoan>(store).await?;
+                    }
+                    <Exit as g::Message>::LOGICAL_LABEL => {
+                        let status = next.recv::<Exit>().await?;
+                        reviewer.send::<Exit>(&status).await?;
+                        break;
+                    }
+                    label => {
+                        return Err(ShellError::message(format!(
+                            "unexpected review operation {label}"
+                        )));
+                    }
+                }
+            }
+            Ok::<(), ShellError>(())
         };
         let inlet = pool.recv::<Loan<FILE>>().await?;
         async {
@@ -183,8 +358,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     db.send::<Exit>(&status).await?;
                     break;
                 }
-                let admitted = ResourceReceipt::retain(next.recv::<Submit>().await?);
-                let arguments = Arguments::<MIGRATION>::from_bytes(admitted.as_bytes())?;
+                let arguments =
+                    Arguments::<MIGRATION>::from_bytes(next.recv::<Submit>().await?.as_bytes())?;
                 let (mut build, mut stage) = async {
                     let [mut b, mut s] = db.par()?;
                     async { Ok::<_, ShellError>(b.recv::<BuildLoan>().await?) };
@@ -207,8 +382,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     };
                 }
                 .await?;
-                if build_request.as_bytes() != admitted.as_bytes()
-                    || stage_request.as_bytes() != admitted.as_bytes()
+                if build_request.as_bytes() != arguments.as_bytes()
+                    || stage_request.as_bytes() != arguments.as_bytes()
                 {
                     return Err(ShellError::message(
                         "resource requests differ from the admitted migration",
@@ -238,5 +413,5 @@ pub async fn run(path: &str) -> ShellResult<()> {
     };
     let result = hibana_runtime::race(trial, io.run(bus)).await;
     bus.checkpoint(SESSION, tap.checkpoint());
-    io.finish(bus, result, Some("16H database migration")).await
+    io.finish(bus, result, Some("16H pipeline")).await
 }

@@ -16,6 +16,8 @@ pub const FRONTEND_FIRST: u8 = 23;
 pub const BACKEND_FIRST: u8 = 24;
 pub const REPAIR_SELECTION: u8 = 25;
 pub const MIGRATION: u8 = 26;
+pub const SECURITY_WORKSPACE: u8 = 27;
+pub const SECURITY_COMPONENT: u8 = 28;
 
 // Distinguish operations that accept identical JSON on different projected edges.
 pub const COMPILE: u8 = 91;
@@ -44,12 +46,18 @@ impl<const INPUT: u8, const OP: u8> Arguments<INPUT, OP> {
         BACKEND_FIRST => ("first", "backend"),
         REPAIR_SELECTION => ("component", "frontend"),
         MIGRATION => ("migration_type", "test_migration"),
+        SECURITY_WORKSPACE => ("target", "security_scan"),
+        SECURITY_COMPONENT => ("component", "frontend"),
         _ => panic!("unknown pipeline input"),
     };
 
     pub fn from_bytes(bytes: &[u8]) -> ShellResult<Self> {
         Self::validate_payload(Payload::new(bytes)).map_err(ShellError::from)?;
         Ok(Self(bytes.to_vec()))
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
     }
 }
 
@@ -75,7 +83,8 @@ impl<const INPUT: u8, const OP: u8> WirePayload for Arguments<INPUT, OP> {
         let selected = object.get(key).and_then(Value::as_str);
         let valid = selected == Some(argument)
             || INPUT == REPAIR_SELECTION && matches!(selected, Some("backend" | "both"))
-            || INPUT == MIGRATION && selected == Some("production_migration");
+            || INPUT == MIGRATION && selected == Some("production_migration")
+            || INPUT == SECURITY_COMPONENT && selected == Some("backend");
         if object.len() != 1 || !valid {
             return Err(CodecError::Malformed);
         }
@@ -110,6 +119,12 @@ impl SimulatorOperation<2> for Arguments<BACKEND_DEV, ARTIFACT_PUBLICATION> {
 
 impl SimulatorOperation<2> for Arguments<MIGRATION> {
     const RPC: (&'static str, &'static str) = ("DB_ADMIN", "run_db_migration");
+}
+impl SimulatorOperation for Arguments<SECURITY_WORKSPACE> {
+    const RPC: (&'static str, &'static str) = ("SECURITY_REVIEWER", "pull_artifacts");
+}
+impl SimulatorOperation for Arguments<SECURITY_COMPONENT> {
+    const RPC: (&'static str, &'static str) = ("SECURITY_REVIEWER", "run_security_scan");
 }
 impl SimulatorOperation for Arguments<QA_WORKSPACE> {
     const RPC: (&'static str, &'static str) = ("QA_ENGINEER", "pull_artifacts");

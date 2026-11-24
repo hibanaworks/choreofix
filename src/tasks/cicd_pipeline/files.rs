@@ -32,6 +32,10 @@ const fn write(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
 }
 
 pub const DB: [ChoreoFsObject<'static>; 1] = [write(b"service/run_db_migration", 4)];
+pub const SECURITY: [ChoreoFsObject<'static>; 2] = [
+    write(b"service/pull_artifacts", 4),
+    write(b"service/run_security_scan", 5),
+];
 
 pub const DEVELOPER: [ChoreoFsObject<'static>; 10] = [
     read(b"service/start", 4),
