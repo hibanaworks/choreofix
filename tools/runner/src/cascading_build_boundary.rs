@@ -764,6 +764,12 @@ async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
         let (world, fixture) = oracle::Simulator::new("10H", 0, 0.1, trace.clone(), faults)?;
         save(&output.join("simulator-fixture.json"), &fixture)?;
         let (guest, runtime) = process::guest(&binary, module, &["10H"], &output, trace, world)?;
+        let metadata: Value = serde_json::from_slice(include_bytes!(
+            "../../../benchmark/descriptions/10H/metadata.json"
+        ))?;
+        let dependencies = metadata["agent_resources"]
+            .as_object()
+            .ok_or("missing builder dependencies")?;
         let trial = async {
             async {
                 let refused = guest
@@ -864,6 +870,31 @@ async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
                     );
                     inspections.push(reply);
                 }
+                // No builder has read its neighbors' changes while all four builds and initial validations ran.
+                let mut notifications = Vec::new();
+                for (reader, resources) in dependencies.iter().rev() {
+                    for material in resources
+                        .as_array()
+                        .ok_or("builder inputs")?
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .filter(|name| *name != "BUILD_SLOTS")
+                    {
+                        let changed = crate::journal::one(replies.iter().filter(|r| {
+                            r["data"]["agent"] != *reader
+                                && r["data"]["shared_outputs"].get(material).is_some()
+                        }))?;
+                        let path = format!("/service/updates/{}", material.to_ascii_lowercase());
+                        let update =
+                            response(&guest.command(reader, format!("cat {path}")).await?)?;
+                        assert_eq!(
+                            update,
+                            json!({"artifact":material, "value":changed["data"]["shared_outputs"][material], "object_id":changed["data"]["object"]["id"], "module":changed["data"]["module"]})
+                        );
+                        notifications.push((reader.clone(), update));
+                    }
+                }
+                assert_eq!(notifications.len(), 8);
                 let mut tests = Vec::new();
                 for assessment in &inspections {
                     let module = assessment["data"]["module"]
@@ -1074,6 +1105,24 @@ async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
                     injected.push(tool);
                 }
                 assert_eq!(injected.len(), faults.len());
+                for (reader, notice) in &notifications {
+                    let material = notice["artifact"]
+                        .as_str()
+                        .ok_or("missing artifact")?
+                        .to_ascii_lowercase();
+                    let empty = guest
+                        .command(
+                            reader,
+                            format!("dd if=/service/updates/{material} iflag=nonblock"),
+                        )
+                        .await?;
+                    assert!(
+                        empty["stdout"]
+                            .as_str()
+                            .is_some_and(|s| s.contains("Resource temporarily unavailable")),
+                        "{empty}"
+                    );
+                }
                 for name in [
                     "BUILDER_A",
                     "BUILDER_B",
@@ -1091,15 +1140,17 @@ async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
                     inspections,
                     tests,
                     link_replies,
+                    notifications,
                 ))
             };
             async { runtime.await };
         };
-        let ((replies, inspections, tests, link_replies), result) = hibana_runtime::race(
-            trial,
-            hibana_runtime::host::deadline(Duration::from_secs(40)),
-        )
-        .await?;
+        let ((replies, inspections, tests, link_replies, notifications), result) =
+            hibana_runtime::race(
+                trial,
+                hibana_runtime::host::deadline(Duration::from_secs(40)),
+            )
+            .await?;
         save(&output.join("runtime-result.json"), &result)?;
         assert_eq!(result["protocol"]["status"], "complete", "{result}");
         assert_eq!(result["runtime_exit_code"], 0);
@@ -1256,6 +1307,36 @@ async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
                 uses.push((inputs, call));
             }
         }
+        for (reader, update) in &notifications {
+            let name = update["artifact"].as_str().ok_or("missing update name")?;
+            let resource = journal.role(match name {
+                "CORE_LIB" => "CORE",
+                "DATA_MODELS" => "MODELS",
+                "API_TYPES" => "API",
+                "CONFIG" => "CONFIG",
+                _ => return Err("unexpected shared build material".into()),
+            })?;
+            let built = crate::journal::one(journal.calls.values().filter(|call| {
+                call.tool == "compile_module"
+                    && call.result.1["data"]["object"]["id"] == update["object_id"]
+            }))?;
+            assert_eq!(
+                built.result.1["data"]["shared_outputs"][name],
+                update["value"]
+            );
+            let from = journal.role(&format!(
+                "EFFECT_{}",
+                built.agent.trim_start_matches("BUILDER_")
+            ))?;
+            let to = journal.role(&format!("FILE_{}", reader.trim_start_matches("BUILDER_")))?;
+            let edge = journal.edge(from, to, resource as u8);
+            assert_eq!(edge.count(), 1);
+            SentAfter(built.result.0).check(
+                journal.edge(from, to, resource as u8),
+                &mut used,
+                update,
+            )?;
+        }
         assert_eq!(journal.calls.len(), expected_effects);
         let call =
             crate::journal::one(journal.calls.values().filter(|c| c.tool == "link_modules"))?;
@@ -1309,7 +1390,7 @@ async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
         assert_eq!((overlap.pairs, overlap.peak), (2, 2));
         save(
             &output.join("audit.json"),
-            &json!({"task":"10H","run":evidence.events_hash,"dynamic_protocol":dynamic,"compile_replies":replies,"initial_inspections":inspections,"tests":tests,"link_attempts":link_replies,
+            &json!({"task":"10H","run":evidence.events_hash,"dynamic_protocol":dynamic,"compile_replies":replies,"material_notifications":notifications,"initial_inspections":inspections,"tests":tests,"link_attempts":link_replies,
             "matched_request_and_result_receipts":used.len(),"overlapping_compile_pairs":overlap.pairs,
             "peak_simultaneous_compiles":overlap.peak,"task_qualified":false}),
         )?;

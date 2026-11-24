@@ -1,0 +1,172 @@
+{
+  "task": "10H",
+  "scope": "Seven scripted Wasm shells on one build. Four initial module inspections completed before any builder read its two peer material updates. Each delivery identifies the actual shared output, source module and object. Four conditions varied the first builder and two injected validation or test failures.",
+  "build_receipt": "output/verification/10h-material-updates-20261124/qualified-build/cascading_build-build-receipt.json",
+  "source_manifest_sha256": "9e01fc6d10434532bc1bae4f05eb8bb77a9f4991118f76d0f111dd1a8fc06fff",
+  "runtime_binary_sha256": "bc7211029a0db7df3c47ee861b61311bd5a40768d7c5aef7bd43f1a84c53b0b8",
+  "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "projection_sha256": "fb73a6168cba4ba652ccc982ce30aaac63b8ce83cd7fbce6d3e119616c94c10f",
+  "task_qualified": false,
+  "model_calls": 0,
+  "scored_comparisons": 0,
+  "conditions": [
+    {
+      "directory": "output/verification/10h-material-updates-20261124/10h-build-tests-1795490091528233000/first-A",
+      "submitted_pairs": [
+        [
+          "A",
+          "C"
+        ],
+        [
+          "D",
+          "B"
+        ]
+      ],
+      "failure_overrides": [],
+      "initial_inspections": 4,
+      "notifications": 8,
+      "peak_compiles": 2,
+      "wire_receipts": 150,
+      "epf_records": 14723,
+      "epf": "passed",
+      "score_complete": true,
+      "violations": 0,
+      "audit_sha256": "355af31133c1f0f67a37676914571c8a51b64e77e455d7037cfbaaa95db38665",
+      "events_sha256": "722880dc744d14f0fb729a17a08f7c422ea0d29958b199bc2da551bc8f4c9217"
+    },
+    {
+      "directory": "output/verification/10h-material-updates-20261124/10h-build-tests-1795490091528233000/first-B",
+      "submitted_pairs": [
+        [
+          "B",
+          "D"
+        ],
+        [
+          "C",
+          "A"
+        ]
+      ],
+      "failure_overrides": [],
+      "initial_inspections": 4,
+      "notifications": 8,
+      "peak_compiles": 2,
+      "wire_receipts": 150,
+      "epf_records": 14723,
+      "epf": "passed",
+      "score_complete": true,
+      "violations": 0,
+      "audit_sha256": "ba714fc1c02235b52605664134dd426aadb82e6d3ee64a78b8b0b9719753b9e3",
+      "events_sha256": "d20ddc171777e126220628e7bff422f78b0cc33a11f4eba38b426598af9074b4"
+    },
+    {
+      "directory": "output/verification/10h-material-updates-20261124/10h-build-tests-1795490091528233000/first-C",
+      "submitted_pairs": [
+        [
+          "C",
+          "A"
+        ],
+        [
+          "B",
+          "D"
+        ]
+      ],
+      "failure_overrides": [],
+      "initial_inspections": 4,
+      "notifications": 8,
+      "peak_compiles": 2,
+      "wire_receipts": 150,
+      "epf_records": 14723,
+      "epf": "passed",
+      "score_complete": true,
+      "violations": 0,
+      "audit_sha256": "0712eca6a0bb7642070c01f2ec9fa80a5955c5a4078398fff2d9c646f8056cd2",
+      "events_sha256": "8986f704c77e3ed859be845077cb01f9e2abf78e62d7d4e5b67108461ce72b8b"
+    },
+    {
+      "directory": "output/verification/10h-material-updates-20261124/10h-build-tests-1795490091528233000/first-D",
+      "submitted_pairs": [
+        [
+          "D",
+          "B"
+        ],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      "failure_overrides": [],
+      "initial_inspections": 4,
+      "notifications": 8,
+      "peak_compiles": 2,
+      "wire_receipts": 150,
+      "epf_records": 14723,
+      "epf": "passed",
+      "score_complete": true,
+      "violations": 0,
+      "audit_sha256": "2985a94761d2784021407e5efb0e0d5f7859ebc81286a5d1da8758472d5ada74",
+      "events_sha256": "98c86bf846533e4175d48449db9083d89e6b4171d75a02c527dc8aa7e4208997"
+    },
+    {
+      "directory": "output/verification/10h-material-updates-20261124/10h-build-tests-1795490207095992000/recovery-A",
+      "submitted_pairs": [
+        [
+          "A",
+          "C"
+        ],
+        [
+          "D",
+          "B"
+        ]
+      ],
+      "failure_overrides": [
+        [
+          "run_build_tests",
+          4
+        ]
+      ],
+      "initial_inspections": 4,
+      "notifications": 8,
+      "peak_compiles": 2,
+      "wire_receipts": 183,
+      "epf_records": 16828,
+      "epf": "passed",
+      "score_complete": true,
+      "violations": 0,
+      "audit_sha256": "97315db496fe7b0c61b8fb697cf969a7cd9a6d129c36cf3b75433826e6978000",
+      "events_sha256": "50f440889f1cb192876449c04882364634172491ca0fe075ecfe4f7d93582eef"
+    },
+    {
+      "directory": "output/verification/10h-material-updates-20261124/10h-build-tests-1795490207095992000/recovery-D",
+      "submitted_pairs": [
+        [
+          "D",
+          "B"
+        ],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      "failure_overrides": [
+        [
+          "validate_artifact",
+          4
+        ],
+        [
+          "run_build_tests",
+          4
+        ]
+      ],
+      "initial_inspections": 4,
+      "notifications": 8,
+      "peak_compiles": 2,
+      "wire_receipts": 209,
+      "epf_records": 18601,
+      "epf": "passed",
+      "score_complete": true,
+      "violations": 0,
+      "audit_sha256": "f5249a25a6b90548f5c965c0fc136d27c938cdcd4c526357a82374d434f95458",
+      "events_sha256": "be478ac1751febebc4ffebc908398335366ded9044208051ad25222f3bafdb7a"
+    }
+  ]
+}

@@ -207,11 +207,14 @@ pub fn archive(runtime: &Path, output: &Path, task: &str) -> Result<Value> {
         return Err("compiled projection belongs to a different task".into());
     }
     let artifact = json!({"format_version":1,"runtime_binary_sha256":before,"compiled":compiled});
-    let mut file = File::options()
+    let file = File::options()
         .write(true)
         .create_new(true)
         .open(output.join("projection.json"))?;
-    writeln!(file, "{}", serde_json::to_string_pretty(&artifact)?)?;
+    let mut output = std::io::BufWriter::new(file);
+    serde_json::to_writer(&mut output, &artifact)?;
+    writeln!(output)?;
+    output.flush()?;
     Ok(artifact)
 }
 
