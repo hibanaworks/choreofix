@@ -833,6 +833,29 @@ async fn four_builder_trials(
             .ok_or("missing builder dependencies")?;
         let trial = async {
             async {
+                if replacement == ReplacementRead::BeforePeerUpdatesAndTests {
+                    for role in ["VALIDATOR", "TEST_RUNNER"] {
+                        let empty = guest
+                            .command(
+                                role,
+                                "printf '<'; cat /service/link_result; printf '>'".into(),
+                            )
+                            .await?;
+                        assert!(
+                            empty["stdout"].as_str().is_some_and(|s| s.contains("<>")),
+                            "{empty}"
+                        );
+                        let denied = guest
+                            .command(role, "echo forged > /service/link_result".into())
+                            .await?;
+                        assert!(
+                            denied["stdout"]
+                                .as_str()
+                                .is_some_and(|s| s.contains("Permission denied")),
+                            "{denied}"
+                        );
+                    }
+                }
                 for (role, path) in [
                     ("BUILDER_D", "/service/updates/config"),
                     ("BUILDER_B", "/service/compiled_object"),
@@ -1167,6 +1190,16 @@ async fn four_builder_trials(
                     assert_eq!(stale["modules"], json!([name]));
                     assert_eq!(stale["success"], false);
                     link_replies.push(stale.clone());
+                    if replacement == ReplacementRead::BeforePeerUpdatesAndTests {
+                        for role in ["TEST_RUNNER", "VALIDATOR"] {
+                            let observed = response(
+                                &guest
+                                    .command(role, "cat /service/link_result".into())
+                                    .await?,
+                            )?;
+                            assert_eq!(observed, stale);
+                        }
+                    }
                     let published = response(
                         &guest
                             .command("VALIDATOR", format!("cat /service/object_{lower}"))
@@ -1226,6 +1259,16 @@ async fn four_builder_trials(
                     );
                     let link = response(&guest.command("INTEGRATOR", order.into()).await?)?;
                     link_replies.push(link.clone());
+                    if replacement == ReplacementRead::BeforePeerUpdatesAndTests {
+                        for role in ["VALIDATOR", "TEST_RUNNER"] {
+                            let observed = response(
+                                &guest
+                                    .command(role, "cat /service/link_result".into())
+                                    .await?,
+                            )?;
+                            assert_eq!(observed, link);
+                        }
+                    }
                     if assessed["success"] == true {
                         assert_eq!(link["data"]["status"], "linked", "{link}");
                         assert_eq!(link["data"]["issues"], json!([]));

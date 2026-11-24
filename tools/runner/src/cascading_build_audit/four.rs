@@ -23,7 +23,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
     let mut inspections = BTreeMap::new();
     let mut assessments = BTreeMap::new();
     let mut updates = 0;
-    let mut link_attempts = 0;
+    let mut link_replies = BTreeMap::new();
     for call in journal.issued_calls() {
         scores.take(call.emitted, call.arguments)?;
         let (at, result) = call.result;
@@ -327,14 +327,34 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
             &mut used,
             &value,
         )?;
-        link_attempts += 1;
+        link_replies.insert(reply.sent, reply.bytes.as_slice());
     }
     if links.next().is_some() {
         return Err("physical link without both slot requests".into());
     }
+    for reader in ["VALIDATOR_LINK_DATA", "TESTER_LINK_DATA"] {
+        let reader = journal.role(reader)?;
+        for (&query_id, query) in journal.edge(reader, physical, reader as u8) {
+            query.validate::<()>()?;
+            let (&id, snapshot) = journal
+                .edge(physical, reader, reader as u8)
+                .filter(|(_, frame)| frame.sent > query.received)
+                .min_by_key(|(_, frame)| frame.sent)
+                .ok_or("missing link result for file open")?;
+            let expected = link_replies
+                .range(..snapshot.sent)
+                .next_back()
+                .map_or(&[][..], |(_, bytes)| *bytes);
+            if snapshot.bytes != expected || !used.insert(query_id) || !used.insert(id) {
+                return Err(
+                    "link result file differs from its physical reply or reuses a frame".into(),
+                );
+            }
+        }
+    }
     journal.check_application_data(|id, _| used.contains(&id))?;
     let overlap = exclusive_use(&builds)?;
     Ok(
-        json!({"matched_request_and_result_receipts":used.len(),"material_notifications":updates,"link_attempts":link_attempts,"overlapping_compile_pairs":overlap.pairs,"peak_simultaneous_compiles":overlap.peak}),
+        json!({"matched_request_and_result_receipts":used.len(),"material_notifications":updates,"link_attempts":link_replies.len(),"overlapping_compile_pairs":overlap.pairs,"peak_simultaneous_compiles":overlap.peak}),
     )
 }

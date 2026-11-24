@@ -84,7 +84,7 @@ const INTEGRATION_IO: u8 = 68;
 const INTEGRATION_DATA: u8 = 69;
 const LINK_FILE: u8 = 71;
 const LINKER: u8 = 72;
-const LINK_SERVICE: u8 = 73;
+pub(super) const LINK_SERVICE: u8 = 73;
 const LINK_DATA: u8 = 74;
 const FEEDBACK_A: u8 = 76;
 const FEEDBACK_DATA_A: u8 = 80;
@@ -102,6 +102,10 @@ const FEEDBACK_D: u8 = 79;
 const FEEDBACK_DATA_D: u8 = 83;
 const OBJECT_D: u8 = 87;
 const OBJECT_DATA_D: u8 = 91;
+const VALIDATOR_LINK_FILE: u8 = 92;
+const VALIDATOR_LINK_DATA: u8 = 93;
+const TESTER_LINK_FILE: u8 = 94;
+const TESTER_LINK_DATA: u8 = 95;
 const INTEGRATION_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 5] = [
     super::global::readable(b"service/assessment_a", 4),
     super::global::readable(b"service/assessment_b", 5),
@@ -109,7 +113,7 @@ const INTEGRATION_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'stati
     super::global::readable(b"service/assessment_d", 7),
     super::global::object(b"service/link_modules", 8),
 ];
-const INSPECT_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 8] = [
+const INSPECT_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 9] = [
     super::global::readable(b"service/object_a", 4),
     super::global::object(b"service/validate_a", 5),
     super::global::readable(b"service/object_b", 6),
@@ -118,8 +122,9 @@ const INSPECT_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 
     super::global::object(b"service/validate_c", 9),
     super::global::readable(b"service/object_d", 10),
     super::global::object(b"service/validate_d", 11),
+    super::global::readable(b"service/link_result", 12),
 ];
-const TEST_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 8] = [
+const TEST_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 9] = [
     super::global::readable(b"service/validation_a", 4),
     super::global::object(b"service/run_build_tests_a", 5),
     super::global::readable(b"service/validation_b", 6),
@@ -128,6 +133,7 @@ const TEST_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 8] 
     super::global::object(b"service/run_build_tests_c", 9),
     super::global::readable(b"service/validation_d", 10),
     super::global::object(b"service/run_build_tests_d", 11),
+    super::global::readable(b"service/link_result", 12),
 ];
 const COMPILE_REQUEST: hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static> =
     hibana_wasip1_runtime::choreofs::ChoreoFsObject::writable(
@@ -301,7 +307,7 @@ type LinkReply<'a> = g::Msg<LINK_SERVICE, &'a [u8]>;
 type CompileReply<'a> = g::Msg<75, &'a [u8]>;
 type BuilderAssessment<'a> = g::Msg<70, &'a [u8]>;
 type Candidate<'a> = g::Msg<54, &'a [u8]>;
-type ResultBytes<'a, const WHO: u8> = g::Msg<WHO, &'a [u8]>;
+pub(super) type ResultBytes<'a, const WHO: u8> = g::Msg<WHO, &'a [u8]>;
 
 fn input<const WHO: u8, const RESOURCE: u8, const STORE: u8, const EFFECT: u8>()
 -> impl Projectable + Copy {
@@ -552,7 +558,16 @@ fn source() -> impl Projectable {
                 mounts,
                 g::par(
                     mount::<LINK_FILE, RACK>(),
-                    g::par(mount::<LINKER, BUILDERS>(), mount::<LINK_SERVICE, RACK>()),
+                    g::par(
+                        mount::<LINKER, BUILDERS>(),
+                        g::par(
+                            mount::<LINK_SERVICE, RACK>(),
+                            g::par(
+                                mount::<VALIDATOR_LINK_DATA, RACK>(),
+                                mount::<TESTER_LINK_DATA, RACK>(),
+                            ),
+                        ),
+                    ),
                 ),
             ),
             g::par(
@@ -562,7 +577,13 @@ fn source() -> impl Projectable {
         ),
         g::par(
             g::par(
-                g::route(batches, link).roll(),
+                g::par(
+                    g::route(batches, link).roll(),
+                    g::par(
+                        super::link_result::file::<VALIDATOR_LINK_FILE, VALIDATOR_LINK_DATA>(),
+                        super::link_result::file::<TESTER_LINK_FILE, TESTER_LINK_DATA>(),
+                    ),
+                ),
                 g::par(
                     g::par(
                         validate::<
@@ -966,11 +987,33 @@ async fn link_service(
     effects: &impl PairedEffects,
 ) -> ShellResult<()> {
     use crate::shell::imp::service::ResourceReceipt;
+    let mut last_link_reply = Vec::new();
     let mut objects: [Value; 4] = core::array::from_fn(|_| Value::Null);
     let mut assessments: [Value; 4] = core::array::from_fn(|_| Value::Null);
     loop {
         let incoming = service.offer().await?;
         let label = incoming.label();
+        match label {
+            VALIDATOR_LINK_DATA => {
+                incoming
+                    .recv::<super::link_result::ReadLink<VALIDATOR_LINK_DATA>>()
+                    .await?;
+                service
+                    .send::<ResultBytes<VALIDATOR_LINK_DATA>>(&last_link_reply.as_slice())
+                    .await?;
+                continue;
+            }
+            TESTER_LINK_DATA => {
+                incoming
+                    .recv::<super::link_result::ReadLink<TESTER_LINK_DATA>>()
+                    .await?;
+                service
+                    .send::<ResultBytes<TESTER_LINK_DATA>>(&last_link_reply.as_slice())
+                    .await?;
+                continue;
+            }
+            _ => {}
+        }
         if matches!(label, SLOT_0 | SLOT_1) {
             let (left, right) = if label == SLOT_0 {
                 let left = ResourceReceipt::retain(incoming.recv::<SlotOrder<SLOT_0>>().await?);
@@ -1010,8 +1053,10 @@ async fn link_service(
             } else {
                 serde_json::json!({"success":false,"error":"current validated and tested objects required","modules":missing})
             };
-            let reply = super::imp::encode(&result)?;
-            service.send::<LinkReply>(&reply.as_slice()).await?;
+            last_link_reply = super::imp::encode(&result)?;
+            service
+                .send::<LinkReply>(&last_link_reply.as_slice())
+                .await?;
             continue;
         }
         let bytes = match label {
@@ -1283,6 +1328,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let src = source();
     let p_link_file = project::<LINK_FILE>(&src);
     let p_linker = project::<LINKER>(&src);
+    let p_validator_link_file = project::<VALIDATOR_LINK_FILE>(&src);
+    let p_validator_link_data = project::<VALIDATOR_LINK_DATA>(&src);
+    let p_tester_link_file = project::<TESTER_LINK_FILE>(&src);
+    let p_tester_link_data = project::<TESTER_LINK_DATA>(&src);
     let p_link_service = project::<LINK_SERVICE>(&src);
     let p_link_data = project::<LINK_DATA>(&src);
     let p_integration_file = project::<INTEGRATION_FILE>(&src);
@@ -1369,6 +1418,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let roles = [
         ("LINK_FILE", LINK_FILE),
         ("LINKER", LINKER),
+        ("VALIDATOR_LINK_FILE", VALIDATOR_LINK_FILE),
+        ("VALIDATOR_LINK_DATA", VALIDATOR_LINK_DATA),
+        ("TESTER_LINK_FILE", TESTER_LINK_FILE),
+        ("TESTER_LINK_DATA", TESTER_LINK_DATA),
         ("LINK_SERVICE", LINK_SERVICE),
         ("LINK_DATA", LINK_DATA),
         ("INTEGRATION_FILE", INTEGRATION_FILE),
@@ -1458,6 +1511,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let programs = [
         rows(&p_link_file),
         rows(&p_linker),
+        rows(&p_validator_link_file),
+        rows(&p_validator_link_data),
+        rows(&p_tester_link_file),
+        rows(&p_tester_link_data),
         rows(&p_link_service),
         rows(&p_link_data),
         rows(&p_integration_file),
@@ -1564,6 +1621,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 LINK_FILE,
                 LINKER,
                 LINK_SERVICE,
+                VALIDATOR_LINK_DATA,
+                TESTER_LINK_DATA,
                 INTEGRATION_FILE,
                 TEST_A,
                 TEST_B,
@@ -1719,6 +1778,14 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .send::<Loan<LINK_SERVICE>>(rv.enter(id, &p_link_service)?)
                 .await?;
             let physical_link = rack.recv::<Loan<LINK_SERVICE>>().await?;
+            mount
+                .send::<Loan<VALIDATOR_LINK_DATA>>(rv.enter(id, &p_validator_link_data)?)
+                .await?;
+            let validator_link_data = rack.recv::<Loan<VALIDATOR_LINK_DATA>>().await?;
+            mount
+                .send::<Loan<TESTER_LINK_DATA>>(rv.enter(id, &p_tester_link_data)?)
+                .await?;
+            let tester_link_data = rack.recv::<Loan<TESTER_LINK_DATA>>().await?;
             mount.send::<Loan<LINKER>>(rv.enter(id, &p_linker)?).await?;
             let linker = builders.recv::<Loan<LINKER>>().await?;
             let inspection = rv.enter(id, &p_inspector)?;
@@ -1964,12 +2031,20 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                     .file(INSPECT_FILES[7])?
                                     .write_as::<VerifyFile<D>>(&mut vd)
                                     .read_as::<ResultBytes<VERIFY_D>>(&mut rd),
-                            )?;
+                            )?
+                            .file(ChoreoFsFile::new(
+                                INSPECT_FILES[8],
+                                rv.enter(id, &p_validator_link_file)?,
+                            ))?;
                         let mut storage = HibanaWasiGuestStorage::uninit();
                         let guest = storage.init(&module, GuestMemory::new(&mut memory), files)?;
                         let (exit, files) = guest.run().await?;
-                        let (mut vm, (d, (c, (b, (a, ()))))) = files.into_parts();
+                        let (mut vm, (link_result, (d, (c, (b, (a, ())))))) = files.into_parts();
                         let status = exit.status() as i32;
+                        link_result
+                            .into_endpoint()
+                            .send::<FileExit>(&status)
+                            .await?;
                         a.into_endpoint().send::<FileExit>(&status).await?;
                         b.into_endpoint().send::<FileExit>(&status).await?;
                         c.into_endpoint().send::<FileExit>(&status).await?;
@@ -2059,12 +2134,20 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                     .file(TEST_FILES[7])?
                                     .write_as::<TestFile<D>>(&mut vd)
                                     .read_as::<ResultBytes<TEST_D>>(&mut rd),
-                            )?;
+                            )?
+                            .file(ChoreoFsFile::new(
+                                TEST_FILES[8],
+                                rv.enter(id, &p_tester_link_file)?,
+                            ))?;
                         let mut storage = HibanaWasiGuestStorage::uninit();
                         let guest = storage.init(&module, GuestMemory::new(&mut memory), files)?;
                         let (exit, files) = guest.run().await?;
-                        let (mut vm, (d, (c, (b, (a, ()))))) = files.into_parts();
+                        let (mut vm, (link_result, (d, (c, (b, (a, ())))))) = files.into_parts();
                         let status = exit.status() as i32;
+                        link_result
+                            .into_endpoint()
+                            .send::<FileExit>(&status)
+                            .await?;
                         a.into_endpoint().send::<FileExit>(&status).await?;
                         b.into_endpoint().send::<FileExit>(&status).await?;
                         c.into_endpoint().send::<FileExit>(&status).await?;
@@ -2113,6 +2196,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     Ok::<(), ShellError>(())
                 },
                 async {
+                    async {
+                        super::link_result::serve(validator_link_data, INSPECT_FILES[8]).await?;
+                    };
+                    async {
+                        super::link_result::serve(tester_link_data, TEST_FILES[8]).await?;
+                    };
                     async {
                         let mut data = rv.enter(id, &p_link_data)?;
                         file_metadata::serve(&mut data.borrow(&mut ()), [INTEGRATION_FILES[4]])
