@@ -377,6 +377,8 @@ In the public `main` bridge checkpoint (`c70615f`), an early 9E eat returned a t
 
 A procedure mismatch stays visible in the full task inventory. Such a pair can support a native-system comparison if labeled with its procedure, but is ineligible for an estimate attributed to enforcement alone. A resource acquisition optimization is a separate procedure change. These criteria apply before scored results are inspected.
 
+In 10H, reading the result of B's replacement build can occur on either side of D's rebuild. With the same executable, guest, simulator and submitted objects, the early-read and late-read schedules each finished with 20 effects, 150 matched receipts, a successful link and zero scoring violations. In the late-read run, D's rebuilt object was ready at 14.39 s and B issued its read at 15.83 s. The shell kept the same paths in both runs. The compiler delivers the object to the compile file, the separate assessment file receives the verdict, and the builder returns the slot and materials. This is a scripted two-order comparison. The task still requires a live qualification. [Case records and build identity](10h-early-resubmission.json)
+
 ## Maintenance study
 
 The following paired change requests are specified before any maintenance results. Each starts independently at a frozen revision of each system with a working, matched initial procedure.

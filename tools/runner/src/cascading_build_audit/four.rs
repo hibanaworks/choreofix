@@ -50,6 +50,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
         let who = journal.role(letter)?;
         let file = journal.role(&format!("FILE_{letter}"))?;
         let effect = journal.role(&format!("EFFECT_{letter}"))?;
+        let feedback = journal.role(&format!("FEEDBACK_{letter}"))?;
         let vf = journal.role(&format!("VERIFY_{letter}"))?;
         let tf = journal.role(&format!("TEST_{letter}"))?;
         match (call.tool, call.agent) {
@@ -75,21 +76,25 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                     &mut used,
                     result,
                 )?;
-                let built = SentAfter(stored.received).check(
+                SentAfter(stored.received).check(
                     journal.edge(physical, who, who as u8),
                     &mut used,
                     result,
                 )?;
-                SentAfter(built.received).check(
-                    journal.edge(who, file, who as u8),
+                let object = &data["object"];
+                let candidate =
+                    SentAfter(at).check(journal.edge(effect, vf, 54), &mut used, object)?;
+                SentAfter(candidate.sent).check(
+                    journal.edge(effect, file, 75),
                     &mut used,
                     result,
                 )?;
-                let object = &data["object"];
                 let id = object["id"].as_str().ok_or("missing compiled object ID")?;
                 if object["module"] != module
                     || object["builder"] != agent
-                    || objects.insert(id, (object, at, stored.received)).is_some()
+                    || objects
+                        .insert(id, (object, candidate.received, stored.received))
+                        .is_some()
                 {
                     return Err("misidentified or reused compiled object".into());
                 }
@@ -123,7 +128,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
             ("validate_artifact", "VALIDATOR") | ("run_build_tests", "TEST_RUNNER") => {
                 let object = &data["input_object"];
                 let id = object["id"].as_str().ok_or("missing assessed object ID")?;
-                let &(original, compiled_at, _) =
+                let &(original, candidate_received, _) =
                     objects.get(id).ok_or("unknown assessed object")?;
                 if original != object || object["module"] != module {
                     return Err("assessment input differs from compiled object".into());
@@ -132,17 +137,12 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                     .as_bool()
                     .ok_or("missing assessment verdict")?;
                 let (after, label, reply_label) = if call.tool == "validate_artifact" {
-                    let candidate = SentAfter(compiled_at).check(
-                        journal.edge(effect, vf, 54),
-                        &mut used,
-                        object,
-                    )?;
                     let req = ReceivedBefore(call.emitted).check(
                         journal.edge(vf, inspector, who as u8),
                         &mut used,
                         call.arguments,
                     )?;
-                    if candidate.received >= req.sent {
+                    if candidate_received >= req.sent {
                         return Err("validation precedes compiled object".into());
                     }
                     let decision = SentAfter(at).check(
@@ -193,7 +193,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                 )?;
                 for (to, l) in [
                     (tf, reply_label as u8),
-                    (file, 70),
+                    (feedback, 70),
                     (physical, effect as u8),
                 ] {
                     let received = SentAfter(receipt.received).check(

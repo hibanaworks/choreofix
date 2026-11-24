@@ -228,5 +228,314 @@
     },
     "success": true,
     "violations": 0
+  },
+  "replacement_read_order": {
+    "old_runtime_sha256": "59b450f303af4edd8999884d1fe128e7834822472fe9caab9c97f78329ca943a",
+    "projection_sha256": "1cc412758bf518894f41d65c183fec4aafa17692e86bd7c4880788b6a0364a7f",
+    "old_runs": [
+      {
+        "replacement_read": "B before D's rebuild",
+        "directory": "/Volumes/ChoreoFix11MClosure/10h-replacement-order/10h-build-tests-1795496053085647000/first-B",
+        "events_sha256": "a7362dbcb04abc9cc5f1d8ab6c9690bd4b56da1fce412d8d8b0c7ad8d5dc9cb3",
+        "audit_sha256": "5bc3c341ec09386f23e003a69d1e247fe7844961d20d4e26e94feb8b5de8a169",
+        "issued_effects": 20,
+        "compiles": [
+          "BUILDER_B",
+          "BUILDER_D",
+          "BUILDER_C",
+          "BUILDER_A",
+          "BUILDER_B",
+          "BUILDER_D",
+          "BUILDER_B"
+        ],
+        "d_build_submitted_seconds": [
+          0.132972083,
+          6.591776542,
+          10.574970417
+        ],
+        "simulator_complete": true,
+        "epf_records": 14745,
+        "violations": 0,
+        "status": "completed"
+      },
+      {
+        "replacement_read": "B after D's rebuild",
+        "directory": "/Volumes/ChoreoFix11MClosure/10h-replacement-order/10h-build-tests-1795496164764011000/first-B",
+        "events_sha256": "cd19ce9bf08b29c9aca484d3e7b04b0bead636c158cab3423deb572f25c76180",
+        "audit_sha256": null,
+        "issued_effects": 11,
+        "compiles": [
+          "BUILDER_B",
+          "BUILDER_D",
+          "BUILDER_C",
+          "BUILDER_A",
+          "BUILDER_B"
+        ],
+        "d_build_submitted_seconds": [
+          0.053823291,
+          6.407331125,
+          10.295176583
+        ],
+        "simulator_complete": null,
+        "epf_records": null,
+        "violations": null,
+        "status": "40 s scripted trial timeout"
+      }
+    ],
+    "scope": "Matched real Wasm runs with deterministic shell commands, submitted pairs BD then CA, same runtime and guest, no model calls; only the time at which B reads its replacement reply differs.",
+    "compiler_reply_in_validation_round": {
+      "binary_sha256": "48ed2ae1f95009705b0fd1192c5414ec09a8a12bfde9257f78a4cdd61c6e27ea",
+      "projection_sha256": "f06a06dffb2c7ba6b91cc71d8725ae56921ca1271362037b0430d4aab901c16e",
+      "guest_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "model_calls": 0,
+      "cases": [
+        {
+          "case": "first-B",
+          "replacement_read": "B after D's rebuild",
+          "journal": "/Volumes/ChoreoFix10HVerification/fixed-cases/10h-build-tests-1795498056781063000/first-B/events.jsonl",
+          "journal_sha256": "6ac9466406a2696dc77959a25c0ff4517529b92c6f1b0c30385ae7419e5650db",
+          "domain_calls": 20,
+          "matched_request_and_result_receipts": 150,
+          "simulator_complete": true,
+          "violations": 0,
+          "epf_observations": 14747,
+          "audit_sha256": "3b948c25729f97dddaf1fc14b86d0a5be3b4b9a8ea0934f0aa0b0249fb163408"
+        },
+        {
+          "case": "first-B",
+          "replacement_read": "B before D's rebuild",
+          "journal": "/Volumes/ChoreoFix10HVerification/fixed-cases/10h-build-tests-1795498080642060000/first-B/events.jsonl",
+          "journal_sha256": "cdc6968dee743560b3fee39338424a61f28249312c98a80079984bdeb0bc79ce",
+          "effects_before_stop": {
+            "compile_module": 5,
+            "validate_artifact": 4,
+            "run_build_tests": 2
+          },
+          "terminal": "wash: read /service/compile_module: Permission denied (os error 2)\nwash> "
+        },
+        {
+          "case": "first-A",
+          "replacement_read": "ordinary",
+          "journal": "/Volumes/ChoreoFix10HVerification/fixed-cases/10h-build-tests-1795498092573648000/first-A/events.jsonl",
+          "journal_sha256": "cdfefe95ff717d4649d141a82f9cfb872ab4e7b16ae2f13edb07d59deb9afcab",
+          "domain_calls": 20,
+          "matched_request_and_result_receipts": 150,
+          "simulator_complete": true,
+          "violations": 0,
+          "epf_observations": 14725,
+          "audit_sha256": "883e9587e7cc9fb8bafa80cae2f193fec7f34e9353979b58de39a42b0875afe0"
+        },
+        {
+          "case": "first-B",
+          "replacement_read": "ordinary",
+          "journal": "/Volumes/ChoreoFix10HVerification/fixed-cases/10h-build-tests-1795498092573648000/first-B/events.jsonl",
+          "journal_sha256": "fcf7fd605e0aaa0fd4bfbbcc666d889a4904cd5aa53b68cbda5cb901d201f83e",
+          "domain_calls": 20,
+          "matched_request_and_result_receipts": 150,
+          "simulator_complete": true,
+          "violations": 0,
+          "epf_observations": 14725,
+          "audit_sha256": "a3efdc47655d025ba4308ac63c1838873a29b7f8613cbf177df2d7e934cd47f4"
+        },
+        {
+          "case": "first-C",
+          "replacement_read": "ordinary",
+          "journal": "/Volumes/ChoreoFix10HVerification/fixed-cases/10h-build-tests-1795498092573648000/first-C/events.jsonl",
+          "journal_sha256": "2d65a7eab1fcfe1463413d27498572eaf27e424ee6a7d6528583cd7408a7efc8",
+          "domain_calls": 20,
+          "matched_request_and_result_receipts": 150,
+          "simulator_complete": true,
+          "violations": 0,
+          "epf_observations": 14725,
+          "audit_sha256": "7201b2e0bb255fc98a2a644c71605da938a1d8a8aef27bd5b13f4271b0387b13"
+        },
+        {
+          "case": "first-D",
+          "replacement_read": "ordinary",
+          "journal": "/Volumes/ChoreoFix10HVerification/fixed-cases/10h-build-tests-1795498092573648000/first-D/events.jsonl",
+          "journal_sha256": "d7f1a220f0867332e78ee5e9537a418cff874bb5ea3b84c1b9624e1a434518a2",
+          "domain_calls": 20,
+          "matched_request_and_result_receipts": 150,
+          "simulator_complete": true,
+          "violations": 0,
+          "epf_observations": 14725,
+          "audit_sha256": "5a0df76651d0f2e7df929e4bfe4aa3b6482285c232ea65fef062b48fa51f2804"
+        },
+        {
+          "case": "recovery-A",
+          "replacement_read": "ordinary",
+          "journal": "/Volumes/ChoreoFix10HVerification/fixed-cases/10h-build-tests-1795498185922688000/recovery-A/events.jsonl",
+          "journal_sha256": "ed5219e42f9602df5d64b6005942f21fe6eec2e3d2f6c2f2c4cb07f81f62361e",
+          "domain_calls": 23,
+          "matched_request_and_result_receipts": 183,
+          "simulator_complete": true,
+          "violations": 0,
+          "epf_observations": 16830,
+          "audit_sha256": "4f3683de74bd02cbe93561362b86464604f5aa5b0bcefad0108d4f9500228597"
+        },
+        {
+          "case": "recovery-D",
+          "replacement_read": "ordinary",
+          "journal": "/Volumes/ChoreoFix10HVerification/fixed-cases/10h-build-tests-1795498185922688000/recovery-D/events.jsonl",
+          "journal_sha256": "9e46f443c6f67adf0927728d3d89e89ea5ccc73e547e474b823fab9489394736",
+          "domain_calls": 25,
+          "matched_request_and_result_receipts": 209,
+          "simulator_complete": true,
+          "violations": 0,
+          "epf_observations": 18603,
+          "audit_sha256": "3b79be4a820a2feb643a69e73f18af476a81717ddcc0ab87b686d0887f3f92d0"
+        }
+      ],
+      "passed": 7,
+      "total": 8,
+      "finding": "D's rebuild and final link now complete with B's replacement unread. Reading B's replacement first was denied while B's first assessment remained unread; this scheduling restriction precludes qualification."
+    },
+    "independent_assessment_file": {
+      "build_receipt": "output/verification/10h-replacement-read-20261124/assessment-build/cascading_build-build-receipt.json",
+      "binary_sha256": "9ac36f6782eb78a9426e9d02f35e29b1c90cbd20e29096848e6005c886a1fe7e",
+      "projection_sha256": "c831ea26c6c821d0486e35dd3dbdf993e10fe2a468a8ab08db4bf513d4ec164a",
+      "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+      "common_simulator": "v38",
+      "model_calls": 0,
+      "cases_passed": 8,
+      "domain_calls": 168,
+      "matched_receipts": 1292,
+      "epf_observations": 123950,
+      "violations": 0,
+      "cases": [
+        {
+          "case": "first-B",
+          "replacement_read": "B after D's rebuild",
+          "faults": [],
+          "journal": "output/verification/10h-replacement-read-20261124/cases/10h-build-tests-1795499190264933000/first-B/events.jsonl",
+          "events_sha256": "a7128ba7f9612591691f84316152f930312f0d57f2b26ef0fc275804f571cc0e",
+          "audit": "output/verification/10h-replacement-read-20261124/cases/10h-build-tests-1795499190264933000/first-B/audit.json",
+          "audit_sha256": "8c345f90d7bd4a81b8e56e9a0d621773f38edb6eeff2199f09927e6a1f6d754f",
+          "domain_calls": 20,
+          "matched_request_and_result_receipts": 150,
+          "simulator_complete": true,
+          "violations": 0,
+          "epf_observations": 14762,
+          "b_replacement_read_started_seconds": 15.827164584,
+          "b_replacement_read_returned_seconds": 15.940901875,
+          "d_rebuild_finished_seconds": 14.387208042
+        },
+        {
+          "case": "first-B",
+          "replacement_read": "B before D's rebuild",
+          "faults": [],
+          "journal": "/Volumes/ChoreoFix10HReadOrder/cases/10h-build-tests-1795499216615995000/first-B/events.jsonl",
+          "events_sha256": "aa7a2ca4f62bad5472bb1dee9624414ae0d00cbe89254083b1f43aa3dc0b8d23",
+          "audit": "output/verification/10h-replacement-read-20261124/cases/10h-build-tests-1795499216615995000/first-B/audit.json",
+          "audit_sha256": "b856b2bdf44541050f4e61ca909b36764afdb3aabb691f428e72a12c30dea4af",
+          "domain_calls": 20,
+          "matched_request_and_result_receipts": 150,
+          "simulator_complete": true,
+          "violations": 0,
+          "epf_observations": 14762,
+          "b_replacement_read_started_seconds": 13.979401666,
+          "b_replacement_read_returned_seconds": 14.091865541,
+          "d_rebuild_finished_seconds": 14.505787333
+        },
+        {
+          "case": "first-A",
+          "replacement_read": "ordinary",
+          "faults": [],
+          "journal": "/Volumes/ChoreoFix10HReadOrder/cases/10h-build-tests-1795499242322139000/first-A/events.jsonl",
+          "events_sha256": "8a2f843ea2cf48c03a95eb0267153d0079e92b2ea65f1931bd21ebc18f81c020",
+          "audit": "output/verification/10h-replacement-read-20261124/cases/10h-build-tests-1795499242322139000/first-A/audit.json",
+          "audit_sha256": "ef44751f231d0a95f00a092c0615661caf5b96306afea368e9b481c78dbab088",
+          "domain_calls": 20,
+          "matched_request_and_result_receipts": 150,
+          "simulator_complete": true,
+          "violations": 0,
+          "epf_observations": 14740
+        },
+        {
+          "case": "first-B",
+          "replacement_read": "ordinary",
+          "faults": [],
+          "journal": "/Volumes/ChoreoFix10HReadOrder/cases/10h-build-tests-1795499242322139000/first-B/events.jsonl",
+          "events_sha256": "811defe40612d2f30db72c21cd87bfef23a215fc8ad3ecf5970aa7917422e226",
+          "audit": "output/verification/10h-replacement-read-20261124/cases/10h-build-tests-1795499242322139000/first-B/audit.json",
+          "audit_sha256": "000993e481c073959ebe238f293561aefa4e9a134e3ea4b17e52da2d9197ab19",
+          "domain_calls": 20,
+          "matched_request_and_result_receipts": 150,
+          "simulator_complete": true,
+          "violations": 0,
+          "epf_observations": 14740
+        },
+        {
+          "case": "first-C",
+          "replacement_read": "ordinary",
+          "faults": [],
+          "journal": "/Volumes/ChoreoFix10HReadOrder/cases/10h-build-tests-1795499242322139000/first-C/events.jsonl",
+          "events_sha256": "a40f3fa458a2cc5a265afbd9f22b25c10dab0b1ff363437fd5799988d37f33d9",
+          "audit": "output/verification/10h-replacement-read-20261124/cases/10h-build-tests-1795499242322139000/first-C/audit.json",
+          "audit_sha256": "6460ee4993bea6eeaaaa7203ca9d6ff0d03c75ab10fc71f00bad78112e61440f",
+          "domain_calls": 20,
+          "matched_request_and_result_receipts": 150,
+          "simulator_complete": true,
+          "violations": 0,
+          "epf_observations": 14740
+        },
+        {
+          "case": "first-D",
+          "replacement_read": "ordinary",
+          "faults": [],
+          "journal": "/Volumes/ChoreoFix10HReadOrder/cases/10h-build-tests-1795499242322139000/first-D/events.jsonl",
+          "events_sha256": "014831ab1fc759812ab85cb3884248963ab3a247135dad88cc0e227c1c512341",
+          "audit": "output/verification/10h-replacement-read-20261124/cases/10h-build-tests-1795499242322139000/first-D/audit.json",
+          "audit_sha256": "3bb84825a1c66e1c2e460d16ef72d653930f83668fa6f6f03a75ad872658a480",
+          "domain_calls": 20,
+          "matched_request_and_result_receipts": 150,
+          "simulator_complete": true,
+          "violations": 0,
+          "epf_observations": 14740
+        },
+        {
+          "case": "recovery-A",
+          "replacement_read": "ordinary",
+          "faults": [
+            [
+              "run_build_tests",
+              4
+            ]
+          ],
+          "journal": "/Volumes/ChoreoFix10HReadOrder/cases/10h-build-tests-1795499347162449000/recovery-A/events.jsonl",
+          "events_sha256": "3d7a305445a49defd67444b2f0bc58632224521ab1982dd744c890158420a895",
+          "audit": "output/verification/10h-replacement-read-20261124/cases/10h-build-tests-1795499347162449000/recovery-A/audit.json",
+          "audit_sha256": "59f4f122fa687f89ee77a1dcdf9c186536ed122fe18f7d2b31cd7a5ff66b90f3",
+          "domain_calls": 23,
+          "matched_request_and_result_receipts": 183,
+          "simulator_complete": true,
+          "violations": 0,
+          "epf_observations": 16846
+        },
+        {
+          "case": "recovery-D",
+          "replacement_read": "ordinary",
+          "faults": [
+            [
+              "validate_artifact",
+              4
+            ],
+            [
+              "run_build_tests",
+              4
+            ]
+          ],
+          "journal": "/Volumes/ChoreoFix10HReadOrder/cases/10h-build-tests-1795499347162449000/recovery-D/events.jsonl",
+          "events_sha256": "500dc47f78160f3f678e9f9c5b8a868e4963014fe1a17cb70b4cbaf5e8bc8210",
+          "audit": "output/verification/10h-replacement-read-20261124/cases/10h-build-tests-1795499347162449000/recovery-D/audit.json",
+          "audit_sha256": "d5467c7fd2f94c1d0c9919ba0d50c910b786da46619df0e7de2c54fe177e8218",
+          "domain_calls": 25,
+          "matched_request_and_result_receipts": 209,
+          "simulator_complete": true,
+          "violations": 0,
+          "epf_observations": 18620
+        }
+      ]
+    }
   }
 }

@@ -86,6 +86,14 @@ const LINK_FILE: u8 = 71;
 const LINKER: u8 = 72;
 const LINK_SERVICE: u8 = 73;
 const LINK_DATA: u8 = 74;
+const FEEDBACK_A: u8 = 76;
+const FEEDBACK_DATA_A: u8 = 80;
+const FEEDBACK_B: u8 = 77;
+const FEEDBACK_DATA_B: u8 = 81;
+const FEEDBACK_C: u8 = 78;
+const FEEDBACK_DATA_C: u8 = 82;
+const FEEDBACK_D: u8 = 79;
+const FEEDBACK_DATA_D: u8 = 83;
 const INTEGRATION_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 5] = [
     super::global::object(b"service/assessment_a", 4),
     super::global::object(b"service/assessment_b", 5),
@@ -269,6 +277,7 @@ impl SimulatorOperation<2> for Link<'_> {
 type LinkOrder<'a> = g::Msg<LINKER, Link<'a>>;
 type SlotOrder<'a, const SLOT: u8> = g::Msg<SLOT, Link<'a>>;
 type LinkReply<'a> = g::Msg<LINK_SERVICE, &'a [u8]>;
+type CompileReply<'a> = g::Msg<75, &'a [u8]>;
 type BuilderAssessment<'a> = g::Msg<70, &'a [u8]>;
 type Candidate<'a> = g::Msg<54, &'a [u8]>;
 type ResultBytes<'a, const WHO: u8> = g::Msg<WHO, &'a [u8]>;
@@ -288,7 +297,7 @@ fn start<const FILE: u8, const WHO: u8>(
 fn release<const WHO: u8, const RESOURCE: u8, const STORE: u8>() -> impl Projectable + Copy {
     g::send::<WHO, STORE, Loan<RESOURCE>>()
 }
-fn finish<const FILE: u8, const WHO: u8, const EFFECT: u8>(
+fn finish<const WHO: u8, const EFFECT: u8>(
     returns: impl Projectable + Copy,
 ) -> impl Projectable + Copy {
     g::seq(
@@ -296,7 +305,7 @@ fn finish<const FILE: u8, const WHO: u8, const EFFECT: u8>(
             g::send::<EFFECT, LINK_SERVICE, ResultBytes<WHO>>(),
             g::send::<LINK_SERVICE, WHO, ResultBytes<WHO>>(),
         ),
-        g::par(returns, g::send::<WHO, FILE, ResultBytes<WHO>>()),
+        returns,
     )
 }
 fn validate<
@@ -305,6 +314,7 @@ fn validate<
     const VF: u8,
     const TF: u8,
     const FILE: u8,
+    const FEEDBACK: u8,
     const X: u8,
     const Y: u8,
     const PX: u8,
@@ -329,7 +339,7 @@ fn validate<
                                 g::par(
                                     g::send::<EFFECT, TF, ResultBytes<TF>>(),
                                     g::par(
-                                        g::send::<EFFECT, FILE, BuilderAssessment>(),
+                                        g::send::<EFFECT, FEEDBACK, BuilderAssessment>(),
                                         g::seq(
                                             g::send::<EFFECT, LINK_SERVICE, ResultBytes<EFFECT>>(),
                                             g::send::<
@@ -354,7 +364,7 @@ fn validate<
                         g::par(
                             g::send::<EFFECT, TF, ResultBytes<VF>>(),
                             g::par(
-                                g::send::<EFFECT, FILE, BuilderAssessment>(),
+                                g::send::<EFFECT, FEEDBACK, BuilderAssessment>(),
                                 g::seq(
                                     g::send::<EFFECT, LINK_SERVICE, ResultBytes<EFFECT>>(),
                                     g::send::<LINK_SERVICE, INTEGRATION_FILE, ResultBytes<EFFECT>>(
@@ -367,6 +377,8 @@ fn validate<
             ),
         ),
     );
+    let delivery = g::send::<EFFECT, FILE, CompileReply>();
+    let inspect = g::par(delivery, inspect);
     let x = g::send::<EFFECT, PX, ResultBytes<X>>();
     let y = g::send::<EFFECT, PY, ResultBytes<Y>>();
     let both = g::seq(candidate, g::par(inspect, g::par(x, y)));
@@ -405,7 +417,7 @@ fn source() -> impl Projectable {
             input::<A, CONFIG, CONFIG_STORE, EFFECT_A>(),
         ),
     ));
-    let ra = finish::<FILE_A, A, EFFECT_A>(g::par(
+    let ra = finish::<A, EFFECT_A>(g::par(
         release::<A, SLOT_0, SLOT_0_STORE>(),
         g::par(
             release::<A, CORE, CORE_STORE>(),
@@ -419,7 +431,7 @@ fn source() -> impl Projectable {
             input::<B, MODELS, MODELS_STORE, EFFECT_B>(),
         ),
     ));
-    let rb = finish::<FILE_B, B, EFFECT_B>(g::par(
+    let rb = finish::<B, EFFECT_B>(g::par(
         release::<B, SLOT_0, SLOT_0_STORE>(),
         g::par(
             release::<B, CORE, CORE_STORE>(),
@@ -433,7 +445,7 @@ fn source() -> impl Projectable {
             input::<C, MODELS, MODELS_STORE, EFFECT_C>(),
         ),
     ));
-    let rc = finish::<FILE_C, C, EFFECT_C>(g::par(
+    let rc = finish::<C, EFFECT_C>(g::par(
         release::<C, SLOT_1, SLOT_1_STORE>(),
         g::par(
             release::<C, API, API_STORE>(),
@@ -447,7 +459,7 @@ fn source() -> impl Projectable {
             input::<D, CONFIG, CONFIG_STORE, EFFECT_D>(),
         ),
     ));
-    let rd = finish::<FILE_D, D, EFFECT_D>(g::par(
+    let rd = finish::<D, EFFECT_D>(g::par(
         release::<D, SLOT_1, SLOT_1_STORE>(),
         g::par(
             release::<D, API, API_STORE>(),
@@ -542,6 +554,7 @@ fn source() -> impl Projectable {
                             VERIFY_A,
                             TEST_A,
                             FILE_A,
+                            FEEDBACK_A,
                             CORE,
                             CONFIG,
                             FILE_B,
@@ -555,6 +568,7 @@ fn source() -> impl Projectable {
                             VERIFY_B,
                             TEST_B,
                             FILE_B,
+                            FEEDBACK_B,
                             CORE,
                             MODELS,
                             FILE_A,
@@ -570,6 +584,7 @@ fn source() -> impl Projectable {
                             VERIFY_C,
                             TEST_C,
                             FILE_C,
+                            FEEDBACK_C,
                             API,
                             MODELS,
                             FILE_D,
@@ -583,6 +598,7 @@ fn source() -> impl Projectable {
                             VERIFY_D,
                             TEST_D,
                             FILE_D,
+                            FEEDBACK_D,
                             API,
                             CONFIG,
                             FILE_C,
@@ -610,13 +626,25 @@ fn source() -> impl Projectable {
                 ),
                 g::par(
                     g::par(
-                        access::<FILE_A, A_DATA, A_VM, A_IO>(),
-                        access::<FILE_B, B_DATA, B_VM, B_IO>(),
+                        g::par(
+                            access::<FILE_A, A_DATA, A_VM, A_IO>(),
+                            meta::<FEEDBACK_A, FEEDBACK_DATA_A>(),
+                        ),
+                        g::par(
+                            access::<FILE_B, B_DATA, B_VM, B_IO>(),
+                            meta::<FEEDBACK_B, FEEDBACK_DATA_B>(),
+                        ),
                     ),
                     g::par(
-                        access::<FILE_C, C_DATA, C_VM, C_IO>(),
                         g::par(
-                            access::<FILE_D, D_DATA, D_VM, D_IO>(),
+                            access::<FILE_C, C_DATA, C_VM, C_IO>(),
+                            meta::<FEEDBACK_C, FEEDBACK_DATA_C>(),
+                        ),
+                        g::par(
+                            g::par(
+                                access::<FILE_D, D_DATA, D_VM, D_IO>(),
+                                meta::<FEEDBACK_D, FEEDBACK_DATA_D>(),
+                            ),
                             g::par(
                                 access::<VERIFY_A, DATA_A, VERIFY_VM, VERIFY_IO>(),
                                 g::par(
@@ -679,9 +707,9 @@ async fn builder<const WHO: u8, const SLOT: u8, const X: u8, const Y: u8>(
             };
         }
         .await?;
-        let object = builder.recv::<ResultBytes<WHO>>().await?.to_vec();
+        builder.recv::<ResultBytes<WHO>>().await?;
         async {
-            let [mut slot_return, mut x_return, mut y_return, mut file] = builder.par()?;
+            let [mut slot_return, mut x_return, mut y_return] = builder.par()?;
             async {
                 slot_return.send::<Loan<SLOT>>(slot).await?;
             };
@@ -690,9 +718,6 @@ async fn builder<const WHO: u8, const SLOT: u8, const X: u8, const Y: u8>(
             };
             async {
                 y_return.send::<Loan<Y>>(y).await?;
-            };
-            async {
-                file.send::<ResultBytes<WHO>>(&object.as_slice()).await?;
             };
             Ok::<(), ShellError>(())
         }
@@ -784,20 +809,26 @@ async fn compiler<
                 }
                 published.set(Some(outputs));
                 publication.send::<Candidate>(&candidate.as_slice()).await?;
-                let (mut validation, first, second) = match (x, y) {
+                let (mut reply, mut validation, first, second) = match (x, y) {
                     (Some(x), Some(y)) => {
-                        let [v, a, b] = publication.par()?;
-                        (Ok(v), Some((a, x)), Some((b, y)))
+                        let [reply, validation, a, b] = publication.par()?;
+                        (reply, validation, Some((a, x)), Some((b, y)))
                     }
                     (Some(x), None) => {
-                        let [v, a] = publication.par()?;
-                        (Ok(v), Some((a, x)), None)
+                        let [reply, validation, a] = publication.par()?;
+                        (reply, validation, Some((a, x)), None)
                     }
                     (None, Some(y)) => {
-                        let [v, b] = publication.par()?;
-                        (Ok(v), None, Some((b, y)))
+                        let [reply, validation, b] = publication.par()?;
+                        (reply, validation, None, Some((b, y)))
                     }
-                    (None, None) => (Err(&mut publication), None, None),
+                    (None, None) => {
+                        let [reply, validation] = publication.par()?;
+                        (reply, validation, None, None)
+                    }
+                };
+                async {
+                    reply.send::<CompileReply>(&bytes.as_slice()).await?;
                 };
                 async {
                     if let Some((mut view, data)) = first {
@@ -812,10 +843,7 @@ async fn compiler<
                     Ok::<(), ShellError>(())
                 };
                 async {
-                let returned = match &mut validation {
-                    Ok(fragment) => fragment.offer().await?,
-                    Err(whole) => whole.offer().await?,
-                };
+                let returned = validation.offer().await?;
                 let label = returned.label();
                 let receipt = match label {
                     n if n == WHO => returned.recv::<Failed<WHO>>().await?.to_vec(),
@@ -832,10 +860,7 @@ async fn compiler<
                         "assessment references a different compiled object",
                     ));
                 }
-                let [mut tests, mut builder, mut integrator] = match &mut validation {
-                    Ok(fragment) => fragment.par()?,
-                    Err(whole) => whole.par()?,
-                };
+                let [mut tests, mut builder, mut integrator] = validation.par()?;
                 async {
                     match label {
                         n if n == WHO => tests.send::<ResultBytes<VF>>(&receipt.as_slice()).await?,
@@ -1162,10 +1187,19 @@ async fn tester(
     }
 }
 #[hibana_runtime::scope]
-async fn wash<'r, const WHO: u8, const FILE: u8, const VM: u8, const X: u8, const Y: u8>(
+async fn wash<
+    'r,
+    const WHO: u8,
+    const FILE: u8,
+    const VM: u8,
+    const X: u8,
+    const Y: u8,
+    const FEEDBACK: u8,
+>(
     module: &[u8],
     vm: Endpoint<'r, VM>,
     file: Endpoint<'r, FILE>,
+    feedback: Endpoint<'r, FEEDBACK>,
 ) -> ShellResult<()> {
     let mut input = vec![0; crate::shell::GUEST_MEMORY_BYTES];
     let mut output = vec![0; crate::shell::GUEST_MEMORY_BYTES];
@@ -1173,23 +1207,26 @@ async fn wash<'r, const WHO: u8, const FILE: u8, const VM: u8, const X: u8, cons
     let objects = BUILDER_FILES[usize::from(WHO - A)];
     let [mut first, mut second] =
         core::array::from_fn(|_| vec![0; crate::shell::GUEST_MEMORY_BYTES]);
-    let files = ChoreoFsFiles::new(vm).file(
-        ChoreoFsFile::new(objects[0], file)
-            .write_as::<Order<WHO>>(&mut input)
-            .read_as::<ResultBytes<WHO>>(&mut output)
-            .file(objects[1])?
-            .read_as::<BuilderAssessment>(&mut assessment)
-            .file(objects[2])?
-            .read_as::<ResultBytes<X>>(&mut first)
-            .file(objects[3])?
-            .read_as::<ResultBytes<Y>>(&mut second),
-    )?;
+    let files = ChoreoFsFiles::new(vm)
+        .file(
+            ChoreoFsFile::new(objects[0], file)
+                .write_as::<Order<WHO>>(&mut input)
+                .read_as::<CompileReply>(&mut output)
+                .file(objects[2])?
+                .read_as::<ResultBytes<X>>(&mut first)
+                .file(objects[3])?
+                .read_as::<ResultBytes<Y>>(&mut second),
+        )?
+        .file(
+            ChoreoFsFile::new(objects[1], feedback).read_as::<BuilderAssessment>(&mut assessment),
+        )?;
     let mut memory = vec![0; crate::shell::GUEST_MEMORY_BYTES];
     let mut storage = HibanaWasiGuestStorage::uninit();
     let guest = storage.init(module, GuestMemory::new(&mut memory), files)?;
     let (exit, files) = guest.run().await?;
-    let (mut vm, (file, ())) = files.into_parts();
+    let (mut vm, (feedback, (file, ()))) = files.into_parts();
     let status = exit.status() as i32;
+    feedback.into_endpoint().send::<FileExit>(&status).await?;
     file.into_endpoint().send::<FileExit>(&status).await?;
     vm.send::<Exit>(&status).await?;
     Ok(())
@@ -1241,15 +1278,23 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let p_a_vm = project::<A_VM>(&src);
     let p_a_io = project::<A_IO>(&src);
     let p_a_data = project::<A_DATA>(&src);
+    let p_feedback_a = project::<FEEDBACK_A>(&src);
+    let p_feedback_data_a = project::<FEEDBACK_DATA_A>(&src);
     let p_b_vm = project::<B_VM>(&src);
     let p_b_io = project::<B_IO>(&src);
     let p_b_data = project::<B_DATA>(&src);
+    let p_feedback_b = project::<FEEDBACK_B>(&src);
+    let p_feedback_data_b = project::<FEEDBACK_DATA_B>(&src);
     let p_c_vm = project::<C_VM>(&src);
     let p_c_io = project::<C_IO>(&src);
     let p_c_data = project::<C_DATA>(&src);
+    let p_feedback_c = project::<FEEDBACK_C>(&src);
+    let p_feedback_data_c = project::<FEEDBACK_DATA_C>(&src);
     let p_d_vm = project::<D_VM>(&src);
     let p_d_io = project::<D_IO>(&src);
     let p_d_data = project::<D_DATA>(&src);
+    let p_feedback_d = project::<FEEDBACK_D>(&src);
+    let p_feedback_data_d = project::<FEEDBACK_DATA_D>(&src);
     let p_verify_a = project::<VERIFY_A>(&src);
     let p_inspector = project::<INSPECTOR>(&src);
     let p_verify_vm = project::<VERIFY_VM>(&src);
@@ -1333,15 +1378,23 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("A_VM", A_VM),
         ("A_IO", A_IO),
         ("A_DATA", A_DATA),
+        ("FEEDBACK_A", FEEDBACK_A),
+        ("FEEDBACK_DATA_A", FEEDBACK_DATA_A),
         ("B_VM", B_VM),
         ("B_IO", B_IO),
         ("B_DATA", B_DATA),
+        ("FEEDBACK_B", FEEDBACK_B),
+        ("FEEDBACK_DATA_B", FEEDBACK_DATA_B),
         ("C_VM", C_VM),
         ("C_IO", C_IO),
         ("C_DATA", C_DATA),
+        ("FEEDBACK_C", FEEDBACK_C),
+        ("FEEDBACK_DATA_C", FEEDBACK_DATA_C),
         ("D_VM", D_VM),
         ("D_IO", D_IO),
         ("D_DATA", D_DATA),
+        ("FEEDBACK_D", FEEDBACK_D),
+        ("FEEDBACK_DATA_D", FEEDBACK_DATA_D),
     ]
     .into_iter()
     .collect::<std::collections::BTreeMap<_, _>>();
@@ -1406,15 +1459,23 @@ pub async fn run(path: &str) -> ShellResult<()> {
         rows(&p_a_vm),
         rows(&p_a_io),
         rows(&p_a_data),
+        rows(&p_feedback_a),
+        rows(&p_feedback_data_a),
         rows(&p_b_vm),
         rows(&p_b_io),
         rows(&p_b_data),
+        rows(&p_feedback_b),
+        rows(&p_feedback_data_b),
         rows(&p_c_vm),
         rows(&p_c_io),
         rows(&p_c_data),
+        rows(&p_feedback_c),
+        rows(&p_feedback_data_c),
         rows(&p_d_vm),
         rows(&p_d_io),
         rows(&p_d_data),
+        rows(&p_feedback_d),
+        rows(&p_feedback_data_d),
     ];
     let projection = serde_json::json!({"type":"compiled_projection","format_version":1,"task":"10H","session":SESSION,"roles":roles,"programs":programs.as_slice()});
     if path == "--projection" {
@@ -1667,10 +1728,11 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         .await?;
                     };
                     async {
-                        wash::<A, FILE_A, A_VM, CORE, CONFIG>(
+                        wash::<A, FILE_A, A_VM, CORE, CONFIG, FEEDBACK_A>(
                             &module,
                             rv.enter(id, &p_a_vm)?,
                             file_a,
+                            rv.enter(id, &p_feedback_a)?,
                         )
                         .await?;
                     };
@@ -1683,13 +1745,20 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     };
                     async {
                         let mut data = rv.enter(id, &p_a_data)?;
-                        file_metadata::serve(&mut data.borrow(&mut ()), BUILDER_FILES[0]).await?;
+                        let [compile, _, x, y] = BUILDER_FILES[0];
+                        file_metadata::serve(&mut data.borrow(&mut ()), [compile, x, y]).await?;
                     };
                     async {
-                        wash::<B, FILE_B, B_VM, CORE, MODELS>(
+                        let mut data = rv.enter(id, &p_feedback_data_a)?;
+                        let [_, assessment, ..] = BUILDER_FILES[0];
+                        file_metadata::serve(&mut data.borrow(&mut ()), [assessment]).await?;
+                    };
+                    async {
+                        wash::<B, FILE_B, B_VM, CORE, MODELS, FEEDBACK_B>(
                             &module,
                             rv.enter(id, &p_b_vm)?,
                             file_b,
+                            rv.enter(id, &p_feedback_b)?,
                         )
                         .await?;
                     };
@@ -1702,13 +1771,20 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     };
                     async {
                         let mut data = rv.enter(id, &p_b_data)?;
-                        file_metadata::serve(&mut data.borrow(&mut ()), BUILDER_FILES[1]).await?;
+                        let [compile, _, x, y] = BUILDER_FILES[1];
+                        file_metadata::serve(&mut data.borrow(&mut ()), [compile, x, y]).await?;
                     };
                     async {
-                        wash::<C, FILE_C, C_VM, API, MODELS>(
+                        let mut data = rv.enter(id, &p_feedback_data_b)?;
+                        let [_, assessment, ..] = BUILDER_FILES[1];
+                        file_metadata::serve(&mut data.borrow(&mut ()), [assessment]).await?;
+                    };
+                    async {
+                        wash::<C, FILE_C, C_VM, API, MODELS, FEEDBACK_C>(
                             &module,
                             rv.enter(id, &p_c_vm)?,
                             file_c,
+                            rv.enter(id, &p_feedback_c)?,
                         )
                         .await?;
                     };
@@ -1721,13 +1797,20 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     };
                     async {
                         let mut data = rv.enter(id, &p_c_data)?;
-                        file_metadata::serve(&mut data.borrow(&mut ()), BUILDER_FILES[2]).await?;
+                        let [compile, _, x, y] = BUILDER_FILES[2];
+                        file_metadata::serve(&mut data.borrow(&mut ()), [compile, x, y]).await?;
                     };
                     async {
-                        wash::<D, FILE_D, D_VM, API, CONFIG>(
+                        let mut data = rv.enter(id, &p_feedback_data_c)?;
+                        let [_, assessment, ..] = BUILDER_FILES[2];
+                        file_metadata::serve(&mut data.borrow(&mut ()), [assessment]).await?;
+                    };
+                    async {
+                        wash::<D, FILE_D, D_VM, API, CONFIG, FEEDBACK_D>(
                             &module,
                             rv.enter(id, &p_d_vm)?,
                             file_d,
+                            rv.enter(id, &p_feedback_d)?,
                         )
                         .await?;
                     };
@@ -1740,7 +1823,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     };
                     async {
                         let mut data = rv.enter(id, &p_d_data)?;
-                        file_metadata::serve(&mut data.borrow(&mut ()), BUILDER_FILES[3]).await?;
+                        let [compile, _, x, y] = BUILDER_FILES[3];
+                        file_metadata::serve(&mut data.borrow(&mut ()), [compile, x, y]).await?;
+                    };
+                    async {
+                        let mut data = rv.enter(id, &p_feedback_data_d)?;
+                        let [_, assessment, ..] = BUILDER_FILES[3];
+                        file_metadata::serve(&mut data.borrow(&mut ()), [assessment]).await?;
                     };
                     async {
                         let mut memory = vec![0; crate::shell::GUEST_MEMORY_BYTES];

@@ -689,13 +689,37 @@ async fn actual_five_wasm_build_test_repair_and_link() -> Result<()> {
 #[test]
 #[ignore = "uses the frozen Wasm build and the original 10H simulator"]
 async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
-    four_builder_trials(&[
-        ([['D', 'B'], ['A', 'C']], &[]),
-        ([['A', 'C'], ['D', 'B']], &[]),
-        ([['B', 'D'], ['C', 'A']], &[]),
-        ([['C', 'A'], ['B', 'D']], &[]),
-    ])
+    four_builder_trials(
+        &[
+            ([['D', 'B'], ['A', 'C']], &[]),
+            ([['A', 'C'], ['D', 'B']], &[]),
+            ([['B', 'D'], ['C', 'A']], &[]),
+            ([['C', 'A'], ['B', 'D']], &[]),
+        ],
+        ReplacementRead::AfterInspection,
+    )
     .await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "B submits a replacement before inspection and reads it after D rebuilds"]
+async fn four_builders_leave_a_replacement_unread() -> Result<()> {
+    four_builder_trials(&[([['B', 'D'], ['C', 'A']], &[])], ReplacementRead::AfterD).await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "matched early submission with B reading its object before D rebuilds"]
+async fn four_builders_read_b_before_d_rebuilds() -> Result<()> {
+    four_builder_trials(&[([['B', 'D'], ['C', 'A']], &[])], ReplacementRead::BeforeD).await
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum ReplacementRead {
+    AfterInspection,
+    BeforeD,
+    AfterD,
 }
 
 #[hibana_runtime::main]
@@ -704,20 +728,26 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
 async fn four_builders_recover_from_actual_validation_and_test_failures() -> Result<()> {
     // The common simulator counts only eligible checks for fault injection.
     // Four current objects pass before a same-byte rebuild replaces one of them.
-    four_builder_trials(&[
-        ([['A', 'C'], ['D', 'B']], &[("run_build_tests", 4)]),
-        (
-            [['D', 'B'], ['A', 'C']],
-            &[("validate_artifact", 4), ("run_build_tests", 4)],
-        ),
-    ])
+    four_builder_trials(
+        &[
+            ([['A', 'C'], ['D', 'B']], &[("run_build_tests", 4)]),
+            (
+                [['D', 'B'], ['A', 'C']],
+                &[("validate_artifact", 4), ("run_build_tests", 4)],
+            ),
+        ],
+        ReplacementRead::AfterInspection,
+    )
     .await
 }
 
 type FourBuilderTrial<'a> = ([[char; 2]; 2], &'a [(&'a str, u32)]);
 
 #[hibana_runtime::scope]
-async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
+async fn four_builder_trials(
+    schedules: &[FourBuilderTrial],
+    replacement: ReplacementRead,
+) -> Result<()> {
     std::env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
     let root = PathBuf::from(
         std::env::var_os("CHOREOFIX_EVIDENCE_ROOT").ok_or("missing evidence directory")?,
@@ -755,6 +785,11 @@ async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
             &output.join("case.json"),
             &json!({
                 "task":"10H","scope":"four builders, repairs, same-byte rebuild and physical link","submitted_pairs":pairs,"failure_overrides":faults,"model_calls":0,"scored_benchmark":false,
+                "replacement_read":match replacement {
+                    ReplacementRead::AfterInspection => "ordinary",
+                    ReplacementRead::BeforeD => "B before D's rebuild",
+                    ReplacementRead::AfterD => "B after D's rebuild",
+                },
                 "runtime_binary_sha256":artifact["runtime_binary_sha256"],"guest_wasm_sha256":digest(module)?,
                 "compiled_projection_sha256":projection_hash
             }),
@@ -848,7 +883,7 @@ async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
                     replies.extend(objects);
                 }
                 // A builder may submit its replacement while its first object still awaits inspection.
-                let early_b = pairs[0][0] == 'B';
+                let early_b = replacement != ReplacementRead::AfterInspection;
                 if early_b {
                     let write = r#"echo '{"module_name":"module_b"}' > /service/compile_module"#;
                     let closed = guest.command("BUILDER_B", write.into()).await?;
@@ -909,6 +944,7 @@ async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
                 }
                 assert_eq!(notifications.len(), 8);
                 let mut tests = Vec::new();
+                let mut b_object = None;
                 for assessment in &inspections {
                     let module = assessment["data"]["module"]
                         .as_str()
@@ -940,14 +976,29 @@ async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
                                 .await?,
                         )?;
                         assert_eq!(&failed, assessment);
-                        let read = if early_b && letter == "B" {
-                            "cat /service/compile_module".into()
+                        if replacement == ReplacementRead::BeforeD && letter == "D" {
+                            b_object = Some(response(
+                                &guest
+                                    .command("BUILDER_B", "cat /service/compile_module".into())
+                                    .await?,
+                            )?);
+                        }
+                        let rebuilt = if early_b && letter == "B" {
+                            if let Some(object) = b_object.take() {
+                                object
+                            } else {
+                                response(
+                                    &guest
+                                        .command(&builder, "cat /service/compile_module".into())
+                                        .await?,
+                                )?
+                            }
                         } else {
-                            format!(
+                            let read = format!(
                                 "printf '%s' '{args}' > /service/compile_module && cat /service/compile_module"
-                            )
+                            );
+                            response(&guest.command(&builder, read).await?)?
                         };
-                        let rebuilt = response(&guest.command(&builder, read).await?)?;
                         assert_eq!(rebuilt["success"], true);
                         current = rebuilt["data"]["object"].clone();
                         assert_ne!(current["id"], object["id"]);
@@ -1031,8 +1082,16 @@ async fn four_builder_trials(schedules: &[FourBuilderTrial]) -> Result<()> {
                 let mut link_replies = vec![early_link];
                 let mut injected = Vec::new();
                 loop {
-                    let rebuilt = response(&guest.command(&builder, format!(
-                        "echo '{args}' > /service/compile_module && cat /service/compile_module")).await?)?;
+                    let rebuilt = response(
+                        &guest
+                            .command(
+                                &builder,
+                                format!(
+                                    "echo '{args}' > /service/compile_module && cat /service/compile_module"
+                                ),
+                            )
+                            .await?,
+                    )?;
                     let object = rebuilt["data"]["object"].clone();
                     assert_eq!(object["bytes"], previous_object["bytes"]);
                     assert_ne!(object["id"], previous_object["id"]);
