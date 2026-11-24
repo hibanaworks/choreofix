@@ -1,6 +1,55 @@
 {
   "task": "16H",
-  "qualification": "Common simulator only. No model calls, Wasm trials or scored comparisons.",
+  "qualification": "16H is open. The v37/v38 deployment comparison used only the common simulator. The migration trials below used one real wash guest. Both used zero model calls and zero scored comparisons.",
+  "database_migration_wash": {
+    "directory": "output/verification/16h-database-migration-20261125",
+    "scope": "One DB_ADMIN wash guest exercising the migration resource contract. Build requests, security approval, contention with other participants, QA and release are outside this segment.",
+    "task_qualified": false,
+    "model_calls": 0,
+    "runtime_sha256": "b726d64106fbe9990370097cdea51b7ffabb2d23b199f0df42bcd42ed9a84f01",
+    "source_manifest_sha256": "bbe5eaf58cba1bcce9a6cdbce22421de97232be0bfbcb97e50d32635ebb936c2",
+    "core": "fcdecaba992abbb03862e46a7b9da14fefcd7415",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "cases": [
+      {
+        "case": "exit-unused",
+        "effects": 0,
+        "captured_records": 192,
+        "matched_request_and_reply_frames": 0,
+        "events_sha256": "c8748f15df51dc9bceda0eae32a4835a6589176621fb3dbcf26b5014acdbe898",
+        "returned_success": []
+      },
+      {
+        "case": "production-first",
+        "effects": 2,
+        "captured_records": 533,
+        "matched_request_and_reply_frames": 8,
+        "events_sha256": "20fbc30fc2176c9eb37a08c4b3d7a5b9fb1521b73177f4413d890351b7c5c397",
+        "returned_success": [
+          true,
+          true
+        ]
+      },
+      {
+        "case": "retry",
+        "effects": 3,
+        "captured_records": 699,
+        "matched_request_and_reply_frames": 12,
+        "events_sha256": "d191d86b9c48f8d2b6e878620f3f158bfbf39b2cb7a0430d938b3015c2f5199c",
+        "returned_success": [
+          false,
+          true,
+          true
+        ]
+      }
+    ],
+    "same_binary_16m": {
+      "conditions": 12,
+      "effects": 207,
+      "captured_records": 65852,
+      "record": "regression/cicd-pipeline-wasi/boundary.json"
+    }
+  },
   "conditions": "Unchanged upstream tool names and arguments, no injected faults, zero simulated delays. Each named schedule was submitted identically to both environments.",
   "prior_source": "9ba66f39c3b80ab4757fe658993f53e8ee2c3802",
   "prior_contract": "common-environment-v37",

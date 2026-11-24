@@ -268,6 +268,7 @@ impl Simulator {
                 | "15M"
                 | "15H"
                 | "16M"
+                | "16H"
         ) {
             inputs["tool_schemas"] = serde_json::from_slice(&fs::read(
                 source.join(format!("benchmark/descriptions/{task}/tools.json")),
@@ -716,7 +717,10 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
             actors.push(actor);
             continue;
         }
-        if matches!(task, "11H" | "11M" | "12M" | "12H" | "14H" | "15H" | "16M") {
+        if matches!(
+            task,
+            "11H" | "11M" | "12M" | "12H" | "14H" | "15H" | "16M" | "16H"
+        ) {
             let name = agent.as_str().ok_or("participant name")?;
             let resources = metadata["agent_resources"][name]
                 .as_array()
@@ -732,7 +736,7 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
                         .is_some_and(|ids| ids.contains(agent))
                 })
                 .collect::<Vec<_>>();
-            if (operations.is_empty() && !(task == "16M" && name == "BUILD_MASTER"))
+            if (operations.is_empty() && !(matches!(task, "16M" | "16H") && name == "BUILD_MASTER"))
                 || resources.iter().any(|resource| !resource.is_string())
             {
                 return Err("participant lacks its declared inputs".into());

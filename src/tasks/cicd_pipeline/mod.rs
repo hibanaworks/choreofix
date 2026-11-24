@@ -1,6 +1,7 @@
 mod arguments;
 mod files;
 mod global;
+pub mod hard;
 mod localside;
 
 #[cfg(test)]

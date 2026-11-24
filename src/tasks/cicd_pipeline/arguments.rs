@@ -15,6 +15,7 @@ pub const PRODUCTION: u8 = 22;
 pub const FRONTEND_FIRST: u8 = 23;
 pub const BACKEND_FIRST: u8 = 24;
 pub const REPAIR_SELECTION: u8 = 25;
+pub const MIGRATION: u8 = 26;
 
 // Distinguish operations that accept identical JSON on different projected edges.
 pub const COMPILE: u8 = 91;
@@ -42,6 +43,7 @@ impl<const INPUT: u8, const OP: u8> Arguments<INPUT, OP> {
         FRONTEND_FIRST => ("first", "frontend"),
         BACKEND_FIRST => ("first", "backend"),
         REPAIR_SELECTION => ("component", "frontend"),
+        MIGRATION => ("migration_type", "test_migration"),
         _ => panic!("unknown pipeline input"),
     };
 
@@ -72,7 +74,8 @@ impl<const INPUT: u8, const OP: u8> WirePayload for Arguments<INPUT, OP> {
         let (key, argument) = Self::FIELD;
         let selected = object.get(key).and_then(Value::as_str);
         let valid = selected == Some(argument)
-            || INPUT == REPAIR_SELECTION && matches!(selected, Some("backend" | "both"));
+            || INPUT == REPAIR_SELECTION && matches!(selected, Some("backend" | "both"))
+            || INPUT == MIGRATION && selected == Some("production_migration");
         if object.len() != 1 || !valid {
             return Err(CodecError::Malformed);
         }
@@ -103,6 +106,10 @@ impl SimulatorOperation<2> for Arguments<FRONTEND_DEV, ARTIFACT_PUBLICATION> {
 }
 impl SimulatorOperation<2> for Arguments<BACKEND_DEV, ARTIFACT_PUBLICATION> {
     const RPC: (&'static str, &'static str) = ("BACKEND_DEV", "publish_artifact");
+}
+
+impl SimulatorOperation<2> for Arguments<MIGRATION> {
+    const RPC: (&'static str, &'static str) = ("DB_ADMIN", "run_db_migration");
 }
 impl SimulatorOperation for Arguments<QA_WORKSPACE> {
     const RPC: (&'static str, &'static str) = ("QA_ENGINEER", "pull_artifacts");

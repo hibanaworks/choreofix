@@ -11,6 +11,154 @@ use std::{
 
 #[hibana_runtime::main]
 #[test]
+#[ignore = "requires the built 16H migration runtime and the wash guest"]
+async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result<()> {
+    use crate::journal;
+    use std::collections::BTreeSet;
+    std::env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
+    let binary = PathBuf::from(
+        std::env::var_os("CHOREOFIX_CICD_PIPELINE_WASI_BINARY").ok_or("16H executable")?,
+    )
+    .canonicalize()?;
+    let receipt = PathBuf::from(
+        std::env::var_os("CHOREOFIX_CICD_PIPELINE_BUILD_RECEIPT").ok_or("16H build receipt")?,
+    );
+    let root =
+        PathBuf::from(std::env::var_os("CHOREOFIX_EVIDENCE_ROOT").ok_or("evidence directory")?)
+            .join("16h-migration");
+    fs::create_dir_all(root.parent().ok_or("evidence parent")?)?;
+    fs::create_dir(&root)?;
+    archive_build_receipt(&binary, &receipt, &root)?;
+    let wasm = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
+    let artifact = projection::archive(&binary, &root, "16H")?;
+    let wasm_hash = digest(wasm)?;
+    let agent = "DB_ADMIN";
+    for (case, requests, failures) in [
+        ("exit-unused", &[][..], &[][..]),
+        (
+            "production-first",
+            &["production_migration", "test_migration"][..],
+            &[][..],
+        ),
+        (
+            "retry",
+            &["test_migration", "test_migration", "production_migration"][..],
+            &[("run_db_migration", 0)][..],
+        ),
+    ] {
+        let directory = root.join(case);
+        fs::create_dir(&directory)?;
+        fs::hard_link(
+            root.join("projection.json"),
+            directory.join("projection.json"),
+        )?;
+        let events = directory.join("events.jsonl");
+        let trace = Trace::create(&events)?;
+        let (world, fixture) = oracle::Simulator::new("16H", 0, 0.01, trace.clone(), failures)?;
+        let (guest, runtime) = process::guest(&binary, wasm, &["16H"], &directory, trace, world)?;
+        let (answers, verdict) = hibana_runtime::race(async {
+            async {
+                let denied = guest.command(agent, r#"echo '{"migration_type":"unknown"}' > /service/run_db_migration"#.into()).await?;
+                assert!(denied["stdout"].as_str().is_some_and(|line| line.contains("wash: close output /service/run_db_migration: Invalid argument")), "{denied}");
+                let mut answers = Vec::new();
+                for (attempt, &name) in (0u32..).zip(requests) {
+                    let args = json!({"migration_type":name});
+                    let answer = process::response(&guest.command(agent,
+                        format!("echo '{args}' > /service/run_db_migration; cat /service/run_db_migration")
+                    ).await?)?;
+                    assert_eq!(answer["success"], !failures.contains(&("run_db_migration", attempt)), "{answer}");
+                    answers.push(answer);
+                }
+                assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
+                Ok::<_, Box<dyn std::error::Error + Send + Sync>>(answers)
+            };
+            async { runtime.await };
+        }, hibana_runtime::host::deadline(Duration::from_secs(30))).await?;
+        save(&directory.join("result.json"), &verdict)?;
+        assert_eq!(verdict["runtime_exit_code"], 0, "{verdict}");
+        assert_eq!(verdict["protocol"]["status"], "complete");
+        assert_eq!(verdict["score"]["complete"], false);
+        assert_eq!(verdict["score"]["violations"], json!([]));
+        let rows = journal::records(&events)?;
+        let (execution, contracts) = projection::audit(&artifact, &rows)?;
+        let db = journal::one(
+            fixture["fixtures"]
+                .as_array()
+                .ok_or("participants")?
+                .iter()
+                .filter(|p| p["agent"] == agent),
+        )?;
+        let checked = journal::from_receipts(
+            &rows,
+            (&artifact, contracts),
+            std::slice::from_ref(db),
+            &execution,
+        )?;
+        assert_eq!(checked.calls.len(), requests.len());
+        assert_eq!(checked.scored_events.len(), requests.len());
+        let mut used = BTreeSet::new();
+        let mut scored = BTreeSet::new();
+        let mut since = 0;
+        for ((call, &name), answer) in checked.calls.values().zip(requests).zip(&answers) {
+            assert_eq!((call.agent, call.tool), (agent, "run_db_migration"));
+            assert_eq!(call.arguments, &json!({"migration_type":name}));
+            assert_eq!(call.result.1, answer);
+            let (score, _) = journal::one(
+                checked
+                    .scored_events
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, event)| call.matches_score(event, call.arguments)),
+            )?;
+            assert!(scored.insert(score));
+            let (_, admission) = checked.unique_receive(
+                ("DB_FILE", "DB_ADMIN", "Submit"),
+                since..call.emitted,
+                &mut used,
+                |f| f.value().is_ok_and(|args| args == *call.arguments),
+            )?;
+            for (resource, label) in [("BUILD_SERVER", "UseBuild"), ("STAGING_ENV", "UseStaging")] {
+                let actor = checked.role("DB_ADMIN")?;
+                checked.unique_receive(
+                    ("DB_ADMIN", resource, label),
+                    admission.received + 1..call.emitted,
+                    &mut used,
+                    |f| {
+                        f.receipt["receive_commit"]["actor"] == actor
+                            && f.value().is_ok_and(|args| args == *call.arguments)
+                    },
+                )?;
+            }
+            let (_, reply) = checked.unique_receive(
+                ("DB_ADMIN", "DB_FILE", "Result"),
+                call.result.0..rows.len(),
+                &mut used,
+                |f| f.value().is_ok_and(|actual| actual == *answer),
+            )?;
+            since = reply.received + 1;
+        }
+        let exits = [
+            ("DB_FILE", "DB_ADMIN", 240),
+            ("DB_ADMIN", "POOL", 240),
+            ("DB_FILE", "DB_DATA", 241),
+            ("DB_VM", "DB_TERMINAL", 240),
+        ]
+        .map(|(from, to, label)| checked.exit(checked.role(from)?, checked.role(to)?, label));
+        let exits = exits.into_iter().collect::<Result<BTreeSet<_>>>()?;
+        checked.check_application_data(|id, _| used.contains(&id) || exits.contains(&id))?;
+        save(
+            &directory.join("checked.json"),
+            &json!({"task":"16H","scope":"database migration","effects":requests.len(),
+            "shell_results":answers,"matched_request_and_reply_frames":used.len(),"captured_records":execution["captured_records"],
+            "events_sha256":digest(&events)?,"runtime_sha256":artifact["runtime_binary_sha256"],"wash_sha256":wasm_hash,
+            "failure_overrides":failures,"model_calls":0,"task_qualified":false,"scored_comparison":false}),
+        )?;
+    }
+    Ok(())
+}
+
+#[hibana_runtime::main]
+#[test]
 #[ignore = "requires the current 16M runtime, build receipt and wash guest"]
 async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
