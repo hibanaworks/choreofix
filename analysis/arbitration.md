@@ -369,6 +369,8 @@ native fixture uses the original module argument bytes and supplies its own
 completion replies. The 10H seven-guest workflow and its live-model evaluation
 remain open. [Source hashes, captures and simulator results](10h-build-slots.json)
 
+A builder must notify peers when it changes a shared input. The task gives each peer a channel for that notification. It does not require the peer to read the channel before another builder uses a free slot. We compared two implementations with the same seven wash guests. B and D built first. Before C submitted its first build, A and C read neither pair of notifications, the pair from B, the pair from D, or both pairs in either order. The retained implementation compiled C in all five cases. A candidate that coupled the notification to the return of the material Endpoint compiled C only in the two cases where both pairs had been read. We withdrew it. A separate wait for old notifications before validating D's replacement remains open. [Paired prefixes and object identities](10h-early-resubmission.json)
+
 ## Admission to a mechanism comparison
 
 For each paired task, record which first contenders are legal, which independent effects may overlap, when the agent receives a reply, and how the same agent proceeds after an early or malformed request. Use the same legal and prohibited examples, simulator, prompt information, action interface, budget and deadlines on both arms. Exercise an early call followed by a corrected call in the same session and observe whether either call produced an effect. A blocked call, a recoverable error and a terminated run are different outcomes.

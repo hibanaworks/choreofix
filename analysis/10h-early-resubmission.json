@@ -1446,5 +1446,82 @@
       "violations": 0
     },
     "interpretation": "In both read orders the second D candidate became readable only after A and C consumed the two earlier changes emitted by D. Reading B's two older changes did not unblock it. The neutral simulator reproduced every prefix result and permitted the subsequent validation, tests and link with the same object identities. The simulator has no model of shell reads. This identifies an extra read-order constraint in the measured 10H implementation. The prefixes do not certify the task or compare complete 10H languages."
+  },
+  "material_loan_return_read_order": {
+    "tested_source_base": "981574101f7cab8031df0b9624ed00aa95668376",
+    "candidate_patch_sha256": "bfe80e848c95aeb97ba758e8c8f3258ee0e21d2913d93223cbbac4c75db5bb98",
+    "candidate_runtime_sha256": "a4fccd439dbc848071cca84842b88bf0831e24d1a7e51cd10f0136e657f53c78",
+    "retained_runtime_sha256": "7335b738266b5646782e7d63ec058f231a7653d449e1267b9272f473292ed0b5",
+    "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "evidence_root": "output/verification/10h-material-inboxes-20261124",
+    "shared_probe_sha256": "90ae11aae4a488668c31b83903c5fea2e472bd8b44ecf9620ca73006e3c0f544",
+    "scope": "Paired prefixes with seven scripted wash guests, depth zero, seed zero, and no model calls. B and D compile and read their first objects. Before C submits its initial compile request, A and C read neither pair of material changes, the two from B, the two from D, or all four in B-D or D-B order. Every successful read is checked against its originating object. Runs stop after the C submission probe. No final score or EPF completion is claimed.",
+    "trials": {
+      "retained-material-orders": [
+        {
+          "prior_reads_from": "neither",
+          "c_compiled": true,
+          "result_sha256": "baefa35197ace6b3120eccd35d88b7465bffdf7e0fa45167feb374f4225890d6",
+          "journal_sha256": "14d2c7540ee620e62041470d363e69acbbaa38af0ed51c78130ecf4526b56a65"
+        },
+        {
+          "prior_reads_from": "B",
+          "c_compiled": true,
+          "result_sha256": "a4a29f477e34b1aec2e722acc2d4349411f6e10808ae2243b53e8e2d26bf296f",
+          "journal_sha256": "2b33cd5ab0aa2989c5020f9a4a2243c46b83d9114fd476affc5ba65135183ff9"
+        },
+        {
+          "prior_reads_from": "D",
+          "c_compiled": true,
+          "result_sha256": "18fa237839ba1e43d4b88727eede0f51a925fe5a642e5be1e48496e1e133736b",
+          "journal_sha256": "5f3c7c25ed66e87fa13fc24c43fa89f2bcc24704aad18129d25942e511816a4e"
+        },
+        {
+          "prior_reads_from": "BD",
+          "c_compiled": true,
+          "result_sha256": "f049a280470bcec1659bc04026bb5f6ee3f7d2b0b3b95fdc80e6fc7799d7f01e",
+          "journal_sha256": "047b7ce4bd6b896de8dd049bab9c647af42cddb97a16cd22446338550a9ce3da"
+        },
+        {
+          "prior_reads_from": "DB",
+          "c_compiled": true,
+          "result_sha256": "e8a1c51c7ec5bcc2c9506f37630b122608d3762f259f78b0199a6d4e8a6a7c2f",
+          "journal_sha256": "7392d0d172d36ac45034b4f8663ad8bb6e5a42af0cec90be03523ec6d44eb211"
+        }
+      ],
+      "material-return-orders": [
+        {
+          "prior_reads_from": "neither",
+          "c_compiled": false,
+          "result_sha256": "23110677027a1a779815abae362262821ed50e1d0c85b2cc7c0dbb178eb75dec",
+          "journal_sha256": "e8e7f31272226b75cee11391be54b1de066e0260837eb133b699b57ca04933d0"
+        },
+        {
+          "prior_reads_from": "B",
+          "c_compiled": false,
+          "result_sha256": "1fad9ef6911cbe0f09a70e7ecd6f33dea779812c31dada0fa14d9c08d092de3c",
+          "journal_sha256": "672382aa960076b1d946ca56e49958406a84f5d7aba7faedc3787d2b1be65195"
+        },
+        {
+          "prior_reads_from": "D",
+          "c_compiled": false,
+          "result_sha256": "f856bcf318d3a9d687e2891cc3ee3c90878bdc63690cace6c957ca4d6a67783a",
+          "journal_sha256": "d0a3ae979757d94e2f208c263ced7afca7a1879d4af40c31431e9b7b8874cb4a"
+        },
+        {
+          "prior_reads_from": "BD",
+          "c_compiled": true,
+          "result_sha256": "440269fa56c4aa9982b91629dc0b61b3a9a82638307cd264212fd6e727294299",
+          "journal_sha256": "f69e13c32dbc8caf359dc9206f3d234990615bcafe8e44e03fcb6dbcfe64ef79"
+        },
+        {
+          "prior_reads_from": "DB",
+          "c_compiled": true,
+          "result_sha256": "2622f14304bfc601b4f47f4dab6efdb0b47d84264f5ca12d3f8fda1d494e2144",
+          "journal_sha256": "ae5c87c30f84f3206b5ddc37e54f6605708fce5ca3296f103135a11f0c6cc6fb"
+        }
+      ]
+    },
+    "conclusion": "The retained implementation produced C’s object in all five prefixes. Returning the changed material with a typed loan and sending its change from the builder to the dependent peer denied C at file close in three prefixes. Only the two tested prefixes that read both pairs produced C’s object on the candidate. The candidate was withdrawn. The retained implementation still has the separate validator wait above."
   }
 }
