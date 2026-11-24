@@ -94,7 +94,11 @@ pub fn test_result(result: &Value, expected: usize) -> ShellResult<()> {
     }
     Ok(())
 }
-pub fn current(objects: &[Value; 3], tests: &[Value; 3], index: usize) -> ShellResult<bool> {
+pub fn current<const N: usize>(
+    objects: &[Value; N],
+    tests: &[Value; N],
+    index: usize,
+) -> ShellResult<bool> {
     let Some(inputs) = objects[index]["inputs"].as_object() else {
         return Ok(false);
     };
@@ -158,7 +162,7 @@ pub fn requested_module(bytes: &[u8]) -> Option<usize> {
     let name = std::str::from_utf8(bytes).ok()?.trim();
     MODULES.iter().position(|module| *module == name)
 }
-pub fn link_arguments(value: Value) -> ShellResult<Value> {
+pub fn link_arguments(value: Value, modules: &[&str]) -> ShellResult<Value> {
     let mut names: Vec<_> = value["modules"]
         .as_str()
         .unwrap_or("")
@@ -166,7 +170,7 @@ pub fn link_arguments(value: Value) -> ShellResult<Value> {
         .map(|name| name.trim().to_lowercase().replace(' ', "_"))
         .collect();
     names.sort_unstable();
-    if value.as_object().is_none_or(|fields| fields.len() != 1) || names != MODULES {
+    if value.as_object().is_none_or(|fields| fields.len() != 1) || names != modules {
         return Err(ShellError::message(
             "link requires every module exactly once",
         ));

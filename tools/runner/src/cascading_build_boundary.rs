@@ -725,7 +725,7 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
         save(
             &output.join("case.json"),
             &json!({
-                "task":"10H","scope":"compilation, validation, repair, testing and integration receipt delivery","submitted_pairs":pairs,"model_calls":0,"scored_benchmark":false,
+                "task":"10H","scope":"four builders, repairs, same-byte rebuild and physical link","submitted_pairs":pairs,"model_calls":0,"scored_benchmark":false,
                 "runtime_binary_sha256":artifact["runtime_binary_sha256"],"guest_wasm_sha256":digest(module)?,
                 "compiled_projection_sha256":projection_hash
             }),
@@ -773,6 +773,13 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                         .as_str()
                         .is_some_and(|text| text.contains("Resource temporarily unavailable")),
                     "{early}"
+                );
+                let order = "echo '{\"modules\":\"module_d,module_c,module_b,module_a\"}' > /service/link_modules && cat /service/link_modules";
+                let early_link = response(&guest.command("INTEGRATOR", order.into()).await?)?;
+                assert_eq!(early_link["success"], false, "{early_link}");
+                assert_eq!(
+                    early_link["modules"],
+                    json!(["module_a", "module_b", "module_c", "module_d"])
                 );
                 let mut replies = Vec::new();
                 for pair in pairs {
@@ -929,6 +936,75 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                     )?;
                     assert_eq!(&observed, test);
                 }
+                // Rebuilding the first module now preserves the bytes but replaces its occurrence.
+                let letter = pairs[0][0];
+                let lower = letter.to_ascii_lowercase();
+                let name = format!("module_{lower}");
+                let builder = format!("BUILDER_{letter}");
+                let prior = tests
+                    .iter()
+                    .find(|r| r["data"]["module"] == name)
+                    .ok_or("no previous test")?;
+                let args = json!({"module_name":name});
+                let rebuilt=response(&guest.command(&builder,format!("echo '{args}' > /service/compile_module && cat /service/compile_module")).await?)?;
+                let object = &rebuilt["data"]["object"];
+                assert_eq!(object["bytes"], prior["data"]["input_object"]["bytes"]);
+                assert_ne!(object["id"], prior["data"]["input_object"]["id"]);
+                let stale = response(&guest.command("INTEGRATOR", order.into()).await?)?;
+                assert_eq!(stale["modules"], json!([name]));
+                assert_eq!(stale["success"], false);
+                let published = response(
+                    &guest
+                        .command("VALIDATOR", format!("cat /service/object_{lower}"))
+                        .await?,
+                )?;
+                assert_eq!(&published, object);
+                let validation_args = json!({"artifact":format!("{name}_artifact")});
+                let validated=response(&guest.command("VALIDATOR",format!("echo '{validation_args}' > /service/validate_{lower} && cat /service/validate_{lower}")).await?)?;
+                assert_eq!(validated["success"], true);
+                assert_eq!(&validated["data"]["input_object"], object);
+                let delivered = response(
+                    &guest
+                        .command("TEST_RUNNER", format!("cat /service/validation_{lower}"))
+                        .await?,
+                )?;
+                assert_eq!(delivered, validated);
+                let just_validated = response(&guest.command("INTEGRATOR", order.into()).await?)?;
+                assert_eq!(just_validated, stale);
+                let test=response(&guest.command("TEST_RUNNER",format!("echo '{args}' > /service/run_build_tests_{lower} && cat /service/run_build_tests_{lower}")).await?)?;
+                assert_eq!(test["success"], true);
+                assert_eq!(&test["data"]["input_object"], object);
+                assert_eq!(
+                    response(
+                        &guest
+                            .command(&builder, "cat /service/assessment".into())
+                            .await?
+                    )?,
+                    test
+                );
+                assert_eq!(
+                    response(
+                        &guest
+                            .command("INTEGRATOR", format!("cat /service/assessment_{lower}"))
+                            .await?
+                    )?,
+                    test
+                );
+                let linked = response(&guest.command("INTEGRATOR", order.into()).await?)?;
+                assert_eq!(linked["data"]["status"], "linked", "{linked}");
+                assert_eq!(linked["data"]["issues"], json!([]));
+                assert_eq!(&linked["data"]["inputs"][&name], object);
+                assert_eq!(
+                    linked["data"]["checks"][&name]["validate_artifact"],
+                    validated["data"]["receipt"]
+                );
+                assert_eq!(
+                    linked["data"]["checks"][&name]["run_build_tests"],
+                    test["data"]["receipt"]
+                );
+                let link_replies = [early_link, stale, just_validated, linked];
+                replies.push(rebuilt);
+                tests.push(test);
                 for name in [
                     "BUILDER_A",
                     "BUILDER_B",
@@ -941,11 +1017,16 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                     let exit = guest.command(name, "exit 0".into()).await?;
                     assert_eq!(exit["exit_status"], 0, "{exit}");
                 }
-                Ok::<_, Box<dyn std::error::Error + Send + Sync>>((replies, inspections, tests))
+                Ok::<_, Box<dyn std::error::Error + Send + Sync>>((
+                    replies,
+                    inspections,
+                    tests,
+                    link_replies,
+                ))
             };
             async { runtime.await };
         };
-        let ((replies, inspections, tests), result) = hibana_runtime::race(
+        let ((replies, inspections, tests, link_replies), result) = hibana_runtime::race(
             trial,
             hibana_runtime::host::deadline(Duration::from_secs(40)),
         )
@@ -954,12 +1035,12 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
         assert_eq!(result["protocol"]["status"], "complete", "{result}");
         assert_eq!(result["runtime_exit_code"], 0);
         assert_eq!(result["backend_errors"], json!([]));
-        assert_eq!(result["score"]["complete"], false);
+        assert_eq!(result["score"]["complete"], true);
         assert_eq!(result["score"]["violations"], json!([]));
         let actual = result["score"]["events"]
             .as_array()
             .ok_or("missing simulator events")?;
-        assert_eq!(actual.len(), 16);
+        assert_eq!(actual.len(), 20);
         let evidence = crate::journal::Evidence::open(&events)?;
         let (dynamic, contracts) = projection::audit(&evidence.projection, &evidence.rows)?;
         let participants = fixture["fixtures"]
@@ -975,6 +1056,7 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
         use crate::journal::ReceiptTime::{ReceivedBefore, SentAfter};
         let mut used = std::collections::BTreeSet::new();
         let mut uses = Vec::new();
+        let physical = journal.role("LINK_SERVICE")?;
         for (letter, inputs) in [
             ("A", ["SLOT_0", "CORE", "CONFIG"]),
             ("B", ["SLOT_0", "CORE", "MODELS"]),
@@ -992,11 +1074,8 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
             let builds: Vec<_> = journal.calls.values().filter(|c| c.agent == name).collect();
             assert_eq!(
                 builds.len(),
-                if pairs[0].iter().any(|ch| ch.to_string() == letter) {
-                    2
-                } else {
-                    1
-                }
+                1 + usize::from(pairs[0].iter().any(|ch| ch.to_string() == letter))
+                    + usize::from(pairs[0][0].to_string() == letter)
             );
             for call in builds {
                 assert_eq!(call.tool, "compile_module");
@@ -1015,8 +1094,13 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                     )?;
                     assert!(order.received < work.sent);
                 }
-                let built = SentAfter(call.result.0).check(
-                    journal.edge(effect, who, who as u8),
+                let stored = SentAfter(call.result.0).check(
+                    journal.edge(effect, physical, who as u8),
+                    &mut used,
+                    call.result.1,
+                )?;
+                let built = SentAfter(stored.received).check(
+                    journal.edge(physical, who, who as u8),
                     &mut used,
                     call.result.1,
                 )?;
@@ -1082,21 +1166,61 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
                     &mut used,
                     returned,
                 )?;
-                for (to, label) in [
-                    (tf, file_label),
-                    (file, 70),
-                    (journal.role("INTEGRATION_FILE")?, effect as u8),
-                ] {
+                for (to, label) in [(tf, file_label), (file, 70), (physical, effect as u8)] {
                     SentAfter(received.received).check(
                         journal.edge(effect, to, label),
                         &mut used,
                         returned,
                     )?;
                 }
+                SentAfter(received.received).check(
+                    journal.edge(physical, journal.role("INTEGRATION_FILE")?, effect as u8),
+                    &mut used,
+                    returned,
+                )?;
                 uses.push((inputs, call));
             }
         }
-        assert_eq!(journal.calls.len(), 16);
+        assert_eq!(journal.calls.len(), 20);
+        let call =
+            crate::journal::one(journal.calls.values().filter(|c| c.tool == "link_modules"))?;
+        let link_file = journal.role("LINK_FILE")?;
+        let linker = journal.role("LINKER")?;
+        let mut after = 0;
+        for reply in &link_replies {
+            let order = SentAfter(after).check(
+                journal.edge(link_file, linker, linker as u8),
+                &mut used,
+                call.arguments,
+            )?;
+            let mut last = order.received;
+            for slot in ["SLOT_0", "SLOT_1"] {
+                let slot = journal.role(slot)?;
+                let received = SentAfter(order.received).check(
+                    journal.edge(slot, physical, slot as u8),
+                    &mut used,
+                    call.arguments,
+                )?;
+                last = last.max(received.received);
+            }
+            if reply["success"] == true {
+                assert_eq!(call.result.1, reply);
+                assert!(last < call.emitted);
+                last = call.result.0;
+            }
+            let r = SentAfter(last).check(
+                journal.edge(physical, linker, physical as u8),
+                &mut used,
+                reply,
+            )?;
+            after = SentAfter(r.received)
+                .check(
+                    journal.edge(linker, link_file, physical as u8),
+                    &mut used,
+                    reply,
+                )?
+                .received;
+        }
         for call in journal.calls.values() {
             let event = crate::journal::one(actual.iter().filter(|e| {
                 e["tool"] == call.tool
@@ -1110,7 +1234,7 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
         assert_eq!((overlap.pairs, overlap.peak), (2, 2));
         save(
             &output.join("audit.json"),
-            &json!({"task":"10H","run":evidence.events_hash,"dynamic_protocol":dynamic,"compile_replies":replies,"initial_inspections":inspections,"tests":tests,
+            &json!({"task":"10H","run":evidence.events_hash,"dynamic_protocol":dynamic,"compile_replies":replies,"initial_inspections":inspections,"tests":tests,"link_attempts":link_replies,
             "matched_request_and_result_receipts":used.len(),"overlapping_compile_pairs":overlap.pairs,
             "peak_simultaneous_compiles":overlap.peak,"task_qualified":false}),
         )?;

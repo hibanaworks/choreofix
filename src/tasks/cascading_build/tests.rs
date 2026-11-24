@@ -87,7 +87,13 @@ fn wrong_modules_extra_arguments_and_malformed_candidates_are_rejected() {
     assert!(imp::arguments(json!({"module_name":"module_b"}), 0).is_err());
     assert!(imp::arguments(json!({"module_name":"module_a","unchecked":true}), 0).is_err());
     assert!(imp::arguments(json!({"module_name":" Module A "}), 0).is_ok());
-    assert!(imp::link_arguments(json!({"modules":"module_a,module_a,module_b"})).is_err());
+    assert!(
+        imp::link_arguments(
+            json!({"modules":"module_a,module_a,module_b"}),
+            &imp::MODULES
+        )
+        .is_err()
+    );
     assert!(imp::candidate_parts(&json!({"objects":[],"tests":[]})).is_err());
 }
 

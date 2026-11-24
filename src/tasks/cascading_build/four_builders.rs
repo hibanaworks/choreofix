@@ -80,11 +80,16 @@ const INTEGRATION_FILE: u8 = 66;
 const INTEGRATION_VM: u8 = 67;
 const INTEGRATION_IO: u8 = 68;
 const INTEGRATION_DATA: u8 = 69;
-const INTEGRATION_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 4] = [
+const LINK_FILE: u8 = 71;
+const LINKER: u8 = 72;
+const LINK_SERVICE: u8 = 73;
+const LINK_DATA: u8 = 74;
+const INTEGRATION_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 5] = [
     super::global::object(b"service/assessment_a", 4),
     super::global::object(b"service/assessment_b", 5),
     super::global::object(b"service/assessment_c", 6),
     super::global::object(b"service/assessment_d", 7),
+    super::global::object(b"service/link_modules", 8),
 ];
 const INSPECT_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 8] = [
     super::global::object(b"service/object_a", 4),
@@ -214,6 +219,31 @@ type Loan<'r, const R: u8> = g::Msg<R, Endpoint<'r, R>>;
 type Grant<'r, const WHO: u8, const R: u8> = g::Msg<WHO, Endpoint<'r, R>>;
 type Order<'a, const WHO: u8> = g::Msg<WHO, Compile<'a, WHO>>;
 type Work<'a, const R: u8, const WHO: u8> = g::Msg<R, Compile<'a, WHO>>;
+struct Link<'a>(&'a [u8]);
+impl WireEncode for Link<'_> {
+    fn encode_into(&self, out: &mut [u8]) -> Result<usize, CodecError> {
+        self.0.encode_into(out)
+    }
+}
+impl WirePayload for Link<'_> {
+    const SCHEMA_ID: u32 = 0x4348_0300;
+    type Decoded<'a> = ReceivedPayload<'a, Self>;
+    fn validate_payload(input: Payload<'_>) -> Result<(), CodecError> {
+        let value = serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
+        super::imp::link_arguments(value, &MODULES)
+            .map(|_| ())
+            .map_err(|_| CodecError::Malformed)
+    }
+    fn decode_validated_payload<'a>(input: ReceivedPayload<'a, Self>) -> Self::Decoded<'a> {
+        input
+    }
+}
+impl SimulatorOperation<2> for Link<'_> {
+    const RPC: (&'static str, &'static str) = ("INTEGRATOR", "link_modules");
+}
+type LinkOrder<'a> = g::Msg<LINKER, Link<'a>>;
+type SlotOrder<'a, const SLOT: u8> = g::Msg<SLOT, Link<'a>>;
+type LinkReply<'a> = g::Msg<LINK_SERVICE, &'a [u8]>;
 type BuilderAssessment<'a> = g::Msg<70, &'a [u8]>;
 type Candidate<'a> = g::Msg<54, &'a [u8]>;
 type ResultBytes<'a, const WHO: u8> = g::Msg<WHO, &'a [u8]>;
@@ -237,7 +267,10 @@ fn finish<const FILE: u8, const WHO: u8, const EFFECT: u8>(
     returns: impl Projectable + Copy,
 ) -> impl Projectable + Copy {
     g::seq(
-        g::send::<EFFECT, WHO, ResultBytes<WHO>>(),
+        g::seq(
+            g::send::<EFFECT, LINK_SERVICE, ResultBytes<WHO>>(),
+            g::send::<LINK_SERVICE, WHO, ResultBytes<WHO>>(),
+        ),
         g::par(returns, g::send::<WHO, FILE, ResultBytes<WHO>>()),
     )
 }
@@ -262,7 +295,7 @@ fn validate<const WHO: u8, const EFFECT: u8, const VF: u8, const TF: u8, const F
                                         g::send::<EFFECT, TF, ResultBytes<TF>>(),
                                         g::par(
                                             g::send::<EFFECT, FILE, BuilderAssessment>(),
-                                            g::send::<EFFECT, INTEGRATION_FILE, ResultBytes<EFFECT>>(),
+                                            g::seq(g::send::<EFFECT, LINK_SERVICE, ResultBytes<EFFECT>>(),g::send::<LINK_SERVICE, INTEGRATION_FILE, ResultBytes<EFFECT>>()),
                                         ),
                                     ),
                                 ),
@@ -280,7 +313,7 @@ fn validate<const WHO: u8, const EFFECT: u8, const VF: u8, const TF: u8, const F
                                 g::send::<EFFECT, TF, ResultBytes<VF>>(),
                                 g::par(
                                     g::send::<EFFECT, FILE, BuilderAssessment>(),
-                                    g::send::<EFFECT, INTEGRATION_FILE, ResultBytes<EFFECT>>(),
+                                    g::seq(g::send::<EFFECT, LINK_SERVICE, ResultBytes<EFFECT>>(),g::send::<LINK_SERVICE, INTEGRATION_FILE, ResultBytes<EFFECT>>()),
                                 ),
                             ),
                         ),
@@ -376,6 +409,31 @@ fn source() -> impl Projectable {
             g::seq(sd, g::route(rd, g::seq(sb, g::par(rb, rd)))),
         ),
     );
+    let link = g::seq(
+        g::send::<LINK_FILE, LINKER, LinkOrder>(),
+        g::seq(
+            g::par(
+                g::send::<SLOT_0_STORE, LINKER, Grant<LINKER, SLOT_0>>(),
+                g::send::<SLOT_1_STORE, LINKER, Grant<LINKER, SLOT_1>>(),
+            ),
+            g::seq(
+                g::par(
+                    g::send::<SLOT_0, LINK_SERVICE, SlotOrder<SLOT_0>>(),
+                    g::send::<SLOT_1, LINK_SERVICE, SlotOrder<SLOT_1>>(),
+                ),
+                g::seq(
+                    g::send::<LINK_SERVICE, LINKER, LinkReply>(),
+                    g::par(
+                        g::send::<LINKER, LINK_FILE, LinkReply>(),
+                        g::par(
+                            g::send::<LINKER, SLOT_0_STORE, Loan<SLOT_0>>(),
+                            g::send::<LINKER, SLOT_1_STORE, Loan<SLOT_1>>(),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    );
     let mounts = g::par(
         g::par(
             g::par(
@@ -406,7 +464,13 @@ fn source() -> impl Projectable {
     );
     g::seq(
         g::par(
-            mounts,
+            g::par(
+                mounts,
+                g::par(
+                    mount::<LINK_FILE, RACK>(),
+                    g::par(mount::<LINKER, BUILDERS>(), mount::<LINK_SERVICE, RACK>()),
+                ),
+            ),
             g::par(
                 g::par(mount::<TEST_A, TESTER>(), mount::<TEST_B, TESTER>()),
                 g::par(mount::<TEST_C, TESTER>(), mount::<TEST_D, TESTER>()),
@@ -414,7 +478,7 @@ fn source() -> impl Projectable {
         ),
         g::par(
             g::par(
-                batches.roll(),
+                g::route(batches, link).roll(),
                 g::par(
                     g::par(
                         validate::<A, EFFECT_A, VERIFY_A, TEST_A, FILE_A>(),
@@ -428,7 +492,11 @@ fn source() -> impl Projectable {
             ),
             g::par(
                 g::par(
-                    access::<INTEGRATION_FILE, INTEGRATION_DATA, INTEGRATION_VM, INTEGRATION_IO>(),
+                    g::par(
+                        access::<INTEGRATION_FILE, INTEGRATION_DATA, INTEGRATION_VM, INTEGRATION_IO>(
+                        ),
+                        meta::<LINK_FILE, LINK_DATA>(),
+                    ),
                     g::par(
                         access::<TEST_A, TEST_DATA_A, TEST_VM, TEST_IO>(),
                         g::par(
@@ -471,6 +539,8 @@ async fn store<'r, const STORE: u8, const RESOURCE: u8, const LEFT: u8, const RI
         let label = shelf.offer().await?.label();
         if label == LEFT {
             shelf.send::<Grant<LEFT, RESOURCE>>(resource).await?;
+        } else if label == LINKER {
+            shelf.send::<Grant<LINKER, RESOURCE>>(resource).await?;
         } else if label == RIGHT {
             shelf.send::<Grant<RIGHT, RESOURCE>>(resource).await?;
         } else {
@@ -618,6 +688,143 @@ async fn compiler<
             Ok::<(), ShellError>(())
         }
         .await?;
+    }
+}
+
+#[hibana_runtime::scope]
+async fn integrate(mut linker: Endpoint<'_, LINKER>) -> ShellResult<()> {
+    loop {
+        let bytes = linker.recv::<LinkOrder>().await?.as_bytes().to_vec();
+        let order = Link(&bytes);
+        let (left, right) = async {
+            let [mut left, mut right] = linker.par()?;
+            async {
+                let mut slot = left.recv::<Grant<LINKER, SLOT_0>>().await?;
+                slot.send::<SlotOrder<SLOT_0>>(&order).await?;
+                Ok::<_, ShellError>(slot)
+            };
+            async {
+                let mut slot = right.recv::<Grant<LINKER, SLOT_1>>().await?;
+                slot.send::<SlotOrder<SLOT_1>>(&order).await?;
+                Ok::<_, ShellError>(slot)
+            };
+        }
+        .await?;
+        let result = linker.recv::<LinkReply>().await?.to_vec();
+        async {
+            let [mut file, mut left_return, mut right_return] = linker.par()?;
+            async {
+                file.send::<LinkReply>(&result.as_slice()).await?;
+            };
+            async {
+                left_return.send::<Loan<SLOT_0>>(left).await?;
+            };
+            async {
+                right_return.send::<Loan<SLOT_1>>(right).await?;
+            };
+            Ok::<(), ShellError>(())
+        }
+        .await?;
+    }
+}
+
+async fn link_service(
+    mut service: Endpoint<'_, LINK_SERVICE>,
+    effects: &impl PairedEffects,
+) -> ShellResult<()> {
+    use crate::shell::imp::service::ResourceReceipt;
+    let mut objects: [Value; 4] = core::array::from_fn(|_| Value::Null);
+    let mut assessments: [Value; 4] = core::array::from_fn(|_| Value::Null);
+    loop {
+        let incoming = service.offer().await?;
+        let label = incoming.label();
+        if matches!(label, SLOT_0 | SLOT_1) {
+            let (left, right) = if label == SLOT_0 {
+                let left = ResourceReceipt::retain(incoming.recv::<SlotOrder<SLOT_0>>().await?);
+                (left, service.recv::<SlotOrder<SLOT_1>>().await?)
+            } else {
+                let right = ResourceReceipt::retain(incoming.recv::<SlotOrder<SLOT_1>>().await?);
+                (right, service.recv::<SlotOrder<SLOT_0>>().await?)
+            };
+            if left.as_bytes() != right.as_bytes() {
+                return Err(ShellError::message(
+                    "link slots received different module requests",
+                ));
+            }
+            let mut missing = Vec::new();
+            for (index, name) in MODULES.iter().enumerate() {
+                if assessments[index]["tool_name"] != "run_build_tests"
+                    || !super::imp::current(&objects, &assessments, index)?
+                {
+                    missing.push(*name);
+                }
+            }
+            let result = if missing.is_empty() {
+                let result = effects.apply_pair(left, right).await?;
+                for (index, name) in MODULES.iter().enumerate() {
+                    if result["success"] != true
+                        || result["data"]["status"] != "linked"
+                        || result["data"]["inputs"][*name] != objects[index]
+                        || result["data"]["checks"][*name]["run_build_tests"]
+                            != assessments[index]["data"]["receipt"]
+                    {
+                        return Err(ShellError::message(
+                            "physical link differs from the tested objects",
+                        ));
+                    }
+                }
+                result
+            } else {
+                serde_json::json!({"success":false,"error":"current validated and tested objects required","modules":missing})
+            };
+            let reply = super::imp::encode(&result)?;
+            service.send::<LinkReply>(&reply.as_slice()).await?;
+            continue;
+        }
+        let bytes = match label {
+            A => incoming.recv::<ResultBytes<A>>().await?.to_vec(),
+            B => incoming.recv::<ResultBytes<B>>().await?.to_vec(),
+            C => incoming.recv::<ResultBytes<C>>().await?.to_vec(),
+            D => incoming.recv::<ResultBytes<D>>().await?.to_vec(),
+            EFFECT_A => incoming.recv::<ResultBytes<EFFECT_A>>().await?.to_vec(),
+            EFFECT_B => incoming.recv::<ResultBytes<EFFECT_B>>().await?.to_vec(),
+            EFFECT_C => incoming.recv::<ResultBytes<EFFECT_C>>().await?.to_vec(),
+            EFFECT_D => incoming.recv::<ResultBytes<EFFECT_D>>().await?.to_vec(),
+            _ => return Err(ShellError::message("unexpected link-service operation")),
+        };
+        let data = super::imp::decode(&bytes)?;
+        match label {
+            A..=D => objects[usize::from(label - A)] = data["data"]["object"].clone(),
+            EFFECT_A..=EFFECT_D => assessments[usize::from(label - EFFECT_A)] = data,
+            _ => unreachable!(),
+        }
+        match label {
+            A => service.send::<ResultBytes<A>>(&bytes.as_slice()).await?,
+            B => service.send::<ResultBytes<B>>(&bytes.as_slice()).await?,
+            C => service.send::<ResultBytes<C>>(&bytes.as_slice()).await?,
+            D => service.send::<ResultBytes<D>>(&bytes.as_slice()).await?,
+            EFFECT_A => {
+                service
+                    .send::<ResultBytes<EFFECT_A>>(&bytes.as_slice())
+                    .await?
+            }
+            EFFECT_B => {
+                service
+                    .send::<ResultBytes<EFFECT_B>>(&bytes.as_slice())
+                    .await?
+            }
+            EFFECT_C => {
+                service
+                    .send::<ResultBytes<EFFECT_C>>(&bytes.as_slice())
+                    .await?
+            }
+            EFFECT_D => {
+                service
+                    .send::<ResultBytes<EFFECT_D>>(&bytes.as_slice())
+                    .await?
+            }
+            _ => unreachable!(),
+        }
     }
 }
 
@@ -819,6 +1026,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
     };
     use hibana::runtime::{SessionKitStorage, ids::SessionId};
     let src = source();
+    let p_link_file = project::<LINK_FILE>(&src);
+    let p_linker = project::<LINKER>(&src);
+    let p_link_service = project::<LINK_SERVICE>(&src);
+    let p_link_data = project::<LINK_DATA>(&src);
     let p_integration_file = project::<INTEGRATION_FILE>(&src);
     let p_integration_vm = project::<INTEGRATION_VM>(&src);
     let p_integration_io = project::<INTEGRATION_IO>(&src);
@@ -885,6 +1096,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let p_test_data_c = project::<TEST_DATA_C>(&src);
     let p_test_data_d = project::<TEST_DATA_D>(&src);
     let roles = [
+        ("LINK_FILE", LINK_FILE),
+        ("LINKER", LINKER),
+        ("LINK_SERVICE", LINK_SERVICE),
+        ("LINK_DATA", LINK_DATA),
         ("INTEGRATION_FILE", INTEGRATION_FILE),
         ("INTEGRATION_VM", INTEGRATION_VM),
         ("INTEGRATION_IO", INTEGRATION_IO),
@@ -954,6 +1169,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
     .into_iter()
     .collect::<std::collections::BTreeMap<_, _>>();
     let programs = [
+        rows(&p_link_file),
+        rows(&p_linker),
+        rows(&p_link_service),
+        rows(&p_link_data),
         rows(&p_integration_file),
         rows(&p_integration_vm),
         rows(&p_integration_io),
@@ -1039,6 +1258,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 "INTEGRATOR",
             ],
             [
+                LINK_FILE,
+                LINKER,
+                LINK_SERVICE,
                 INTEGRATION_FILE,
                 TEST_A,
                 TEST_B,
@@ -1145,6 +1367,16 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let c = builders.recv::<Loan<C>>().await?;
             mount.send::<Loan<D>>(rv.enter(id, &p_d)?).await?;
             let d = builders.recv::<Loan<D>>().await?;
+            mount
+                .send::<Loan<LINK_FILE>>(rv.enter(id, &p_link_file)?)
+                .await?;
+            let link_file = rack.recv::<Loan<LINK_FILE>>().await?;
+            mount
+                .send::<Loan<LINK_SERVICE>>(rv.enter(id, &p_link_service)?)
+                .await?;
+            let physical_link = rack.recv::<Loan<LINK_SERVICE>>().await?;
+            mount.send::<Loan<LINKER>>(rv.enter(id, &p_linker)?).await?;
+            let linker = builders.recv::<Loan<LINKER>>().await?;
             let inspection = rv.enter(id, &p_inspector)?;
             let verify_a = rv.enter(id, &p_verify_a)?;
             let verify_b = rv.enter(id, &p_verify_b)?;
@@ -1166,24 +1398,33 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         let mut memory = vec![0; crate::shell::GUEST_MEMORY_BYTES];
                         let [mut a, mut b, mut c, mut d] =
                             core::array::from_fn(|_| vec![0; crate::shell::GUEST_MEMORY_BYTES]);
-                        let files = ChoreoFsFiles::new(rv.enter(id, &p_integration_vm)?).file(
-                            ChoreoFsFile::new(
-                                INTEGRATION_FILES[0],
-                                rv.enter(id, &p_integration_file)?,
-                            )
-                            .read_as::<ResultBytes<EFFECT_A>>(&mut a)
-                            .file(INTEGRATION_FILES[1])?
-                            .read_as::<ResultBytes<EFFECT_B>>(&mut b)
-                            .file(INTEGRATION_FILES[2])?
-                            .read_as::<ResultBytes<EFFECT_C>>(&mut c)
-                            .file(INTEGRATION_FILES[3])?
-                            .read_as::<ResultBytes<EFFECT_D>>(&mut d),
-                        )?;
+                        let [mut order, mut reply] =
+                            core::array::from_fn(|_| vec![0; crate::shell::GUEST_MEMORY_BYTES]);
+                        let files = ChoreoFsFiles::new(rv.enter(id, &p_integration_vm)?)
+                            .file(
+                                ChoreoFsFile::new(
+                                    INTEGRATION_FILES[0],
+                                    rv.enter(id, &p_integration_file)?,
+                                )
+                                .read_as::<ResultBytes<EFFECT_A>>(&mut a)
+                                .file(INTEGRATION_FILES[1])?
+                                .read_as::<ResultBytes<EFFECT_B>>(&mut b)
+                                .file(INTEGRATION_FILES[2])?
+                                .read_as::<ResultBytes<EFFECT_C>>(&mut c)
+                                .file(INTEGRATION_FILES[3])?
+                                .read_as::<ResultBytes<EFFECT_D>>(&mut d),
+                            )?
+                            .file(
+                                ChoreoFsFile::new(INTEGRATION_FILES[4], link_file)
+                                    .write_as::<LinkOrder>(&mut order)
+                                    .read_as::<LinkReply>(&mut reply),
+                            )?;
                         let mut storage = HibanaWasiGuestStorage::uninit();
                         let guest = storage.init(&module, GuestMemory::new(&mut memory), files)?;
                         let (exit, files) = guest.run().await?;
-                        let (mut vm, (file, ())) = files.into_parts();
+                        let (mut vm, (link, (file, ()))) = files.into_parts();
                         let status = exit.status() as i32;
+                        link.into_endpoint().send::<FileExit>(&status).await?;
                         file.into_endpoint().send::<FileExit>(&status).await?;
                         vm.send::<Exit>(&status).await?;
                     };
@@ -1196,7 +1437,16 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     };
                     async {
                         let mut ep = rv.enter(id, &p_integration_data)?;
-                        file_metadata::serve(&mut ep.borrow(&mut ()), INTEGRATION_FILES).await?;
+                        file_metadata::serve(
+                            &mut ep.borrow(&mut ()),
+                            [
+                                INTEGRATION_FILES[0],
+                                INTEGRATION_FILES[1],
+                                INTEGRATION_FILES[2],
+                                INTEGRATION_FILES[3],
+                            ],
+                        )
+                        .await?;
                     };
                     async {
                         wash::<A, FILE_A, A_VM>(&module, rv.enter(id, &p_a_vm)?, file_a).await?;
@@ -1447,6 +1697,17 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     Ok::<(), ShellError>(())
                 },
                 async {
+                    async {
+                        let mut data = rv.enter(id, &p_link_data)?;
+                        file_metadata::serve(&mut data.borrow(&mut ()), [INTEGRATION_FILES[4]])
+                            .await?;
+                    };
+                    async {
+                        integrate(linker).await?;
+                    };
+                    async {
+                        link_service(physical_link, &effects).await?;
+                    };
                     async {
                         tester(test_owner, &effects).await?;
                     };

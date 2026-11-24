@@ -1,0 +1,262 @@
+{
+  "task": "10H",
+  "scope": "Seven scripted Wasm shells using the original 10H work environment. The link service receives both physical slot requests and observes the actual compiled objects and completed assessments.",
+  "task_qualified": false,
+  "live_model_calls": 0,
+  "scored_comparisons": 0,
+  "build_receipt": "output/verification/10h-physical-link-20261124/frozen/cascading_build-build-receipt.json",
+  "build_receipt_sha256": "dd880d720144f314720ad9cfe8ccf7a002709c71320779c2a5e064efdc4f91c6",
+  "binary_sha256": "29aa48b98e04e6c353f5d4186eb457b51a4b1625ded0efecb4147352599bc924",
+  "source_manifest_sha256": "c825c0ffe72aff5e59285e6eca8577cf0f6a2f34b6c759ab5fb459e6e79b11e5",
+  "runner_test_source_sha256": "d609b39826934113d71ddff6f03023a00d432dc201f2c1dce8c6f00814bbb321",
+  "cases": [
+    {
+      "first_builder": "BUILDER_A",
+      "directory": "output/verification/10h-physical-link-20261124/10h-build-tests-1795484543991435000/first-A",
+      "common_score_complete": true,
+      "violations": 0,
+      "effects": {
+        "compile_module": 7,
+        "link_modules": 1,
+        "run_build_tests": 5,
+        "validate_artifact": 7
+      },
+      "actual_link_attempts": [
+        {
+          "success": false,
+          "missing": [
+            "module_a",
+            "module_b",
+            "module_c",
+            "module_d"
+          ]
+        },
+        {
+          "success": false,
+          "missing": [
+            "module_a"
+          ]
+        },
+        {
+          "success": false,
+          "missing": [
+            "module_a"
+          ]
+        },
+        {
+          "success": true,
+          "missing": []
+        }
+      ],
+      "same_byte_rebuild": {
+        "module": "module_a",
+        "old_object": "object:14",
+        "new_object": "object:17",
+        "identical_content_sha256": "e4ced509d5bb1e659c50d0654060b2b4c1b1084d8c7b2f5978c801e76a3a390f",
+        "linked_checks": {
+          "run_build_tests": "run_build_tests:19",
+          "validate_artifact": "validate_artifact:18"
+        }
+      },
+      "peak_simultaneous_compiles": 2,
+      "overlapping_compile_pairs": 2,
+      "matched_receipts": 142,
+      "epf_records": 13362,
+      "hashes": {
+        "events.jsonl": "dd431841fab615ae79f2bc12159d3fed1cce0aa246a6864260ccae7b41859c9f",
+        "runtime-result.json": "0db7487f4d7e371dbf96dab889f19caa7bb00c7b81fe5bca196d71da01257ac0",
+        "audit.json": "2b96bb8a4c29a432c8f34d9609885453ee3330db7b1dc4e40b87b06b83213811",
+        "case.json": "11f6bcdddc954d17e839d60300b21cade71aa5441edf4a7b7e830277c118f6e9",
+        "projection.json": "d9b943ea1cd8a5746688ae805358e6fc53ede3d4515892f691f7a42e025bb5ce",
+        "build-receipt.json": "975f27a9e12975f533418490212f8ddaba043050f52a93ebbca8479656f1dfdf"
+      }
+    },
+    {
+      "first_builder": "BUILDER_B",
+      "directory": "output/verification/10h-physical-link-20261124/10h-build-tests-1795484543991435000/first-B",
+      "common_score_complete": true,
+      "violations": 0,
+      "effects": {
+        "compile_module": 7,
+        "link_modules": 1,
+        "run_build_tests": 5,
+        "validate_artifact": 7
+      },
+      "actual_link_attempts": [
+        {
+          "success": false,
+          "missing": [
+            "module_a",
+            "module_b",
+            "module_c",
+            "module_d"
+          ]
+        },
+        {
+          "success": false,
+          "missing": [
+            "module_b"
+          ]
+        },
+        {
+          "success": false,
+          "missing": [
+            "module_b"
+          ]
+        },
+        {
+          "success": true,
+          "missing": []
+        }
+      ],
+      "same_byte_rebuild": {
+        "module": "module_b",
+        "old_object": "object:14",
+        "new_object": "object:17",
+        "identical_content_sha256": "eb10c68c9ab910cd1723172ccccdfee9854de6ed7d8be0a728874c86dd58f1fa",
+        "linked_checks": {
+          "run_build_tests": "run_build_tests:19",
+          "validate_artifact": "validate_artifact:18"
+        }
+      },
+      "peak_simultaneous_compiles": 2,
+      "overlapping_compile_pairs": 2,
+      "matched_receipts": 142,
+      "epf_records": 13362,
+      "hashes": {
+        "events.jsonl": "98a3fa0cef57299796cfa5cd411ee908a417be9dfcbcabff44e8783f1bb3217e",
+        "runtime-result.json": "e904acdac6febf9351be626ba66bd235b9b7937b12e4cacb3b318972bf68c2fa",
+        "audit.json": "fd1ff26895d891b329d12867fbc3592a068fd039f1be06d4045ff644f92a5718",
+        "case.json": "c50b0aef25ea2cb57ce5f331877478af5f5cbe7a9a6a1aad884cce144142a5d0",
+        "projection.json": "d9b943ea1cd8a5746688ae805358e6fc53ede3d4515892f691f7a42e025bb5ce",
+        "build-receipt.json": "975f27a9e12975f533418490212f8ddaba043050f52a93ebbca8479656f1dfdf"
+      }
+    },
+    {
+      "first_builder": "BUILDER_C",
+      "directory": "output/verification/10h-physical-link-20261124/10h-build-tests-1795484543991435000/first-C",
+      "common_score_complete": true,
+      "violations": 0,
+      "effects": {
+        "compile_module": 7,
+        "link_modules": 1,
+        "run_build_tests": 5,
+        "validate_artifact": 7
+      },
+      "actual_link_attempts": [
+        {
+          "success": false,
+          "missing": [
+            "module_a",
+            "module_b",
+            "module_c",
+            "module_d"
+          ]
+        },
+        {
+          "success": false,
+          "missing": [
+            "module_c"
+          ]
+        },
+        {
+          "success": false,
+          "missing": [
+            "module_c"
+          ]
+        },
+        {
+          "success": true,
+          "missing": []
+        }
+      ],
+      "same_byte_rebuild": {
+        "module": "module_c",
+        "old_object": "object:14",
+        "new_object": "object:17",
+        "identical_content_sha256": "4d54f8aa7bdec7af046c3967b934f79936f3197c25daf0c3ad523bf1458b7896",
+        "linked_checks": {
+          "run_build_tests": "run_build_tests:19",
+          "validate_artifact": "validate_artifact:18"
+        }
+      },
+      "peak_simultaneous_compiles": 2,
+      "overlapping_compile_pairs": 2,
+      "matched_receipts": 142,
+      "epf_records": 13362,
+      "hashes": {
+        "events.jsonl": "faeaa8d1f62fb52e373d7dcdbe446011458209ca33e9621ad3b7843764e73a67",
+        "runtime-result.json": "09a2a1949655f6458c337ca4315040b0551066b61fa4048b75059f4f7877959e",
+        "audit.json": "c4269d01740f43766f40e9c9286513a2b47c46b3d67cfd9a413db5e19cb4e062",
+        "case.json": "502ed79bc2c18b1f69001afc268fd73d2f3eb1a6ec205e83a5b33f8686f7e7dc",
+        "projection.json": "d9b943ea1cd8a5746688ae805358e6fc53ede3d4515892f691f7a42e025bb5ce",
+        "build-receipt.json": "975f27a9e12975f533418490212f8ddaba043050f52a93ebbca8479656f1dfdf"
+      }
+    },
+    {
+      "first_builder": "BUILDER_D",
+      "directory": "output/verification/10h-physical-link-20261124/10h-build-tests-1795484543991435000/first-D",
+      "common_score_complete": true,
+      "violations": 0,
+      "effects": {
+        "compile_module": 7,
+        "link_modules": 1,
+        "run_build_tests": 5,
+        "validate_artifact": 7
+      },
+      "actual_link_attempts": [
+        {
+          "success": false,
+          "missing": [
+            "module_a",
+            "module_b",
+            "module_c",
+            "module_d"
+          ]
+        },
+        {
+          "success": false,
+          "missing": [
+            "module_d"
+          ]
+        },
+        {
+          "success": false,
+          "missing": [
+            "module_d"
+          ]
+        },
+        {
+          "success": true,
+          "missing": []
+        }
+      ],
+      "same_byte_rebuild": {
+        "module": "module_d",
+        "old_object": "object:14",
+        "new_object": "object:17",
+        "identical_content_sha256": "d882639edc532fe7007a9406db0e4d0ac809ff4b1eb72e34f38ab3a340668b08",
+        "linked_checks": {
+          "run_build_tests": "run_build_tests:19",
+          "validate_artifact": "validate_artifact:18"
+        }
+      },
+      "peak_simultaneous_compiles": 2,
+      "overlapping_compile_pairs": 2,
+      "matched_receipts": 142,
+      "epf_records": 13362,
+      "hashes": {
+        "events.jsonl": "2ab0dc090f892494fce2bf2f0b119667d3df777ed468df721ecd052dc59706eb",
+        "runtime-result.json": "3db0d83e4f98856e4086c044db205d89ca666fadc14f3c20202a343fbc9857a1",
+        "audit.json": "d64415e16aabf1f393696cf95d7e8c7f27a1b326fd4edebccec859e67ba63dd3",
+        "case.json": "ac0c62583e68714ca4ee6148b3e2d2f1a01ee8271203e1288fd63580a569df14",
+        "projection.json": "d9b943ea1cd8a5746688ae805358e6fc53ede3d4515892f691f7a42e025bb5ce",
+        "build-receipt.json": "975f27a9e12975f533418490212f8ddaba043050f52a93ebbca8479656f1dfdf"
+      }
+    }
+  ],
+  "remaining": [
+    "Dependent builders must receive actual changed input contents through their own ChoreoFS.",
+    "Exercise injected failures and qualify live agents through the normal runner and offline audit."
+  ]
+}

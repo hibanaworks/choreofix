@@ -32,7 +32,7 @@ impl<const ROLE: u8> WirePayload for Arguments<ROLE> {
     fn validate_payload(input: Payload<'_>) -> Result<(), CodecError> {
         let value = serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
         if ROLE == INTEGRATOR {
-            imp::link_arguments(value)
+            imp::link_arguments(value, &imp::MODULES)
         } else if ROLE <= 2 {
             imp::arguments(value, ROLE as usize)
         } else {
