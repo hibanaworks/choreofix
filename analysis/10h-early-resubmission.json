@@ -1609,6 +1609,45 @@
       "common_score_complete": false,
       "interpretation": "The validator and test runner processed D's replacement with the peer changes unread. A send then returned OutOfOrder. The trace contains one callback for each of D’s material resolvers across its two builds. These data do not locate the rejected send or establish a core defect. This candidate was withdrawn."
     },
+    "rejected_assessment_send": {
+      "evidence_root": "output/verification/10h-peer-object-20261125",
+      "base": "fa1e979f6d19bd6a26ff2d1b2829f3a2957dff45",
+      "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+      "projection_control": {
+        "patch_sha256": "9ab84e8ee1fe9e0d4683a161dfde8dc77ab05f5536b6a8254d73ddae27ec9076",
+        "log_sha256": "67013dac235fb79a17f82b9f422b423a01b6f951b07fb9bd5f6e0b159d172912",
+        "result": "Moving the two peer material files from each builder's submission Endpoint to its object Endpoint failed projection for OBJECT_B (role 85, scope 87). No Wasm trial ran on this candidate."
+      },
+      "instrumented_runtime_sha256": "ac2bab23361b8f038076e5ad93c257b3ae892e9fa08fdfa80de9ff83e996c5ed",
+      "build_receipt_sha256": "b11ca9b3147f1fbf44680c7c2310d7cfbe537486338970a9c551001602f2e7a0",
+      "patch_sha256": "4878cc8fa81de388fe9a75572bf2fdc482512549ebb4068a1a4976f65fa97128",
+      "events_sha256": "eea21519b60183e154dbf8ca27ab45b40569ef6bfa4613e29e37ebb3ce011e41",
+      "projection_sha256": "cb5569c657421a7342dc30c1fb3730d0e866ff6a2ce91d67cf2105cea56165d6",
+      "case": "four_builders_validate_replacements_before_neighbors_read_the_changes",
+      "wash_guests": 7,
+      "model_calls": 0,
+      "observations": [
+        {
+          "line": 9028,
+          "event": "run_build_tests returned success for BUILDER_D's replacement object:12."
+        },
+        {
+          "line": 9033,
+          "event": "TESTER sent the result to EFFECT_D.",
+          "frame": 1403
+        },
+        {
+          "line": 9039,
+          "event": "EFFECT_D sent the result to TEST_D.",
+          "frame": 1404
+        },
+        {
+          "line": 9086,
+          "event": "compiler's send of BuilderAssessment on the builder fragment returned OutOfOrder. No frame for the second builder assessment was sent."
+        }
+      ],
+      "scope": "A diagnostic replay of the previously withdrawn independently repeated review. The two runs had the same 14 effects by agent, operation, and success, and 1,405 sent frames apiece. Frame contents and interleaving were not required to be identical. The common score was incomplete. No core defect is established; the production source and the certification count remain unchanged."
+    },
     "retained_source_controls": {
       "binary_sha256": "7335b738266b5646782e7d63ec058f231a7653d449e1267b9272f473292ed0b5",
       "passed": 2,
