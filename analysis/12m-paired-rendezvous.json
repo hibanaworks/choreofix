@@ -3,7 +3,7 @@
   "qualified": false,
   "scored_comparisons": 0,
   "model_calls": 0,
-  "conditions": "Three scripted wash guests per case, common environment v37, two-second delays on the two cooking tools. Each paired submission is sent once both independent single-device cooks have started. The experiment orders the stimulus only. The paired effect must wait for both appliances. These are partial meals.",
+  "conditions": "Three scripted wash guests per case, common environment v37, two-second delays on the two cooking tools. The runner sends the paired command to wash once both independent single-device cooks have started. The experiment orders the stimulus only. The paired effect must wait for both appliances. These are partial meals.",
   "upstream_comparison": "No fixed 12M TraceFix protocol is available for a direct order comparison.",
   "runs": {
     "paired-wash": {
@@ -52,7 +52,16 @@
           ],
           "single_effects_overlap_s": 2.002223584,
           "paired_command_sent_to_wash_s": 1.5835465,
-          "paired_effect_start_after_last_single_end_s": 0.117575667
+          "paired_effect_start_after_last_single_end_s": 0.117575667,
+          "paired_file_receive": {
+            "frame_id": 146,
+            "source_event": 20,
+            "producer": 0,
+            "ordinal": 756,
+            "journal_row": 928,
+            "elapsed_s": 3.5956377919999998,
+            "seconds_after_last_single_end": 0.116598542
+          }
         },
         {
           "case": "paired-main-after-singles",
@@ -93,7 +102,16 @@
           ],
           "single_effects_overlap_s": 2.002355291,
           "paired_command_sent_to_wash_s": 1.66094125,
-          "paired_effect_start_after_last_single_end_s": 0.125036875
+          "paired_effect_start_after_last_single_end_s": 0.125036875,
+          "paired_file_receive": {
+            "frame_id": 146,
+            "source_event": 31,
+            "producer": 0,
+            "ordinal": 761,
+            "journal_row": 935,
+            "elapsed_s": 3.681830041,
+            "seconds_after_last_single_end": 0.12412975
+          }
         }
       ]
     },
@@ -143,7 +161,16 @@
           ],
           "single_effects_overlap_s": 2.002149292,
           "paired_command_sent_to_wash_s": 1.6324239999999999,
-          "paired_effect_start_after_last_single_end_s": 0.085364042
+          "paired_effect_start_after_last_single_end_s": 0.085364042,
+          "paired_file_receive": {
+            "frame_id": 146,
+            "source_event": 20,
+            "producer": 0,
+            "ordinal": 764,
+            "journal_row": 939,
+            "elapsed_s": 3.608037042,
+            "seconds_after_last_single_end": 0.085040709
+          }
         },
         {
           "case": "paired-main-after-singles",
@@ -184,7 +211,16 @@
           ],
           "single_effects_overlap_s": 2.002349792,
           "paired_command_sent_to_wash_s": 1.639960625,
-          "paired_effect_start_after_last_single_end_s": 0.125523417
+          "paired_effect_start_after_last_single_end_s": 0.125523417,
+          "paired_file_receive": {
+            "frame_id": 146,
+            "source_event": 31,
+            "producer": 0,
+            "ordinal": 761,
+            "journal_row": 935,
+            "elapsed_s": 3.652913625,
+            "seconds_after_last_single_end": 0.124646042
+          }
         }
       ]
     }
@@ -221,5 +257,10 @@
       ]
     }
   },
-  "initial_unseeded_attempt": "output/verification/12m-paired-rendezvous-20261124/paired-wash.log"
+  "initial_unseeded_attempt": "output/verification/12m-paired-rendezvous-20261124/paired-wash.log",
+  "paired_file_receive_provenance": {
+    "command": "qualifier --audit-protocol CASE/events.jsonl",
+    "qualifier_sha256": "121b860ebe274c9cd33a391d998fb1db73ba71412350d7009cdebd45ca0ac4e3",
+    "scope": "Offline replay of the four listed journals. Each timestamp is the runner observation time at the receive_commit journal_row for the accepted BASE_FILE_A or BASE_FILE_B request to COOKING. Delta uses the later of the two independent effect ends on the same runner clock."
+  }
 }
