@@ -5,6 +5,67 @@
   "scripted_cases_model_calls": 0,
   "scored_comparisons": 0,
   "task_qualified": false,
+  "independent_file_reply_trial": {
+    "change": "Independent file acknowledgement and cook notification after a single-appliance effect, with two borrows of the data endpoint.",
+    "application_base": "8038d22004b62496436f30c07e03069f5fb8c936",
+    "source_patch": "output/verification/12m-independent-file-reply-20261125/tried.patch",
+    "source_patch_sha256": "a8e6466e35f96481f85050c55fdf5b3b22133306399f4f9bcb1d9cfe66279087",
+    "case": "output/verification/12m-independent-file-reply-20261125/wash/12m-bases-1795552309688822000/crossover-oven-first/case.json",
+    "events_sha256": "188fd4f888937ebda60f82e05701af3e58df01e72173ca865a3028a7715eebdd",
+    "build_receipt_sha256": "e989802df9ed0044bd6c08bf8686a15cdcbfdfae1fdcd421e06e452d9015ba9d",
+    "observed_result": {
+      "error": "EndpointError { operation: \"par\", kind: PhaseInvariant }",
+      "status": "failed",
+      "type": "run_result"
+    },
+    "completed_simulator_replies": 1,
+    "second_start_order_run": false,
+    "model_calls": 0,
+    "adopted": false,
+    "restored_controls": {
+      "binary_sha256": "04e9747abfce173f814953453fcdf431c6a7d212e179765b6ac356db00f87ae3",
+      "model_calls": 0,
+      "number_of_guests": 3,
+      "cases": [
+        {
+          "case": "oven-to-pair",
+          "checked": "output/verification/12m-independent-file-reply-20261125/restored-wash/12m-bases-1795552604733355000/oven-to-pair/checked.json",
+          "sha256": "6687dae5ef04c9715d9e6fcb932f9af43426856c3c93b9b77fa51d558c4edc09",
+          "events_sha256": "bc6e8e6a0a4891aaf4ac82d946a9c0361b7faedbaf3d79e5ef7501584b47348c",
+          "matched_effects": 3,
+          "epf_observations": 1625,
+          "last_adjacent_effect_overlap_seconds": null
+        },
+        {
+          "case": "stove-to-pair",
+          "checked": "output/verification/12m-independent-file-reply-20261125/restored-wash/12m-bases-1795552604733355000/stove-to-pair/checked.json",
+          "sha256": "acfcfa520f92a873a5b7a3b8b167f1cd6de2c11eaa357b73ba283ebff3a97fcd",
+          "events_sha256": "cd5644f55433685ce3f88b22f0dfab204b9eb4741021c3f09a94ccf160dd2ed7",
+          "matched_effects": 3,
+          "epf_observations": 1624,
+          "last_adjacent_effect_overlap_seconds": null
+        },
+        {
+          "case": "crossover-oven-first",
+          "checked": "output/verification/12m-independent-file-reply-20261125/restored-wash/12m-bases-1795552679956409000/crossover-oven-first/checked.json",
+          "sha256": "4cf96d913f1fb544dbca7263572effa010be7e4b6d92ccb3242ea89b8f3379c2",
+          "events_sha256": "9d9f0b24b371db09ef29861581a4bd5a6303e7ad4379256a7a2dd2d7818a1bab",
+          "matched_effects": 4,
+          "epf_observations": 1586,
+          "last_adjacent_effect_overlap_seconds": -0.05815099999999962
+        },
+        {
+          "case": "crossover-stove-first",
+          "checked": "output/verification/12m-independent-file-reply-20261125/restored-wash/12m-bases-1795552679956409000/crossover-stove-first/checked.json",
+          "sha256": "214cad2dc5cdbf315224fa38c58ef8b533681aa9f2a78d8236d5efaecfff05d0",
+          "events_sha256": "50a89ea81aeeeb2405432271f69c19aba298f2b882624a68782c4f294909bf86",
+          "matched_effects": 4,
+          "epf_observations": 1586,
+          "last_adjacent_effect_overlap_seconds": -0.05409670899999952
+        }
+      ]
+    }
+  },
   "native_single_and_paired_orders": {
     "implementation": "Native reduced 12M global with one oven-only recipe, one stove-only recipe, one paired recipe, and unit payloads. All 24 scenarios used identical compiled protocol records. Three guests, material data, effects and scoring are outside this fixture.",
     "app_git_base": "849d79f47b13dac22211bc832399058cb80f9b7f",
