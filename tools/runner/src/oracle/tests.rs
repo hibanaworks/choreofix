@@ -1023,29 +1023,45 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let wash = root.join("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
     fs::create_dir(&output)?;
     archive_build_receipt(&binary, &receipt, &output)?;
-    let dose = r#"echo '{"check_type":"exposure_dose"}' > /service/check_monitoring; cat /service/check_monitoring"#;
-    let opc = r#"echo '{"process":"read_etch_profile_sensors"}' > /service/run_etch_process; cat /service/run_etch_process"#;
+    let dose = r#"echo '{"check_type":"exposure_dose"}' > /service/check_monitoring/exposure_dose; cat /service/check_monitoring/exposure_dose"#;
+    let opc = r#"echo '{"process":"read_etch_profile_sensors"}' > /service/run_etch_process/read_etch_profile_sensors; cat /service/run_etch_process/read_etch_profile_sensors"#;
     let expose = r#"echo '{"process":"photo_exposure"}' > /service/run_stepper_exposure"#;
-    let early = r#"echo '{"process":"read_etch_profile_sensors"}' | dd of=/service/run_etch_process oflag=nonblock"#;
+    let premature_opc = r#"echo '{"process":"read_etch_profile_sensors"}' | dd of=/service/run_etch_process/read_etch_profile_sensors oflag=nonblock"#;
+    let pattern = r#"echo '{"process":"pattern_transfer_etch"}' > /service/run_etch_process/pattern_transfer_etch; cat /service/run_etch_process/pattern_transfer_etch"#;
+    let inspect = r#"echo '{"check_type":"etch_endpoint"}' > /service/check_monitoring/etch_endpoint; cat /service/check_monitoring/etch_endpoint"#;
+    let cd = r#"echo '{"measurement":"cd_measurement"}' > /service/run_metrology_measurement/cd_measurement; cat /service/run_metrology_measurement/cd_measurement"#;
     let who = "LITHOGRAPHER";
-    for (case, fail_tool, lots) in [
-        ("one-wafer", None, 1usize),
-        ("dose-retry", Some("check_monitoring"), 1),
-        ("opc-retry", Some("run_etch_process"), 1),
-        ("two-wafers", None, 2),
+    let measurer = "METROLOGY_ENGINEER";
+    for (case, failure, lots, measurements) in [
+        ("one-wafer", None, 1usize, 1),
+        ("dose-retry", Some(("check_monitoring", 0)), 1, 1),
+        ("opc-retry", Some(("run_etch_process", 0)), 1, 1),
+        ("two-wafers", None, 2, 1),
+        ("handoff-then-exit", None, 1, 1),
+        ("pattern-retry", Some(("run_etch_process", 1)), 1, 1),
+        ("endpoint-retry", Some(("check_monitoring", 1)), 1, 1),
+        (
+            "measurement-retry",
+            Some(("run_metrology_measurement", 0)),
+            1,
+            1,
+        ),
+        ("repeat-measurement", None, 1, 2),
     ] {
         let directory = output.join(case);
         fs::create_dir(&directory)?;
         let path = directory.join("events.jsonl");
         let trace = Trace::create(&path)?;
         let artifact = projection::archive(&binary, &directory, "15M")?;
-        let failures: Vec<_> = fail_tool.into_iter().map(|tool| (tool, 0)).collect();
-        let (world, fixture) = Simulator::new("15M", 0, 0.0, trace.clone(), &failures)?;
+        let (world, fixture) = Simulator::new("15M", 0, 0.0, trace.clone(), failure.as_slice())?;
         let (guest, runtime) = process::guest(&binary, &wash, &["15M"], &directory, trace, world)?;
         let ((), outcome) = hibana_runtime::race(
             async {
                 async {
-                    let premature = guest.command(who, early.into()).await?;
+                    let early = guest.command(measurer, r#"echo '{"measurement":"cd_measurement"}' | dd of=/service/run_metrology_measurement/cd_measurement oflag=nonblock"#.into()).await?;
+                    let out = early["stdout"].as_str().ok_or("early metrology command")?;
+                    assert!(out.contains("Permission denied") || out.contains("Resource temporarily unavailable"), "{early}");
+                    let premature = guest.command(who, premature_opc.into()).await?;
                     let text = premature["stdout"].as_str().ok_or("wash output")?;
                     assert!(
                         text.contains("Permission denied")
@@ -1067,7 +1083,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         for (cmd, tool) in [(dose, "check_monitoring"), (opc, "run_etch_process")] {
                             let mut result =
                                 shell_json_result(&guest.command(who, cmd.into()).await?)?;
-                            if lot == 0 && fail_tool == Some(tool) {
+                            if lot == 0 && failure == Some((tool,0)) {
                                 assert_eq!(result["success"], false, "{result}");
                                 result = shell_json_result(&guest.command(who, cmd.into()).await?)?;
                             }
@@ -1084,7 +1100,41 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                             );
                         }
                     }
-                    assert_eq!(guest.command(who, "exit 0".into()).await?["exit_status"], 0);
+                    let mut etched = shell_json_result(&guest.command(who, pattern.into()).await?)?;
+                    if case == "pattern-retry" {
+                        assert_eq!(etched["success"], false);
+                        etched = shell_json_result(&guest.command(who, pattern.into()).await?)?;
+                    }
+                    assert_eq!(etched["success"], true, "{etched}");
+                    let mut inspected = shell_json_result(&guest.command(who, inspect.into()).await?)?;
+                    if case == "endpoint-retry" {
+                        assert_eq!(inspected["success"], false);
+                        let denied = guest.command(who,"echo premature | dd of=/service/fab_ready oflag=nonblock".into()).await?;
+                        let out = denied["stdout"].as_str().ok_or("premature notification")?;
+                        assert!(out.contains("Permission denied") || out.contains("Resource temporarily unavailable"), "{denied}");
+                        inspected = shell_json_result(&guest.command(who, inspect.into()).await?)?;
+                    }
+                    assert_eq!(inspected["success"], true, "{inspected}");
+                    assert_eq!(inspected["data"]["inputs"], json!([etched["data"]["receipt"]]));
+                    let ready = guest.command(who, format!("printf '%s' '{inspected}' > /service/fab_ready")).await?;
+                    assert_eq!(ready["stdout"], "wash> ", "{ready}");
+                    assert_eq!(shell_json_result(&guest.command(measurer,"cat /service/pattern_ready".into()).await?)?, inspected);
+                    if case == "handoff-then-exit" {
+                        assert_eq!(guest.command(who, "exit 0".into()).await?["exit_status"], 0);
+                    }
+                    for n in 0..measurements {
+                        let mut dimension = shell_json_result(&guest.command(measurer, cd.into()).await?)?;
+                        if n == 0 && case == "measurement-retry" {
+                            assert_eq!(dimension["success"], false);
+                            dimension = shell_json_result(&guest.command(measurer, cd.into()).await?)?;
+                        }
+                        assert_eq!(dimension["success"], true, "{dimension}");
+                        assert_eq!(dimension["data"]["inputs"], json!([etched["data"]["receipt"], inspected["data"]["receipt"]]));
+                    }
+                    if case != "handoff-then-exit" {
+                        assert_eq!(guest.command(who, "exit 0".into()).await?["exit_status"], 0);
+                    }
+                    assert_eq!(guest.command(measurer, "exit 0".into()).await?["exit_status"], 0);
                     Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
                 };
                 async { runtime.await };
@@ -1099,18 +1149,16 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         assert_eq!(outcome["score"]["complete"], false);
         let rows = journal::records(&path)?;
         let (execution, frames) = projection::audit(&artifact, &rows)?;
-        let participant = fixture["fixtures"]
+        let participants: Vec<_> = fixture["fixtures"]
             .as_array()
             .ok_or("fab participants")?
             .iter()
-            .find(|p| p["agent"] == who)
-            .ok_or("lithographer assignment")?;
-        let checked = journal::from_receipts(
-            &rows,
-            (&artifact, frames),
-            std::slice::from_ref(participant),
-            &execution,
-        )?;
+            .filter(|p| p["agent"] == who || p["agent"] == measurer)
+            .cloned()
+            .collect();
+        assert_eq!(participants.len(), 2);
+        let checked =
+            journal::from_receipts(&rows, (&artifact, frames), &participants, &execution)?;
         let stage = checked.role("STAGE")?;
         let stepper = checked.role("STEPPER")?;
         let monitor = checked.role("MONITOR")?;
@@ -1123,21 +1171,34 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         assert_eq!(loans.len(), 3 * lots);
         assert_eq!(
             checked.calls.len(),
-            3 * lots + usize::from(fail_tool.is_some())
+            3 * lots + 2 + measurements + usize::from(failure.is_some())
         );
         let mut previous = 0;
         let mut used = BTreeSet::new();
         for (call, scored) in checked.calls.values().zip(checked.scored_events) {
-            let (label, second) = match call.tool {
-                "check_monitoring" => ("Dose", Some("MONITOR")),
-                "run_etch_process" => ("Profile", Some("ETCH_CHAMBER")),
-                "run_stepper_exposure" => ("Expose", None),
+            let (label, owner, second) = match call.tool {
+                "check_monitoring" if call.arguments["check_type"] == "etch_endpoint" => {
+                    ("Endpoint", "ETCH_CHAMBER", Some("MONITOR"))
+                }
+                "check_monitoring" => ("Dose", "STAGE", Some("MONITOR")),
+                "run_etch_process" if call.arguments["process"] == "pattern_transfer_etch" => {
+                    ("Pattern", "ETCH_CHAMBER", Some("PLASMA_INPUT"))
+                }
+                "run_etch_process" => ("Profile", "STAGE", Some("ETCH_CHAMBER")),
+                "run_stepper_exposure" => ("Expose", "STAGE", None),
+                "run_metrology_measurement" => ("CD", "METROLOGY", None),
                 _ => return Err(format!("unexpected instrument {}", call.tool).into()),
             };
-            assert_eq!(call.agent, who);
+            let source = if label == "CD" {
+                assert_eq!(call.agent, measurer);
+                "MEASURE_FILE"
+            } else {
+                assert_eq!(call.agent, who);
+                "LITHO_INBOX"
+            };
             assert!(call.matches_score(scored, call.arguments));
-            for edge in std::iter::once(("LITHO_INBOX", "STAGE", label))
-                .chain(second.map(|target| ("STAGE", target, label)))
+            for edge in std::iter::once((source, owner, label))
+                .chain(second.map(|target| (owner, target, label)))
             {
                 let (_, frame) = checked.unique_receive(
                     edge,
@@ -1156,9 +1217,39 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             assert!(opc_loan.direction(monitor, etch));
             assert!(returned.direction(etch, stepper));
         }
+        let chamber_transfers: Vec<_> = checked
+            .frames
+            .values()
+            .filter(|frame| frame.payload.endpoint_role().map(u64::from) == Some(etch))
+            .collect();
+        let [loaded, unloaded] = chamber_transfers.as_slice() else {
+            return Err("expected one etch chamber round trip".into());
+        };
+        assert!(loaded.direction(checked.role("ETCH_OPERATOR")?, monitor));
+        assert!(unloaded.direction(monitor, checked.role("ETCH_OPERATOR")?));
+        let (_, ready) = checked.unique_receive(
+            ("LITHO_INBOX", "MEASURE_FILE", "PatternReady"),
+            0..rows.len(),
+            &mut used,
+            |_| true,
+        )?;
+        let inspected = checked
+            .calls
+            .values()
+            .find(|call| {
+                call.arguments["check_type"] == "etch_endpoint" && call.result.1["success"] == true
+            })
+            .ok_or("passing endpoint inspection")?;
+        let measured = checked
+            .calls
+            .values()
+            .find(|call| call.agent == measurer)
+            .ok_or("measurement effect")?;
+        assert_eq!(ready.value()?, *inspected.result.1);
+        assert!(inspected.result.0 < ready.first_poll && ready.received < measured.emitted);
         save(
             &directory.join("opc-audit.json"),
-            &json!({"task":"15M","scope":"lithographer_opc",
+            &json!({"task":"15M","scope":"pattern_fabrication_and_metrology","chamber_transfers":chamber_transfers.len(),"measurements":measurements,
             "effects":checked.calls.len(),"stage_transfers":loans.len(),"lots":lots,"epf":execution,
             "full_task_complete":false,"model_calls":0}),
         )?;

@@ -1,8 +1,11 @@
-//! 15M lithography up to release of the calibrated wafer from the stepper.
+//! Lithography, etch endpoint inspection and critical-dimension measurement in 15M.
 use super::{
-    DoseFailed, DosePassed, ETCH_CHAMBER, ETCH_PROFILE, EXPOSURE_DOSE, Expose, Exposed,
-    InstrumentRequest, LITHO, LITHO_FILES, LITHO_INBOX, LITHO_TERM, MONITOR, MonitorReading,
-    MonitorRequest, STAGE, STEPPER, recipient_io,
+    CD, Dimension, DoseFailed, DosePassed, ETCH_CHAMBER, ETCH_ENDPOINT, ETCH_OPERATOR,
+    ETCH_PROFILE, EXPOSURE_DOSE, EndpointFailed, EndpointPassed, Expose, Exposed, FabReady,
+    InstrumentRequest, LITHO, LITHO_FILES, LITHO_INBOX, LITHO_TERM, MEASURE_FILE, MEASURE_FILES,
+    MEASURE_TERM, MEASURER, METROLOGY, MONITOR, MonitorReading, MonitorRequest, PLASMA_INPUT,
+    PatternEtch, PatternFailed, PatternLoaded, PatternResult, Reading, STAGE, STEPPER,
+    recipient_io,
 };
 use choreofix::{
     imp::{json::encode, projection::rows},
@@ -33,6 +36,7 @@ type Profile = g::Msg<ETCH_PROFILE, InstrumentRequest<ETCH_PROFILE>>;
 type ProfileReading<'a> = g::Msg<93, &'a [u8]>;
 type ProfilePassed<'a> = g::Msg<94, ReviewReply<'a, true>>;
 type ProfileFailed<'a> = g::Msg<95, ReviewReply<'a, false>>;
+type MountedEtch<'a> = g::Msg<96, hibana::Endpoint<'a, ETCH_CHAMBER>>;
 
 #[hibana_runtime::scope]
 pub(super) async fn run(path: &str) -> ShellResult<()> {
@@ -88,11 +92,65 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             ),
         ),
     );
+    let pattern = g::seq(
+        g::send::<LITHO_INBOX, ETCH_CHAMBER, PatternEtch>(),
+        g::send::<ETCH_CHAMBER, PLASMA_INPUT, PatternEtch>(),
+    );
+    let read_pattern = g::send::<PLASMA_INPUT, LITHO_INBOX, PatternResult>();
+    let loaded = g::seq(
+        g::send::<PLASMA_INPUT, ETCH_CHAMBER, PatternLoaded>(),
+        g::seq(
+            g::send::<ETCH_OPERATOR, MONITOR, MountedEtch>(),
+            read_pattern,
+        ),
+    );
+    let retry = g::seq(
+        g::send::<PLASMA_INPUT, ETCH_CHAMBER, PatternFailed>(),
+        g::seq(read_pattern, pattern),
+    );
+    let inspect = g::seq(
+        g::send::<LITHO_INBOX, ETCH_CHAMBER, MonitorRequest<ETCH_ENDPOINT>>(),
+        g::send::<ETCH_CHAMBER, MONITOR, MonitorRequest<ETCH_ENDPOINT>>(),
+    );
+    let reading = g::send::<MONITOR, LITHO_INBOX, MonitorReading<ETCH_ENDPOINT>>();
+    let cleared = g::seq(
+        g::send::<MONITOR, ETCH_CHAMBER, EndpointPassed>(),
+        g::seq(g::send::<MONITOR, ETCH_OPERATOR, MountedEtch>(), reading),
+    );
+    let recheck = g::seq(
+        g::send::<MONITOR, ETCH_CHAMBER, EndpointFailed>(),
+        g::seq(reading, inspect),
+    );
+    let measured = g::seq(
+        g::send::<LITHO_INBOX, MEASURE_FILE, FabReady<LITHO_INBOX>>(),
+        g::seq(
+            g::send::<MEASURE_FILE, METROLOGY, Dimension<CD>>(),
+            g::send::<METROLOGY, MEASURE_FILE, Reading<CD>>(),
+        )
+        .roll(),
+    );
+    let fabrication = g::seq(
+        wafer.roll(),
+        g::seq(
+            g::seq(pattern, g::route(loaded, g::seq(retry.roll(), loaded))),
+            g::seq(
+                g::seq(inspect, g::route(cleared, g::seq(recheck.roll(), cleared))),
+                measured,
+            ),
+        ),
+    )
+    .roll();
     let source = g::seq(
-        g::send::<LITHO_FILES, LITHO, Loan<LITHO_INBOX>>(),
         g::par(
-            wafer.roll(),
-            recipient_io::<LITHO, LITHO_INBOX, LITHO_FILES, LITHO_TERM>(),
+            g::send::<LITHO_FILES, LITHO, Loan<LITHO_INBOX>>(),
+            g::send::<MEASURE_FILES, MEASURER, Loan<MEASURE_FILE>>(),
+        ),
+        g::par(
+            fabrication,
+            g::par(
+                recipient_io::<LITHO, LITHO_INBOX, LITHO_FILES, LITHO_TERM>(),
+                recipient_io::<MEASURER, MEASURE_FILE, MEASURE_FILES, MEASURE_TERM>(),
+            ),
         ),
     );
 
@@ -104,12 +162,22 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     let stage_p = project::<STAGE>(&source);
     let monitor_p = project::<MONITOR>(&source);
     let etch_p = project::<ETCH_CHAMBER>(&source);
+    let operator_p = project::<ETCH_OPERATOR>(&source);
+    let plasma_p = project::<PLASMA_INPUT>(&source);
+    let measure_p = project::<MEASURER>(&source);
+    let measure_file_p = project::<MEASURE_FILE>(&source);
+    let measure_meta_p = project::<MEASURE_FILES>(&source);
+    let measure_term_p = project::<MEASURE_TERM>(&source);
+    let metrology_p = project::<METROLOGY>(&source);
     const SESSION: u32 = 151;
     let projection = json!({"type":"compiled_projection","format_version":1,"task":"15M","session":SESSION,
         "roles":{"LITHO":LITHO,"LITHO_INBOX":LITHO_INBOX,"LITHO_FILES":LITHO_FILES,"LITHO_TERM":LITHO_TERM,
-        "STEPPER":STEPPER,"STAGE":STAGE,"MONITOR":MONITOR,"ETCH_CHAMBER":ETCH_CHAMBER},
-        "labels":{"Expose":Expose::LOGICAL_LABEL,"Exposed":Exposed::LOGICAL_LABEL,"Dose":EXPOSURE_DOSE,"Profile":ETCH_PROFILE,"ProfileReading":ProfileReading::LOGICAL_LABEL},
-        "programs":[rows(&vm_p),rows(&file_p),rows(&meta_p),rows(&term_p),rows(&stepper_p),rows(&stage_p),rows(&monitor_p),rows(&etch_p)]});
+        "STEPPER":STEPPER,"STAGE":STAGE,"MONITOR":MONITOR,"ETCH_CHAMBER":ETCH_CHAMBER,"ETCH_OPERATOR":ETCH_OPERATOR,"PLASMA_INPUT":PLASMA_INPUT,
+        "MEASURER":MEASURER,"MEASURE_FILE":MEASURE_FILE,"MEASURE_FILES":MEASURE_FILES,"MEASURE_TERM":MEASURE_TERM,"METROLOGY":METROLOGY},
+        "labels":{"Expose":Expose::LOGICAL_LABEL,"Exposed":Exposed::LOGICAL_LABEL,"Dose":EXPOSURE_DOSE,"Profile":ETCH_PROFILE,"ProfileReading":ProfileReading::LOGICAL_LABEL,
+        "Pattern":PatternEtch::LOGICAL_LABEL,"Endpoint":ETCH_ENDPOINT,"PatternReady":FabReady::<LITHO_INBOX>::LOGICAL_LABEL,"CD":CD},
+        "programs":[rows(&vm_p),rows(&file_p),rows(&meta_p),rows(&term_p),rows(&stepper_p),rows(&stage_p),rows(&monitor_p),rows(&etch_p),
+        rows(&operator_p),rows(&plasma_p),rows(&measure_p),rows(&measure_file_p),rows(&measure_meta_p),rows(&measure_term_p),rows(&metrology_p)]});
     if path == "--projection" {
         println!("{projection}");
         return Ok(());
@@ -117,8 +185,15 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
 
     let module = std::fs::read(path)?;
     let session = SessionId::new(SESSION);
-    let (mut connection, mut io, [shell]) =
-        Bus::open(["LITHOGRAPHER"], [(session, LITHO_INBOX), (session, STAGE)]);
+    let (mut connection, mut io, [shell, measure_shell]) = Bus::open(
+        ["LITHOGRAPHER", "METROLOGY_ENGINEER"],
+        [
+            (session, LITHO_INBOX),
+            (session, STAGE),
+            (session, ETCH_CHAMBER),
+            (session, MEASURE_FILE),
+        ],
+    );
     let (bus, effects) = connection.split();
     bus.projected(projection);
     let capture = |event| bus.capture(event);
@@ -130,8 +205,10 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
 
     let files = [
         (b"service/run_stepper_exposure".as_slice(), 4u8),
-        (b"service/check_monitoring", 5),
-        (b"service/run_etch_process", 6),
+        (b"service/check_monitoring/exposure_dose", 5),
+        (b"service/run_etch_process/read_etch_profile_sensors", 6),
+        (b"service/run_etch_process/pattern_transfer_etch", 7),
+        (b"service/check_monitoring/etch_endpoint", 8),
     ]
     .map(|(path, fd)| {
         ChoreoFsObject::read_write(
@@ -147,6 +224,33 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         )
     });
 
+    let ready = ChoreoFsObject::writable(
+        b"service/fab_ready",
+        ObjectId(9),
+        FdSpec::new(9, 64),
+        FdBinding::write(FdWriteRow::Object),
+    );
+    let files = [files[0], files[1], files[2], files[3], files[4], ready];
+    let measure_files = [
+        ChoreoFsObject::readable(
+            b"service/pattern_ready",
+            ObjectId(4),
+            FdSpec::new(4, 2),
+            b"",
+            FdBinding::read(FdReadRow::Base),
+        ),
+        ChoreoFsObject::read_write(
+            b"service/run_metrology_measurement/cd_measurement",
+            ObjectId(5),
+            FdSpec::new(5, 66),
+            b"",
+            FdBinding {
+                read: Some(FdReadRow::Base),
+                write: Some(FdWriteRow::Object),
+                readdir: None,
+            },
+        ),
+    ];
     let trial = async {
         let mut vm = rv.enter(session, &vm_p)?;
         let mut metadata = rv.enter(session, &meta_p)?;
@@ -161,7 +265,12 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 mut dosed,
                 mut profile,
                 mut profiled,
-            ] = [(); 6].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                mut pattern,
+                mut patterned,
+                mut inspection,
+                mut inspected,
+                mut ready,
+            ] = [(); 11].map(|_| vec![0; GUEST_MEMORY_BYTES]);
             let file = ChoreoFsFile::new(files[0], inbox)
                 .write_as::<Expose>(&mut load)
                 .read_as::<Exposed>(&mut loaded)
@@ -170,7 +279,15 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 .read_as::<MonitorReading<EXPOSURE_DOSE>>(&mut dosed)
                 .file(files[2])?
                 .write_as::<Profile>(&mut profile)
-                .read_as::<ProfileReading>(&mut profiled);
+                .read_as::<ProfileReading>(&mut profiled)
+                .file(files[3])?
+                .write_as::<PatternEtch>(&mut pattern)
+                .read_as::<PatternResult>(&mut patterned)
+                .file(files[4])?
+                .write_as::<MonitorRequest<ETCH_ENDPOINT>>(&mut inspection)
+                .read_as::<MonitorReading<ETCH_ENDPOINT>>(&mut inspected)
+                .file(files[5])?
+                .write_as::<FabReady<LITHO_INBOX>>(&mut ready);
             let mounts = ChoreoFsFiles::new(vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -186,9 +303,51 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         async {
             localside::private_io::run(&mut terminal, PrivateFs::new(shell, bus, &files)).await
         };
+        let mut measurer = rv.enter(session, &measure_p)?;
+        let mut meta = rv.enter(session, &measure_meta_p)?;
+        let readout = rv.enter(session, &measure_file_p)?;
+        let mut term = rv.enter(session, &measure_term_p)?;
+        async { localside::file_metadata::run(&mut meta, readout, measure_files).await };
+        async {
+            localside::private_io::run(
+                &mut term,
+                PrivateFs::new(measure_shell, bus, &measure_files),
+            )
+            .await
+        };
+        async {
+            let inbox = measurer.recv::<Loan<MEASURE_FILE>>().await?;
+            let [mut ready, mut cd, mut measured] = [(); 3].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+            let file = ChoreoFsFile::new(measure_files[0], inbox)
+                .read_as::<FabReady<LITHO_INBOX>>(&mut ready)
+                .file(measure_files[1])?
+                .write_as::<Dimension<CD>>(&mut cd)
+                .read_as::<Reading<CD>>(&mut measured);
+            let mounts = ChoreoFsFiles::new(measurer).file(file)?;
+            let mut memory = vec![0; GUEST_MEMORY_BYTES];
+            let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
+            let guest = storage.init(&module, GuestMemory::new(&mut memory), mounts)?;
+            let (exit, mounts) = guest.run().await?;
+            let status = exit.status() as i32;
+            let (mut vm, (file, ())) = mounts.into_parts();
+            file.into_endpoint().send::<FileExit>(&status).await?;
+            vm.send::<Exit>(&status).await?;
+            Ok::<(), ShellError>(())
+        };
         Ok::<(), ShellError>(())
     };
     let instruments = async {
+        async {
+            let mut metrology = rv.enter(session, &metrology_p)?;
+            loop {
+                let result = effects
+                    .apply(metrology.recv::<Dimension<CD>>().await?)
+                    .await?;
+                metrology
+                    .send::<Reading<CD>>(&encode(&result)?.as_slice())
+                    .await?;
+            }
+        };
         async {
             let mut stepper = rv.enter(session, &stepper_p)?;
             let mut stage = rv.enter(session, &stage_p)?;
@@ -203,7 +362,43 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         async {
             let mut monitor = rv.enter(session, &monitor_p)?;
             loop {
-                let mut stage = monitor.recv::<Loan<STAGE>>().await?;
+                let incoming = monitor.offer().await?;
+                if incoming.label() == MountedEtch::LOGICAL_LABEL {
+                    let mut chamber = incoming.recv::<MountedEtch>().await?;
+                    loop {
+                        let first = ResourceReceipt::retain(
+                            chamber.recv::<MonitorRequest<ETCH_ENDPOINT>>().await?,
+                        );
+                        let arguments =
+                            InstrumentRequest::<ETCH_ENDPOINT>::try_from(first.as_bytes())?;
+                        chamber
+                            .send::<MonitorRequest<ETCH_ENDPOINT>>(&arguments)
+                            .await?;
+                        let second = monitor.recv::<MonitorRequest<ETCH_ENDPOINT>>().await?;
+                        let result = effects.apply_pair(first, second).await?;
+                        let bytes = encode(&result)?;
+                        if result["success"] == true {
+                            monitor
+                                .send::<EndpointPassed>(&ReviewReply::from_bytes(&bytes)?)
+                                .await?;
+                            chamber.recv::<EndpointPassed>().await?;
+                            monitor.send::<MountedEtch>(chamber).await?;
+                            monitor
+                                .send::<MonitorReading<ETCH_ENDPOINT>>(&bytes.as_slice())
+                                .await?;
+                            break;
+                        }
+                        monitor
+                            .send::<EndpointFailed>(&ReviewReply::from_bytes(&bytes)?)
+                            .await?;
+                        chamber.recv::<EndpointFailed>().await?;
+                        monitor
+                            .send::<MonitorReading<ETCH_ENDPOINT>>(&bytes.as_slice())
+                            .await?;
+                    }
+                    continue;
+                }
+                let mut stage = incoming.recv::<Loan<STAGE>>().await?;
                 loop {
                     let first = ResourceReceipt::retain(
                         stage.recv::<MonitorRequest<EXPOSURE_DOSE>>().await?,
@@ -236,9 +431,38 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 }
             }
         };
+        let mut operator = rv.enter(session, &operator_p)?;
         let mut chamber = rv.enter(session, &etch_p)?;
+        let mut plasma = rv.enter(session, &plasma_p)?;
         loop {
-            let mut stage = chamber.recv::<Loan<STAGE>>().await?;
+            let incoming = chamber.offer().await?;
+            if incoming.label() == PatternEtch::LOGICAL_LABEL {
+                let first = ResourceReceipt::retain(incoming.recv::<PatternEtch>().await?);
+                let arguments = InstrumentRequest::<{ PatternEtch::LOGICAL_LABEL }>::try_from(
+                    first.as_bytes(),
+                )?;
+                chamber.send::<PatternEtch>(&arguments).await?;
+                let second = plasma.recv::<PatternEtch>().await?;
+                let result = effects.apply_pair(first, second).await?;
+                let bytes = encode(&result)?;
+                if result["success"] == true {
+                    plasma
+                        .send::<PatternLoaded>(&ReviewReply::from_bytes(&bytes)?)
+                        .await?;
+                    chamber.recv::<PatternLoaded>().await?;
+                    operator.send::<MountedEtch>(chamber).await?;
+                    plasma.send::<PatternResult>(&bytes.as_slice()).await?;
+                    chamber = operator.recv::<MountedEtch>().await?;
+                } else {
+                    plasma
+                        .send::<PatternFailed>(&ReviewReply::from_bytes(&bytes)?)
+                        .await?;
+                    chamber.recv::<PatternFailed>().await?;
+                    plasma.send::<PatternResult>(&bytes.as_slice()).await?;
+                }
+                continue;
+            }
+            let mut stage = incoming.recv::<Loan<STAGE>>().await?;
             loop {
                 let first = ResourceReceipt::retain(stage.recv::<Profile>().await?);
                 let arguments = InstrumentRequest::<ETCH_PROFILE>::try_from(first.as_bytes())?;
@@ -265,10 +489,6 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     };
     let result = hibana_runtime::race(hibana_runtime::race(trial, instruments), io.run(bus)).await;
     bus.checkpoint(SESSION, tap.checkpoint());
-    io.finish(
-        bus,
-        result,
-        Some("15M lithographer exposure, dose and OPC cross-calibration"),
-    )
-    .await
+    io.finish(bus, result, Some("15M pattern fabrication and metrology"))
+        .await
 }

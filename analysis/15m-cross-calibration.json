@@ -108,6 +108,105 @@
     }
   },
   "wasm_runs_in_simulator_study": 0,
+  "real_wash_pattern_and_metrology": {
+    "archive": "output/verification/15m-pattern-metrology-20261124/verified",
+    "binary_sha256": "d72dfc7073c3f749f9d3087cbe5e9a751d4968ab67945a253c2aa550647c56b8",
+    "source_manifest_sha256": "bc96ecc05b83212a529e8951cd941986be4188826cb80d193ccb3bf4c560409a",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "scope": "Two real wash guests execute calibration, pattern transfer, endpoint inspection, and critical dimension measurement. The simulator requires both the current pattern and inspection receipts for measurement.",
+    "choices": "The metrologist may attempt to measure before the lithographer starts and retry in the same shell. The lithographer may exit after handing off the inspection and before the first measurement. After a successful measurement the metrologist may measure again.",
+    "cases": [
+      {
+        "condition": "dose-retry",
+        "effects": 7,
+        "stage_transfers": 3,
+        "chamber_transfers": 2,
+        "epf_records": 1751,
+        "journal_sha256": "d8a72658134b0341aadc0e8ad6a1c7d68890eaafdece101c6be209a71a69978b"
+      },
+      {
+        "condition": "endpoint-retry",
+        "effects": 7,
+        "stage_transfers": 3,
+        "chamber_transfers": 2,
+        "epf_records": 1828,
+        "journal_sha256": "006fe2b353f97c2ecaaf305653d3b84bd2be09de5b983f4d912ac61fbeb99ea9"
+      },
+      {
+        "condition": "handoff-then-exit",
+        "effects": 6,
+        "stage_transfers": 3,
+        "chamber_transfers": 2,
+        "epf_records": 1592,
+        "journal_sha256": "374f214d3779972631d5fba043b15e733278e3378f715838bc9d2e6ef1a31cbf"
+      },
+      {
+        "condition": "measurement-retry",
+        "effects": 7,
+        "stage_transfers": 3,
+        "chamber_transfers": 2,
+        "epf_records": 1756,
+        "journal_sha256": "25be9c4ff50f9e74ca4379c985533f0a2655dde28b9a02120e15051504205697"
+      },
+      {
+        "condition": "one-wafer",
+        "effects": 6,
+        "stage_transfers": 3,
+        "chamber_transfers": 2,
+        "epf_records": 1592,
+        "journal_sha256": "f8fe22db2ae55ef286f7494de48fba8ecb9ec881ac0f73cbd015f001f70e5bc3"
+      },
+      {
+        "condition": "opc-retry",
+        "effects": 7,
+        "stage_transfers": 3,
+        "chamber_transfers": 2,
+        "epf_records": 1751,
+        "journal_sha256": "b7fa910253d52467169aaef157af8d018d90df39115fb8fc1941d20b7ca84c23"
+      },
+      {
+        "condition": "pattern-retry",
+        "effects": 7,
+        "stage_transfers": 3,
+        "chamber_transfers": 2,
+        "epf_records": 1751,
+        "journal_sha256": "cf439eb80584dd8472f3b6ba61e05bd87c836d4d5b9fe107dc0a4c9233e41b85"
+      },
+      {
+        "condition": "repeat-measurement",
+        "effects": 7,
+        "stage_transfers": 3,
+        "chamber_transfers": 2,
+        "epf_records": 1756,
+        "journal_sha256": "187efcc0d3713ab061e58a2bb4c11486620aa3c1d90e2682d7707a448c3bbbb4"
+      },
+      {
+        "condition": "two-wafers",
+        "effects": 9,
+        "stage_transfers": 6,
+        "chamber_transfers": 2,
+        "epf_records": 2089,
+        "journal_sha256": "6aff8d8887f537d5985a7661972017b6f2ba0331ba75ba8bf3efac6ed50d6474"
+      }
+    ],
+    "early_exit_before_fabrication": {
+      "runtime_error": "SessionFault(EndpointDropped)",
+      "journal_sha256": "603db55c054e0df98e2bb7641d47a86c1409cb9d7f70911c72726cca91267476",
+      "stderr_sha256": "74353a7b08280dd1585963b39541523268e3fae21c249ecb207a0ce6b7473c19"
+    },
+    "existing_15e_same_binary": {
+      "archive": "output/verification/15m-pattern-metrology-20261124/15e",
+      "cases": 7,
+      "complete_without_violations": 7,
+      "effects": 144,
+      "epf_records": 58684
+    },
+    "participants": 2,
+    "full_task_participants": 6,
+    "full_task_qualifications": 0,
+    "model_calls": 0,
+    "scored_comparisons": 0
+  },
   "real_wash_opc": {
     "scope": "One lithographer uses the mounted stepper, dose monitor and etch chamber for OPC. Six-engineer fabrication and unrestricted cross-engineer arrival orders remain unqualified.",
     "archive": "output/verification/15m-opc-wash-20261124/verified",
