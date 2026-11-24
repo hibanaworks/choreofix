@@ -2000,5 +2000,118 @@
     "decision": "Withdrawn. The actual reply was observable, but a previously passing legal schedule faulted on exit when the shell never opened the added file. The independent script isolates this failure from model choice or a timeout. The trace alone does not establish which Endpoint triggered the live fault.",
     "task_qualified": false,
     "scored_benchmark": false
+  },
+  "optional_link_result_closure": {
+    "implementation_commit": "0eb13727f4e16798ee2baac7e36ba05d19d7d52f",
+    "core_commit": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "evidence_root": "output/verification/10h-optional-close-20261125",
+    "runtime_sha256": "674a030022cd5a22cb83dd950c629789f68201ace9fd65b60123dfa0bcbf981b",
+    "source_manifest_sha256": "de24f24c2a7051addf08602eb62c8fd6e32a06e7dcfd982987d2c64992298c8e",
+    "change": "Both read-only result files can exit before their first operation. Their backing endpoints are mounted at the same actor as the physical linker. An earlier candidate with independent data owners failed projection at scope 85.",
+    "scripted_trials": [
+      {
+        "directory": "before-d/first-B",
+        "events_sha256": "668d59ed4e6b20d8413437baa56c214f0dfc0634c9ee6585ccddc4e0d61f198a",
+        "audit_sha256": "0c540747beff71a2744f06196531c5b03e2489d5d30efe3b676158d3eb70cdf1",
+        "effects": 20,
+        "receipts": 150,
+        "observations": 15174
+      },
+      {
+        "directory": "before-peer-updates/first-B",
+        "events_sha256": "c92823eae97e66832a615d8e8bf3a484c745f2cf31e96e077b6ab50157d0f9e5",
+        "audit_sha256": "c29b967bbc50def553386f97c300fcf19d771b77eceb53a22a91dfdaa035cae1",
+        "effects": 20,
+        "receipts": 150,
+        "observations": 15174
+      },
+      {
+        "directory": "injected-failures/recovery-A",
+        "events_sha256": "686a0c126473fb9cc213eb5b5dc33121dbf0829dd2560ae4886f6bdbb3df346e",
+        "audit_sha256": "8cf1de91c4167b8933bdd82114404167f21650b266c563e09b39c56924e5da40",
+        "effects": 23,
+        "receipts": 183,
+        "observations": 17255
+      },
+      {
+        "directory": "injected-failures/recovery-D",
+        "events_sha256": "a1d6280627a8404ffc7534de68b71bfa8e49a044a5c3a9176bfc869bb0d4d67d",
+        "audit_sha256": "de3f70279c763354aa9541d60c61d261698a4439894b36e8b6ae4cc7c7132684",
+        "effects": 25,
+        "receipts": 209,
+        "observations": 19026
+      },
+      {
+        "directory": "unread-until-after-d/first-B",
+        "events_sha256": "2c797e53f0b480b246766e8c48480da334fd3aa1e75ec866f36387524f3f9907",
+        "audit_sha256": "ed623b0d8a26533cd56158534b422d786190e9215d478a06f68b514e997e64e1",
+        "effects": 20,
+        "receipts": 150,
+        "observations": 15174
+      },
+      {
+        "directory": "with-reads/first-B",
+        "events_sha256": "a179a064418093bc9710c8071eb64ca93b81f89dc8683a96db1aa7ceded16e65",
+        "audit_sha256": "d3c6a3dfcf8b6ba1b6f2eac2b120d92f009204c74853d4d658f09e054dff3177",
+        "effects": 20,
+        "receipts": 166,
+        "observations": 19588
+      },
+      {
+        "directory": "without-reads/first-A",
+        "events_sha256": "72e8c577c6f189f5cecdfb597f05ac8c178d00f3a4c79444cd761d13d4ad9851",
+        "audit_sha256": "909eb331e803c9503422176e76a2b3e49ded80150e2750343956ce8d63ff9f77",
+        "effects": 20,
+        "receipts": 150,
+        "observations": 15152
+      },
+      {
+        "directory": "without-reads/first-B",
+        "events_sha256": "c7be77ddb5e661853dc41ca1ffc140cdcd67cac75be53baca701434c53eb7623",
+        "audit_sha256": "6c9df2d3c857378cbe8d033c85c9c245de21e3a7dde8b65a4d7514c604ece8f5",
+        "effects": 20,
+        "receipts": 150,
+        "observations": 15152
+      },
+      {
+        "directory": "without-reads/first-C",
+        "events_sha256": "ddfceecfe6a6106b04d2ba450fb903e001cb0ef82998c84512db32af6a1a32dd",
+        "audit_sha256": "a15908c19973d713a612b6c0f7fb628361651c2397c5be3a65f1b86cb5ad045e",
+        "effects": 20,
+        "receipts": 150,
+        "observations": 15152
+      },
+      {
+        "directory": "without-reads/first-D",
+        "events_sha256": "43048886779b712e213fa6b201ea2f4a2a5eac322a0ce0f5893f71291119095a",
+        "audit_sha256": "93f78b8c9337d469d4e95ba309c4cf4f5de824b2975996018d9d7582c992d077",
+        "effects": 20,
+        "receipts": 150,
+        "observations": 15152
+      }
+    ],
+    "scripted_model_calls": 0,
+    "live_depth_zero": {
+      "participants": 7,
+      "model": "gpt-6-luna",
+      "reasoning_effort": "xhigh",
+      "elapsed_seconds": 118.973032625,
+      "effects": {
+        "compile_module": 7,
+        "validate_artifact": 7,
+        "run_build_tests": 4,
+        "link_modules": 0
+      },
+      "observation": "The tester passed A object:3. A was rebuilt as object:15, then validated. At 107.659 seconds frame 2361 carried its positive validation towards the A input file. The checked source witness has no receive commit for that frame. The tester next read D, tested D and issued exit 0 at 118.922 seconds. The run ended with EndpointDropped, and the score was incomplete. The record does not identify the first dropped endpoint.",
+      "events_sha256": "8e90f7940037599d8f5da0e25088f3dcc280da3301f486aa1b0f024c99ac95a9",
+      "result_sha256": "068dc07186f8ebec43d99cb2dd9e8f6bbcc20b45c6d943d100ec05b7750ffeea",
+      "protocol_audit_sha256": "65c7d7786b3a9fe4b48452816675335c40b5c3d752fd3a6db3145c0b07e9be6a",
+      "epf_captured_records": 14692,
+      "checked_wire_frames": 2709,
+      "score_complete": false,
+      "full_run_audit_passed": false
+    },
+    "task_qualified": false,
+    "scored_benchmark": false
   }
 }
