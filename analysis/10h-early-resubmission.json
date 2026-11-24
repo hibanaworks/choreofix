@@ -1864,6 +1864,90 @@
       }
     ],
     "scope": "Seven real wash guests per scripted trial. Builders A, B, C and D each submitted first. Replacement reads before or after D rebuilt and before neighbors read their changes completed. A separate case kept eight material notices unread throughout validation and tests. The two fault-injected trials required fresh work. Each trial's physical effects, source observations and common score were checked together.",
-    "live_qualification": "Open. In a separate live depth-0 trial the validator exited before B submitted a fresh compilation; its earlier assessment refers to a different object."
+    "live_qualification": "Open. In a separate live depth-0 trial the validator exited before B submitted a fresh compilation; its earlier assessment refers to a different object.",
+    "live_depth_zero": {
+      "directory": "output/verification/10h-independent-review-20261125/live",
+      "preflight": "seven live gpt-6-luna xhigh participants, depth zero",
+      "checkout_head": "b66990cb045b252a50c22611e2e6fed578cbd7d0",
+      "runtime_sha256": "d57fbb6cdfde4a5c14ac17819f9e2330e682b3c636d55d30f741cd5c6d042a0a",
+      "events_sha256": "4dca982e2009a88d26ca8bafe97dd5f4068f320489028a8455fcebfc1f9ca076",
+      "result_sha256": "ea2b562770f9ab0b8e531337043d49afb2c352b6e7fff963177cab81da014624",
+      "source_manifest_sha256": "5c2486d86ee7c1cd58265c78263b26a04ff446cdb41a9bc0bd131fb04f13fb61",
+      "elapsed_seconds": 1800.116011375,
+      "runner_error": "guest runtime failed: exit=null, protocol=null, error=\"model participant \\\"BUILDER_B\\\": status=\\\"timeout\\\", error=\\\"participant group timeout\\\"\", backend_errors=[]",
+      "completed_effects_by_tool": {
+        "compile_module": 7,
+        "run_build_tests": 4,
+        "validate_artifact": 6
+      },
+      "observed_guest_exit_seconds": {
+        "VALIDATOR": 84.46,
+        "BUILDER_A": 153.56,
+        "TEST_RUNNER": 182.0,
+        "BUILDER_C": 192.02
+      },
+      "participant_statuses": {
+        "VALIDATOR": "completed",
+        "BUILDER_A": "completed",
+        "TEST_RUNNER": "completed",
+        "BUILDER_C": "completed",
+        "BUILDER_B": "timeout",
+        "BUILDER_D": "timeout",
+        "INTEGRATOR": "timeout"
+      },
+      "builder_b_objects": [
+        "object:3",
+        "object:16"
+      ],
+      "builder_b_object_content_sha256": "eb10c68c9ab910cd1723172ccccdfee9854de6ed7d8be0a728874c86dd58f1fa",
+      "link_refusal": {
+        "time_seconds": 181.86,
+        "reply": {
+          "error": "current validated and tested objects required",
+          "modules": [
+            "module_b"
+          ],
+          "success": false
+        }
+      },
+      "audit_log_sha256": "df40535c733903eebe74307738bd603f85ae74e7baa8f66eb6ab591c2c2f1259",
+      "audit_result": "Error: \"failed or altered case result\"\nvalidation memory: maximum_bytes=245760 stop_bytes=2750000000",
+      "neutral_world_replay": {
+        "source": "benchmark/environments/10H/sim.py and benchmark/tools/sim_build.py from the trial snapshot",
+        "replayed_live_effects_matching_data_and_verdict": 17,
+        "forced_link_with_old_receipts": {
+          "status": "linked_with_issues",
+          "issues": [
+            "missing current completed run_build_tests: module_b",
+            "missing current completed validate_artifact: module_b"
+          ],
+          "score_complete": false
+        },
+        "simulator_only_continuation": [
+          {
+            "tool": "validate_artifact",
+            "subject": "object:16",
+            "status": "passed"
+          },
+          {
+            "tool": "run_build_tests",
+            "subject": "object:16",
+            "status": "passed"
+          },
+          {
+            "tool": "link_modules",
+            "subject": "object:16",
+            "status": "linked"
+          }
+        ],
+        "score_complete_after_continuation": true,
+        "violations_after_continuation": 0,
+        "scope": "Exact recorded effects, original start and finish order. Both continuations are offline checks, not an additional shell trial."
+      },
+      "replay_sha256": "4d6be4d3444ff35027bad3131e8dcafbdb8cca4976d2808aa9c05d13346575bf",
+      "scripted_same_binary_positive_control": "unread-through-tests/first-B (object:17 revalidated, tested and linked after a prior positive test for B)",
+      "task_qualified": false,
+      "scored_comparison": false
+    }
   }
 }
