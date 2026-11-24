@@ -409,5 +409,291 @@
     "output/verification/15m-cross-calibration-20261122/runner-tests-seeded.log": "4936d78c9cd44773b7a5c989ae4a5e5fe0f6d372e8375a5f9e86971d5961c322",
     "output/verification/15m-cross-calibration-20261122/simulator-tests.log": "891baaba1864c94704a5d9021bcff93beaad3276b2702cba4e01ad9bd096e75a"
   },
-  "reproduce_world": "PYTHONHASHSEED=0 .venv/bin/python -m unittest benchmark.tests.test_wafer_cross_calibration benchmark.tests.test_wafer_fabrication"
+  "reproduce_world": "PYTHONHASHSEED=0 .venv/bin/python -m unittest benchmark.tests.test_wafer_cross_calibration benchmark.tests.test_wafer_fabrication",
+  "real_wash_deposition": {
+    "archive": "output/verification/15m-cvd-stage-20261124",
+    "binary_sha256": "765708097a80b7b9543939ba30b679c00482e90cad904a49bbf54a4994283283",
+    "source_manifest_sha256": "4b3a72f4016055b64bc4ba419a9c35d26a52b9d08970cdf780b52048f22b246d",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "participants": [
+      "LITHOGRAPHER",
+      "DEPOSITOR",
+      "METROLOGY_ENGINEER",
+      "PROCESS_CONTROLLER"
+    ],
+    "scope": "Scripted commands in four real wash guests. Independent opening loads on the stepper and CVD chamber. The file and chamber each receive the mounted inlet’s close. The chamber can close without a growth request. Both source orders and actual overlap concern this pair of operations; no strict comparison against a TraceFix protocol for 15M was run.",
+    "cases": {
+      "deferred-report": {
+        "effects": 7,
+        "cvd_growth": 0,
+        "reports": 2,
+        "shell_commands_depositor": [
+          "exit 0"
+        ],
+        "overlapping_load_pairs": 0,
+        "load_order": [
+          "photo_exposure"
+        ],
+        "epf_records": 2261,
+        "journal_sha256": "9930db2f1678adc4bb024e8e72c51fa7828349673309e66560c47bac29b39e0a",
+        "audit_sha256": "11419143f7b1c77a168b6512f745c1c91e382a4afb679e3f7c20ce88a6ddb4df"
+      },
+      "dose-retry": {
+        "effects": 7,
+        "cvd_growth": 0,
+        "reports": 1,
+        "shell_commands_depositor": [
+          "exit 0"
+        ],
+        "overlapping_load_pairs": 0,
+        "load_order": [
+          "photo_exposure"
+        ],
+        "epf_records": 2080,
+        "journal_sha256": "bf3daf90bab267a8968b80e74cd17227fde66bca2dd1a233dbe5c02560006179",
+        "audit_sha256": "db75090244a9bb8af33f860d75fae10e548a83b37f304cdf096f68100db8ed94"
+      },
+      "endpoint-retry": {
+        "effects": 7,
+        "cvd_growth": 0,
+        "reports": 1,
+        "shell_commands_depositor": [
+          "exit 0"
+        ],
+        "overlapping_load_pairs": 0,
+        "load_order": [
+          "photo_exposure"
+        ],
+        "epf_records": 2157,
+        "journal_sha256": "dc7f9709392b4acee5436c28a1197c970d655264c178796e78ebeec048597a5c",
+        "audit_sha256": "d10eb585bcf9e1874e30a7e1a2c9ed5144dbfc0b5d85c7b374dee1754c90ce54"
+      },
+      "handoff-then-exit": {
+        "effects": 6,
+        "cvd_growth": 0,
+        "reports": 1,
+        "shell_commands_depositor": [
+          "exit 0"
+        ],
+        "overlapping_load_pairs": 0,
+        "load_order": [
+          "photo_exposure"
+        ],
+        "epf_records": 1921,
+        "journal_sha256": "2be3f1c60cce86f1b2b100214b1acab1fbde312b3d3bfce2fa735cb6aaa85f18",
+        "audit_sha256": "97df27840ba275e4ee10f1326c9b85c44bdf64336f07497e799502140390dc1f"
+      },
+      "measurement-retry": {
+        "effects": 7,
+        "cvd_growth": 0,
+        "reports": 2,
+        "shell_commands_depositor": [
+          "exit 0"
+        ],
+        "overlapping_load_pairs": 0,
+        "load_order": [
+          "photo_exposure"
+        ],
+        "epf_records": 2261,
+        "journal_sha256": "98a28f248b45547555b815bf53f8d4589eb32a090c8bcc3f27097f00843af935",
+        "audit_sha256": "6fe71ab457b60aefffb32c51c1432c39c8a5e44ddab863dc65cda2daec1a1a14"
+      },
+      "one-wafer": {
+        "effects": 7,
+        "cvd_growth": 1,
+        "reports": 1,
+        "shell_commands_depositor": [
+          "echo '{\"process\":\"film_integrity_check\"}' > /service/run_deposition",
+          "echo '{\"process\":\"cvd_growth\"}' > /service/run_deposition",
+          "cat /service/run_deposition",
+          "echo '{\"process\":\"cvd_growth\"}' | dd of=/service/run_deposition oflag=nonblock",
+          "exit 0"
+        ],
+        "overlapping_load_pairs": 0,
+        "load_order": [
+          "cvd_growth",
+          "photo_exposure"
+        ],
+        "epf_records": 2498,
+        "journal_sha256": "593921713f53006904ad05201649443b243bbacc433dd82df166bb53bafdd2c4",
+        "audit_sha256": "2dc6cf7b0602aec12e9ae1b456848dd326a98a24a8bab78e41fce2c34e331fca"
+      },
+      "opc-retry": {
+        "effects": 7,
+        "cvd_growth": 0,
+        "reports": 1,
+        "shell_commands_depositor": [
+          "echo '{\"process\":\"film_integrity_check\"}' > /service/run_deposition",
+          "exit 0"
+        ],
+        "overlapping_load_pairs": 0,
+        "load_order": [
+          "photo_exposure"
+        ],
+        "epf_records": 2209,
+        "journal_sha256": "10438cf0953ed483f68e65a7ab69987fe1a8f7b395a9e74a5a8133ba43b11806",
+        "audit_sha256": "b5461ca535266b50f25c41c7d7b7e10c9a04cd1915c0062154e3ceac1cf5c0ec"
+      },
+      "overlapping-loads": {
+        "effects": 7,
+        "cvd_growth": 1,
+        "reports": 1,
+        "shell_commands_depositor": [
+          "echo '{\"process\":\"cvd_growth\"}' > /service/run_deposition",
+          "cat /service/run_deposition",
+          "exit 0"
+        ],
+        "overlapping_load_pairs": 1,
+        "load_order": [
+          "photo_exposure",
+          "cvd_growth"
+        ],
+        "epf_records": 2113,
+        "journal_sha256": "3a9c5bf9f47ae1265dd122acf9d6f45d076df523721e55f35efd07f220ae5e97",
+        "audit_sha256": "9096db995d48125c2ae0ced35eb773b19cc607f3892cc85ee601cd3ca3b9cf41"
+      },
+      "pattern-retry": {
+        "effects": 7,
+        "cvd_growth": 0,
+        "reports": 1,
+        "shell_commands_depositor": [
+          "exit 0"
+        ],
+        "overlapping_load_pairs": 0,
+        "load_order": [
+          "photo_exposure"
+        ],
+        "epf_records": 2080,
+        "journal_sha256": "2e0808ccb9349ce3e3e03a14adf9f6b420f00966671c7745452e5404ac64a7c5",
+        "audit_sha256": "6f6c83ad54d79a42d810d6d158e26d3be8d8724d415e209148bbe104ad8bde3a"
+      },
+      "repeat-measurement": {
+        "effects": 7,
+        "cvd_growth": 0,
+        "reports": 1,
+        "shell_commands_depositor": [
+          "exit 0"
+        ],
+        "overlapping_load_pairs": 0,
+        "load_order": [
+          "photo_exposure"
+        ],
+        "epf_records": 2085,
+        "journal_sha256": "bdc5aa649679c3e36d1b51fe0a7fd5aa6156b221c7668b5501809de163841c73",
+        "audit_sha256": "12cbc0f1d8044efc174113697e1027ec9ad1699f729ec60b63ea63db540dc442"
+      },
+      "resend-report": {
+        "effects": 6,
+        "cvd_growth": 0,
+        "reports": 2,
+        "shell_commands_depositor": [
+          "exit 0"
+        ],
+        "overlapping_load_pairs": 0,
+        "load_order": [
+          "photo_exposure"
+        ],
+        "epf_records": 2097,
+        "journal_sha256": "f3145f4cc2374c1db48d2e13c27aa3ac76663217079a10929466d29f9b9a14e4",
+        "audit_sha256": "910e0cfcdd37a11d29a8690ebfe4f9c981e716a682e0bc49e533235e87fccb4d"
+      },
+      "two-wafers": {
+        "effects": 10,
+        "cvd_growth": 1,
+        "reports": 1,
+        "shell_commands_depositor": [
+          "echo '{\"process\":\"cvd_growth\"}' > /service/run_deposition",
+          "cat /service/run_deposition",
+          "exit 0"
+        ],
+        "overlapping_load_pairs": 0,
+        "load_order": [
+          "photo_exposure",
+          "photo_exposure",
+          "cvd_growth"
+        ],
+        "epf_records": 2610,
+        "journal_sha256": "f15d879902db3a0544b1c6030f2217755ceffbf5fdc6f9757dff8da2bb009306",
+        "audit_sha256": "dcdb094632639d7dd8f70d24a110362b139261841d253bffe5f47cc1df84b8b2"
+      }
+    },
+    "measured_overlap_seconds": 0.3300410006195307,
+    "totals": {
+      "effects": 85,
+      "cvd_growth": 3,
+      "reports": 15,
+      "overlapping_load_pairs": 1,
+      "epf_records": 26372
+    },
+    "existing_15e_same_binary": {
+      "dep-litho-etch": {
+        "effects": 20,
+        "epf_records": 8397,
+        "journal_sha256": "2c160e14c9caa20c61bd21974851ac4d2bcb602a780a4c8ccb1ef0b3158285f5",
+        "result_sha256": "06792c875d393cc15f9e001cfa23fddb3b37f09dc3c1e6f70ea121a69224faa6"
+      },
+      "etch-dep-litho": {
+        "effects": 20,
+        "epf_records": 8385,
+        "journal_sha256": "df015e893c9b4cbb6b9c753e8b57dee093d04a5639776c6dc089b1cf8da0f7e9",
+        "result_sha256": "fef6f3266c3cbb7c19db62647538224d699dd5413c83db2f3a8312bcdf0791fa"
+      },
+      "etch-first": {
+        "effects": 19,
+        "epf_records": 7844,
+        "journal_sha256": "b30470ddd77d5df4767687f4b5d3a93ac8c3060b0f2c7fe92f4fbac6558bdf8b",
+        "result_sha256": "6befe175ef607110efc7ed03c2aecc02f0ba5d93219438af3de8d604f0726a22"
+      },
+      "film-first": {
+        "effects": 19,
+        "epf_records": 7844,
+        "journal_sha256": "71f82731a3b02e516c9053b3361eb115483728f07e2120dca048254d2fe9b9f4",
+        "result_sha256": "2794c21fe7a6acd72981a5b17abec08de66cabbb1bf39b5d4f53e32def644e9f"
+      },
+      "litho-etch-dep": {
+        "effects": 23,
+        "epf_records": 9348,
+        "journal_sha256": "5c95ee73030e02b070420bc28674438f77945a2b8536b1d0a8e5d725e577986b",
+        "result_sha256": "4d522684739f14615bcceec099c11447c953664b33653abf895d3d03e19b0247"
+      },
+      "overlay-retry": {
+        "effects": 23,
+        "epf_records": 8755,
+        "journal_sha256": "6af668ddbc5a49d792bc3bfb6325554ee03f9e2a456180aae47a795d3a123b6c",
+        "result_sha256": "72273ff7e9cba364158fe6d19be591534ab0ebef0e8e11831ed15a0e25062a43"
+      },
+      "reactive-etch-retry": {
+        "effects": 20,
+        "epf_records": 8111,
+        "journal_sha256": "3a2bd8f31984afcbbca01f956e7d2715fa08feffbc2e4db250e0aefbc994198f",
+        "result_sha256": "2a1d0a9dd2f222d7d805b8a4764c0d5205f883b60c41e6048713ffdc0e03f9ed"
+      }
+    },
+    "unsuccessful_trials": [
+      {
+        "path": "medium/dose-retry",
+        "result": "Exiting without touching the mounted file returned Unavailable.",
+        "journal_sha256": "3589e2f138b3c98e457400c5b68c79c55d51a8ca3e2b5b691a86d06f6f5670ef"
+      },
+      {
+        "path": "idle-exit-medium/dose-retry",
+        "result": "FileExit was sent, but retiring an inlet with mandatory growth outstanding faulted the session.",
+        "journal_sha256": "bc8ac4392e101e328069a953dd6bcc35536b87d6c16ba42e09d0f5b5e6271f39"
+      },
+      {
+        "path": "device-owner-medium/one-wafer",
+        "result": "After growth started, the file-open reply and growth result used the same device direction; cat failed with Unavailable.",
+        "journal_sha256": "bcac788355793a9ecf0842c0fd8d0d7c2022ed859bb89eac5d156ff4a3f0c466"
+      },
+      {
+        "path": "separate-ports-easy/film-first",
+        "result": "The first 15E run on the final binary stopped with a truncated journal while the evidence volume was out of writable space. Seven trials then passed on a different output volume with the same binary.",
+        "journal_sha256": "15ea0361d557a1597aa19a9dea191250a21d3a9c462be08a2a60c2e97209e59b"
+      }
+    ],
+    "limits": "Six-participant through-run, CVD alignment and release, etcher and integration workflows, and live AI qualification of 15M are outstanding. The scripted 15M prefixes intentionally do not complete the full task.",
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "new_task_qualifications": 0
+  }
 }

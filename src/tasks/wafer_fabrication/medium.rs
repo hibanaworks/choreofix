@@ -1,4 +1,4 @@
-//! Lithography, etch endpoint inspection and critical-dimension measurement in 15M.
+//! Cross-calibrated wafer fabrication in 15M.
 use super::{
     CD, CONTROL, CONTROL_FILE, CONTROL_FILES, CONTROL_TERM, Dimension, DoseFailed, DosePassed,
     ETCH_CHAMBER, ETCH_ENDPOINT, ETCH_OPERATOR, ETCH_PROFILE, EXPOSURE_DOSE, EndpointFailed,
@@ -7,11 +7,12 @@ use super::{
     MonitorReading, MonitorRequest, PLASMA_INPUT, PatternEtch, PatternFailed, PatternLoaded,
     PatternResult, Reading, STAGE, STEPPER, recipient_io,
 };
+use super::{CVD_STAGE, DEP, DEP_FILES, DEP_INBOX, DEP_TERM, Grown, Growth};
 use choreofix::{
     imp::{json::encode, projection::rows},
     shell::{
         GUEST_MEMORY_BYTES, ShellError, ShellResult,
-        global::{Exit, FileExit, Loan},
+        global::{Exit, FileExit, Loan, file_metadata, private_io},
         imp::{
             bus::Bus,
             private_fs::PrivateFs,
@@ -23,7 +24,11 @@ use choreofix::{
 };
 use hibana::{
     g::{self, Message},
-    runtime::{SessionKitStorage, ids::SessionId, program::project},
+    runtime::{
+        SessionKitStorage,
+        ids::SessionId,
+        program::{Projectable, project},
+    },
 };
 use hibana_wasip1_runtime::{
     ChoreoFsFile, ChoreoFsFiles, GuestMemory, HibanaWasiGuestStorage,
@@ -154,18 +159,41 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         ),
     )
     .roll();
+    let file_exit = g::send::<DEP_INBOX, DEP_FILES, FileExit>();
+    let metadata = g::route(
+        g::seq(file_metadata::<DEP_INBOX, DEP_FILES>().roll(), file_exit),
+        file_exit,
+    );
+    let close_chamber = g::send::<DEP_INBOX, CVD_STAGE, Exit>();
+    let growth = g::seq(
+        g::send::<DEP_INBOX, CVD_STAGE, Growth>(),
+        g::send::<CVD_STAGE, DEP_INBOX, Grown>(),
+    );
+    let deposition = g::par(
+        metadata,
+        g::route(g::seq(growth, close_chamber), close_chamber),
+    );
     let source = g::seq(
         g::par(
-            g::send::<LITHO_FILES, LITHO, Loan<LITHO_INBOX>>(),
+            g::par(
+                g::send::<LITHO_FILES, LITHO, Loan<LITHO_INBOX>>(),
+                g::send::<DEP_FILES, DEP, Loan<DEP_INBOX>>(),
+            ),
             g::par(
                 g::send::<MEASURE_FILES, MEASURER, Loan<MEASURE_FILE>>(),
                 g::send::<CONTROL_FILES, CONTROL, Loan<CONTROL_FILE>>(),
             ),
         ),
         g::par(
-            fabrication,
+            g::par(fabrication, deposition),
             g::par(
-                recipient_io::<LITHO, LITHO_INBOX, LITHO_FILES, LITHO_TERM>(),
+                g::par(
+                    recipient_io::<LITHO, LITHO_INBOX, LITHO_FILES, LITHO_TERM>(),
+                    g::seq(
+                        private_io::<DEP, DEP_TERM>(),
+                        g::send::<DEP, DEP_TERM, Exit>(),
+                    ),
+                ),
                 g::par(
                     recipient_io::<MEASURER, MEASURE_FILE, MEASURE_FILES, MEASURE_TERM>(),
                     recipient_io::<CONTROL, CONTROL_FILE, CONTROL_FILES, CONTROL_TERM>(),
@@ -178,6 +206,11 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     let file_p = project::<LITHO_INBOX>(&source);
     let meta_p = project::<LITHO_FILES>(&source);
     let term_p = project::<LITHO_TERM>(&source);
+    let dep_p = project::<DEP>(&source);
+    let dep_file_p = project::<DEP_INBOX>(&source);
+    let dep_meta_p = project::<DEP_FILES>(&source);
+    let dep_term_p = project::<DEP_TERM>(&source);
+    let cvd_p = project::<CVD_STAGE>(&source);
     let stepper_p = project::<STEPPER>(&source);
     let stage_p = project::<STAGE>(&source);
     let monitor_p = project::<MONITOR>(&source);
@@ -196,12 +229,15 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     const SESSION: u32 = 151;
     let projection = json!({"type":"compiled_projection","format_version":1,"task":"15M","session":SESSION,
         "roles":{"LITHO":LITHO,"LITHO_INBOX":LITHO_INBOX,"LITHO_FILES":LITHO_FILES,"LITHO_TERM":LITHO_TERM,
+        "DEP":DEP,"DEP_INBOX":DEP_INBOX,"DEP_FILES":DEP_FILES,"DEP_TERM":DEP_TERM,"CVD_STAGE":CVD_STAGE,
         "STEPPER":STEPPER,"STAGE":STAGE,"MONITOR":MONITOR,"ETCH_CHAMBER":ETCH_CHAMBER,"ETCH_OPERATOR":ETCH_OPERATOR,"PLASMA_INPUT":PLASMA_INPUT,
         "MEASURER":MEASURER,"MEASURE_FILE":MEASURE_FILE,"MEASURE_FILES":MEASURE_FILES,"MEASURE_TERM":MEASURE_TERM,"METROLOGY":METROLOGY,
         "CONTROL":CONTROL,"CONTROL_FILE":CONTROL_FILE,"CONTROL_FILES":CONTROL_FILES,"CONTROL_TERM":CONTROL_TERM},
         "labels":{"Expose":Expose::LOGICAL_LABEL,"Exposed":Exposed::LOGICAL_LABEL,"Dose":EXPOSURE_DOSE,"Profile":ETCH_PROFILE,"ProfileReading":ProfileReading::LOGICAL_LABEL,
+        "Growth":Growth::LOGICAL_LABEL,"Grown":Grown::LOGICAL_LABEL,
         "Pattern":PatternEtch::LOGICAL_LABEL,"Endpoint":ETCH_ENDPOINT,"ClearedPattern":ClearedPattern::LOGICAL_LABEL,"ReleasePattern":ReleasePattern::LOGICAL_LABEL,"PatternReady":FabReady::<LITHO_INBOX>::LOGICAL_LABEL,"CD":CD,"RequestReport":RequestReport::LOGICAL_LABEL,"PatternReport":PatternReport::LOGICAL_LABEL},
         "programs":[rows(&vm_p),rows(&file_p),rows(&meta_p),rows(&term_p),rows(&stepper_p),rows(&stage_p),rows(&monitor_p),rows(&etch_p),
+        rows(&dep_p),rows(&dep_file_p),rows(&dep_meta_p),rows(&dep_term_p),rows(&cvd_p),
         rows(&operator_p),rows(&plasma_p),rows(&measure_p),rows(&measure_file_p),rows(&measure_meta_p),rows(&measure_term_p),rows(&metrology_p),
         rows(&controller_p),rows(&control_file_p),rows(&control_meta_p),rows(&control_term_p)]});
     if path == "--projection" {
@@ -211,10 +247,16 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
 
     let module = std::fs::read(path)?;
     let session = SessionId::new(SESSION);
-    let (mut connection, mut io, [shell, measure_shell, control_shell]) = Bus::open(
-        ["LITHOGRAPHER", "METROLOGY_ENGINEER", "PROCESS_CONTROLLER"],
+    let (mut connection, mut io, [shell, dep_shell, measure_shell, control_shell]) = Bus::open(
+        [
+            "LITHOGRAPHER",
+            "DEPOSITOR",
+            "METROLOGY_ENGINEER",
+            "PROCESS_CONTROLLER",
+        ],
         [
             (session, LITHO_INBOX),
+            (session, DEP_INBOX),
             (session, STAGE),
             (session, ETCH_CHAMBER),
             (session, MEASURE_FILE),
@@ -258,6 +300,17 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         FdBinding::write(FdWriteRow::Object),
     );
     let files = [files[0], files[1], files[2], files[3], files[4], ready];
+    let deposition_file = ChoreoFsObject::read_write(
+        b"service/run_deposition",
+        ObjectId(4),
+        FdSpec::new(4, 66),
+        b"",
+        FdBinding {
+            read: Some(FdReadRow::Base),
+            write: Some(FdWriteRow::Object),
+            readdir: None,
+        },
+    );
     let measure_files = [
         ChoreoFsObject::readable(
             b"service/pattern_ready",
@@ -343,6 +396,37 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         async {
             localside::private_io::run(&mut terminal, PrivateFs::new(shell, bus, &files)).await
         };
+        let mut depositor = rv.enter(session, &dep_p)?;
+        let mut dep_term = rv.enter(session, &dep_term_p)?;
+        let mut meta = rv.enter(session, &dep_meta_p)?;
+        let inlet = rv.enter(session, &dep_file_p)?;
+        async { localside::file_metadata::run(&mut meta, inlet, [deposition_file]).await };
+        async {
+            localside::private_io::run(
+                &mut dep_term,
+                PrivateFs::new(dep_shell, bus, &[deposition_file]),
+            )
+            .await
+        };
+        async {
+            let inbox = depositor.recv::<Loan<DEP_INBOX>>().await?;
+            let [mut request, mut result] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+            let file = ChoreoFsFile::new(deposition_file, inbox)
+                .write_as::<Growth>(&mut request)
+                .read_as::<Grown>(&mut result);
+            let mounts = ChoreoFsFiles::new(depositor).file(file)?;
+            let mut memory = vec![0; GUEST_MEMORY_BYTES];
+            let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
+            let guest = storage.init(&module, GuestMemory::new(&mut memory), mounts)?;
+            let (exit, mounts) = guest.run().await?;
+            let status = exit.status() as i32;
+            let (mut depositor, (file, ())) = mounts.into_parts();
+            let mut inlet = file.into_endpoint();
+            inlet.send::<FileExit>(&status).await?;
+            inlet.send::<Exit>(&status).await?;
+            depositor.send::<Exit>(&status).await?;
+            Ok::<(), ShellError>(())
+        };
         let mut measurer = rv.enter(session, &measure_p)?;
         let mut meta = rv.enter(session, &measure_meta_p)?;
         let readout = rv.enter(session, &measure_file_p)?;
@@ -407,6 +491,20 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         Ok::<(), ShellError>(())
     };
     let instruments = async {
+        async {
+            let mut stage = rv.enter(session, &cvd_p)?;
+            if stage.offer().await?.label() == Growth::LOGICAL_LABEL {
+                let result = effects.apply(stage.recv::<Growth>().await?).await?;
+                stage.send::<Grown>(&encode(&result)?.as_slice()).await?;
+            }
+            let status = stage.recv::<Exit>().await?;
+            if status != 0 {
+                return Err(ShellError::message(format!(
+                    "depositor exited with {status}"
+                )));
+            }
+            Ok::<(), ShellError>(())
+        };
         async {
             let mut metrology = rv.enter(session, &metrology_p)?;
             loop {
@@ -591,7 +689,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     io.finish(
         bus,
         result,
-        Some("15M pattern fabrication, metrology and reporting"),
+        Some("15M pattern fabrication, CVD growth, metrology and reporting"),
     )
     .await
 }

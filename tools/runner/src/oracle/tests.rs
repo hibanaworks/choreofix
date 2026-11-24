@@ -1034,12 +1034,15 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let controller = "PROCESS_CONTROLLER";
     let who = "LITHOGRAPHER";
     let measurer = "METROLOGY_ENGINEER";
+    let depositor = "DEPOSITOR";
+    let grow = r#"echo '{"process":"cvd_growth"}' > /service/run_deposition"#;
     let mut runs = Vec::new();
     for (case, failure, lots, measurements) in [
         ("one-wafer", None, 1usize, 1),
         ("dose-retry", Some(("check_monitoring", 0)), 1, 1),
         ("opc-retry", Some(("run_etch_process", 0)), 1, 1),
         ("two-wafers", None, 2, 1),
+        ("overlapping-loads", None, 1, 1),
         ("handoff-then-exit", None, 1, 1),
         ("pattern-retry", Some(("run_etch_process", 1)), 1, 1),
         ("endpoint-retry", Some(("check_monitoring", 1)), 1, 1),
@@ -1058,7 +1061,12 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         let path = directory.join("events.jsonl");
         let trace = Trace::create(&path)?;
         let artifact = projection::archive(&binary, &directory, "15M")?;
-        let (world, fixture) = Simulator::new("15M", 0, 0.0, trace.clone(), failure.as_slice())?;
+        let delay = if case == "overlapping-loads" {
+            0.5
+        } else {
+            0.0
+        };
+        let (world, fixture) = Simulator::new("15M", 0, delay, trace.clone(), failure.as_slice())?;
         let (guest, runtime) = process::guest(&binary, &wash, &["15M"], &directory, trace, world)?;
         let ((), outcome) = hibana_runtime::race(
             async {
@@ -1076,8 +1084,19 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                             || text.contains("Resource temporarily unavailable"),
                         "{premature}"
                     );
+                    if matches!(case, "one-wafer" | "opc-retry") {
+                        let malformed = guest.command(depositor, r#"echo '{"process":"film_integrity_check"}' > /service/run_deposition"#.into()).await?;
+                        assert!(malformed["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{malformed}");
+                    }
+                    if case == "one-wafer" {
+                        assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
+                        assert_eq!(shell_json_result(&guest.command(depositor, "cat /service/run_deposition".into()).await?)?["success"], true);
+                    }
                     for lot in 0..lots {
                         assert_eq!(guest.command(who, expose.into()).await?["stdout"], "wash> ");
+                        if case == "overlapping-loads" {
+                            assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
+                        }
                         if case == "one-wafer" {
                             assert!(
                                 shell_json_result(
@@ -1108,6 +1127,17 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                             );
                         }
                     }
+                    if matches!(case, "two-wafers" | "overlapping-loads") {
+                        if case == "two-wafers" {
+                            assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
+                        }
+                        assert_eq!(shell_json_result(&guest.command(depositor, "cat /service/run_deposition".into()).await?)?["success"], true);
+                    }
+                    if case == "one-wafer" {
+                        let duplicate = guest.command(depositor, r#"echo '{"process":"cvd_growth"}' | dd of=/service/run_deposition oflag=nonblock"#.into()).await?;
+                        assert!(duplicate["stdout"].as_str().is_some_and(|s| s.contains("Permission denied") || s.contains("temporarily unavailable")), "{duplicate}");
+                    }
+                    assert_eq!(guest.command(depositor, "exit 0".into()).await?["exit_status"], 0);
                     let mut etched = shell_json_result(&guest.command(who, pattern.into()).await?)?;
                     if case == "pattern-retry" {
                         assert_eq!(etched["success"], false);
@@ -1199,10 +1229,13 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             .as_array()
             .ok_or("fab participants")?
             .iter()
-            .filter(|p| p["agent"] == who || p["agent"] == measurer || p["agent"] == controller)
+            .filter(|p| {
+                [who, depositor, measurer, controller]
+                    .contains(&p["agent"].as_str().unwrap_or_default())
+            })
             .cloned()
             .collect();
-        assert_eq!(participants.len(), 3);
+        assert_eq!(participants.len(), 4);
         let checked =
             journal::from_receipts(&rows, (&artifact, frames), &participants, &execution)?;
         let stage = checked.role("STAGE")?;
@@ -1217,11 +1250,19 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         assert_eq!(loans.len(), 3 * lots);
         assert_eq!(
             checked.calls.len(),
-            3 * lots + 2 + measurements + usize::from(failure.is_some())
+            3 * lots
+                + 2
+                + measurements
+                + usize::from(failure.is_some())
+                + usize::from(matches!(
+                    case,
+                    "one-wafer" | "two-wafers" | "overlapping-loads"
+                ))
         );
-        let mut previous = 0;
         let mut used = BTreeSet::new();
-        for (call, scored) in checked.calls.values().zip(checked.scored_events) {
+        let mut scored = BTreeSet::new();
+        for call in checked.issued_calls() {
+            let mut previous = 0;
             let (label, owner, second) = match call.tool {
                 "check_monitoring" if call.arguments["check_type"] == "etch_endpoint" => {
                     ("Endpoint", "ETCH_CHAMBER", Some("MONITOR"))
@@ -1232,17 +1273,47 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 }
                 "run_etch_process" => ("Profile", "STAGE", Some("ETCH_CHAMBER")),
                 "run_stepper_exposure" => ("Expose", "STAGE", None),
+                "run_deposition" => ("Growth", "CVD_STAGE", None),
                 "run_metrology_measurement" => ("CD", "METROLOGY", None),
                 _ => return Err(format!("unexpected instrument {}", call.tool).into()),
             };
             let source = if label == "CD" {
                 assert_eq!(call.agent, measurer);
                 "MEASURE_FILE"
+            } else if label == "Growth" {
+                assert_eq!(call.agent, depositor);
+                let (_, reply) = checked.unique_receive(
+                    ("CVD_STAGE", "DEP_INBOX", "Grown"),
+                    call.result.0..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|v| v == *call.result.1),
+                )?;
+                let printed = journal::one(
+                    rows[reply.received..]
+                        .iter()
+                        .map(|row| &row["message"])
+                        .filter(|m| {
+                            m["agent"] == depositor
+                                && m["type"] == "terminal"
+                                && m["stdout"]
+                                    .as_str()
+                                    .is_some_and(|text| text.starts_with('{'))
+                        }),
+                )?;
+                assert_eq!(shell_json_result(printed)?, *call.result.1);
+                "DEP_INBOX"
             } else {
                 assert_eq!(call.agent, who);
                 "LITHO_INBOX"
             };
-            assert!(call.matches_score(scored, call.arguments));
+            let (index, _) = journal::one(
+                checked
+                    .scored_events
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, event)| call.matches_score(event, call.arguments)),
+            )?;
+            assert!(scored.insert(index), "simulator score reused");
             for edge in std::iter::once((source, owner, label))
                 .chain(second.map(|target| (owner, target, label)))
             {
@@ -1254,7 +1325,23 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 )?;
                 previous = frame.received;
             }
-            previous = call.result.0;
+        }
+        assert_eq!(scored.len(), checked.scored_events.len());
+        let load_overlap = checked
+            .overlapping_calls()
+            .filter(|(a, b)| {
+                matches!(
+                    (a.tool, b.tool),
+                    ("run_stepper_exposure", "run_deposition")
+                        | ("run_deposition", "run_stepper_exposure")
+                )
+            })
+            .count();
+        if case == "overlapping-loads" {
+            assert_eq!(
+                load_overlap, 1,
+                "the independent physical loads must overlap"
+            );
         }
         let (cycles, remainder) = loans.as_chunks::<3>();
         assert!(remainder.is_empty());
@@ -1349,8 +1436,9 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         }
         save(
             &directory.join("opc-audit.json"),
-            &json!({"task":"15M","scope":"pattern_fabrication_and_metrology","chamber_transfers":chamber_transfers.len(),"measurements":checked.calls.values().filter(|call| call.agent == measurer).count(),"reports":reports.len(),
+            &json!({"task":"15M","scope":"pattern_fabrication_metrology_and_cvd_growth","chamber_transfers":chamber_transfers.len(),"measurements":checked.calls.values().filter(|call| call.agent == measurer).count(),"reports":reports.len(),
             "effects":checked.calls.len(),"stage_transfers":loans.len(),"lots":lots,"epf":execution,
+            "cvd_growth":checked.calls.values().filter(|c| c.agent == depositor).count(),"overlapping_stepper_and_cvd_loads":load_overlap,
             "full_task_complete":false,"model_calls":0}),
         )?;
     }
