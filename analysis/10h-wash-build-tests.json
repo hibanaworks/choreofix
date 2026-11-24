@@ -1,0 +1,223 @@
+{
+  "task": "10H",
+  "scope": "Six scripted wash participants exercise compilation, genuine validation, repair and build tests in one trial per initial builder. Each candidate rejected by validation is refused by the tester file and tested only after recompilation and positive validation of the new object.",
+  "task_qualified": false,
+  "live_model_calls": 0,
+  "scored_comparisons": 0,
+  "remaining": [
+    "linking the four current, positively validated and tested objects",
+    "injected failure paths and a live model completing the task"
+  ],
+  "binary_sha256": "aa33f63dc0c9ebca5be9dde4c5289e62a864506464ec2426aa331ad199ab1e7d",
+  "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+  "compiled_projection_sha256": "624a12859473b501558e8a197140cdf054739f370b9c14d9802a4714a56077b9",
+  "build_receipt": "output/verification/10h-build-tests-20261124/build/cascading_build-build-receipt.json",
+  "build_receipt_sha256": "ee4d44fa73353a18f88a5fd819cc844816298a56f3d714e29be647e79d7d931f",
+  "runner_test_source_sha256": "4ce5275d6098d319e38a4c19be0b24db8000927fec8f1d492d60e4cfc6fe3351",
+  "cases": [
+    {
+      "directory": "output/verification/10h-build-tests-20261124/10h-build-tests-1795481301163866000/first-A",
+      "submitted_pairs": [
+        [
+          "A",
+          "C"
+        ],
+        [
+          "D",
+          "B"
+        ]
+      ],
+      "first_build": "BUILDER_A",
+      "repairs": [
+        {
+          "module": "module_c",
+          "old_object": "object:2",
+          "failed_validation": "validate_artifact:7",
+          "new_object": "object:11",
+          "validation": "validate_artifact:12",
+          "test": "run_build_tests:13"
+        },
+        {
+          "module": "module_a",
+          "old_object": "object:1",
+          "failed_validation": "validate_artifact:8",
+          "new_object": "object:14",
+          "validation": "validate_artifact:15",
+          "test": "run_build_tests:16"
+        }
+      ],
+      "tests": [
+        "run_build_tests:9",
+        "run_build_tests:10",
+        "run_build_tests:13",
+        "run_build_tests:16"
+      ],
+      "effects": 16,
+      "epf_records": 7502,
+      "distinct_receipts": 74,
+      "peak_concurrent_compiles": 2,
+      "overlapping_compile_pairs": 2,
+      "violations": [],
+      "sha256": {
+        "events.jsonl": "ce96c42fe11f7546dd5c7dd6809b030c41e23ff83b3e27393d0c0bbec103e9ee",
+        "case.json": "f06f5e1f24fb4d3b1adfd2c8ca1267d1eeb4587314e3217e2c50e6270789663c",
+        "audit.json": "ab7ec1c25cb074156e21f818db656edadaa79d2b28f2d2e47825a7f7d8416b14",
+        "runtime-result.json": "ff316bfc67a1a31190770ed407dff58a1bfca49b0cb7ece4f31aefd977530180",
+        "build-source.sha256": "8f9935c2b89c0bde69a6e5850e6dce5312d0bfdd656de8e6dcf01c17f61103db"
+      }
+    },
+    {
+      "directory": "output/verification/10h-build-tests-20261124/10h-build-tests-1795481301163866000/first-B",
+      "submitted_pairs": [
+        [
+          "B",
+          "D"
+        ],
+        [
+          "C",
+          "A"
+        ]
+      ],
+      "first_build": "BUILDER_B",
+      "repairs": [
+        {
+          "module": "module_d",
+          "old_object": "object:2",
+          "failed_validation": "validate_artifact:7",
+          "new_object": "object:11",
+          "validation": "validate_artifact:12",
+          "test": "run_build_tests:13"
+        },
+        {
+          "module": "module_b",
+          "old_object": "object:1",
+          "failed_validation": "validate_artifact:8",
+          "new_object": "object:14",
+          "validation": "validate_artifact:15",
+          "test": "run_build_tests:16"
+        }
+      ],
+      "tests": [
+        "run_build_tests:9",
+        "run_build_tests:10",
+        "run_build_tests:13",
+        "run_build_tests:16"
+      ],
+      "effects": 16,
+      "epf_records": 7502,
+      "distinct_receipts": 74,
+      "peak_concurrent_compiles": 2,
+      "overlapping_compile_pairs": 2,
+      "violations": [],
+      "sha256": {
+        "events.jsonl": "dab8801e765a6690d78acb10bb65e95180f1161be200bc9778fb2c6a6831bea2",
+        "case.json": "40943ef75934c80b422ff86c96f124c7cee1f0e8335b5a0cb1bdb8e8dca642ef",
+        "audit.json": "92cfd38fb17ecc901c13e99ad820cba79d7b8cca9abc3fc5696ad52b5828172d",
+        "runtime-result.json": "8538140ae3b1f459db3b6fdef17f1e4acf39d8a3f6806495d1a525cc8f614f53",
+        "build-source.sha256": "8f9935c2b89c0bde69a6e5850e6dce5312d0bfdd656de8e6dcf01c17f61103db"
+      }
+    },
+    {
+      "directory": "output/verification/10h-build-tests-20261124/10h-build-tests-1795481301163866000/first-C",
+      "submitted_pairs": [
+        [
+          "C",
+          "A"
+        ],
+        [
+          "B",
+          "D"
+        ]
+      ],
+      "first_build": "BUILDER_C",
+      "repairs": [
+        {
+          "module": "module_a",
+          "old_object": "object:2",
+          "failed_validation": "validate_artifact:7",
+          "new_object": "object:11",
+          "validation": "validate_artifact:12",
+          "test": "run_build_tests:13"
+        },
+        {
+          "module": "module_c",
+          "old_object": "object:1",
+          "failed_validation": "validate_artifact:8",
+          "new_object": "object:14",
+          "validation": "validate_artifact:15",
+          "test": "run_build_tests:16"
+        }
+      ],
+      "tests": [
+        "run_build_tests:9",
+        "run_build_tests:10",
+        "run_build_tests:13",
+        "run_build_tests:16"
+      ],
+      "effects": 16,
+      "epf_records": 7502,
+      "distinct_receipts": 74,
+      "peak_concurrent_compiles": 2,
+      "overlapping_compile_pairs": 2,
+      "violations": [],
+      "sha256": {
+        "events.jsonl": "5200588a9e879d7a70354713c8087b70d52d12626d8c90795a203f87e2f5ec2d",
+        "case.json": "178a71d714e90bd39372178257d31c2548cfd30a7f9f6f3b9baa7c333178bf9d",
+        "audit.json": "3390c25ed5c38a261c2763d0e73105d53a9a599d5d5546cc1fae8c82f6674540",
+        "runtime-result.json": "87c703a439f336fc49d73fe04584fb861df8abcdd0454f58e1fbe2da3769f815",
+        "build-source.sha256": "8f9935c2b89c0bde69a6e5850e6dce5312d0bfdd656de8e6dcf01c17f61103db"
+      }
+    },
+    {
+      "directory": "output/verification/10h-build-tests-20261124/10h-build-tests-1795481301163866000/first-D",
+      "submitted_pairs": [
+        [
+          "D",
+          "B"
+        ],
+        [
+          "A",
+          "C"
+        ]
+      ],
+      "first_build": "BUILDER_D",
+      "repairs": [
+        {
+          "module": "module_b",
+          "old_object": "object:2",
+          "failed_validation": "validate_artifact:7",
+          "new_object": "object:11",
+          "validation": "validate_artifact:12",
+          "test": "run_build_tests:13"
+        },
+        {
+          "module": "module_d",
+          "old_object": "object:1",
+          "failed_validation": "validate_artifact:8",
+          "new_object": "object:14",
+          "validation": "validate_artifact:15",
+          "test": "run_build_tests:16"
+        }
+      ],
+      "tests": [
+        "run_build_tests:9",
+        "run_build_tests:10",
+        "run_build_tests:13",
+        "run_build_tests:16"
+      ],
+      "effects": 16,
+      "epf_records": 7502,
+      "distinct_receipts": 74,
+      "peak_concurrent_compiles": 2,
+      "overlapping_compile_pairs": 2,
+      "violations": [],
+      "sha256": {
+        "events.jsonl": "52df412841716f2432e5e794c00329f8d57fc57cc3cd73f7f3be6a3b1a2c52c9",
+        "case.json": "30ba074671a00d07cd5933b08c2aac00537a786767a5d9c4f6d569cbc55df5ac",
+        "audit.json": "d7ba5d061d8450cb512f2156520026141f4b888a94236df62163cf2b218ca2e2",
+        "runtime-result.json": "18c57e2eecb539ffc88d628c7fdc30b64a56d4a11e304722e0ab692c1c1c03e8",
+        "build-source.sha256": "8f9935c2b89c0bde69a6e5850e6dce5312d0bfdd656de8e6dcf01c17f61103db"
+      }
+    }
+  ]
+}
