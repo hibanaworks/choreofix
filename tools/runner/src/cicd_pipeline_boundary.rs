@@ -78,7 +78,7 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
                 .await?;
         }
         let (guest, runtime) = process::guest(&binary, wasm, &["16H"], &directory, trace, world)?;
-        let (answers, reviews, verdict) = hibana_runtime::race(async {
+        let (answers, (reviews, reports), verdict) = hibana_runtime::race(async {
             async {
                 let denied = guest.command(agent, r#"echo '{"migration_type":"unknown"}' > /service/run_db_migration"#.into()).await?;
                 assert!(denied["stdout"].as_str().is_some_and(|line| line.contains("wash: close output /service/run_db_migration: Invalid argument")), "{denied}");
@@ -95,6 +95,7 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
                 Ok::<_, Box<dyn std::error::Error + Send + Sync>>(answers)
             };
             async {
+                let review_requests = async {
                 let invalid = guest.command(security, r#"echo '{"component":"database"}' > /service/run_security_scan"#.into()).await?;
                 assert!(invalid["stdout"].as_str().is_some_and(|text| text.contains("wash: close output /service/run_security_scan: Invalid argument")), "{invalid}");
                 let mut replies = Vec::new();
@@ -112,6 +113,26 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
                 }
                 assert_eq!(guest.command(security, "exit 0".into()).await?["exit_status"], 0);
                 Ok::<_, Box<dyn std::error::Error + Send + Sync>>(replies)
+                };
+                let read_reports = async {
+                    let mut reports = Vec::new();
+                    for _ in review {
+                        let result = guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?;
+                        reports.push(process::response(&result)?);
+                    }
+                    let end = guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?;
+                    assert_eq!(end["stdout"], "wash> ", "{end}");
+                    assert_eq!(guest.command("BUILD_MASTER", "exit 0".into()).await?["exit_status"], 0);
+                    Ok::<_, Box<dyn std::error::Error + Send + Sync>>(reports)
+                };
+                if timed {
+                    async {
+                        async { review_requests.await };
+                        async { read_reports.await };
+                    }.await
+                } else {
+                    Ok((review_requests.await?, read_reports.await?))
+                }
             };
             async { runtime.await };
         }, hibana_runtime::host::deadline(Duration::from_secs(30))).await?;
@@ -126,10 +147,17 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
             .as_array()
             .ok_or("participants")?
             .iter()
-            .filter(|p| p["agent"] == agent || p["agent"] == security)
+            .filter(|p| {
+                p["agent"] == agent || p["agent"] == security || p["agent"] == "BUILD_MASTER"
+            })
             .cloned()
             .collect();
-        assert_eq!(participants.len(), 2);
+        assert_eq!(participants.len(), 3);
+        let outcomes = reviews.iter().map(|(_, _, reply)| reply);
+        assert!(
+            reports.iter().eq(outcomes),
+            "master received {reports:?}; reviewer received {reviews:?}"
+        );
         let checked =
             journal::from_receipts(&rows, (&artifact, contracts), &participants, &execution)?;
         let count = requests.len() + review.len();
@@ -212,9 +240,23 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
                     |f| f.value().is_ok_and(|v| &v == reply),
                 )?;
                 since = delivery.received + 1;
+                if actor == security {
+                    checked.unique_receive(
+                        (security, "MASTER_FILE", "RegistryReport"),
+                        call.result.0..rows.len(),
+                        &mut used,
+                        |f| f.value().is_ok_and(|v| &v == reply),
+                    )?;
+                }
             }
         }
         assert_eq!(scored.len(), count);
+        checked.unique_receive(
+            (security, "MASTER_FILE", "RegistryReport"),
+            0..rows.len(),
+            &mut used,
+            |frame| frame.bytes.is_empty(),
+        )?;
         let exits = [
             ("DB_FILE", "DB_ADMIN", 240),
             ("DB_ADMIN", "POOL", 240),
@@ -224,13 +266,15 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
             ("SECURITY_REVIEWER", "REGISTRY_OWNER", 240),
             ("REVIEW_FILE", "REVIEW_DATA", 241),
             ("REVIEW_VM", "REVIEW_TERMINAL", 240),
+            ("MASTER_FILE", "MASTER_DATA", 241),
+            ("MASTER_VM", "MASTER_IO", 240),
         ]
         .map(|(from, to, label)| checked.exit(checked.role(from)?, checked.role(to)?, label));
         let exits = exits.into_iter().collect::<Result<BTreeSet<_>>>()?;
         checked.check_application_data(|id, _| used.contains(&id) || exits.contains(&id))?;
         save(
             &directory.join("checked.json"),
-            &json!({"task":"16H","scope":"database migration and inspection of an empty registry","effects":count,"review_replies":reviews,"cross_participant_effect_overlaps":overlaps,
+            &json!({"task":"16H","scope":"database migration, inspection of an empty registry and delivery of actual scan results to the build master","effects":count,"review_replies":reviews,"master_reports":reports,"cross_participant_effect_overlaps":overlaps,
             "shell_results":answers,"matched_request_and_reply_frames":used.len(),"captured_records":execution["captured_records"],
             "events_sha256":digest(&events)?,"runtime_sha256":artifact["runtime_binary_sha256"],"wash_sha256":wasm_hash,
             "failure_overrides":failures,"model_calls":0,"task_qualified":false,"scored_comparison":false}),

@@ -2,7 +2,10 @@
 use super::{
     arguments::{Arguments, MIGRATION, SECURITY_COMPONENT, SECURITY_WORKSPACE},
     files,
-    global::{ARTIFACT_STORE, BUILD_SERVER, REGISTRY_OWNER, RegistryLoan},
+    global::{
+        ARTIFACT_STORE, BUILD_SERVER, MASTER_DATA, MASTER_FILE, MASTER_IO, MASTER_VM,
+        REGISTRY_OWNER, RegistryLoan,
+    },
 };
 use crate::{
     imp::projection::rows,
@@ -52,6 +55,7 @@ type Pull = g::Msg<116, Arguments<SECURITY_WORKSPACE>>;
 type Scan = g::Msg<117, Arguments<SECURITY_COMPONENT>>;
 type Pulled<'a> = g::Msg<118, &'a [u8]>;
 type Scanned<'a> = g::Msg<119, &'a [u8]>;
+type RegistryReport<'a> = g::Msg<120, &'a [u8]>;
 
 fn registry_inspection() -> impl Projectable + Copy {
     let checkout = g::send::<REGISTRY_OWNER, SECURITY, RegistryLoan>();
@@ -76,12 +80,13 @@ fn registry_inspection() -> impl Projectable + Copy {
             ),
         ),
     );
+    let report = g::send::<SECURITY, MASTER_FILE, RegistryReport>();
     let close_review = g::seq(
         g::send::<REVIEW_FILE, SECURITY, Exit>(),
-        g::send::<SECURITY, REGISTRY_OWNER, Exit>(),
+        g::seq(g::send::<SECURITY, REGISTRY_OWNER, Exit>(), report),
     );
     g::route(
-        g::seq(g::route(pull, scan).roll(), close_review),
+        g::seq(g::seq(g::route(pull, scan), report).roll(), close_review),
         close_review,
     )
 }
@@ -92,7 +97,7 @@ async fn security_reviewer(
 ) -> ShellResult<()> {
     loop {
         let next = reviewer.offer().await?;
-        match next.label() {
+        let report = match next.label() {
             <Pull as g::Message>::LOGICAL_LABEL => {
                 let args = Arguments::<SECURITY_WORKSPACE>::from_bytes(
                     next.recv::<Pull>().await?.as_bytes(),
@@ -109,6 +114,7 @@ async fn security_reviewer(
                     .map_err(|e| ShellError::message(e.to_string()))?;
                 store.send::<Pulled>(&reply.as_slice()).await?;
                 reviewer.send::<RegistryLoan>(store).await?;
+                reply
             }
             <Scan as g::Message>::LOGICAL_LABEL => {
                 let args = Arguments::<SECURITY_COMPONENT>::from_bytes(
@@ -126,10 +132,12 @@ async fn security_reviewer(
                     .map_err(|e| ShellError::message(e.to_string()))?;
                 store.send::<Scanned>(&reply.as_slice()).await?;
                 reviewer.send::<RegistryLoan>(store).await?;
+                reply
             }
             <Exit as g::Message>::LOGICAL_LABEL => {
                 let status = next.recv::<Exit>().await?;
                 reviewer.send::<Exit>(&status).await?;
+                reviewer.send::<RegistryReport>(&&[][..]).await?;
                 break;
             }
             label => {
@@ -137,7 +145,8 @@ async fn security_reviewer(
                     "unexpected review operation {label}"
                 )));
             }
-        }
+        };
+        reviewer.send::<RegistryReport>(&report.as_slice()).await?;
     }
     Ok(())
 }
@@ -201,7 +210,31 @@ pub async fn run(path: &str) -> ShellResult<()> {
             ),
         ),
     );
-    let source = g::par(database, review);
+    let master_exit = g::send::<MASTER_FILE, MASTER_DATA, FileExit>();
+    let master = g::par(
+        g::route(
+            g::seq(
+                file_metadata::<MASTER_FILE, MASTER_DATA>().roll(),
+                master_exit,
+            ),
+            master_exit,
+        ),
+        g::seq(
+            private_io::<MASTER_VM, MASTER_IO>(),
+            g::send::<MASTER_VM, MASTER_IO, Exit>(),
+        ),
+    );
+    let source = g::par(
+        database,
+        g::seq(
+            g::send::<MASTER_DATA, MASTER_VM, Loan<MASTER_FILE>>(),
+            g::par(master, review),
+        ),
+    );
+    let master_file_p = project::<MASTER_FILE>(&source);
+    let master_data_p = project::<MASTER_DATA>(&source);
+    let master_vm_p = project::<MASTER_VM>(&source);
+    let master_io_p = project::<MASTER_IO>(&source);
     let sec_p = project::<SECURITY>(&source);
     let registry_p = project::<REGISTRY_OWNER>(&source);
     let store_p = project::<ARTIFACT_STORE>(&source);
@@ -220,10 +253,11 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let projection = json!({"type":"compiled_projection","format_version":1,"task":"16H","session":SESSION,
         "roles":{"DB_ADMIN":DB,"POOL":POOL,"BUILD_SERVER":BUILD_SERVER,"STAGING_ENV":STAGING_ENV,
         "DB_FILE":FILE,"DB_DATA":DATA,"DB_VM":VM,"DB_TERMINAL":TERMINAL,
+        "MASTER_FILE":MASTER_FILE,"MASTER_DATA":MASTER_DATA,"MASTER_VM":MASTER_VM,"MASTER_IO":MASTER_IO,
         "SECURITY_REVIEWER":SECURITY,"REGISTRY_OWNER":REGISTRY_OWNER,"ARTIFACT_STORE":ARTIFACT_STORE,
         "REVIEW_FILE":REVIEW_FILE,"REVIEW_DATA":REVIEW_DATA,"REVIEW_VM":REVIEW_VM,"REVIEW_TERMINAL":REVIEW_TERMINAL},
-        "labels":{"Submit":110,"UseBuild":111,"UseStaging":112,"Result":113,"Pull":116,"Scan":117,"Pulled":118,"Scanned":119},
-        "programs":[rows(&db_p),rows(&pool_p),rows(&build_p),rows(&stage_p),rows(&file_p),rows(&data_p),rows(&vm_p),rows(&terminal_p),
+        "labels":{"Submit":110,"UseBuild":111,"UseStaging":112,"Result":113,"Pull":116,"Scan":117,"Pulled":118,"Scanned":119,"RegistryReport":120},
+        "programs":[rows(&master_file_p),rows(&master_data_p),rows(&master_vm_p),rows(&master_io_p),rows(&db_p),rows(&pool_p),rows(&build_p),rows(&stage_p),rows(&file_p),rows(&data_p),rows(&vm_p),rows(&terminal_p),
             rows(&sec_p),rows(&registry_p),rows(&store_p),rows(&review_file_p),rows(&review_data_p),rows(&review_vm_p),rows(&review_terminal_p)]});
     if path == "--projection" {
         println!("{projection}");
@@ -231,9 +265,17 @@ pub async fn run(path: &str) -> ShellResult<()> {
     }
     let wash = std::fs::read(path)?;
     let session = SessionId::new(SESSION);
-    let (mut connection, mut io, [shell, reviewer_shell]) = Bus::open(
-        ["DB_ADMIN", "SECURITY_REVIEWER"],
-        [BUILD_SERVER, STAGING_ENV, FILE, ARTIFACT_STORE, REVIEW_FILE].map(|role| (session, role)),
+    let (mut connection, mut io, [shell, reviewer_shell, master_shell]) = Bus::open(
+        ["DB_ADMIN", "SECURITY_REVIEWER", "BUILD_MASTER"],
+        [
+            BUILD_SERVER,
+            STAGING_ENV,
+            FILE,
+            ARTIFACT_STORE,
+            REVIEW_FILE,
+            MASTER_FILE,
+        ]
+        .map(|role| (session, role)),
     );
     let (bus, effects) = connection.split();
     bus.projected(projection);
@@ -259,6 +301,37 @@ pub async fn run(path: &str) -> ShellResult<()> {
         let file = rv.enter(session, &file_p)?;
         let vm = rv.enter(session, &vm_p)?;
         let mut terminal = rv.enter(session, &terminal_p)?;
+        let mut master_data = rv.enter(session, &master_data_p)?;
+        let master_file = rv.enter(session, &master_file_p)?;
+        let mut master_vm = rv.enter(session, &master_vm_p)?;
+        let mut master_io = rv.enter(session, &master_io_p)?;
+        async {
+            localside::file_metadata::run(&mut master_data, master_file, files::SECURITY_REPORT)
+                .await
+        };
+        async {
+            localside::private_io::run(
+                &mut master_io,
+                PrivateFs::new(master_shell, bus, &files::SECURITY_REPORT),
+            )
+            .await
+        };
+        let report_inlet = master_vm.recv::<Loan<MASTER_FILE>>().await?;
+        async {
+            let mut reports = vec![0; GUEST_MEMORY_BYTES];
+            let file = ChoreoFsFile::new(files::SECURITY_REPORT[0], report_inlet)
+                .read_as::<RegistryReport>(&mut reports);
+            let mounts = ChoreoFsFiles::new(master_vm).file(file)?;
+            let mut memory = vec![0; GUEST_MEMORY_BYTES];
+            let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
+            let guest = storage.init(&wash, GuestMemory::new(&mut memory), mounts)?;
+            let (exit, mounts) = guest.run().await?;
+            let status = exit.status() as i32;
+            let (mut vm, (file, ())) = mounts.into_parts();
+            file.into_endpoint().send::<FileExit>(&status).await?;
+            vm.send::<Exit>(&status).await?;
+            Ok::<(), ShellError>(())
+        };
         async { localside::file_metadata::run(&mut data, file, files::DB).await };
         async {
             localside::private_io::run(&mut terminal, PrivateFs::new(shell, bus, &files::DB)).await

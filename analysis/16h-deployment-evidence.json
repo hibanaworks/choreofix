@@ -1,6 +1,60 @@
 {
   "task": "16H",
-  "qualification": "16H is open. The native endpoint fixture, common simulator schedules and two-guest Wasm runs are separate experiments. Seven-participant production Wasm and live AI qualification remain open.",
+  "qualification": "16H is open. Native Endpoint trials, common simulator schedules and scripted Wasm runs cover separate parts of deployment. Seven-participant production Wasm and live AI qualification remain open.",
+  "registry_reports_to_master": {
+    "directory": "output/verification/16h-registry-reports-20261125",
+    "task_qualified": false,
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "participants": [
+      "DB_ADMIN",
+      "SECURITY_REVIEWER",
+      "BUILD_MASTER"
+    ],
+    "scope": "Three scripted wash guests. The reviewer returns its borrowed registry Endpoint, then sends the actual pull or scan outcome to the master file. The master reads through its mounted Endpoint and reads EOF on reviewer exit. All eight reports came from an empty registry. Successful review of a published image through these guests and the full seven-participant release remain open.",
+    "runtime_binary_sha256": "b9aee9b5aa5673cae22eb0db0443a26d2ef86e6e151dc91ace21bc9efcf5b3a8",
+    "source_manifest_sha256": "cc047ec8e440dee7bcbc2f6c40f06d97c56d90c49eaa2d673267f29cd5db6682",
+    "cases": {
+      "exit-unused": {
+        "effects": 0,
+        "captured_records": 518,
+        "matched_request_and_reply_frames": 1,
+        "cross_participant_effect_overlaps": 0,
+        "events_sha256": "65c54ecd2097b9c92ab186537d1014b4a84cfcd051118c104595cf6b74fc2781",
+        "reports": 0,
+        "checked_sha256": "11a6bbab60168544a9f70dccf9ecd5186cf60aecb80e84953d7782d8d31ecf00"
+      },
+      "production-first": {
+        "effects": 5,
+        "captured_records": 1555,
+        "matched_request_and_reply_frames": 21,
+        "cross_participant_effect_overlaps": 2,
+        "events_sha256": "b8deaba43c5950f3d94b42c134c73f641cae4bfed9df41fdeb8d53305a79268d",
+        "reports": 3,
+        "checked_sha256": "dca1f5a1a626d90c59f65cfa690bc592dcf1f42211893cb31dd3f053b8f186ae"
+      },
+      "retry": {
+        "effects": 8,
+        "captured_records": 2195,
+        "matched_request_and_reply_frames": 33,
+        "cross_participant_effect_overlaps": 0,
+        "events_sha256": "69eba8b01e85a6cb134b1f89bad838061af1a9b6f02e9832da0b1fe115bcbbe0",
+        "reports": 5,
+        "checked_sha256": "e4c7d7c400f19ef8042a33eef2adb569dc60a7cc0fab092a1709b70f063aeec0"
+      }
+    },
+    "read_orders": {
+      "production-first": "Master starts reading before the first valid scan request.",
+      "retry": "Reviewer finishes and exits before master reads all five reports."
+    },
+    "same_binary_16m": {
+      "record": "cicd-pipeline-wasi/boundary.json",
+      "sha256": "00a314da37cf6c611e2e8d0ec95e4e25bac04bbc068076472cfa9fc86fabf7e3",
+      "conditions": 12,
+      "effects": 207,
+      "captured_records": 65852
+    }
+  },
   "early_image_inspection": {
     "directory": "output/verification/16h-partial-publication-20261125",
     "task_qualified": false,

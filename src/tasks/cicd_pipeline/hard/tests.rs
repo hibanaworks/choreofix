@@ -49,13 +49,16 @@ where
         ),
     );
     let source = g::seq(
-        g::send::<REVIEW_DATA, REGISTRY_OWNER, Loan<REVIEW_FILE>>(),
+        g::seq(
+            g::send::<MASTER_DATA, MASTER_VM, Loan<MASTER_FILE>>(),
+            g::send::<REVIEW_DATA, REGISTRY_OWNER, Loan<REVIEW_FILE>>(),
+        ),
         g::seq(publish, g::par(compile, registry_inspection())),
     );
     let session = SessionId::new(SESSION);
     let (bus, _, _) = Bus::open(
         [],
-        [BUILD_SERVER, ARTIFACT_STORE, REVIEW_FILE].map(|role| (session, role)),
+        [BUILD_SERVER, ARTIFACT_STORE, REVIEW_FILE, MASTER_FILE].map(|role| (session, role)),
     );
     let mut slab = vec![0; 128 * 1024];
     let mut storage = SessionKitStorage::uninit();
@@ -71,6 +74,11 @@ where
     let security = rv.enter(session, &project::<SECURITY>(&source))?;
     let mut data = rv.enter(session, &project::<REVIEW_DATA>(&source))?;
     let file = rv.enter(session, &project::<REVIEW_FILE>(&source))?;
+    let mut master = rv.enter(session, &project::<MASTER_VM>(&source))?;
+    let mut master_data = rv.enter(session, &project::<MASTER_DATA>(&source))?;
+    let master_file = rv.enter(session, &project::<MASTER_FILE>(&source))?;
+    master_data.send::<Loan<MASTER_FILE>>(master_file).await?;
+    let mut report_file = master.recv::<Loan<MASTER_FILE>>().await?;
     data.send::<Loan<REVIEW_FILE>>(file).await?;
     let mut review_file = registry.recv::<Loan<REVIEW_FILE>>().await?;
 
@@ -149,6 +157,10 @@ where
         let pull = Arguments::<SECURITY_WORKSPACE>::from_bytes(br#"{"target":"security_scan"}"#)?;
         review_file.send::<Pull>(&pull).await?;
         let pulled = crate::imp::json::decode(review_file.recv::<Pulled>().await?)?;
+        assert_eq!(
+            crate::imp::json::decode(report_file.recv::<RegistryReport>().await?)?,
+            pulled
+        );
         assert_eq!(pulled["agent"], "SECURITY_REVIEWER");
         assert_eq!(pulled["tool"], "pull_artifacts");
         assert_eq!(pulled["arguments"]["target"], "security_scan");
@@ -156,6 +168,10 @@ where
             .send::<Scan>(&Arguments::from_bytes(inspected_component)?)
             .await?;
         let scanned = crate::imp::json::decode(review_file.recv::<Scanned>().await?)?;
+        assert_eq!(
+            crate::imp::json::decode(report_file.recv::<RegistryReport>().await?)?,
+            scanned
+        );
         assert_eq!(scanned["agent"], "SECURITY_REVIEWER");
         assert_eq!(scanned["tool"], "run_security_scan");
         assert_eq!(
@@ -163,6 +179,7 @@ where
             crate::imp::json::decode(inspected_component)?
         );
         review_file.send::<Exit>(&0).await?;
+        assert!(report_file.recv::<RegistryReport>().await?.is_empty());
         Ok::<(), ShellError>(())
     }
     .await?;
