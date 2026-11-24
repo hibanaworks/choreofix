@@ -1036,9 +1036,13 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let measurer = "METROLOGY_ENGINEER";
     let depositor = "DEPOSITOR";
     let grow = r#"echo '{"process":"cvd_growth"}' > /service/run_deposition"#;
+    let rate = r#"echo '{"check_type":"deposition_rate"}' > /service/check_monitoring/deposition_rate; cat /service/check_monitoring/deposition_rate"#;
     let mut runs = Vec::new();
     for (case, failure, lots, measurements) in [
         ("one-wafer", None, 1usize, 1),
+        ("rate-before-dose", None, 1, 1),
+        ("dose-before-rate", None, 1, 1),
+        ("rate-retry", Some(("check_monitoring", 0)), 1, 1),
         ("dose-retry", Some(("check_monitoring", 0)), 1, 1),
         ("opc-retry", Some(("run_etch_process", 0)), 1, 1),
         ("two-wafers", None, 2, 1),
@@ -1056,6 +1060,8 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             1,
         ),
     ] {
+        let rate_first = matches!(case, "rate-before-dose" | "rate-retry");
+        let has_rate = rate_first || case == "dose-before-rate";
         let directory = output.join(case);
         fs::create_dir(&directory)?;
         let path = directory.join("events.jsonl");
@@ -1088,6 +1094,11 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         let malformed = guest.command(depositor, r#"echo '{"process":"film_integrity_check"}' > /service/run_deposition"#.into()).await?;
                         assert!(malformed["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{malformed}");
                     }
+                    if has_rate {
+                        let early = guest.command(depositor, r#"echo '{"check_type":"deposition_rate"}' | dd of=/service/check_monitoring/deposition_rate oflag=nonblock"#.into()).await?;
+                        assert!(early["stdout"].as_str().is_some_and(|s| s.contains("Permission denied") || s.contains("temporarily unavailable")), "{early}");
+                        assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
+                    }
                     if case == "one-wafer" {
                         assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
                         assert_eq!(shell_json_result(&guest.command(depositor, "cat /service/run_deposition".into()).await?)?["success"], true);
@@ -1106,6 +1117,14 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                                 )?["success"]
                                     == true
                             );
+                        }
+                        if rate_first {
+                            let mut result = shell_json_result(&guest.command(depositor, rate.into()).await?)?;
+                            if case == "rate-retry" {
+                                assert_eq!(result["success"], false, "{result}");
+                                result = shell_json_result(&guest.command(depositor, rate.into()).await?)?;
+                            }
+                            assert_eq!(result["success"], true, "{result}");
                         }
                         for (cmd, tool) in [(dose, "check_monitoring"), (opc, "run_etch_process")] {
                             let mut result =
@@ -1127,7 +1146,10 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                             );
                         }
                     }
-                    if matches!(case, "two-wafers" | "overlapping-loads") {
+                    if case == "dose-before-rate" {
+                        assert_eq!(shell_json_result(&guest.command(depositor, rate.into()).await?)?["success"], true);
+                    }
+                    if has_rate || matches!(case, "two-wafers" | "overlapping-loads") {
                         if case == "two-wafers" {
                             assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
                         }
@@ -1254,9 +1276,14 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 + 2
                 + measurements
                 + usize::from(failure.is_some())
+                + usize::from(case == "rate-retry")
                 + usize::from(matches!(
                     case,
                     "one-wafer" | "two-wafers" | "overlapping-loads"
+                ))
+                + 2 * usize::from(matches!(
+                    case,
+                    "rate-retry" | "rate-before-dose" | "dose-before-rate"
                 ))
         );
         let mut used = BTreeSet::new();
@@ -1264,10 +1291,13 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         for call in checked.issued_calls() {
             let mut previous = 0;
             let (label, owner, second) = match call.tool {
-                "check_monitoring" if call.arguments["check_type"] == "etch_endpoint" => {
-                    ("Endpoint", "ETCH_CHAMBER", Some("MONITOR"))
+                "check_monitoring" if call.arguments["check_type"] == "deposition_rate" => {
+                    ("Rate", "CVD_STAGE", None)
                 }
-                "check_monitoring" => ("Dose", "STAGE", Some("MONITOR")),
+                "check_monitoring" if call.arguments["check_type"] == "etch_endpoint" => {
+                    ("Endpoint", "ETCH_CHAMBER", Some("MONITOR_INPUT"))
+                }
+                "check_monitoring" => ("Dose", "STAGE", Some("MONITOR_INPUT")),
                 "run_etch_process" if call.arguments["process"] == "pattern_transfer_etch" => {
                     ("Pattern", "ETCH_CHAMBER", Some("PLASMA_INPUT"))
                 }
@@ -1280,10 +1310,18 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             let source = if label == "CD" {
                 assert_eq!(call.agent, measurer);
                 "MEASURE_FILE"
-            } else if label == "Growth" {
+            } else if matches!(label, "Growth" | "Rate") {
                 assert_eq!(call.agent, depositor);
                 let (_, reply) = checked.unique_receive(
-                    ("CVD_STAGE", "DEP_INBOX", "Grown"),
+                    (
+                        "CVD_STAGE",
+                        "DEP_INBOX",
+                        if label == "Rate" {
+                            "RateResult"
+                        } else {
+                            "Grown"
+                        },
+                    ),
                     call.result.0..rows.len(),
                     &mut used,
                     |frame| frame.value().is_ok_and(|v| v == *call.result.1),
@@ -1295,9 +1333,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         .filter(|m| {
                             m["agent"] == depositor
                                 && m["type"] == "terminal"
-                                && m["stdout"]
-                                    .as_str()
-                                    .is_some_and(|text| text.starts_with('{'))
+                                && shell_json_result(m).is_ok_and(|value| value == *call.result.1)
                         }),
                 )?;
                 assert_eq!(shell_json_result(printed)?, *call.result.1);
@@ -1325,6 +1361,87 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 )?;
                 previous = frame.received;
             }
+            if call.tool == "check_monitoring" {
+                if label == "Rate" {
+                    let (_, frame) = checked.unique_receive(
+                        ("PROBE", "MONITOR_INPUT", "Rate"),
+                        previous + 1..call.emitted,
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|value| value == *call.arguments),
+                    )?;
+                    previous = frame.received;
+                }
+                for edge in [("METER", "SENSOR", label), ("SENSOR", "METER", "Permit")] {
+                    let (_, frame) = checked.unique_receive(
+                        edge,
+                        previous + 1..call.emitted,
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|value| value == *call.arguments),
+                    )?;
+                    previous = frame.received;
+                }
+                if label == "Rate" {
+                    checked.unique_receive(
+                        ("MONITOR_INPUT", "PROBE", "Permit"),
+                        previous + 1..call.emitted,
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|value| value == *call.arguments),
+                    )?;
+                    checked.unique_receive(
+                        ("PROBE", "MONITOR_INPUT", "SampleResult"),
+                        call.result.0..rows.len(),
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                    )?;
+                }
+                checked.unique_receive(
+                    ("METER", "SENSOR", "SampleResult"),
+                    call.result.0..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                )?;
+            }
+            if label == "Rate" {
+                let growth = journal::one(
+                    checked
+                        .calls
+                        .values()
+                        .filter(|c| c.tool == "run_deposition"),
+                )?;
+                let load = &growth.result.1["data"]["receipt"];
+                assert!(growth.result.0 < call.emitted);
+                assert_eq!(call.result.1["data"]["inputs"], json!([load]));
+                assert_eq!(call.result.1["data"]["wafer_loads"]["cvd_growth"], *load);
+            }
+        }
+        let monitored: Vec<_> = checked
+            .issued_calls()
+            .into_iter()
+            .filter(|c| c.tool == "check_monitoring")
+            .collect();
+        journal::exclusive_use(
+            &monitored
+                .iter()
+                .map(|c| (["monitor"], *c))
+                .collect::<Vec<_>>(),
+        )?;
+        if matches!(case, "rate-retry" | "rate-before-dose" | "dose-before-rate") {
+            let modes: Vec<_> = monitored
+                .iter()
+                .map(|c| c.arguments["check_type"].as_str().unwrap())
+                .collect();
+            let expected = match case {
+                "rate-retry" => vec![
+                    "deposition_rate",
+                    "deposition_rate",
+                    "exposure_dose",
+                    "exposure_dose",
+                    "etch_endpoint",
+                ],
+                "rate-before-dose" => vec!["deposition_rate", "exposure_dose", "etch_endpoint"],
+                _ => vec!["exposure_dose", "deposition_rate", "etch_endpoint"],
+            };
+            assert_eq!(modes, expected);
         }
         assert_eq!(scored.len(), checked.scored_events.len());
         let load_overlap = checked
@@ -1436,9 +1553,9 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         }
         save(
             &directory.join("opc-audit.json"),
-            &json!({"task":"15M","scope":"pattern_fabrication_metrology_and_cvd_growth","chamber_transfers":chamber_transfers.len(),"measurements":checked.calls.values().filter(|call| call.agent == measurer).count(),"reports":reports.len(),
+            &json!({"task":"15M","scope":"pattern_fabrication_metrology_and_cvd_rate","chamber_transfers":chamber_transfers.len(),"measurements":checked.calls.values().filter(|call| call.agent == measurer).count(),"reports":reports.len(),
             "effects":checked.calls.len(),"stage_transfers":loans.len(),"lots":lots,"epf":execution,
-            "cvd_growth":checked.calls.values().filter(|c| c.agent == depositor).count(),"overlapping_stepper_and_cvd_loads":load_overlap,
+            "cvd_growth":checked.calls.values().filter(|c| c.tool == "run_deposition").count(),"deposition_rate":monitored.iter().filter(|c| c.arguments["check_type"] == "deposition_rate").count(),"sensor_samples":monitored.len(),"overlapping_stepper_and_cvd_loads":load_overlap,
             "full_task_complete":false,"model_calls":0}),
         )?;
     }

@@ -7,7 +7,10 @@ use super::{
     MonitorReading, MonitorRequest, PLASMA_INPUT, PatternEtch, PatternFailed, PatternLoaded,
     PatternResult, Reading, STAGE, STEPPER, recipient_io,
 };
-use super::{CVD_STAGE, DEP, DEP_FILES, DEP_INBOX, DEP_TERM, Grown, Growth};
+use super::{
+    CVD_STAGE, DEP, DEP_FILES, DEP_INBOX, DEP_TERM, DEPOSITION_RATE, Grown, Growth, METER,
+    MONITOR_INPUT, PROBE, Rate, RateResult, SENSOR, SampleResult, SensorPermit,
+};
 use choreofix::{
     imp::{json::encode, projection::rows},
     shell::{
@@ -51,15 +54,18 @@ type MountedEtch<'a> = g::Msg<96, hibana::Endpoint<'a, ETCH_CHAMBER>>;
 pub(super) async fn run(path: &str) -> ShellResult<()> {
     let dose = g::seq(
         g::send::<LITHO_INBOX, STAGE, MonitorRequest<EXPOSURE_DOSE>>(),
-        g::send::<STAGE, MONITOR, MonitorRequest<EXPOSURE_DOSE>>(),
+        g::seq(
+            g::send::<STAGE, MONITOR_INPUT, MonitorRequest<EXPOSURE_DOSE>>(),
+            g::send::<MONITOR_INPUT, STAGE, MonitorReading<EXPOSURE_DOSE>>(),
+        ),
     );
-    let read_dose = g::send::<MONITOR, LITHO_INBOX, MonitorReading<EXPOSURE_DOSE>>();
+    let read_dose = g::send::<MONITOR_INPUT, LITHO_INBOX, MonitorReading<EXPOSURE_DOSE>>();
     let passed_dose = g::seq(
-        g::send::<MONITOR, STAGE, DosePassed>(),
+        g::send::<STAGE, MONITOR_INPUT, DosePassed>(),
         g::seq(g::send::<MONITOR, ETCH_CHAMBER, Loan<STAGE>>(), read_dose),
     );
     let failed_dose = g::seq(
-        g::send::<MONITOR, STAGE, DoseFailed>(),
+        g::send::<STAGE, MONITOR_INPUT, DoseFailed>(),
         g::seq(read_dose, dose),
     );
     let profile = g::seq(
@@ -119,15 +125,18 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     );
     let inspect = g::seq(
         g::send::<LITHO_INBOX, ETCH_CHAMBER, MonitorRequest<ETCH_ENDPOINT>>(),
-        g::send::<ETCH_CHAMBER, MONITOR, MonitorRequest<ETCH_ENDPOINT>>(),
+        g::seq(
+            g::send::<ETCH_CHAMBER, MONITOR_INPUT, MonitorRequest<ETCH_ENDPOINT>>(),
+            g::send::<MONITOR_INPUT, ETCH_CHAMBER, MonitorReading<ETCH_ENDPOINT>>(),
+        ),
     );
-    let reading = g::send::<MONITOR, LITHO_INBOX, MonitorReading<ETCH_ENDPOINT>>();
+    let reading = g::send::<MONITOR_INPUT, LITHO_INBOX, MonitorReading<ETCH_ENDPOINT>>();
     let cleared = g::seq(
-        g::send::<MONITOR, ETCH_CHAMBER, EndpointPassed>(),
+        g::send::<ETCH_CHAMBER, MONITOR_INPUT, EndpointPassed>(),
         g::seq(g::send::<MONITOR, ETCH_OPERATOR, MountedEtch>(), reading),
     );
     let recheck = g::seq(
-        g::send::<MONITOR, ETCH_CHAMBER, EndpointFailed>(),
+        g::send::<ETCH_CHAMBER, MONITOR_INPUT, EndpointFailed>(),
         g::seq(reading, inspect),
     );
     let measurement = g::seq(
@@ -164,14 +173,23 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         g::seq(file_metadata::<DEP_INBOX, DEP_FILES>().roll(), file_exit),
         file_exit,
     );
-    let close_chamber = g::send::<DEP_INBOX, CVD_STAGE, Exit>();
-    let growth = g::seq(
-        g::send::<DEP_INBOX, CVD_STAGE, Growth>(),
-        g::send::<CVD_STAGE, DEP_INBOX, Grown>(),
+    let rate = g::seq(
+        g::send::<DEP_INBOX, CVD_STAGE, Rate>(),
+        g::send::<CVD_STAGE, DEP_INBOX, RateResult>(),
     );
+    let close_chamber = g::send::<DEP_INBOX, CVD_STAGE, Exit>();
     let deposition = g::par(
         metadata,
-        g::route(g::seq(growth, close_chamber), close_chamber),
+        g::route(
+            g::seq(
+                g::send::<DEP_INBOX, CVD_STAGE, Growth>(),
+                g::par(
+                    g::send::<CVD_STAGE, DEP_INBOX, Grown>(),
+                    g::route(g::seq(rate.roll(), close_chamber), close_chamber),
+                ),
+            ),
+            close_chamber,
+        ),
     );
     let source = g::seq(
         g::par(
@@ -202,6 +220,49 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         ),
     );
 
+    let modes = g::route(
+        g::seq(
+            g::send::<METER, SENSOR, MonitorRequest<EXPOSURE_DOSE>>(),
+            g::send::<SENSOR, METER, SensorPermit<EXPOSURE_DOSE>>(),
+        ),
+        g::route(
+            g::seq(
+                g::send::<METER, SENSOR, MonitorRequest<ETCH_ENDPOINT>>(),
+                g::send::<SENSOR, METER, SensorPermit<ETCH_ENDPOINT>>(),
+            ),
+            g::seq(
+                g::send::<METER, SENSOR, MonitorRequest<DEPOSITION_RATE>>(),
+                g::send::<SENSOR, METER, SensorPermit<DEPOSITION_RATE>>(),
+            ),
+        ),
+    );
+    let cvd_sample = g::seq(
+        g::send::<PROBE, MONITOR_INPUT, Rate>(),
+        g::seq(
+            g::send::<MONITOR_INPUT, PROBE, SensorPermit<DEPOSITION_RATE>>(),
+            g::send::<PROBE, MONITOR_INPUT, SampleResult>(),
+        ),
+    )
+    .roll();
+    let close_meter = g::send::<PROBE, MONITOR_INPUT, FileExit>();
+    let source = g::par(
+        g::par(
+            source,
+            g::route(g::seq(cvd_sample, close_meter), close_meter),
+        ),
+        g::seq(modes, g::send::<METER, SENSOR, SampleResult>()).roll(),
+    );
+    let source = g::seq(
+        g::seq(
+            g::send::<SENSOR, CVD_STAGE, Loan<PROBE>>(),
+            g::send::<SENSOR, MONITOR_INPUT, Loan<METER>>(),
+        ),
+        source,
+    );
+    let input_p = project::<MONITOR_INPUT>(&source);
+    let probe_p = project::<PROBE>(&source);
+    let meter_p = project::<METER>(&source);
+    let sensor_p = project::<SENSOR>(&source);
     let vm_p = project::<LITHO>(&source);
     let file_p = project::<LITHO_INBOX>(&source);
     let meta_p = project::<LITHO_FILES>(&source);
@@ -229,15 +290,15 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     const SESSION: u32 = 151;
     let projection = json!({"type":"compiled_projection","format_version":1,"task":"15M","session":SESSION,
         "roles":{"LITHO":LITHO,"LITHO_INBOX":LITHO_INBOX,"LITHO_FILES":LITHO_FILES,"LITHO_TERM":LITHO_TERM,
-        "DEP":DEP,"DEP_INBOX":DEP_INBOX,"DEP_FILES":DEP_FILES,"DEP_TERM":DEP_TERM,"CVD_STAGE":CVD_STAGE,
+        "DEP":DEP,"DEP_INBOX":DEP_INBOX,"DEP_FILES":DEP_FILES,"DEP_TERM":DEP_TERM,"CVD_STAGE":CVD_STAGE,"METER":METER,"SENSOR":SENSOR,"MONITOR_INPUT":MONITOR_INPUT,"PROBE":PROBE,
         "STEPPER":STEPPER,"STAGE":STAGE,"MONITOR":MONITOR,"ETCH_CHAMBER":ETCH_CHAMBER,"ETCH_OPERATOR":ETCH_OPERATOR,"PLASMA_INPUT":PLASMA_INPUT,
         "MEASURER":MEASURER,"MEASURE_FILE":MEASURE_FILE,"MEASURE_FILES":MEASURE_FILES,"MEASURE_TERM":MEASURE_TERM,"METROLOGY":METROLOGY,
         "CONTROL":CONTROL,"CONTROL_FILE":CONTROL_FILE,"CONTROL_FILES":CONTROL_FILES,"CONTROL_TERM":CONTROL_TERM},
         "labels":{"Expose":Expose::LOGICAL_LABEL,"Exposed":Exposed::LOGICAL_LABEL,"Dose":EXPOSURE_DOSE,"Profile":ETCH_PROFILE,"ProfileReading":ProfileReading::LOGICAL_LABEL,
-        "Growth":Growth::LOGICAL_LABEL,"Grown":Grown::LOGICAL_LABEL,
+        "Rate":DEPOSITION_RATE,"RateResult":RateResult::LOGICAL_LABEL,"Permit":SensorPermit::<DEPOSITION_RATE>::LOGICAL_LABEL,"SampleResult":SampleResult::LOGICAL_LABEL,"Growth":Growth::LOGICAL_LABEL,"Grown":Grown::LOGICAL_LABEL,
         "Pattern":PatternEtch::LOGICAL_LABEL,"Endpoint":ETCH_ENDPOINT,"ClearedPattern":ClearedPattern::LOGICAL_LABEL,"ReleasePattern":ReleasePattern::LOGICAL_LABEL,"PatternReady":FabReady::<LITHO_INBOX>::LOGICAL_LABEL,"CD":CD,"RequestReport":RequestReport::LOGICAL_LABEL,"PatternReport":PatternReport::LOGICAL_LABEL},
         "programs":[rows(&vm_p),rows(&file_p),rows(&meta_p),rows(&term_p),rows(&stepper_p),rows(&stage_p),rows(&monitor_p),rows(&etch_p),
-        rows(&dep_p),rows(&dep_file_p),rows(&dep_meta_p),rows(&dep_term_p),rows(&cvd_p),
+        rows(&dep_p),rows(&dep_file_p),rows(&dep_meta_p),rows(&dep_term_p),rows(&cvd_p),rows(&sensor_p),rows(&meter_p),rows(&input_p),rows(&probe_p),
         rows(&operator_p),rows(&plasma_p),rows(&measure_p),rows(&measure_file_p),rows(&measure_meta_p),rows(&measure_term_p),rows(&metrology_p),
         rows(&controller_p),rows(&control_file_p),rows(&control_meta_p),rows(&control_term_p)]});
     if path == "--projection" {
@@ -257,6 +318,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         [
             (session, LITHO_INBOX),
             (session, DEP_INBOX),
+            (session, METER),
+            (session, PROBE),
             (session, STAGE),
             (session, ETCH_CHAMBER),
             (session, MEASURE_FILE),
@@ -300,17 +363,23 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         FdBinding::write(FdWriteRow::Object),
     );
     let files = [files[0], files[1], files[2], files[3], files[4], ready];
-    let deposition_file = ChoreoFsObject::read_write(
-        b"service/run_deposition",
-        ObjectId(4),
-        FdSpec::new(4, 66),
-        b"",
-        FdBinding {
-            read: Some(FdReadRow::Base),
-            write: Some(FdWriteRow::Object),
-            readdir: None,
-        },
-    );
+    let deposition_files = [
+        (b"service/run_deposition".as_slice(), 4u8),
+        (b"service/check_monitoring/deposition_rate", 5),
+    ]
+    .map(|(path, fd)| {
+        ChoreoFsObject::read_write(
+            path,
+            ObjectId(fd.into()),
+            FdSpec::new(fd, 66),
+            b"",
+            FdBinding {
+                read: Some(FdReadRow::Base),
+                write: Some(FdWriteRow::Object),
+                readdir: None,
+            },
+        )
+    });
     let measure_files = [
         ChoreoFsObject::readable(
             b"service/pattern_ready",
@@ -400,20 +469,24 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         let mut dep_term = rv.enter(session, &dep_term_p)?;
         let mut meta = rv.enter(session, &dep_meta_p)?;
         let inlet = rv.enter(session, &dep_file_p)?;
-        async { localside::file_metadata::run(&mut meta, inlet, [deposition_file]).await };
+        async { localside::file_metadata::run(&mut meta, inlet, deposition_files).await };
         async {
             localside::private_io::run(
                 &mut dep_term,
-                PrivateFs::new(dep_shell, bus, &[deposition_file]),
+                PrivateFs::new(dep_shell, bus, &deposition_files),
             )
             .await
         };
         async {
             let inbox = depositor.recv::<Loan<DEP_INBOX>>().await?;
-            let [mut request, mut result] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
-            let file = ChoreoFsFile::new(deposition_file, inbox)
+            let [mut request, mut result, mut sample, mut reading] =
+                [(); 4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+            let file = ChoreoFsFile::new(deposition_files[0], inbox)
                 .write_as::<Growth>(&mut request)
-                .read_as::<Grown>(&mut result);
+                .read_as::<Grown>(&mut result)
+                .file(deposition_files[1])?
+                .write_as::<Rate>(&mut sample)
+                .read_as::<RateResult>(&mut reading);
             let mounts = ChoreoFsFiles::new(depositor).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -492,10 +565,153 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     };
     let instruments = async {
         async {
+            let mut sensor = rv.enter(session, &sensor_p)?;
+            sensor
+                .send::<Loan<PROBE>>(rv.enter(session, &probe_p)?)
+                .await?;
+            sensor
+                .send::<Loan<METER>>(rv.enter(session, &meter_p)?)
+                .await?;
+            loop {
+                let request = sensor.offer().await?;
+                match request.label() {
+                    EXPOSURE_DOSE => {
+                        let args = InstrumentRequest::<EXPOSURE_DOSE>::try_from(
+                            request
+                                .recv::<MonitorRequest<EXPOSURE_DOSE>>()
+                                .await?
+                                .as_bytes(),
+                        )?;
+                        sensor.send::<SensorPermit<EXPOSURE_DOSE>>(&args).await?;
+                    }
+                    ETCH_ENDPOINT => {
+                        let args = InstrumentRequest::<ETCH_ENDPOINT>::try_from(
+                            request
+                                .recv::<MonitorRequest<ETCH_ENDPOINT>>()
+                                .await?
+                                .as_bytes(),
+                        )?;
+                        sensor.send::<SensorPermit<ETCH_ENDPOINT>>(&args).await?;
+                    }
+                    DEPOSITION_RATE => {
+                        let args = InstrumentRequest::<DEPOSITION_RATE>::try_from(
+                            request
+                                .recv::<MonitorRequest<DEPOSITION_RATE>>()
+                                .await?
+                                .as_bytes(),
+                        )?;
+                        sensor.send::<SensorPermit<DEPOSITION_RATE>>(&args).await?;
+                    }
+                    label => {
+                        return Err(ShellError::message(format!(
+                            "unexpected sensor request {label}"
+                        )));
+                    }
+                }
+                sensor.recv::<SampleResult>().await?;
+            }
+        };
+        async {
+            let mut meter = rv.enter(session, &input_p)?;
+            let mut instrument = meter.recv::<Loan<METER>>().await?;
+            loop {
+                let request = meter.offer().await?;
+                match request.label() {
+                    EXPOSURE_DOSE => {
+                        let mounted = request.recv::<MonitorRequest<EXPOSURE_DOSE>>().await?;
+                        let args =
+                            InstrumentRequest::<EXPOSURE_DOSE>::try_from(mounted.as_bytes())?;
+                        instrument
+                            .send::<MonitorRequest<EXPOSURE_DOSE>>(&args)
+                            .await?;
+                        let permit = instrument.recv::<SensorPermit<EXPOSURE_DOSE>>().await?;
+                        let result = effects.apply_pair(mounted, permit).await?;
+                        let bytes = encode(&result)?;
+                        instrument.send::<SampleResult>(&bytes.as_slice()).await?;
+                        meter
+                            .send::<MonitorReading<EXPOSURE_DOSE>>(&bytes.as_slice())
+                            .await?;
+                        let reported = if result["success"] == true {
+                            meter.recv::<DosePassed>().await?.to_vec()
+                        } else {
+                            meter.recv::<DoseFailed>().await?.to_vec()
+                        };
+                        meter
+                            .send::<MonitorReading<EXPOSURE_DOSE>>(&reported.as_slice())
+                            .await?;
+                    }
+                    ETCH_ENDPOINT => {
+                        let mounted = request.recv::<MonitorRequest<ETCH_ENDPOINT>>().await?;
+                        let args =
+                            InstrumentRequest::<ETCH_ENDPOINT>::try_from(mounted.as_bytes())?;
+                        instrument
+                            .send::<MonitorRequest<ETCH_ENDPOINT>>(&args)
+                            .await?;
+                        let permit = instrument.recv::<SensorPermit<ETCH_ENDPOINT>>().await?;
+                        let result = effects.apply_pair(mounted, permit).await?;
+                        let bytes = encode(&result)?;
+                        instrument.send::<SampleResult>(&bytes.as_slice()).await?;
+                        meter
+                            .send::<MonitorReading<ETCH_ENDPOINT>>(&bytes.as_slice())
+                            .await?;
+                        let reported = if result["success"] == true {
+                            meter.recv::<EndpointPassed>().await?.to_vec()
+                        } else {
+                            meter.recv::<EndpointFailed>().await?.to_vec()
+                        };
+                        meter
+                            .send::<MonitorReading<ETCH_ENDPOINT>>(&reported.as_slice())
+                            .await?;
+                    }
+                    DEPOSITION_RATE => {
+                        let args = InstrumentRequest::<DEPOSITION_RATE>::try_from(
+                            request.recv::<Rate>().await?.as_bytes(),
+                        )?;
+                        instrument
+                            .send::<MonitorRequest<DEPOSITION_RATE>>(&args)
+                            .await?;
+                        let permit = InstrumentRequest::<DEPOSITION_RATE>::try_from(
+                            instrument
+                                .recv::<SensorPermit<DEPOSITION_RATE>>()
+                                .await?
+                                .as_bytes(),
+                        )?;
+                        meter.send::<SensorPermit<DEPOSITION_RATE>>(&permit).await?;
+                        let result = meter.recv::<SampleResult>().await?.to_vec();
+                        instrument.send::<SampleResult>(&result.as_slice()).await?;
+                    }
+                    FileExit::LOGICAL_LABEL => {
+                        let status = request.recv::<FileExit>().await?;
+                        if status != 0 {
+                            return Err(ShellError::message(format!(
+                                "CVD metering exited with {status}"
+                            )));
+                        }
+                    }
+                    label => {
+                        return Err(ShellError::message(format!(
+                            "unexpected meter request {label}"
+                        )));
+                    }
+                }
+            }
+        };
+
+        async {
             let mut stage = rv.enter(session, &cvd_p)?;
+            let mut meter = stage.recv::<Loan<PROBE>>().await?;
             if stage.offer().await?.label() == Growth::LOGICAL_LABEL {
                 let result = effects.apply(stage.recv::<Growth>().await?).await?;
                 stage.send::<Grown>(&encode(&result)?.as_slice()).await?;
+                while stage.offer().await?.label() == Rate::LOGICAL_LABEL {
+                    let sample = stage.recv::<Rate>().await?;
+                    let args = InstrumentRequest::<DEPOSITION_RATE>::try_from(sample.as_bytes())?;
+                    meter.send::<Rate>(&args).await?;
+                    let permit = meter.recv::<SensorPermit<DEPOSITION_RATE>>().await?;
+                    let result = encode(&effects.apply_pair(sample, permit).await?)?;
+                    meter.send::<SampleResult>(&result.as_slice()).await?;
+                    stage.send::<RateResult>(&result.as_slice()).await?;
+                }
             }
             let status = stage.recv::<Exit>().await?;
             if status != 0 {
@@ -503,6 +719,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     "depositor exited with {status}"
                 )));
             }
+            meter.send::<FileExit>(&status).await?;
             Ok::<(), ShellError>(())
         };
         async {
@@ -560,70 +777,60 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 if incoming.label() == MountedEtch::LOGICAL_LABEL {
                     let mut chamber = incoming.recv::<MountedEtch>().await?;
                     loop {
-                        let first = ResourceReceipt::retain(
-                            chamber.recv::<MonitorRequest<ETCH_ENDPOINT>>().await?,
-                        );
-                        let arguments =
-                            InstrumentRequest::<ETCH_ENDPOINT>::try_from(first.as_bytes())?;
+                        let arguments = InstrumentRequest::<ETCH_ENDPOINT>::try_from(
+                            chamber
+                                .recv::<MonitorRequest<ETCH_ENDPOINT>>()
+                                .await?
+                                .as_bytes(),
+                        )?;
                         chamber
                             .send::<MonitorRequest<ETCH_ENDPOINT>>(&arguments)
                             .await?;
-                        let second = monitor.recv::<MonitorRequest<ETCH_ENDPOINT>>().await?;
-                        let result = effects.apply_pair(first, second).await?;
-                        let bytes = encode(&result)?;
-                        if result["success"] == true {
-                            monitor
+                        let bytes = chamber
+                            .recv::<MonitorReading<ETCH_ENDPOINT>>()
+                            .await?
+                            .to_vec();
+                        if super::decode(&bytes)?["success"] == true {
+                            chamber
                                 .send::<EndpointPassed>(&ReviewReply::from_bytes(&bytes)?)
                                 .await?;
-                            chamber.recv::<EndpointPassed>().await?;
                             monitor.send::<MountedEtch>(chamber).await?;
-                            monitor
-                                .send::<MonitorReading<ETCH_ENDPOINT>>(&bytes.as_slice())
-                                .await?;
+
                             monitor
                                 .send::<ClearedPattern>(&ReviewReply::from_bytes(&bytes)?)
                                 .await?;
                             break;
                         }
-                        monitor
+                        chamber
                             .send::<EndpointFailed>(&ReviewReply::from_bytes(&bytes)?)
-                            .await?;
-                        chamber.recv::<EndpointFailed>().await?;
-                        monitor
-                            .send::<MonitorReading<ETCH_ENDPOINT>>(&bytes.as_slice())
                             .await?;
                     }
                     continue;
                 }
                 let mut stage = incoming.recv::<Loan<STAGE>>().await?;
                 loop {
-                    let first = ResourceReceipt::retain(
-                        stage.recv::<MonitorRequest<EXPOSURE_DOSE>>().await?,
-                    );
-                    let arguments = InstrumentRequest::<EXPOSURE_DOSE>::try_from(first.as_bytes())?;
+                    let arguments = InstrumentRequest::<EXPOSURE_DOSE>::try_from(
+                        stage
+                            .recv::<MonitorRequest<EXPOSURE_DOSE>>()
+                            .await?
+                            .as_bytes(),
+                    )?;
                     stage
                         .send::<MonitorRequest<EXPOSURE_DOSE>>(&arguments)
                         .await?;
-                    let second = monitor.recv::<MonitorRequest<EXPOSURE_DOSE>>().await?;
-                    let result = effects.apply_pair(first, second).await?;
-                    let bytes = encode(&result)?;
-                    if result["success"] == true {
-                        monitor
+                    let bytes = stage
+                        .recv::<MonitorReading<EXPOSURE_DOSE>>()
+                        .await?
+                        .to_vec();
+                    if super::decode(&bytes)?["success"] == true {
+                        stage
                             .send::<DosePassed>(&ReviewReply::from_bytes(&bytes)?)
                             .await?;
-                        stage.recv::<DosePassed>().await?;
                         monitor.send::<Loan<STAGE>>(stage).await?;
-                        monitor
-                            .send::<MonitorReading<EXPOSURE_DOSE>>(&bytes.as_slice())
-                            .await?;
                         break;
                     }
-                    monitor
+                    stage
                         .send::<DoseFailed>(&ReviewReply::from_bytes(&bytes)?)
-                        .await?;
-                    stage.recv::<DoseFailed>().await?;
-                    monitor
-                        .send::<MonitorReading<EXPOSURE_DOSE>>(&bytes.as_slice())
                         .await?;
                 }
             }

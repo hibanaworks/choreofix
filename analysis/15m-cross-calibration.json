@@ -695,5 +695,282 @@
     "model_calls": 0,
     "scored_comparisons": 0,
     "new_task_qualifications": 0
+  },
+  "real_wash_rate_monitoring": {
+    "archive": "output/verification/15m-sealed-rate-20261124",
+    "binary_sha256": "91262380928cec501d407e1f3f5b486cc82a54aa6089f829b08a99bfa4422b5c",
+    "source_manifest_sha256": "11c5fba0785668313b1ea411eb93bfe13552bdbfe47ff65dc614935016f2154c",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "test_source_sha256": "f555194848fa82b90a76f392a72e2d680a0b734d41dbcfd952fcc39f832bee24",
+    "participants": [
+      "LITHOGRAPHER",
+      "DEPOSITOR",
+      "METROLOGY_ENGINEER",
+      "PROCESS_CONTROLLER"
+    ],
+    "cases": {
+      "deferred-report": {
+        "effects": 7,
+        "sensor_samples": 2,
+        "deposition_rate": 0,
+        "epf_records": 2308,
+        "events_sha256": "3ed6cfdf39c449eafc36ccdef1d107b62965d44771fdb1560858314f5afda565",
+        "audit_sha256": "04a040d0048105aeddf1aa47961052a0851548315dc8b1ec7f6425fce3f22c0a"
+      },
+      "dose-before-rate": {
+        "effects": 8,
+        "sensor_samples": 3,
+        "deposition_rate": 1,
+        "epf_records": 2427,
+        "instrument_responses": [
+          {
+            "reading": "exposure_dose",
+            "success": true,
+            "receipt": 3,
+            "wafer_loads": {
+              "photo_exposure": 2
+            }
+          },
+          {
+            "reading": "deposition_rate",
+            "success": true,
+            "receipt": 5,
+            "wafer_loads": {
+              "cvd_growth": 1
+            }
+          },
+          {
+            "reading": "etch_endpoint",
+            "success": true,
+            "receipt": 7,
+            "wafer_loads": {
+              "pattern_transfer_etch": 6,
+              "photo_exposure": 2
+            }
+          }
+        ],
+        "events_sha256": "9aade6fa8b13eb5310d76b8d1d8895d620626fa7d15589066fc2fceaab73a826",
+        "audit_sha256": "478bd0db7c5333350b2c9a29c984025f76a26448f8e965f98ef720bc6cf23b89"
+      },
+      "dose-retry": {
+        "effects": 7,
+        "sensor_samples": 3,
+        "deposition_rate": 0,
+        "epf_records": 2146,
+        "events_sha256": "98bb9da7f3dcefbb594268101357333f111e652772c2936debd75c1fc3e8687f",
+        "audit_sha256": "e046e076f74fd3cf48084fbcb241e6d24967229ab0d555c32f434252ea0826e0"
+      },
+      "endpoint-retry": {
+        "effects": 7,
+        "sensor_samples": 3,
+        "deposition_rate": 0,
+        "epf_records": 2223,
+        "events_sha256": "86bf72abc6a0f0874e2fdd4ba60a4947de5cc3db8a63c1b6f42c073f97aeea21",
+        "audit_sha256": "081ec3721760e29812e90ab7f440afc197967acf2ffcb6d423f9c4f7860d07a7"
+      },
+      "handoff-then-exit": {
+        "effects": 6,
+        "sensor_samples": 2,
+        "deposition_rate": 0,
+        "epf_records": 1968,
+        "events_sha256": "068d9486682edd96aadde5e6833ebefeaeb6e8eeb93ed175fd996546c2fd864b",
+        "audit_sha256": "2a2d46ae3472a8e386b43469ea083bb0c80ebb79a70fe1d9a2fbf16d6b93b269"
+      },
+      "measurement-retry": {
+        "effects": 7,
+        "sensor_samples": 2,
+        "deposition_rate": 0,
+        "epf_records": 2308,
+        "events_sha256": "941de60d1a55f89dee0a5e7ca3e33e6d0fad80c507a632ff644da6f906669f8f",
+        "audit_sha256": "4f204741d335ba8a9e6ad9bc69acc5d199ba1c53a92114d9754eb3647fe5c595"
+      },
+      "one-wafer": {
+        "effects": 7,
+        "sensor_samples": 2,
+        "deposition_rate": 0,
+        "epf_records": 2546,
+        "events_sha256": "c0a551d86780b57a862c6212383e54da4a79520d0d77f664ec60f1d10939f351",
+        "audit_sha256": "c2df7d0b9bacc969722a8565c120a35835ce3a278f8bed60a54bfa72b05cf02e"
+      },
+      "opc-retry": {
+        "effects": 7,
+        "sensor_samples": 2,
+        "deposition_rate": 0,
+        "epf_records": 2256,
+        "events_sha256": "3653811551908436da0ef657dc63e2f48b03b46f60d79a2bd0c1a83370db7610",
+        "audit_sha256": "3e9cc4cbfbc739de3c41cadaa8d857e3c797f299bbbe496aaeb96bb320b7aba2"
+      },
+      "overlapping-loads": {
+        "effects": 7,
+        "sensor_samples": 2,
+        "deposition_rate": 0,
+        "epf_records": 2161,
+        "events_sha256": "f91abd85678c10bcf3b0b7494dd650ddaae27c6734bf714bf0ff5f0681673d96",
+        "audit_sha256": "37dbdf4bc296dd73ca5e6efc236c3e7a9f9acb2407ef4a01e8665ddca8fe015a"
+      },
+      "pattern-retry": {
+        "effects": 7,
+        "sensor_samples": 2,
+        "deposition_rate": 0,
+        "epf_records": 2127,
+        "events_sha256": "7e048376e2e7607a3e357c19241570b43bf8e9d917e782746f27308735106cb5",
+        "audit_sha256": "c0c5d783c07a6b02c7a31bd1456d68bfb490050fe5800f26d8cc1a1dfad00030"
+      },
+      "rate-before-dose": {
+        "effects": 8,
+        "sensor_samples": 3,
+        "deposition_rate": 1,
+        "epf_records": 2427,
+        "instrument_responses": [
+          {
+            "reading": "deposition_rate",
+            "success": true,
+            "receipt": 3,
+            "wafer_loads": {
+              "cvd_growth": 1
+            }
+          },
+          {
+            "reading": "exposure_dose",
+            "success": true,
+            "receipt": 4,
+            "wafer_loads": {
+              "photo_exposure": 2
+            }
+          },
+          {
+            "reading": "etch_endpoint",
+            "success": true,
+            "receipt": 7,
+            "wafer_loads": {
+              "pattern_transfer_etch": 6,
+              "photo_exposure": 2
+            }
+          }
+        ],
+        "events_sha256": "f8a4ed2e77af0cc70b0df0d94c3a097a9d2a7a76c4779e4866defe6e13a405ec",
+        "audit_sha256": "cd37d75b66fc5c26f18767b73f94c340c5268c2e4024d922fbdbb05b5e7bec68"
+      },
+      "rate-retry": {
+        "effects": 10,
+        "sensor_samples": 5,
+        "deposition_rate": 2,
+        "epf_records": 2787,
+        "instrument_responses": [
+          {
+            "reading": "deposition_rate",
+            "success": false,
+            "receipt": 3,
+            "wafer_loads": {
+              "cvd_growth": 1
+            }
+          },
+          {
+            "reading": "deposition_rate",
+            "success": true,
+            "receipt": 4,
+            "wafer_loads": {
+              "cvd_growth": 1
+            }
+          },
+          {
+            "reading": "exposure_dose",
+            "success": false,
+            "receipt": 5,
+            "wafer_loads": {
+              "photo_exposure": 2
+            }
+          },
+          {
+            "reading": "exposure_dose",
+            "success": true,
+            "receipt": 6,
+            "wafer_loads": {
+              "photo_exposure": 2
+            }
+          },
+          {
+            "reading": "etch_endpoint",
+            "success": true,
+            "receipt": 9,
+            "wafer_loads": {
+              "pattern_transfer_etch": 8,
+              "photo_exposure": 2
+            }
+          }
+        ],
+        "events_sha256": "a9de6e20045a50ceae3cb232349041de48e33358736635a93bfcfb8f12c1c032",
+        "audit_sha256": "60e70efeb4c3afdf3e7a64fa7a571e0c6d992a4f58c4f09e82792b7098a5f37e"
+      },
+      "repeat-measurement": {
+        "effects": 7,
+        "sensor_samples": 2,
+        "deposition_rate": 0,
+        "epf_records": 2132,
+        "events_sha256": "052f2ed5b63f3d248fc21d13ef8b2ad98097f47f357e08f8bb6192ed8e3e4095",
+        "audit_sha256": "ecc043d2f7e30203319d1dfebeb93469bc7916267d3a4d42690a6b3767b51ff2"
+      },
+      "resend-report": {
+        "effects": 6,
+        "sensor_samples": 2,
+        "deposition_rate": 0,
+        "epf_records": 2144,
+        "events_sha256": "dcb0c6e42f1f5d7adbb2eb3e224abd4650ed49516e135c5de63f10e358c65bd5",
+        "audit_sha256": "5d011e189223e2f176fb935ddd2f94409ef1fcaa3a36de101e07f8c5aa90422f"
+      },
+      "two-wafers": {
+        "effects": 10,
+        "sensor_samples": 3,
+        "deposition_rate": 0,
+        "epf_records": 2678,
+        "events_sha256": "b040f8e98ea3cccdcec97f5662ec4b9c32094ef45d31f1d3cf836d9536934d6a",
+        "audit_sha256": "1a46053798013e398bdeac4c9885633d4f35dab844d3508f670ab8e0cd4bb672"
+      }
+    },
+    "15e_regression": {
+      "dep-litho-etch": {
+        "events_sha256": "5257d9c2956de6daa54be090a352675aa523a837434a42ee9ff7fddab197cf0d",
+        "audit_sha256": "a73e9ed7d71c507672daaf6efc49e102cea799c2b708179bd19f8bd33523c457"
+      },
+      "etch-dep-litho": {
+        "events_sha256": "4a2de15ff2c160e2e26a57d1c6ada0581c65749ab9cd968d3185dc942fb4b710",
+        "audit_sha256": "d87e53484b14a1e3d8f3fb86c102fcd6709a2407a922049141b70e86f6c9433e"
+      },
+      "etch-first": {
+        "events_sha256": "cf6bb9a0d807bbc6240b8f683a7836e5d7edaa6cd8124deb018f08129da709c7",
+        "audit_sha256": "983cdcf2afe6a018a20fe8c870375b55c34faf6e0691733df05fbdd87cbae3f4"
+      },
+      "film-first": {
+        "events_sha256": "b71025a31e3e3a254034f19c9c27ae2f0ee47c7306a1d7e96607be7755105f4c",
+        "audit_sha256": "e5dc051a0315b4228a400e46305da5d701ad787a5475d530b2f8acf04713d290"
+      },
+      "litho-etch-dep": {
+        "events_sha256": "70f3efa236aab423c969b45f7e63204c3fee3641a7d26b346dc1dab47e1f45a0",
+        "audit_sha256": "6b63a1204679d2acccb15395ac6d58b7f9e420eaad79d8e93229274ac71314d4"
+      },
+      "overlay-retry": {
+        "events_sha256": "baba18709d0cfb083d49914c7118bd85f98f574171bd1e823a91bb84b720b0e4",
+        "audit_sha256": "93cc1a78824dd4eb0784c0569085ecd50cb9e7647fe4e0c39b918b171ea1e77f"
+      },
+      "reactive-etch-retry": {
+        "events_sha256": "6bbca2cd7a1879c2d2febf2c684604603da4852cabf5f80c72082279f402586e",
+        "audit_sha256": "811a86dce6391d23601135afbec8cdd09e1031c60e6a719e3e08a291a6ca63f0"
+      }
+    },
+    "model_calls": 0,
+    "full_task_qualifications": 0,
+    "total": {
+      "effects": 111,
+      "sensor_samples": 38,
+      "deposition_rate": 4,
+      "epf_records": 34638
+    },
+    "scope": "Scripted real-Wasm runs. The mounted material request and the physical monitor permit are distinct receives. The owner can read the growth reply after the rate measurement. Dose and rate both completed first in separate trials. The per-agent failure injection required both owners to retry. Six-agent completion, direct comparison to TraceFix on 15M, and scored trials remain open.",
+    "development_observations": {
+      "early-close": "The open CVD port faulted at depositor exit.",
+      "paired-medium": "The initial parallel split returned PhaseInvariant before the first shell reply.",
+      "loan-medium": "A required read of the growth reply blocked sampling on a loaded wafer.",
+      "per-agent-injection": "Failure injection affected the first measurement per agent; the previous test expected the lithographer to succeed on that first call."
+    }
   }
 }
