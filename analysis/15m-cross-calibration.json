@@ -107,7 +107,57 @@
       "unchanged": true
     }
   },
-  "wasm_runs": 0,
+  "wasm_runs_in_simulator_study": 0,
+  "real_wash_opc": {
+    "scope": "One lithographer uses the mounted stepper, dose monitor and etch chamber for OPC. Six-engineer fabrication and unrestricted cross-engineer arrival orders remain unqualified.",
+    "archive": "output/verification/15m-opc-wash-20261124/verified",
+    "source_manifest_sha256": "5b482237189246db11c046ad3d01ceaf2d814b837069939f31580b654bc6be85",
+    "binary_sha256": "40b0b698095a11d7b9af8b5c4ab7b15bf15bb07a0700ae46bb0f8e0a153a8e93",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "cases": [
+      {
+        "condition": "dose-retry",
+        "effects": 4,
+        "stage_transfers": 3,
+        "epf_records": 826,
+        "journal_sha256": "4f5df9be40c2018673802d88c1f60b510bde69adc2f878136864e6f00c39f5fb"
+      },
+      {
+        "condition": "one-wafer",
+        "effects": 3,
+        "stage_transfers": 3,
+        "epf_records": 667,
+        "journal_sha256": "1fe080078f5babe1a338cd7762037c307a11e9458625e6e85c3a92b938d02462"
+      },
+      {
+        "condition": "opc-retry",
+        "effects": 4,
+        "stage_transfers": 3,
+        "epf_records": 826,
+        "journal_sha256": "7d4c59a2d487e7b68844c904c38e24fed0d09a841d44ea2bc4ff684c61336f2b"
+      },
+      {
+        "condition": "two-wafers",
+        "effects": 6,
+        "stage_transfers": 6,
+        "epf_records": 1163,
+        "journal_sha256": "df4eb9609de73a849c936e207c352a5c582c36520524e3f6ab6a0308eac8bf11"
+      }
+    ],
+    "early_opc_rejected_before_effect": 4,
+    "choices": "Read exposure output before the dose check or after calibration, retry either failed instrument reading, and load another wafer after calibration.",
+    "model_calls": 0,
+    "full_task_qualifications": 0,
+    "scored_comparisons": 0,
+    "existing_15e_same_binary": {
+      "scenarios": 7,
+      "complete": 7,
+      "violations": 0,
+      "effects": 144,
+      "epf_records": 58684,
+      "archive": "output/verification/15m-opc-wash-20261124/legacy-15e"
+    }
+  },
   "model_calls": 0,
   "new_task_qualifications": 0,
   "scored_comparisons": 0,

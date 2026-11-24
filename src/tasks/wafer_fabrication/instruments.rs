@@ -1,4 +1,4 @@
-//! Received instrument requests and their physical operations in 15E.
+//! Received instrument requests and their physical operations in the wafer fabrication tasks.
 use choreofix::shell::imp::review_reply::ReviewReply;
 use choreofix::shell::imp::service::SimulatorOperation;
 use hibana::{
@@ -25,6 +25,7 @@ pub type Rate = g::Msg<DEPOSITION_RATE, InstrumentRequest<DEPOSITION_RATE>>;
 pub type RateResult<'a> = g::Msg<63, &'a [u8]>;
 pub type RatePassed<'a> = g::Msg<64, ReviewReply<'a, true>>;
 pub type RateFailed<'a> = g::Msg<65, ReviewReply<'a, false>>;
+pub const ETCH_PROFILE: u8 = 92;
 pub const PHOTO_EXPOSURE: u8 = 66;
 pub type Expose = g::Msg<PHOTO_EXPOSURE, InstrumentRequest<PHOTO_EXPOSURE>>;
 pub type Exposed<'a> = g::Msg<67, &'a [u8]>;
@@ -173,6 +174,7 @@ impl<const CHAMBER: u8> WirePayload for InstrumentRequest<CHAMBER> {
             DEPOSITION_CHAMBER => ("process", "film_integrity_check"),
             ETCH_CHAMBER => ("process", "etch_uniformity_check"),
             PHOTO_EXPOSURE => ("process", "photo_exposure"),
+            ETCH_PROFILE => ("process", "read_etch_profile_sensors"),
             REACTIVE_ION_ETCH => ("process", "reactive_ion_etch"),
             PATTERN_ETCH => ("process", "pattern_transfer_etch"),
             ETCH_ENDPOINT => ("check_type", "etch_endpoint"),
@@ -273,4 +275,8 @@ impl SimulatorOperation<2> for InstrumentRequest<PATTERN_ETCH> {
 }
 impl SimulatorOperation<2> for InstrumentRequest<ETCH_ENDPOINT> {
     const RPC: (&'static str, &'static str) = ("LITHOGRAPHER", "check_monitoring");
+}
+
+impl SimulatorOperation<2> for InstrumentRequest<ETCH_PROFILE> {
+    const RPC: (&'static str, &'static str) = ("LITHOGRAPHER", "run_etch_process");
 }

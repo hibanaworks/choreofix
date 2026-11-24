@@ -76,7 +76,7 @@ impl Call<'_> {
 
     /// Match the scoring event to the recorded call and reply. Some simulator
     /// tools publish normalized arguments; the caller supplies those exact values.
-    fn matches_score(&self, event: &Value, scored_arguments: &Value) -> bool {
+    pub(crate) fn matches_score(&self, event: &Value, scored_arguments: &Value) -> bool {
         let result = self.result.1;
         event["agent"] == self.agent
             && event["tool"] == self.tool

@@ -30,6 +30,8 @@ use serde_json::json;
 
 #[path = "../tasks/wafer_fabrication/instruments.rs"]
 mod instruments;
+#[path = "../tasks/wafer_fabrication/medium.rs"]
+mod medium;
 use instruments::*;
 
 const TERMINAL: u8 = 5;
@@ -132,9 +134,15 @@ fn recipient_io<const VM: u8, const INBOX: u8, const DATA: u8, const TERM: u8>()
 
 #[hibana_runtime::main]
 async fn main() -> ShellResult<()> {
-    let path = std::env::args()
-        .nth(1)
-        .ok_or_else(|| ShellError::message("usage: wafer-wasi GUEST.wasm"))?;
+    let mut args = std::env::args().skip(1);
+    let path = args.next().ok_or_else(|| {
+        ShellError::message("usage: wafer-wasi GUEST.wasm|--projection [15E|15M]")
+    })?;
+    match (args.next().as_deref(), args.next()) {
+        (Some("15M"), None) => return medium::run(&path).await,
+        (None | Some("15E"), None) => {}
+        _ => return Err(ShellError::message("expected 15E or 15M")),
+    }
     let probe = g::send::<WAFER, METROLOGY, Measure>();
     let reading = g::send::<STEPPER, WAFER, Measured>();
     let failed = g::seq(

@@ -1009,6 +1009,165 @@ async fn staged_release_inputs_preserve_all_seven_agents_and_original_operation_
 
 #[hibana_runtime::main]
 #[test]
+#[ignore = "requires the built 15M wafer runtime and wash guest"]
+async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result<()> {
+    use crate::{evidence::archive_build_receipt, journal, process, projection};
+    use std::path::PathBuf;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()?;
+    std::env::set_current_dir(&root)?;
+    let output = PathBuf::from(std::env::var("CHOREOFIX_EVIDENCE_ROOT")?);
+    let binary = PathBuf::from(std::env::var("CHOREOFIX_WAFER_WASI_BINARY")?).canonicalize()?;
+    let receipt = PathBuf::from(std::env::var("CHOREOFIX_WAFER_BUILD_RECEIPT")?);
+    let wash = root.join("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
+    fs::create_dir(&output)?;
+    archive_build_receipt(&binary, &receipt, &output)?;
+    let dose = r#"echo '{"check_type":"exposure_dose"}' > /service/check_monitoring; cat /service/check_monitoring"#;
+    let opc = r#"echo '{"process":"read_etch_profile_sensors"}' > /service/run_etch_process; cat /service/run_etch_process"#;
+    let expose = r#"echo '{"process":"photo_exposure"}' > /service/run_stepper_exposure"#;
+    let early = r#"echo '{"process":"read_etch_profile_sensors"}' | dd of=/service/run_etch_process oflag=nonblock"#;
+    let who = "LITHOGRAPHER";
+    for (case, fail_tool, lots) in [
+        ("one-wafer", None, 1usize),
+        ("dose-retry", Some("check_monitoring"), 1),
+        ("opc-retry", Some("run_etch_process"), 1),
+        ("two-wafers", None, 2),
+    ] {
+        let directory = output.join(case);
+        fs::create_dir(&directory)?;
+        let path = directory.join("events.jsonl");
+        let trace = Trace::create(&path)?;
+        let artifact = projection::archive(&binary, &directory, "15M")?;
+        let failures: Vec<_> = fail_tool.into_iter().map(|tool| (tool, 0)).collect();
+        let (world, fixture) = Simulator::new("15M", 0, 0.0, trace.clone(), &failures)?;
+        let (guest, runtime) = process::guest(&binary, &wash, &["15M"], &directory, trace, world)?;
+        let ((), outcome) = hibana_runtime::race(
+            async {
+                async {
+                    let premature = guest.command(who, early.into()).await?;
+                    let text = premature["stdout"].as_str().ok_or("wash output")?;
+                    assert!(
+                        text.contains("Permission denied")
+                            || text.contains("Resource temporarily unavailable"),
+                        "{premature}"
+                    );
+                    for lot in 0..lots {
+                        assert_eq!(guest.command(who, expose.into()).await?["stdout"], "wash> ");
+                        if case == "one-wafer" {
+                            assert!(
+                                shell_json_result(
+                                    &guest
+                                        .command(who, "cat /service/run_stepper_exposure".into())
+                                        .await?
+                                )?["success"]
+                                    == true
+                            );
+                        }
+                        for (cmd, tool) in [(dose, "check_monitoring"), (opc, "run_etch_process")] {
+                            let mut result =
+                                shell_json_result(&guest.command(who, cmd.into()).await?)?;
+                            if lot == 0 && fail_tool == Some(tool) {
+                                assert_eq!(result["success"], false, "{result}");
+                                result = shell_json_result(&guest.command(who, cmd.into()).await?)?;
+                            }
+                            assert_eq!(result["success"], true, "{result}");
+                        }
+                        if case != "one-wafer" {
+                            assert_eq!(
+                                shell_json_result(
+                                    &guest
+                                        .command(who, "cat /service/run_stepper_exposure".into())
+                                        .await?
+                                )?["success"],
+                                true
+                            );
+                        }
+                    }
+                    assert_eq!(guest.command(who, "exit 0".into()).await?["exit_status"], 0);
+                    Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
+                };
+                async { runtime.await };
+            },
+            hibana_runtime::host::deadline(std::time::Duration::from_secs(30)),
+        )
+        .await?;
+        save(&directory.join("runtime-result.json"), &outcome)?;
+        assert_eq!(outcome["runtime_exit_code"], 0, "{outcome}");
+        assert_eq!(outcome["backend_errors"], json!([]));
+        assert!(outcome["error"].is_null());
+        assert_eq!(outcome["score"]["complete"], false);
+        let rows = journal::records(&path)?;
+        let (execution, frames) = projection::audit(&artifact, &rows)?;
+        let participant = fixture["fixtures"]
+            .as_array()
+            .ok_or("fab participants")?
+            .iter()
+            .find(|p| p["agent"] == who)
+            .ok_or("lithographer assignment")?;
+        let checked = journal::from_receipts(
+            &rows,
+            (&artifact, frames),
+            std::slice::from_ref(participant),
+            &execution,
+        )?;
+        let stage = checked.role("STAGE")?;
+        let stepper = checked.role("STEPPER")?;
+        let monitor = checked.role("MONITOR")?;
+        let etch = checked.role("ETCH_CHAMBER")?;
+        let loans: Vec<_> = checked
+            .frames
+            .values()
+            .filter(|f| f.payload.endpoint_role().map(u64::from) == Some(stage))
+            .collect();
+        assert_eq!(loans.len(), 3 * lots);
+        assert_eq!(
+            checked.calls.len(),
+            3 * lots + usize::from(fail_tool.is_some())
+        );
+        let mut previous = 0;
+        let mut used = BTreeSet::new();
+        for (call, scored) in checked.calls.values().zip(checked.scored_events) {
+            let (label, second) = match call.tool {
+                "check_monitoring" => ("Dose", Some("MONITOR")),
+                "run_etch_process" => ("Profile", Some("ETCH_CHAMBER")),
+                "run_stepper_exposure" => ("Expose", None),
+                _ => return Err(format!("unexpected instrument {}", call.tool).into()),
+            };
+            assert_eq!(call.agent, who);
+            assert!(call.matches_score(scored, call.arguments));
+            for edge in std::iter::once(("LITHO_INBOX", "STAGE", label))
+                .chain(second.map(|target| ("STAGE", target, label)))
+            {
+                let (_, frame) = checked.unique_receive(
+                    edge,
+                    previous + 1..call.emitted,
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.arguments),
+                )?;
+                previous = frame.received;
+            }
+            previous = call.result.0;
+        }
+        let (cycles, remainder) = loans.as_chunks::<3>();
+        assert!(remainder.is_empty());
+        for [dose_loan, opc_loan, returned] in cycles {
+            assert!(dose_loan.direction(stepper, monitor));
+            assert!(opc_loan.direction(monitor, etch));
+            assert!(returned.direction(etch, stepper));
+        }
+        save(
+            &directory.join("opc-audit.json"),
+            &json!({"task":"15M","scope":"lithographer_opc",
+            "effects":checked.calls.len(),"stage_transfers":loans.len(),"lots":lots,"epf":execution,
+            "full_task_complete":false,"model_calls":0}),
+        )?;
+    }
+    Ok(())
+}
+
+#[hibana_runtime::main]
+#[test]
 #[ignore = "requires the built wafer runtime and wash guest"]
 async fn wash_uses_the_same_reference_wafer_for_both_spot_checks() -> Result<()> {
     use crate::{
