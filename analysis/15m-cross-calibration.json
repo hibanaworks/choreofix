@@ -108,6 +108,126 @@
     }
   },
   "wasm_runs_in_simulator_study": 0,
+  "real_wash_pattern_reports": {
+    "archive": "output/verification/15m-measurement-reports-20261124",
+    "binary_sha256": "3a8ea386f45e682381d7437c059702ed56070b5c31ca41d58a7e611b7e3808d9",
+    "source_manifest_sha256": "f24c97fd37d3a9486b9027598e4c3a6807d8263967d785871261db6313ee47b0",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "participants": [
+      "LITHOGRAPHER",
+      "METROLOGY_ENGINEER",
+      "PROCESS_CONTROLLER"
+    ],
+    "scope": "Pattern fabrication, critical dimension measurement and delivery of the actual instrument report. The monitor supplies the successful inspection. The lithographer chooses when to release the pattern, the metrologist chooses when to measure or report, and the controller can read after the other guests exit.",
+    "cases": {
+      "deferred-report": {
+        "effects": 7,
+        "measurements": 2,
+        "reports": 2,
+        "epf_records": 2212,
+        "journal_sha256": "0023a1773fed4189ea01dbd1f407f31239beb7f8ba7e13707b71f9afb30833b8",
+        "audit_sha256": "069975375e486939451fcd87be80bf1b312cfccf4dab603498e30512bac92bd6"
+      },
+      "dose-retry": {
+        "effects": 7,
+        "measurements": 1,
+        "reports": 1,
+        "epf_records": 2031,
+        "journal_sha256": "091030e6fdf6dd525da2bc4f1b288501c1afc6de24b55542457f62796bcd1171",
+        "audit_sha256": "e11f4de6ae61392809450a2e6932f44ea1dfbd8fb23b2a9f1839ec30cf88f009"
+      },
+      "endpoint-retry": {
+        "effects": 7,
+        "measurements": 1,
+        "reports": 1,
+        "epf_records": 2108,
+        "journal_sha256": "6b7cc60ccb0305118709126de776da0024fd0844f9d816accdb3f176eed99158",
+        "audit_sha256": "0cfb431850d97c2869c618ec671a43414c5cbad538af1d53498ecf7cb20582f8"
+      },
+      "handoff-then-exit": {
+        "effects": 6,
+        "measurements": 1,
+        "reports": 1,
+        "epf_records": 1872,
+        "journal_sha256": "9006bae978e33c8f5a26d4f6da7aed33eaf2e608d25dee2fab49f8e3be0700a1",
+        "audit_sha256": "74f3d8d3ea4549d07668d7ea55651d34bc7f0a8147ef9a107d87804744a0204f"
+      },
+      "measurement-retry": {
+        "effects": 7,
+        "measurements": 2,
+        "reports": 2,
+        "epf_records": 2212,
+        "journal_sha256": "a69ca284eb9b621716cc50cdcdea8b44c53af40e98a90a05a5fa3096d9ef523b",
+        "audit_sha256": "3d466e4b229cdbe270b03e4fcd577bf2ee55aa928f4f391ccdf55b63a9c8a197"
+      },
+      "one-wafer": {
+        "effects": 6,
+        "measurements": 1,
+        "reports": 1,
+        "epf_records": 2081,
+        "journal_sha256": "43956a0d927039bdce6b38fdfa586e6d49b868530db44692d8630f02b578c095",
+        "audit_sha256": "fa083830af5af0b08c35cda0497e8060f757d9f20978f429f6902ff5dcfe9a26"
+      },
+      "opc-retry": {
+        "effects": 7,
+        "measurements": 1,
+        "reports": 1,
+        "epf_records": 2031,
+        "journal_sha256": "738615319b5ac90fd7553db5bd513962a0b9a35512a7ad206760f3aa20a917e3",
+        "audit_sha256": "304ed0203201983dcf6902d3f95b3841c414e57427f18e94fb72e15a86f7d866"
+      },
+      "pattern-retry": {
+        "effects": 7,
+        "measurements": 1,
+        "reports": 1,
+        "epf_records": 2031,
+        "journal_sha256": "7acd7cf80c6894ee599a5ab0921123135297bfc8b2bacb012632adb59db8a028",
+        "audit_sha256": "3329bf0908cd53f42cbc145a761b4478a4cb19425bea7946596ed07a8fe31968"
+      },
+      "repeat-measurement": {
+        "effects": 7,
+        "measurements": 2,
+        "reports": 1,
+        "epf_records": 2036,
+        "journal_sha256": "f8e6c5473c9ba779a737dc6a18499fa9496355d55d510e80a15fde49eeb7b091",
+        "audit_sha256": "31875aaace7f8c3780d07d2ca398c09a4fcd8a783acc47b38737959c5b648a38"
+      },
+      "resend-report": {
+        "effects": 6,
+        "measurements": 1,
+        "reports": 2,
+        "epf_records": 2048,
+        "journal_sha256": "611886d0ffad2edaf1254af3b79d6a643476f9f5cecb14f0d6d411d03fca4ed2",
+        "audit_sha256": "065ed8bc06547ee0e380f5e78fe6594dac278be59f70dafe9a79a514b20d0deb"
+      },
+      "two-wafers": {
+        "effects": 9,
+        "measurements": 1,
+        "reports": 1,
+        "epf_records": 2369,
+        "journal_sha256": "5e6ae84747c13cecb7ecd11eb7367675c430834c4537d465f0149656b01c0973",
+        "audit_sha256": "ce689ef360973040828eae32e97fb15657900940744f1bb2719853341b9c4bba"
+      }
+    },
+    "totals": {
+      "effects": 76,
+      "measurements": 14,
+      "reports": 14,
+      "epf_records": 23031
+    },
+    "simulator_violations": 0,
+    "existing_15e_same_binary": {
+      "archive": "output/verification/15m-measurement-reports-20261124/final-15e",
+      "cases": 7,
+      "complete_without_violations": 7,
+      "effects": 144,
+      "epf_records": 58684
+    },
+    "limits": "All shell commands were scripted. The six-person task, live model qualification and a freedom comparison with the upstream 15M model remain open.",
+    "model_calls": 0,
+    "full_task_qualifications": 0,
+    "scored_comparisons": 0
+  },
   "real_wash_pattern_and_metrology": {
     "archive": "output/verification/15m-pattern-metrology-20261124/verified",
     "binary_sha256": "d72dfc7073c3f749f9d3087cbe5e9a751d4968ab67945a253c2aa550647c56b8",

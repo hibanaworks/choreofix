@@ -1030,8 +1030,11 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let pattern = r#"echo '{"process":"pattern_transfer_etch"}' > /service/run_etch_process/pattern_transfer_etch; cat /service/run_etch_process/pattern_transfer_etch"#;
     let inspect = r#"echo '{"check_type":"etch_endpoint"}' > /service/check_monitoring/etch_endpoint; cat /service/check_monitoring/etch_endpoint"#;
     let cd = r#"echo '{"measurement":"cd_measurement"}' > /service/run_metrology_measurement/cd_measurement; cat /service/run_metrology_measurement/cd_measurement"#;
+    let publish = r#"echo '{"measurement":"cd_measurement"}' > /service/send_pattern_report"#;
+    let controller = "PROCESS_CONTROLLER";
     let who = "LITHOGRAPHER";
     let measurer = "METROLOGY_ENGINEER";
+    let mut runs = Vec::new();
     for (case, failure, lots, measurements) in [
         ("one-wafer", None, 1usize, 1),
         ("dose-retry", Some(("check_monitoring", 0)), 1, 1),
@@ -1040,13 +1043,15 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         ("handoff-then-exit", None, 1, 1),
         ("pattern-retry", Some(("run_etch_process", 1)), 1, 1),
         ("endpoint-retry", Some(("check_monitoring", 1)), 1, 1),
+        ("repeat-measurement", None, 1, 2),
+        ("resend-report", None, 1, 1),
+        ("deferred-report", None, 1, 2),
         (
             "measurement-retry",
             Some(("run_metrology_measurement", 0)),
             1,
             1,
         ),
-        ("repeat-measurement", None, 1, 2),
     ] {
         let directory = output.join(case);
         fs::create_dir(&directory)?;
@@ -1058,6 +1063,9 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         let ((), outcome) = hibana_runtime::race(
             async {
                 async {
+                    let empty = guest.command(controller, "dd if=/service/pattern_report iflag=nonblock".into()).await?;
+                    let out = empty["stdout"].as_str().ok_or("premature report read")?;
+                    assert!(out.contains("Resource temporarily unavailable") || out.contains("Permission denied"), "{empty}");
                     let early = guest.command(measurer, r#"echo '{"measurement":"cd_measurement"}' | dd of=/service/run_metrology_measurement/cd_measurement oflag=nonblock"#.into()).await?;
                     let out = early["stdout"].as_str().ok_or("early metrology command")?;
                     assert!(out.contains("Permission denied") || out.contains("Resource temporarily unavailable"), "{early}");
@@ -1109,32 +1117,58 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     let mut inspected = shell_json_result(&guest.command(who, inspect.into()).await?)?;
                     if case == "endpoint-retry" {
                         assert_eq!(inspected["success"], false);
-                        let denied = guest.command(who,"echo premature | dd of=/service/fab_ready oflag=nonblock".into()).await?;
+                        let denied = guest.command(who,r#"echo '{"check_type":"etch_endpoint"}' | dd of=/service/fab_ready oflag=nonblock"#.into()).await?;
                         let out = denied["stdout"].as_str().ok_or("premature notification")?;
                         assert!(out.contains("Permission denied") || out.contains("Resource temporarily unavailable"), "{denied}");
                         inspected = shell_json_result(&guest.command(who, inspect.into()).await?)?;
                     }
                     assert_eq!(inspected["success"], true, "{inspected}");
                     assert_eq!(inspected["data"]["inputs"], json!([etched["data"]["receipt"]]));
-                    let ready = guest.command(who, format!("printf '%s' '{inspected}' > /service/fab_ready")).await?;
+                    if case == "one-wafer" {
+                        let forged = guest.command(who, r#"echo '{"check_type":"etch_endpoint","receipt":9999}' > /service/fab_ready"#.into()).await?;
+                        let out = forged["stdout"].as_str().ok_or("malformed release request")?;
+                        assert!(out.contains("Invalid argument") || out.contains("Permission denied"), "{forged}");
+                    }
+                    let ready = guest.command(who, r#"echo '{"check_type":"etch_endpoint"}' > /service/fab_ready"#.into()).await?;
                     assert_eq!(ready["stdout"], "wash> ", "{ready}");
                     assert_eq!(shell_json_result(&guest.command(measurer,"cat /service/pattern_ready".into()).await?)?, inspected);
                     if case == "handoff-then-exit" {
                         assert_eq!(guest.command(who, "exit 0".into()).await?["exit_status"], 0);
                     }
+                    let mut reported = Vec::new();
                     for n in 0..measurements {
                         let mut dimension = shell_json_result(&guest.command(measurer, cd.into()).await?)?;
                         if n == 0 && case == "measurement-retry" {
                             assert_eq!(dimension["success"], false);
+                            assert_eq!(guest.command(measurer,publish.into()).await?["stdout"],"wash> ");
+                            reported.push(dimension);
                             dimension = shell_json_result(&guest.command(measurer, cd.into()).await?)?;
                         }
                         assert_eq!(dimension["success"], true, "{dimension}");
                         assert_eq!(dimension["data"]["inputs"], json!([etched["data"]["receipt"], inspected["data"]["receipt"]]));
+                        if case == "one-wafer" {
+                            let forged = guest.command(measurer, r#"echo '{"measurement":"cd_measurement","success":true,"receipt":9999}' > /service/send_pattern_report"#.into()).await?;
+                            let message = forged["stdout"].as_str().ok_or("rejected report substitution")?;
+                            assert!(message.contains("Invalid argument") || message.contains("Permission denied"), "{forged}");
+                        }
+                        if n + 1 == measurements || case == "deferred-report" {
+                            assert_eq!(guest.command(measurer,publish.into()).await?["stdout"], "wash> ");
+                            if case == "resend-report" {
+                                assert_eq!(guest.command(measurer, publish.into()).await?["stdout"], "wash> ");
+                                reported.push(dimension.clone());
+                            }
+                            reported.push(dimension);
+                        }
                     }
                     if case != "handoff-then-exit" {
                         assert_eq!(guest.command(who, "exit 0".into()).await?["exit_status"], 0);
                     }
                     assert_eq!(guest.command(measurer, "exit 0".into()).await?["exit_status"], 0);
+                    for expected in reported {
+                        let report = guest.command(controller, "cat /service/pattern_report".into()).await?;
+                        assert_eq!(shell_json_result(&report)?, expected);
+                    }
+                    assert_eq!(guest.command(controller, "exit 0".into()).await?["exit_status"], 0);
                     Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
                 };
                 async { runtime.await };
@@ -1147,16 +1181,28 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         assert_eq!(outcome["backend_errors"], json!([]));
         assert!(outcome["error"].is_null());
         assert_eq!(outcome["score"]["complete"], false);
+        runs.push((
+            directory,
+            artifact,
+            fixture,
+            case,
+            failure,
+            lots,
+            measurements,
+        ));
+    }
+    for (directory, artifact, fixture, case, failure, lots, measurements) in runs {
+        let path = directory.join("events.jsonl");
         let rows = journal::records(&path)?;
         let (execution, frames) = projection::audit(&artifact, &rows)?;
         let participants: Vec<_> = fixture["fixtures"]
             .as_array()
             .ok_or("fab participants")?
             .iter()
-            .filter(|p| p["agent"] == who || p["agent"] == measurer)
+            .filter(|p| p["agent"] == who || p["agent"] == measurer || p["agent"] == controller)
             .cloned()
             .collect();
-        assert_eq!(participants.len(), 2);
+        assert_eq!(participants.len(), 3);
         let checked =
             journal::from_receipts(&rows, (&artifact, frames), &participants, &execution)?;
         let stage = checked.role("STAGE")?;
@@ -1228,7 +1274,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         assert!(loaded.direction(checked.role("ETCH_OPERATOR")?, monitor));
         assert!(unloaded.direction(monitor, checked.role("ETCH_OPERATOR")?));
         let (_, ready) = checked.unique_receive(
-            ("LITHO_INBOX", "MEASURE_FILE", "PatternReady"),
+            ("METROLOGY", "MEASURE_FILE", "PatternReady"),
             0..rows.len(),
             &mut used,
             |_| true,
@@ -1245,11 +1291,65 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             .values()
             .find(|call| call.agent == measurer)
             .ok_or("measurement effect")?;
-        assert_eq!(ready.value()?, *inspected.result.1);
+        let (_, sample) = checked.unique_receive(
+            ("MONITOR", "METROLOGY", "ClearedPattern"),
+            inspected.result.0..ready.first_poll,
+            &mut used,
+            |frame| {
+                frame
+                    .value()
+                    .is_ok_and(|value| value == *inspected.result.1)
+            },
+        )?;
+        checked.unique_receive(
+            ("LITHO_INBOX", "METROLOGY", "ReleasePattern"),
+            inspected.result.0..ready.first_poll,
+            &mut used,
+            |frame| {
+                frame
+                    .value()
+                    .is_ok_and(|value| value == json!({"check_type":"etch_endpoint"}))
+            },
+        )?;
+        assert_eq!(ready.value()?, sample.value()?);
         assert!(inspected.result.0 < ready.first_poll && ready.received < measured.emitted);
+        let meter = checked.role("METROLOGY")?;
+        let labels = &checked.projection["compiled"]["labels"];
+        let requests: Vec<_> = checked
+            .edge(
+                checked.role("MEASURE_FILE")?,
+                meter,
+                projection::named_id(labels, "RequestReport")?,
+            )
+            .collect();
+        let reports: Vec<_> = checked
+            .edge(
+                meter,
+                checked.role("CONTROL_FILE")?,
+                projection::named_id(labels, "PatternReport")?,
+            )
+            .collect();
+        assert_eq!(
+            requests.len(),
+            1 + usize::from(matches!(
+                case,
+                "measurement-retry" | "deferred-report" | "resend-report"
+            ))
+        );
+        assert_eq!(requests.len(), reports.len());
+        for ((_, request), (_, report)) in requests.iter().zip(&reports) {
+            let actual = checked
+                .calls
+                .values()
+                .rfind(|call| call.agent == measurer && call.result.0 < request.received)
+                .ok_or("report has no completed measurement")?;
+            assert_eq!(request.value()?, json!({"measurement":"cd_measurement"}));
+            assert!(request.received < report.first_poll);
+            assert_eq!(report.value()?, *actual.result.1);
+        }
         save(
             &directory.join("opc-audit.json"),
-            &json!({"task":"15M","scope":"pattern_fabrication_and_metrology","chamber_transfers":chamber_transfers.len(),"measurements":measurements,
+            &json!({"task":"15M","scope":"pattern_fabrication_and_metrology","chamber_transfers":chamber_transfers.len(),"measurements":checked.calls.values().filter(|call| call.agent == measurer).count(),"reports":reports.len(),
             "effects":checked.calls.len(),"stage_transfers":loans.len(),"lots":lots,"epf":execution,
             "full_task_complete":false,"model_calls":0}),
         )?;
