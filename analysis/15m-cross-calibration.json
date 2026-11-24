@@ -1037,6 +1037,25 @@
     "qualified": false,
     "scored_comparisons": 0
   },
+  "real_wash_delegated_file_mounts": {
+    "archive": "output/verification/15m-mounted-fabricators-20261125",
+    "binary_sha256": "95b4195e84a3c4a6363e7eb2ee5a1ab03f5053d6ecf75c7cf95090329b961d72",
+    "source_manifest_sha256": "519848ed8777f8a910ef31f59ad453f4a92ebcb54f6aa15d7b542c9395cfb94e",
+    "record_index_sha256": "5c808a23f442bc6b553cc10a5f640ee5318dd741316cfda1d5153600941b0d93",
+    "mounts": {
+      "LITHOGRAPHER": "LITHO_FILES transfers LITHO_INBOX to FAB_FILES for this guest",
+      "DEPOSITOR": "DEP_FILES transfers DEP_INBOX to FAB_FILES for this guest"
+    },
+    "wash_guests": 4,
+    "conditions": 15,
+    "effects": 111,
+    "sensor_samples": 38,
+    "epf_records": 34698,
+    "common_score_violations": 0,
+    "full_15m_completions": 0,
+    "model_calls": 0,
+    "completed_15e_regression_conditions_on_same_binary": 7
+  },
   "early_exit_without_processing_probe": {
     "scope": "Four scripted wash shells exited before processing any wafer. No model calls or shared effects.",
     "observed": {

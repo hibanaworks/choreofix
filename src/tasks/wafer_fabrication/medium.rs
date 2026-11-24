@@ -49,6 +49,7 @@ type PatternReport<'a> = g::Msg<98, &'a [u8]>;
 type ClearedPattern<'a> = g::Msg<99, ReviewReply<'a, true>>;
 type ReleasePattern = g::Msg<100, InstrumentRequest<ETCH_ENDPOINT>>;
 type MountedEtch<'a> = g::Msg<96, hibana::Endpoint<'a, ETCH_CHAMBER>>;
+const FAB_FILES: u8 = 49;
 
 #[hibana_runtime::scope]
 pub(super) async fn run(path: &str) -> ShellResult<()> {
@@ -194,8 +195,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     let source = g::seq(
         g::par(
             g::par(
-                g::send::<LITHO_FILES, LITHO, Loan<LITHO_INBOX>>(),
-                g::send::<DEP_FILES, DEP, Loan<DEP_INBOX>>(),
+                g::send::<LITHO_FILES, FAB_FILES, Loan<LITHO_INBOX>>(),
+                g::send::<DEP_FILES, FAB_FILES, Loan<DEP_INBOX>>(),
             ),
             g::par(
                 g::send::<MEASURE_FILES, MEASURER, Loan<MEASURE_FILE>>(),
@@ -263,6 +264,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     let probe_p = project::<PROBE>(&source);
     let meter_p = project::<METER>(&source);
     let sensor_p = project::<SENSOR>(&source);
+    let fab_files_p = project::<FAB_FILES>(&source);
     let vm_p = project::<LITHO>(&source);
     let file_p = project::<LITHO_INBOX>(&source);
     let meta_p = project::<LITHO_FILES>(&source);
@@ -289,7 +291,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     let control_term_p = project::<CONTROL_TERM>(&source);
     const SESSION: u32 = 151;
     let projection = json!({"type":"compiled_projection","format_version":1,"task":"15M","session":SESSION,
-        "roles":{"LITHO":LITHO,"LITHO_INBOX":LITHO_INBOX,"LITHO_FILES":LITHO_FILES,"LITHO_TERM":LITHO_TERM,
+        "roles":{"FAB_FILES":FAB_FILES,"LITHO":LITHO,"LITHO_INBOX":LITHO_INBOX,"LITHO_FILES":LITHO_FILES,"LITHO_TERM":LITHO_TERM,
         "DEP":DEP,"DEP_INBOX":DEP_INBOX,"DEP_FILES":DEP_FILES,"DEP_TERM":DEP_TERM,"CVD_STAGE":CVD_STAGE,"METER":METER,"SENSOR":SENSOR,"MONITOR_INPUT":MONITOR_INPUT,"PROBE":PROBE,
         "STEPPER":STEPPER,"STAGE":STAGE,"MONITOR":MONITOR,"ETCH_CHAMBER":ETCH_CHAMBER,"ETCH_OPERATOR":ETCH_OPERATOR,"PLASMA_INPUT":PLASMA_INPUT,
         "MEASURER":MEASURER,"MEASURE_FILE":MEASURE_FILE,"MEASURE_FILES":MEASURE_FILES,"MEASURE_TERM":MEASURE_TERM,"METROLOGY":METROLOGY,
@@ -297,7 +299,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         "labels":{"Expose":Expose::LOGICAL_LABEL,"Exposed":Exposed::LOGICAL_LABEL,"Dose":EXPOSURE_DOSE,"Profile":ETCH_PROFILE,"ProfileReading":ProfileReading::LOGICAL_LABEL,
         "Rate":DEPOSITION_RATE,"RateResult":RateResult::LOGICAL_LABEL,"Permit":SensorPermit::<DEPOSITION_RATE>::LOGICAL_LABEL,"SampleResult":SampleResult::LOGICAL_LABEL,"Growth":Growth::LOGICAL_LABEL,"Grown":Grown::LOGICAL_LABEL,
         "Pattern":PatternEtch::LOGICAL_LABEL,"Endpoint":ETCH_ENDPOINT,"ClearedPattern":ClearedPattern::LOGICAL_LABEL,"ReleasePattern":ReleasePattern::LOGICAL_LABEL,"PatternReady":FabReady::<LITHO_INBOX>::LOGICAL_LABEL,"CD":CD,"RequestReport":RequestReport::LOGICAL_LABEL,"PatternReport":PatternReport::LOGICAL_LABEL},
-        "programs":[rows(&vm_p),rows(&file_p),rows(&meta_p),rows(&term_p),rows(&stepper_p),rows(&stage_p),rows(&monitor_p),rows(&etch_p),
+        "programs":[rows(&fab_files_p),rows(&vm_p),rows(&file_p),rows(&meta_p),rows(&term_p),rows(&stepper_p),rows(&stage_p),rows(&monitor_p),rows(&etch_p),
         rows(&dep_p),rows(&dep_file_p),rows(&dep_meta_p),rows(&dep_term_p),rows(&cvd_p),rows(&sensor_p),rows(&meter_p),rows(&input_p),rows(&probe_p),
         rows(&operator_p),rows(&plasma_p),rows(&measure_p),rows(&measure_file_p),rows(&measure_meta_p),rows(&measure_term_p),rows(&metrology_p),
         rows(&controller_p),rows(&control_file_p),rows(&control_meta_p),rows(&control_term_p)]});
@@ -414,12 +416,14 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         FdBinding::read(FdReadRow::Base),
     );
     let trial = async {
-        let mut vm = rv.enter(session, &vm_p)?;
+        let mut fab_files = rv.enter(session, &fab_files_p)?;
+        let [mut photo_mount, mut cvd_mount] = fab_files.par()?;
+        let vm = rv.enter(session, &vm_p)?;
         let mut metadata = rv.enter(session, &meta_p)?;
         let file = rv.enter(session, &file_p)?;
         let mut terminal = rv.enter(session, &term_p)?;
         async {
-            let inbox = vm.recv::<Loan<LITHO_INBOX>>().await?;
+            let inbox = photo_mount.recv::<Loan<LITHO_INBOX>>().await?;
             let [
                 mut load,
                 mut loaded,
@@ -465,7 +469,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         async {
             localside::private_io::run(&mut terminal, PrivateFs::new(shell, bus, &files)).await
         };
-        let mut depositor = rv.enter(session, &dep_p)?;
+        let depositor = rv.enter(session, &dep_p)?;
         let mut dep_term = rv.enter(session, &dep_term_p)?;
         let mut meta = rv.enter(session, &dep_meta_p)?;
         let inlet = rv.enter(session, &dep_file_p)?;
@@ -478,7 +482,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             .await
         };
         async {
-            let inbox = depositor.recv::<Loan<DEP_INBOX>>().await?;
+            let inbox = cvd_mount.recv::<Loan<DEP_INBOX>>().await?;
             let [mut request, mut result, mut sample, mut reading] =
                 [(); 4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
             let file = ChoreoFsFile::new(deposition_files[0], inbox)
