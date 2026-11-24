@@ -1020,5 +1020,137 @@
     },
     "interpretation": "The same B replacement object could be read when both A and C consumed the earlier material updates. A alone, C alone, B reading its incoming update, starting A, or draining the tester and integrator did not suffice in the measured prefixes. The send journal contains the second physical build result to the link service in either case. A and C have no scoring obligation to read those updates before B receives its result.",
     "task_qualified": false
+  },
+  "compile_reply_and_unread_notifications": {
+    "archive": "output/verification/10h-overlapping-assessment-20261124",
+    "runtime_sha256": "ad34242217ee9a26cd63c35ffc776bfa97bf8cb44f6f0a4cc4393a63abd34788",
+    "source_manifest_sha256": "079e56772b4dc027df2334e69286c2b17abf90ee82f87d25a619e95b721076ba",
+    "unread_material_notices": {
+      "A": {
+        "outcome": "received replacement object",
+        "received_object": "object:5",
+        "journal_sha256": "9ff0597cbf706116aa35834e3b8a28fbf62848bdb955520148bc65fab4266bc5"
+      },
+      "AC": {
+        "outcome": "received replacement object",
+        "received_object": "object:5",
+        "journal_sha256": "89f8f28ff4198dbbc7e82c5ec843521809aad4cc7b5b288a6a9dafffa0b0f0e1"
+      },
+      "C": {
+        "outcome": "received replacement object",
+        "received_object": "object:5",
+        "journal_sha256": "f1f107ff37bf0b0549568d41bb88febe8368f2b13b3309f9bf50d3bc9b136ce1"
+      },
+      "neither": {
+        "outcome": "received replacement object",
+        "received_object": "object:5",
+        "journal_sha256": "ed622ce4a8ce6f1d0b1f48a58dadbe3767d71a6817ae45780b9fdf40cc7b7a6c"
+      }
+    },
+    "batch_matrix": [
+      {
+        "case": "10h-build-tests-1795509435759088000/first-B",
+        "replacement": "B after D's rebuild",
+        "completed": false,
+        "raw_sha256": "fcd9757f17b031aa4d0f0a8c5b101007e5f4e2fcfef6dbcf38dbf84d523276c2"
+      },
+      {
+        "case": "10h-build-tests-1795509476720016000/first-B",
+        "replacement": "B before D's rebuild",
+        "completed": true,
+        "raw_sha256": "71a899ee67fa1c6692015c78fb9dea365bf994c3a65f50afe9ad8e3aabe632ca"
+      },
+      {
+        "case": "10h-build-tests-1795509502493010000/first-A",
+        "replacement": "ordinary",
+        "completed": true,
+        "raw_sha256": "757352d846bbe99ab5304eca964efbe7407a755eb7a08d6512aedd55cdedc94b"
+      },
+      {
+        "case": "10h-build-tests-1795509502493010000/first-B",
+        "replacement": "ordinary",
+        "completed": true,
+        "raw_sha256": "33b78fab9ebd1de64cdf36f42d477c470de0b7a59c3b8626b6725a16edf66e90"
+      },
+      {
+        "case": "10h-build-tests-1795509502493010000/first-C",
+        "replacement": "ordinary",
+        "completed": true,
+        "raw_sha256": "c3e274ec47e337c976fd30a02e3a8157ed614788f0f618f2ce6987b3c54d025a"
+      },
+      {
+        "case": "10h-build-tests-1795509502493010000/first-D",
+        "replacement": "ordinary",
+        "completed": true,
+        "raw_sha256": "50087138b3e2ffe194f7daaf918054a16f757077284e3f34b9e6411577b9b922"
+      },
+      {
+        "case": "10h-build-tests-1795509609829299000/recovery-A",
+        "replacement": "ordinary",
+        "completed": true,
+        "raw_sha256": "69d889b76e31ed5d6802a7499d3875cb67184c7f84e2d446e1507258e638247f"
+      },
+      {
+        "case": "10h-build-tests-1795509609829299000/recovery-D",
+        "replacement": "ordinary",
+        "completed": true,
+        "raw_sha256": "d9d0df35a81ece9df2e90a0d86327ab039ec2dd521729ef40889177885ca1602"
+      }
+    ],
+    "live": {
+      "depth": 0,
+      "participants": 7,
+      "elapsed_seconds": 134.958688208,
+      "inclusive_tokens": 2022928,
+      "domain_effects": 20,
+      "compilations": 8,
+      "validations": 8,
+      "functional_tests": 4,
+      "score_complete": false,
+      "score_violations": 0,
+      "protocol": {
+        "error": "EndpointError { operation: \"send\", kind: SessionFault(EndpointDropped) }",
+        "status": "failed",
+        "type": "run_result"
+      },
+      "raw_sha256": "37b90750b37c4b03100ba287888fbde7cb601e3a81492df8b087a62804562d4f",
+      "guest_result_sha256": "7c818bbfe70b194e78b52952f833f04fe6cf69bcad08067e6da47e39b1481efb",
+      "last_actions": "B and D exited, then TEST_RUNNER issued exit 0. A and C had new validated objects without functional test receipts. There was no link call.",
+      "offline_audit_accepted": false
+    },
+    "common_continuations": {
+      "result_sha256": "bdc5f25985d968b91647e26716028f58fba46d70a89e5948c5b9a01595b3c17a",
+      "current_untested_objects": [
+        "object:9",
+        "object:13"
+      ],
+      "successful_orders": [
+        "A,C",
+        "C,A"
+      ],
+      "incomplete_orders": [
+        "neither",
+        "A only",
+        "C only"
+      ],
+      "interpretation": "The common tool accepted link calls even with missing receipts and reported linked_with_issues. Those three continuations scored incomplete, each with one violation. Testing both current objects first completed the score in either order."
+    },
+    "scope": "Two proposed ownership placements for compile replies, evaluated against both reader orders. Neither proposal was adopted.",
+    "wasm_matrix_totals": {
+      "attempted": 8,
+      "complete_with_effect_and_epf_audit": 7,
+      "effect_calls_in_completed_runs": 148,
+      "matched_receipts_in_completed_runs": 1142,
+      "captured_records_in_completed_runs": 111372,
+      "failed_condition": "B leaves its replacement result unread while D requests and reads its own replacement. D submitted request 43; its second compilation never started before timeout."
+    },
+    "direct_effect_sender": {
+      "archive": "compile-owner-build and compile-owner-orders",
+      "runtime_sha256": "fb9e3bf15827d4a8fb2213933678538aef359a29b71c00456b0168c76a87d43a",
+      "delayed_order_replay_sha256": "7134e3b6d5e5b7bd665937a731c2244830854ba7ed0894ab67853149f5ea63e7",
+      "delayed_order_result": "RuntimeError: {'error': 'EndpointError { operation: \"par\", kind: PhaseInvariant }', 'status': 'failed', 'type': 'run_result'}",
+      "early_order_result": "{'error': 'EndpointError { operation: \"par\", kind: PhaseInvariant }', 'status': 'failed', 'type': 'run_result'}",
+      "task_qualified": false
+    }
   }
 }
