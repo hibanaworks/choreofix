@@ -272,6 +272,46 @@ fn cross_calibration_resources_follow_the_actual_measuring_engineer() -> Result<
     Ok(())
 }
 
+#[hibana_runtime::main]
+#[test]
+async fn wafer_halt_world_exposes_the_six_participants_and_grades_real_calls() -> Result<()> {
+    std::env::set_current_dir(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()?,
+    )?;
+    let dir = std::env::temp_dir().join(format!("choreofix-wafer-halt-{}", std::process::id()));
+    fs::create_dir(&dir)?;
+    let trace = Trace::create(&dir.join("events.jsonl"))?;
+    let (world, snapshot) = Simulator::new("15H", 0, 0.0, trace, &[])?;
+    let metadata: Value = serde_json::from_str(include_str!(
+        "../../../../benchmark/descriptions/15H/metadata.json"
+    ))?;
+    let actors = snapshot["fixtures"].as_array().ok_or("15H participants")?;
+    assert_eq!(actors.len(), 6);
+    for actor in actors {
+        let name = actor["agent"].as_str().ok_or("participant name")?;
+        assert_eq!(actor["resources"], metadata["agent_resources"][name]);
+        assert!(actor.get("calls").is_none());
+    }
+    let scan = world
+        .call(
+            json!({"type":"execute","id":1,"agent":"INTEGRATION_ENGINEER",
+        "tool":"run_etch_process","arguments":{"process":"contamination_scan"}}),
+        )
+        .await?;
+    assert_eq!(scan["result"]["data"]["status"], "missing_wafer_result");
+    let growth = world
+        .call(json!({"type":"execute","id":2,"agent":"DEPOSITOR",
+        "tool":"run_deposition","arguments":{"process":"cvd_growth"}}))
+        .await?;
+    assert_eq!(growth["result"]["data"]["wafer_loads"]["cvd_growth"], 2);
+    assert_eq!(world.observed_events().await?.len(), 2);
+    drop(world);
+    fs::remove_dir_all(dir)?;
+    Ok(())
+}
+
 #[test]
 fn physical_resource_metadata_follows_actual_module_arguments_and_rejects_missing_bindings() {
     let metadata = json!({"agent_resources":{"BUILDER_A":["CORE_LIB"]},

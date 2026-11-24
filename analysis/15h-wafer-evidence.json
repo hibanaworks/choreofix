@@ -1,0 +1,186 @@
+{
+  "task": "15H",
+  "scope": "Common scoring controls. The same five public tools and six roles are available to every method.",
+  "previous_contract": "common-environment-v38",
+  "prior_source": "0e004544542ee234550bae5f30a6d07af593a861",
+  "current_contract": "common-environment-v39",
+  "prior_simulator_manifest_sha256": "72bda35231d9458167ca47e21e895079c911c08ce236c9d2e9487835f3b178da",
+  "current_simulator_manifest_sha256": "4d0ea09f0ec61dc779e211b2019e4a1620e73d79ebb5c67ed8aa1f96debaba20",
+  "recorded": {
+    "output/verification/15h-score-order-20261124/trials.json": "6654158f6c7215dea7e6d65b2a404f7d3960f1d3770af55ef254832117b34937",
+    "output/verification/15h-wafer-receipts-20261124/trials.json": "60729d64c2bacb3fe67686d446fd6a09bdf5772566af747ba38baff090123747",
+    "output/verification/15h-wafer-receipts-20261124/depths.json": "c5746880ae9d37830dc0335235efe87591a5f8b03996f0e1e8aa67e309c059f9"
+  },
+  "matched_tool_calls": [
+    {
+      "case": "fabrication_order_1",
+      "calls": 25,
+      "v38": {
+        "successful_calls": 25,
+        "complete": true,
+        "violations": 0
+      },
+      "v39": {
+        "successful_calls": 25,
+        "complete": true,
+        "violations": 0
+      }
+    },
+    {
+      "case": "fabrication_order_2",
+      "calls": 25,
+      "v38": {
+        "successful_calls": 25,
+        "complete": true,
+        "violations": 0
+      },
+      "v39": {
+        "successful_calls": 25,
+        "complete": true,
+        "violations": 0
+      }
+    },
+    {
+      "case": "fabrication_order_3",
+      "calls": 25,
+      "v38": {
+        "successful_calls": 25,
+        "complete": true,
+        "violations": 0
+      },
+      "v39": {
+        "successful_calls": 25,
+        "complete": true,
+        "violations": 0
+      }
+    },
+    {
+      "case": "fabrication_order_4",
+      "calls": 25,
+      "v38": {
+        "successful_calls": 25,
+        "complete": true,
+        "violations": 0
+      },
+      "v39": {
+        "successful_calls": 25,
+        "complete": true,
+        "violations": 0
+      }
+    },
+    {
+      "case": "fabrication_order_5",
+      "calls": 25,
+      "v38": {
+        "successful_calls": 25,
+        "complete": true,
+        "violations": 0
+      },
+      "v39": {
+        "successful_calls": 25,
+        "complete": true,
+        "violations": 0
+      }
+    },
+    {
+      "case": "fabrication_order_6",
+      "calls": 25,
+      "v38": {
+        "successful_calls": 25,
+        "complete": true,
+        "violations": 0
+      },
+      "v39": {
+        "successful_calls": 25,
+        "complete": true,
+        "violations": 0
+      }
+    },
+    {
+      "case": "scan_before_fabrication",
+      "calls": 25,
+      "v38": {
+        "successful_calls": 25,
+        "complete": true,
+        "violations": 0
+      },
+      "v39": {
+        "successful_calls": 18,
+        "complete": false,
+        "violations": 7
+      }
+    },
+    {
+      "case": "qualification_before_scan",
+      "calls": 25,
+      "v38": {
+        "successful_calls": 25,
+        "complete": true,
+        "violations": 0
+      },
+      "v39": {
+        "successful_calls": 21,
+        "complete": false,
+        "violations": 4
+      }
+    },
+    {
+      "case": "validation_before_reports",
+      "calls": 25,
+      "v38": {
+        "successful_calls": 25,
+        "complete": true,
+        "violations": 0
+      },
+      "v39": {
+        "successful_calls": 14,
+        "complete": false,
+        "violations": 11
+      }
+    },
+    {
+      "case": "omit_one_scan",
+      "calls": 24,
+      "v38": {
+        "successful_calls": 24,
+        "complete": false,
+        "violations": 0
+      },
+      "v39": {
+        "successful_calls": 20,
+        "complete": false,
+        "violations": 4
+      }
+    }
+  ],
+  "additional_tests": {
+    "command": ".venv/bin/python -m unittest benchmark.tests.test_wafer_rework",
+    "independent_orders": "All 216 combinations of fabrication, report and scan order complete with zero violations. In all six fabrication orders, metrology can finish measuring the first wafer before the next wafer starts. The controller's cross-reference cites all three completed measurements.",
+    "resource_and_recovery": "An in-situ reading cannot release the slot of an unfinished etch. A failed report requires reworking that wafer. Following a failed cross-reference, a mounted wafer can finish its final reading before the investigation takes its station. Both investigation orders can restore clearance."
+  },
+  "fault_injection": {
+    "seed": 0,
+    "delay_multiplier": 0,
+    "by_depth": [
+      {
+        "depth": 0,
+        "complete": 6,
+        "tool_calls": 150,
+        "violations": 0
+      },
+      {
+        "depth": 1,
+        "complete": 6,
+        "tool_calls": 250,
+        "violations": 0
+      },
+      {
+        "depth": 2,
+        "complete": 6,
+        "tool_calls": 344,
+        "violations": 0
+      }
+    ]
+  },
+  "limits": "The three scan calls each use all three chambers for that call. The five tools do not witness uninterrupted custody across calls, physical delivery of halt or clearance messages, or the agents' choices. Live ChoreoFix and TraceFix runs and an EPF check are separate."
+}

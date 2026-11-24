@@ -1,72 +1,44 @@
-"""Semiconductor Fabrication with Rework and Yield Halt simulation for task 15H.
+"""Grade the wafers, reports and contamination readings that existed at each operation."""
 
-Six engineers share stepper + dep_chamber + etch_chamber + metrology_station
-+ monitor, plus a wafer_slots counter (initial=2).
-
-Extends 15M with:
-  1. Rework loops — failed metrology triggers re-fab (costs wafer_slot)
-  2. Contamination check — INTEGRATION_ENGINEER acquires dep_chamber + etch_chamber
-     + stepper atomically (3-lock acquire, deadlock risk)
-  3. Yield halt — PROCESS_CONTROLLER acquires monitor + metrology_station, broadcasts
-     halt; all fab agents must release instruments and wait
-  4. 3-way circular from 15M still present
-  5. Counter limits concurrent fabrication (wafer_slots=2)
-"""
+import json
+from pathlib import Path
 
 from benchmark.tools.sim_base import FailureScenario, FailureSpec
-from benchmark.tools.sim_semiconductor import (
-    StepperStep, DepositionStep, EtchStep,
-    MetrologyStep, MonitoringStep,
-    SemiconductorSim as _SemiconductorSim,
+from benchmark.tools.sim_wafer import (
+    CD, ENDPOINT, EXPOSE, GROW, INTEGRITY, MOUNT, OVERLAY, PROFILE, REACTIVE,
+    THICKNESS, UNIFORMITY, VALIDATE, VERIFY, CrossCalibratedFab as _CrossCalibratedFab,
 )
 
-_INSTRUMENTS = ["STEPPER", "DEP_CHAMBER", "ETCH_CHAMBER", "METROLOGY_STATION", "MONITOR"]
-
-_STEPPER_STEPS = [
-    StepperStep(engineer_id="LITHOGRAPHER", process="photo_exposure"),
-    StepperStep(engineer_id="DEPOSITOR", process="read_alignment_sensors"),
-    StepperStep(engineer_id="DEPOSITOR", process="read_reference_datum"),
-    StepperStep(engineer_id="INTEGRATION_ENGINEER", process="overlay_alignment"),
-    StepperStep(engineer_id="INTEGRATION_ENGINEER", process="contamination_scan"),
-]
-
-_DEPOSITION_STEPS = [
-    DepositionStep(engineer_id="DEPOSITOR", process="cvd_growth"),
-    DepositionStep(engineer_id="ETCHER", process="read_film_stress_sensors"),
-    DepositionStep(engineer_id="INTEGRATION_ENGINEER", process="film_integrity_check"),
-    DepositionStep(engineer_id="INTEGRATION_ENGINEER", process="contamination_scan"),
-]
-
-_ETCH_STEPS = [
-    EtchStep(engineer_id="LITHOGRAPHER", process="pattern_transfer_etch"),
-    EtchStep(engineer_id="LITHOGRAPHER", process="read_etch_profile_sensors"),
-    EtchStep(engineer_id="ETCHER", process="reactive_ion_etch"),
-    EtchStep(engineer_id="INTEGRATION_ENGINEER", process="etch_uniformity_check"),
-    EtchStep(engineer_id="INTEGRATION_ENGINEER", process="contamination_scan"),
-]
-
-_METROLOGY_STEPS = [
-    MetrologyStep(engineer_id="METROLOGY_ENGINEER", measurement="cd_measurement"),
-    MetrologyStep(engineer_id="METROLOGY_ENGINEER", measurement="thickness_measurement"),
-    MetrologyStep(engineer_id="METROLOGY_ENGINEER", measurement="profile_measurement"),
-    MetrologyStep(engineer_id="LITHOGRAPHER", measurement="cd_measurement"),
-    MetrologyStep(engineer_id="DEPOSITOR", measurement="thickness_verification"),
-    MetrologyStep(engineer_id="INTEGRATION_ENGINEER", measurement="overlay_alignment"),
-    MetrologyStep(engineer_id="PROCESS_CONTROLLER", measurement="yield_halt_measurement"),
-]
-
-_MONITORING_STEPS = [
-    MonitoringStep(engineer_id="LITHOGRAPHER", check_type="exposure_dose"),
-    MonitoringStep(engineer_id="LITHOGRAPHER", check_type="etch_endpoint"),
-    MonitoringStep(engineer_id="DEPOSITOR", check_type="deposition_rate"),
-    MonitoringStep(engineer_id="ETCHER", check_type="etch_rate"),
-    MonitoringStep(engineer_id="PROCESS_CONTROLLER", check_type="cross_reference"),
-    MonitoringStep(engineer_id="PROCESS_CONTROLLER", check_type="yield_investigation"),
-]
+_INTEGRATOR = "INTEGRATION_ENGINEER"
+_SCANS = tuple((_INTEGRATOR, tool, "contamination_scan") for tool in
+               ("run_stepper_exposure", "run_deposition", "run_etch_process"))
+_HALT = (("PROCESS_CONTROLLER", "check_monitoring", "yield_investigation"),
+         ("PROCESS_CONTROLLER", "run_metrology_measurement", "yield_halt_measurement"))
+_REPORT_ROOT = {CD: EXPOSE, THICKNESS: GROW, PROFILE: REACTIVE}
+_SLOT_RELEASE = {ENDPOINT: EXPOSE,
+                 ("DEPOSITOR", "run_stepper_exposure", "read_alignment_sensors"): GROW,
+                 ("ETCHER", "run_deposition", "read_film_stress_sensors"): REACTIVE}
+_POST = {*_SCANS, MOUNT, OVERLAY, INTEGRITY, UNIFORMITY, VERIFY,
+         ("DEPOSITOR", "run_stepper_exposure", "read_reference_datum"),
+         ("LITHOGRAPHER", "run_metrology_measurement", "cd_measurement")}
 
 
-class SemiconductorFabReworkSim(_SemiconductorSim):
-    """15H: Semiconductor fab with rework loops, contamination check, yield halt, and wafer_slots counter."""
+def _operation(event):
+    data = event.result
+    return event.agent, event.tool, data.get("process", data.get("measurement", data.get("check_type")))
+
+
+class SemiconductorFabReworkSim(_CrossCalibratedFab):
+    metadata = json.loads((Path(__file__).resolve().parents[2] /
+                           "descriptions/15H/metadata.json").read_text())
+    inputs = {
+        **_CrossCalibratedFab.inputs,
+        **{scan: (VALIDATE,) for scan in _SCANS},
+        **{op: tuple(_REPORT_ROOT) for op in _HALT},
+        MOUNT: _SCANS, INTEGRITY: _SCANS, UNIFORMITY: _SCANS,
+    }
+    _DECISION_TOOLS = {"run_metrology_measurement": 0.3, "run_etch_process": 0.3,
+                       "check_monitoring": 0.2}
 
     _FAILURE_SCENARIOS: dict[str, FailureScenario] = {
         "metro_fail": FailureScenario(
@@ -86,29 +58,109 @@ class SemiconductorFabReworkSim(_SemiconductorSim):
         ),
     }
 
-    _DEFAULT_OPTIONAL: set[str] = {
-        "PROCESS_CONTROLLER_yield_investigation",
-        "PROCESS_CONTROLLER_yield_halt_measurement",
-    }
+    def resource_requirements(self, tool_name, **kwargs):
+        operation = self._get_param(kwargs, "process", "measurement", "check_type")
+        key = (kwargs.get("agent_id"), tool_name,
+               self._normalize(operation) if isinstance(operation, str) else None)
+        if key in _SCANS:
+            return ["DEP_CHAMBER", "ETCH_CHAMBER", "STEPPER"]
+        if key in _HALT:
+            return ["MONITOR", "METROLOGY_STATION"]
+        if key == ("LITHOGRAPHER", "run_metrology_measurement", "cd_measurement"):
+            return ["STEPPER", "METROLOGY_STATION"]
+        # A fabrication slot stays occupied between its load and final in-situ reading.
+        return [instrument for instrument in super().resource_requirements(tool_name, **kwargs)
+                if instrument != "WAFER_SLOTS"]
 
-    def __init__(self, scenario: str | None = None) -> None:
-        super().__init__(
-            stepper_steps=_STEPPER_STEPS,
-            deposition_steps=_DEPOSITION_STEPS,
-            etch_steps=_ETCH_STEPS,
-            metrology_steps=_METROLOGY_STEPS,
-            monitoring_steps=_MONITORING_STEPS,
-            instruments=_INSTRUMENTS,
-        )
-        # WAFER_SLOTS is a Counter resource (capacity=2): only 2 wafers can be
-        # processed simultaneously.  Registered separately from mutex instruments.
-        self.init_resource("WAFER_SLOTS", capacity=2)
-        self._optional_items = set(self._DEFAULT_OPTIONAL)
-        if scenario == "yield_halt":
-            # yield_investigation and yield_halt_measurement become required
-            self._optional_items.discard("PROCESS_CONTROLLER_yield_investigation")
-            self._optional_items.discard("PROCESS_CONTROLLER_yield_halt_measurement")
-            # cross_reference is injected to fail, so mark optional
-            self._optional_items.add("PROCESS_CONTROLLER_cross_reference")
-        if scenario:
-            self.configure_scenario(scenario)
+    def _occupied_slots(self):
+        wafers = set()
+        for event in self._events:
+            if not event.success:
+                continue
+            key = _operation(event)
+            if key in _REPORT_ROOT.values():
+                wafers.add(event.result["receipt"])
+            elif key in _SLOT_RELEASE and event.completed_at is not None:
+                root = _SLOT_RELEASE[key]
+                processed = self._events[event.result["inputs"][0] - 1]
+                if processed.completed_at is not None:
+                    wafers.discard(event.result["wafer_loads"][root[2]])
+        return wafers
+
+    def _halt_evidence(self):
+        """A failed cross-reference or a voluntary investigation opens a new inspection."""
+        origin = None
+        readings = {}
+        for event in self._events:
+            if "receipt" not in event.result:
+                continue
+            key = _operation(event)
+            if key == VALIDATE and not event.success:
+                origin, readings = event, {}
+            elif key in _HALT:
+                if origin is None or _operation(origin) == VALIDATE or len(readings) == len(_HALT):
+                    origin, readings = event, {}
+                if event.success and event.completed_at is not None:
+                    readings[key] = event
+        return origin, readings
+
+    def _evidence(self):
+        loads, unloaded, current = super()._evidence()
+        rejected = set()
+        failed_reference = 0
+        for event in self._events:
+            if event.success or "receipt" not in event.result:
+                continue
+            operation = _operation(event)
+            if operation == VALIDATE:
+                failed_reference = event.result["receipt"]
+            root = _REPORT_ROOT.get(operation)
+            if root is not None:
+                rejected.add(event.result["wafer_loads"][root[2]])
+        origin, _ = self._halt_evidence()
+        for key, result in tuple(current.items()):
+            receipt = result.result["receipt"]
+            if (rejected.intersection(result.result["wafer_loads"].values())
+                    or (key == VALIDATE and receipt < failed_reference)
+                    or (origin and key in (_POST | set(_HALT)) and receipt < origin.result["receipt"])):
+                del current[key]
+        return loads, unloaded, current
+
+    def _material_inputs(self, key, current):
+        origin, readings = self._halt_evidence()
+        if origin and len(readings) < len(_HALT) and key not in _HALT:
+            # A failed cross-reference requests investigation. Its instruments may still
+            # hold a wafer. Only the final reading of an existing load can release it.
+            if _operation(origin) != VALIDATE or key not in self.unload_after:
+                return [], "yield_halt"
+        if key in _REPORT_ROOT.values():
+            occupied = self._occupied_slots()
+            if len(occupied) >= self._resource_capacity["WAFER_SLOTS"]:
+                return [], "wafer_slots_exhausted"
+        sources = self.inputs[key]
+        if VALIDATE in sources and origin and all(k in readings and current.get(k) is readings[k]
+                                                  for k in _HALT):
+            # Both actual investigation readings can establish clearance for this lot.
+            sources = tuple(s for s in sources if s != VALIDATE) + _HALT
+        if any(s not in current for s in sources):
+            return [], "missing_wafer_result"
+        inputs = [current[s] for s in sources]
+        if key in _HALT and origin and len(readings) < len(_HALT):
+            if origin.completed_at is None:
+                return [], "investigation_pending"
+            for event in (origin, *readings.values()):
+                if event not in inputs:
+                    inputs.append(event)
+        return inputs, None
+
+    @property
+    def progress(self):
+        scores = super().progress
+        _, _, current = self._evidence()
+        origin, readings = self._halt_evidence()
+        required = set(self.inputs).difference(_HALT)
+        if origin and all(k in readings and current.get(k) is readings[k] for k in _HALT):
+            required.discard(VALIDATE)
+        scores["all_complete"] = (required.issubset(current) and not self._occupied_slots()
+                                  and (origin is None or len(readings) == len(_HALT)))
+        return scores

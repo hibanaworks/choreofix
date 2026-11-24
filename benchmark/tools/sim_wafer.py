@@ -89,6 +89,12 @@ class WaferFab(SimContext):
                    if versions.items() >= event.result["wafer_loads"].items()}
         return latest_load, unloaded, current
 
+    def _material_inputs(self, key, current):
+        sources = self.inputs[key]
+        if any(source not in current for source in sources):
+            return [], "missing_wafer_result"
+        return [current[source] for source in sources], None
+
     def _operate(self, tool, agent_id, **args):
         field, _, status = _TOOLS[tool]
         name = args.get(field)
@@ -120,24 +126,20 @@ class WaferFab(SimContext):
             else:
                 inputs.append(load)
         if not error:
-            for source in self.inputs[key]:
-                if source not in current:
-                    error = "missing_wafer_result"
-                    break
-                inputs.append(current[source])
+            material, error = self._material_inputs(key, current)
+            inputs.extend(material)
         if error:
             violations.append(self.log_violation(agent_id, tool, error, f"{error}: {name}"))
-            data = {field: name, "engineer": agent_id, "status": error}
-        elif tool in _FAILURES and self.should_fail(tool, agent_id):
-            error = _FAILURES[tool]
             data = {field: name, "engineer": agent_id, "status": error}
         else:
             receipt = len(self._events) + 1
             versions = {wafer: version for entry in inputs
                         for wafer, version in entry.result["wafer_loads"].items()}
-            if key in self._loads:
+            if tool in _FAILURES and self.should_fail(tool, agent_id):
+                error = _FAILURES[tool]
+            elif key in self._loads:
                 versions[key[2]] = receipt
-            data = {field: key[2], "engineer": agent_id, "status": status,
+            data = {field: key[2], "engineer": agent_id, "status": error or status,
                     "receipt": receipt, "inputs": [e.result["receipt"] for e in inputs],
                     "wafer_loads": versions}
         self.log_event(agent_id, tool, args, error is None, data, violations)
@@ -155,3 +157,21 @@ class WaferFab(SimContext):
             scores[_TOOLS[tool][1]][f"{agent}_{name}"] = key in current
         scores["all_complete"] = len(current) == len(self.inputs)
         return scores
+
+
+_OPC = ("LITHOGRAPHER", "run_etch_process", "read_etch_profile_sensors")
+_ALIGNMENT = ("DEPOSITOR", "run_stepper_exposure", "read_alignment_sensors")
+_STRESS = ("ETCHER", "run_deposition", "read_film_stress_sensors")
+_REFERENCE = ("DEPOSITOR", "run_stepper_exposure", "read_reference_datum")
+_IN_SITU_CD = ("LITHOGRAPHER", "run_metrology_measurement", "cd_measurement")
+
+
+class CrossCalibratedFab(WaferFab):
+    inputs = {
+        **PROCESS_INPUTS,
+        _OPC: (DOSE,), _ALIGNMENT: (RATE,), _STRESS: (ETCH_RATE,),
+        PATTERN: (EXPOSE, _OPC), THICKNESS: (GROW, _ALIGNMENT), PROFILE: (REACTIVE, _STRESS),
+        _IN_SITU_CD: (VALIDATE,), _REFERENCE: (),
+    }
+    in_situ = {**IN_SITU, _OPC: EXPOSE, _ALIGNMENT: GROW, _STRESS: REACTIVE, _REFERENCE: VERIFY}
+    unload_after = {_OPC, _ALIGNMENT, _STRESS, ENDPOINT, OVERLAY, _REFERENCE}

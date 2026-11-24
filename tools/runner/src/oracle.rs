@@ -266,6 +266,7 @@ impl Simulator {
                 | "14H"
                 | "15E"
                 | "15M"
+                | "15H"
                 | "16M"
         ) {
             inputs["tool_schemas"] = serde_json::from_slice(&fs::read(
@@ -715,7 +716,7 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
             actors.push(actor);
             continue;
         }
-        if matches!(task, "11H" | "11M" | "12M" | "12H" | "14H" | "16M") {
+        if matches!(task, "11H" | "11M" | "12M" | "12H" | "14H" | "15H" | "16M") {
             let name = agent.as_str().ok_or("participant name")?;
             let resources = metadata["agent_resources"][name]
                 .as_array()
