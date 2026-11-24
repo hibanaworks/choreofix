@@ -5,6 +5,99 @@
   "scripted_cases_model_calls": 0,
   "scored_comparisons": 0,
   "task_qualified": false,
+  "two_reloan_branches": {
+    "decision": "Withdrew the candidate. After an appliance was reused, the parallel arm required a fresh order for the other appliance before closure. The retained global still delays the fourth alternating order.",
+    "runtime_binary_sha256": "9c602e9a1e57da2a70452d56a0ccaed701deed28814730523887d80a77d672dd",
+    "source_manifest_sha256": "c38a93200744408be8087efa53626aeb917b8043c7d820b77f8098fd38776555",
+    "build_receipt": "output/verification/12m-demand-guard-20261125/build/kitchen-build-receipt.json",
+    "build_receipt_sha256": "66fd035218100dcbbf7923e14c0baf4cb62ecfc32133a87808d2b416bed89664",
+    "cases": {
+      "crossover-oven-first": {
+        "directory": "output/verification/12m-demand-guard-20261125/wash/12m-bases-1795543672477530000/crossover-oven-first",
+        "events_sha256": "69dd58dfc0cef4e88de869e8abcec4f2d303b2a80bbeb4040f55773b01c8c3d6",
+        "checked_sha256": "1fd67a0a2211bd6f2af8a1ff7d71513aee53e96506f042aba39a44ee1c6b3481",
+        "matched_effects": 4,
+        "captured_records": 1593,
+        "score_violations": [],
+        "third_fourth_overlap_seconds": 1.1501917910000001
+      },
+      "crossover-stove-first": {
+        "directory": "output/verification/12m-demand-guard-20261125/wash/12m-bases-1795543672477530000/crossover-stove-first",
+        "events_sha256": "fd3b917a38471a3323dbcdc4d46cfce3dea782371e5be167a1a3ed8a79b004fc",
+        "checked_sha256": "4297bcf3e8baf8d60c3f38602d9a62bcdde6cac61e66b41c25d937f9be062555",
+        "matched_effects": 4,
+        "captured_records": 1593,
+        "score_violations": [],
+        "third_fourth_overlap_seconds": 1.1461294999999998
+      },
+      "reloan-oven": {
+        "directory": "output/verification/12m-demand-guard-20261125/wash/12m-bases-1795543792114106000/reloan-oven",
+        "events_sha256": "58e14929be39678acd301aa51283acaac5dda65174002302c764e55a666cc712",
+        "finished_effects": 4,
+        "guest_exit_messages": 3,
+        "test_deadline_seconds": 45,
+        "outcome": "TimedOut"
+      },
+      "paired-appetizer-after-singles": {
+        "directory": "output/verification/12m-demand-guard-20261125/wash/12m-bases-1795543837686719000/paired-appetizer-after-singles",
+        "events_sha256": "badfbf7e04241ed4cfd195b2e5f2f2d2a9e43e4fdf8fc93943c228751e9fcefa",
+        "checked_sha256": "ecd9423efeaf608e19261cb8bae2c119277cbe6579d8c6033c7ceeb67695bfac",
+        "matched_effects": 3,
+        "captured_records": 1539,
+        "score_violations": []
+      },
+      "paired-main-after-singles": {
+        "directory": "output/verification/12m-demand-guard-20261125/wash/12m-bases-1795543837686719000/paired-main-after-singles",
+        "events_sha256": "9e910d49b82455a638f931c6638f744f184b51e248ca8d9f0a41ee5644a74e71",
+        "checked_sha256": "d2c45fe7973f96cc3e832aa6ab9d35b7d5885dfa17a892c90683e39df6eb81dc",
+        "matched_effects": 3,
+        "captured_records": 1540,
+        "score_violations": []
+      },
+      "oven-to-pair": {
+        "directory": "output/verification/12m-demand-guard-20261125/wash/12m-bases-1795543854791577000/oven-to-pair",
+        "events_sha256": "e6c7ac95153479fc7fb98a99a263415a0f9a8d9af4a230cc64b667cfc427db54",
+        "checked_sha256": "ae9f781740d63a0735bab2d21055757c669d01c5c03c2abb1adb43f63c322e6a",
+        "matched_effects": 3,
+        "captured_records": 1635,
+        "score_violations": []
+      },
+      "stove-to-pair": {
+        "directory": "output/verification/12m-demand-guard-20261125/wash/12m-bases-1795543854791577000/stove-to-pair",
+        "events_sha256": "1f5462388e1f2a608c2c82a22f4871892d0011350e978e0a292859432d9e2d78",
+        "checked_sha256": "374b01722fac8de23132ffb1335f774faeb4de337bba55570dc8403942abc31b",
+        "matched_effects": 3,
+        "captured_records": 1634,
+        "score_violations": []
+      },
+      "contended-stove": {
+        "directory": "output/verification/12m-demand-guard-20261125/wash/12m-bases-1795543864829927000/contended-stove",
+        "events_sha256": "0653aed5e89712490cbf83ef9376c5ee43ec237feb207055f4809134071a56bf",
+        "checked_sha256": "6314e4db219f96310380a1fba5c8266dc19ca799174f9f284a09aff99154a8ea",
+        "matched_effects": 2,
+        "captured_records": 1247,
+        "score_violations": []
+      },
+      "dessert-first": {
+        "directory": "output/verification/12m-demand-guard-20261125/wash/12m-bases-1795543864829927000/dessert-first",
+        "events_sha256": "5b833f107a186d07892b8f983fc469e3c6b5f1eb8e7009c8be92b1390f60fabb",
+        "checked_sha256": "aa2624a55c6d4728bc4159d098cccd712d67c814fa543fdb394e230fad9cf414",
+        "matched_effects": 2,
+        "captured_records": 1341,
+        "score_violations": []
+      },
+      "no-orders": {
+        "directory": "output/verification/12m-demand-guard-20261125/wash/12m-bases-1795543864829927000/no-orders",
+        "events_sha256": "9f61e32ddfe747682eeab8c417ea4f8eb15d0650b941a55fe0fdf248bbff0611",
+        "checked_sha256": "6f4caa21c2c3574dd1bda3186c0a2cb6c34a0214573ae9437c0b77c6578fb38a",
+        "matched_effects": 0,
+        "captured_records": 909,
+        "score_violations": []
+      }
+    },
+    "model_calls": 0,
+    "task_qualified": false
+  },
   "native_endpoint_investigation": {
     "application_revision": "0b57614a821e30042f165a8179b513f24e21324a",
     "record_directory": "output/verification/12m-independent-loans-20261125",
