@@ -64,7 +64,7 @@
     }
   },
   "first_test_migration": {
-    "common_environment_control": "test_first_test_migration_at_each_experiment_depth issues DB_ADMIN's first test_migration in a fresh public simulator at each matrix depth with seed 0 and no overrides. It succeeds at depth 0 and returns migration_failed at depths 1 and 2.",
+    "common_environment_control": "test_observable_rollout_at_each_experiment_depth runs the two developer orders at all three standard depths with seed 0, no failure overrides and no model. Both depth-0 runs reach the common deployment score after the 66% sample. At depths 1 and 2 the initial security review rejects one and two components respectively. After rebuilding just those components, fetching the current images and successfully rescanning both, DB_ADMIN receives migration_failed. Stopping there leaves deployment incomplete with zero common violations. The simulator does not observe the master's six notifications.",
     "wash_control": "A separate seven-shell run at depth 0 explicitly injected only the first migration failure. The master read the actual result and all six other shells read its failure notice. The protocol ended with zero deployments and zero scorer violations. No model was called.",
     "directory": "output/verification/16h-task-setting-20261126/migration-failure",
     "runtime_sha256": "03d205a1acb8e4cf3a92e1efd7ec32fe083ba5d8726b22e0ebe9e9539dab5412",

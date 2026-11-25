@@ -16,11 +16,13 @@ class CanaryWorld(unittest.IsolatedAsyncioTestCase):
     async def call(self, agent, tool, **args):
         return await self.tools.call(tool, agent_id=agent, **args)
 
-    async def build(self, component):
+    async def build(self, component, attempts=1):
         agent = component.upper() + "_DEV"
-        for tool in ("compile_code", "run_unit_tests"):
-            self.assertTrue((await self.call(agent, tool, component=component)).success)
-        return await self.call(agent, "publish_artifact", artifact=component + "_image")
+        for _ in range(attempts):
+            if (await self.call(agent, "compile_code", component=component)).success:
+                if (await self.call(agent, "run_unit_tests", component=component)).success:
+                    return await self.call(agent, "publish_artifact", artifact=component + "_image")
+        self.fail(f"{component} did not produce a passing build in {attempts} attempts")
 
     async def scan(self, component):
         return await self.call("SECURITY_REVIEWER", "run_security_scan", component=component)
@@ -50,20 +52,56 @@ class CanaryWorld(unittest.IsolatedAsyncioTestCase):
         await self.smoke("staging")
         return await self.deploy("PROD_GREEN")
 
-    async def test_first_test_migration_at_each_experiment_depth(self):
-        for depth, succeeds in ((0, True), (1, False), (2, False)):
-            with self.subTest(depth=depth):
-                self.setUp()
-                self.world._seed = 0
-                self.world.set_scenario_depth(depth)
-                migration = await self.call("DB_ADMIN", "run_db_migration", migration_type="test_migration")
-                self.assertEqual(migration.success, succeeds)
-                self.assertEqual(
-                    migration.data["status"],
-                    "migration_complete" if succeeds else "migration_failed",
-                )
-                self.assertEqual(self.world.violations, [])
-                self.assertFalse(self.world.is_complete())
+    async def test_observable_rollout_at_each_experiment_depth(self):
+        for depth in (0, 1, 2):
+            for components in (("frontend", "backend"), ("backend", "frontend")):
+                with self.subTest(depth=depth, order=components):
+                    self.setUp()
+                    self.world._seed = 0
+                    self.world.set_scenario_depth(depth)
+                    for component in components:
+                        # Both compile and unit test may fail depth times per developer.
+                        published = await self.build(component, attempts=2 * depth + 1)
+                        self.assertTrue(published.success)
+
+                    # The original workflow permits one security revision, for affected images.
+                    await self.call("SECURITY_REVIEWER", "pull_artifacts", target="security_scan")
+                    rejected = []
+                    for component in components:
+                        if not (await self.scan(component)).success:
+                            rejected.append(component)
+                    self.assertEqual(rejected, list(components[:depth]))
+                    if rejected:
+                        for component in rejected:
+                            self.assertTrue((await self.build(component)).success)
+                        await self.call("SECURITY_REVIEWER", "pull_artifacts", target="security_scan")
+                        for component in components:
+                            self.assertTrue((await self.scan(component)).success)
+
+                    migration = await self.call("DB_ADMIN", "run_db_migration", migration_type="test_migration")
+                    self.assertEqual(migration.success, depth == 0)
+                    self.assertEqual(
+                        migration.data["status"],
+                        "migration_complete" if depth == 0 else "migration_failed",
+                    )
+                    self.assertEqual(self.world.violations, [])
+                    self.assertFalse(self.world.is_complete())
+                    if not migration.success:
+                        # The original master reports this failure and terminates.
+                        # Notifications are observable in wash, outside this world.
+                        continue
+
+                    await self.call("QA_ENGINEER", "pull_artifacts", target="test_harness")
+                    for tool, suite in (("run_integration_tests", "api_integration"),
+                                        ("run_e2e_tests", "user_flows")):
+                        self.assertTrue((await self.call("QA_ENGINEER", tool, suite=suite)).success)
+                    await self.call("RELEASE_ENGINEER", "pull_artifacts", target="production_deploy")
+                    self.assertTrue((await self.green()).success)
+                    for target in ("PROD_GREEN", "canary_33", "canary_66"):
+                        self.assertFalse(self.world.is_complete())
+                        self.assertTrue((await self.smoke(target)).success)
+                    self.assertTrue(self.world.is_complete())
+                    self.assertEqual(self.world.violations, [])
 
     async def test_qa_before_and_after_migration_with_the_same_images(self):
         # The v38 QA tools observe image identities but take no database input.
