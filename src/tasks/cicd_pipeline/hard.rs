@@ -62,6 +62,7 @@ const REVIEW_TERMINAL: u8 = 44;
 const TEST_OWNER: u8 = 45;
 const QA_REGISTRY_FILE: u8 = 46;
 const QA_REGISTRY_DATA: u8 = 47;
+const PROD_GREEN: u8 = 48;
 const SESSION: u32 = 163;
 
 type Submit = g::Msg<110, Arguments<MIGRATION>>;
@@ -100,6 +101,14 @@ type StageClosed = g::Msg<152, i32>;
 type MigrationEffect<'a> = g::Msg<153, &'a [u8]>;
 type StagingSmoke = g::Msg<154, Arguments<{ super::arguments::STAGING }>>;
 type StagingSample<'a> = g::Msg<155, &'a [u8]>;
+
+type GreenDeployment =
+    g::Msg<156, Arguments<{ super::arguments::GREEN_ENVIRONMENT }, { super::arguments::DEPLOY }>>;
+type GreenChecks = g::Msg<157, ()>;
+type GreenAssessment<'a> = g::Msg<158, &'a [u8]>;
+type GreenResult<'a> = g::Msg<159, &'a [u8]>;
+type GreenClosed = g::Msg<160, i32>;
+type GreenSmoke = g::Msg<161, Arguments<{ super::arguments::GREEN_TARGET }>>;
 
 type StopPipeline<'a> = g::Msg<143, ReviewReply<'a, false>>;
 type PipelineStopped<'a, const RECIPIENT: u8> = g::Msg<RECIPIENT, &'a [u8]>;
@@ -654,43 +663,69 @@ fn source() -> impl Projectable {
         g::seq(master_done, notices),
     );
     let release_orders = g::route(g::seq(order, termination), termination);
+    let assessment = g::seq(
+        g::send::<STAGING_ENV, ARTIFACT_STORE, StageImages>(),
+        g::seq(
+            g::send::<ARTIFACT_STORE, QA, StageWorkspace>(),
+            g::route(
+                g::send::<QA, STAGING_ENV, StageApproved>(),
+                g::send::<QA, STAGING_ENV, StageDenied>(),
+            ),
+        ),
+    );
+    let reply = g::seq(
+        g::send::<STAGING_ENV, QA, StageResult>(),
+        g::seq(
+            g::send::<QA, ARTIFACT_STORE, StageResult>(),
+            g::send::<ARTIFACT_STORE, RELEASE_FILE, StageResult>(),
+        ),
+    );
     let deploy = g::seq(
         g::send::<RELEASE_FILE, STAGING_ENV, StageDeployment>(),
+        g::seq(assessment, reply),
+    );
+    let green_deploy = g::seq(
+        g::send::<RELEASE_FILE, PROD_GREEN, GreenDeployment>(),
         g::seq(
-            g::send::<STAGING_ENV, ARTIFACT_STORE, StageImages>(),
+            g::send::<PROD_GREEN, STAGING_ENV, GreenChecks>(),
             g::seq(
-                g::send::<ARTIFACT_STORE, QA, StageWorkspace>(),
+                assessment,
                 g::seq(
-                    g::route(
-                        g::send::<QA, STAGING_ENV, StageApproved>(),
-                        g::send::<QA, STAGING_ENV, StageDenied>(),
-                    ),
-                    g::seq(
-                        g::send::<STAGING_ENV, QA, StageResult>(),
-                        g::seq(
-                            g::send::<QA, ARTIFACT_STORE, StageResult>(),
-                            g::send::<ARTIFACT_STORE, RELEASE_FILE, StageResult>(),
-                        ),
-                    ),
+                    g::send::<STAGING_ENV, PROD_GREEN, GreenAssessment>(),
+                    g::seq(g::send::<PROD_GREEN, STAGING_ENV, GreenResult>(), reply),
                 ),
             ),
         ),
     );
     let close_stage = g::seq(
         g::send::<RELEASE_FILE, STAGING_ENV, StageClosed>(),
-        g::seq(
-            g::send::<STAGING_ENV, ARTIFACT_STORE, StageClosed>(),
-            g::send::<ARTIFACT_STORE, QA, StageClosed>(),
+        g::par(
+            g::send::<RELEASE_FILE, PROD_GREEN, GreenClosed>(),
+            g::seq(
+                g::send::<STAGING_ENV, ARTIFACT_STORE, StageClosed>(),
+                g::send::<ARTIFACT_STORE, QA, StageClosed>(),
+            ),
         ),
     );
     let smoke = g::seq(
         g::send::<RELEASE_FILE, STAGING_ENV, StagingSmoke>(),
         g::send::<STAGING_ENV, RELEASE_FILE, StagingSample>(),
     );
+    let green_smoke = g::seq(
+        g::send::<RELEASE_FILE, PROD_GREEN, GreenSmoke>(),
+        g::send::<PROD_GREEN, RELEASE_FILE, StagingSample>(),
+    );
+    let production = g::seq(
+        green_deploy.roll(),
+        g::route(g::seq(green_smoke.roll(), close_stage), close_stage),
+    );
     let deployment = g::route(
         g::seq(
             deploy.roll(),
-            g::route(g::seq(smoke.roll(), close_stage), close_stage),
+            g::route(
+                g::seq(smoke.roll(), g::route(production, close_stage)),
+                close_stage,
+            ),
         ),
         close_stage,
     );
@@ -784,6 +819,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let pool_p = project::<POOL>(&source);
     let build_p = project::<BUILD_SERVER>(&source);
     let stage_p = project::<STAGING_ENV>(&source);
+    let green_p = project::<PROD_GREEN>(&source);
     let file_p = project::<FILE>(&source);
     let data_p = project::<DATA>(&source);
     let vm_p = project::<VM>(&source);
@@ -816,6 +852,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         rows(&pool_p),
         rows(&build_p),
         rows(&stage_p),
+        rows(&green_p),
         rows(&file_p),
         rows(&data_p),
         rows(&vm_p),
@@ -857,6 +894,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("POOL", POOL),
         ("BUILD_SERVER", BUILD_SERVER),
         ("STAGING_ENV", STAGING_ENV),
+        ("PROD_GREEN", PROD_GREEN),
         ("DB_FILE", FILE),
         ("DB_DATA", DATA),
         ("DB_VM", VM),
@@ -885,6 +923,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let labels = std::collections::BTreeMap::from([
         ("StageDeployment", StageDeployment::LOGICAL_LABEL),
         ("StageResult", StageResult::LOGICAL_LABEL),
+        ("GreenDeployment", GreenDeployment::LOGICAL_LABEL),
+        ("GreenAssessment", GreenAssessment::LOGICAL_LABEL),
+        ("GreenSmoke", GreenSmoke::LOGICAL_LABEL),
+        ("GreenResult", GreenResult::LOGICAL_LABEL),
         ("StagingSmoke", StagingSmoke::LOGICAL_LABEL),
         ("StagingSample", StagingSample::LOGICAL_LABEL),
         ("StageApproved", StageApproved::LOGICAL_LABEL),
@@ -979,6 +1021,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         [
             BUILD_SERVER,
             STAGING_ENV,
+            PROD_GREEN,
             FILE,
             ARTIFACT_STORE,
             REVIEW_FILE,
@@ -1033,6 +1076,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         let mut pool = rv.enter(session, &pool_p)?;
         let build = rv.enter(session, &build_p)?;
         let stage = rv.enter(session, &stage_p)?;
+        let mut green = rv.enter(session, &green_p)?;
         let mut data = rv.enter(session, &data_p)?;
         let file = rv.enter(session, &file_p)?;
         let vm = rv.enter(session, &vm_p)?;
@@ -1655,10 +1699,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .file(files::HARD_RELEASE[1])?
                 .file(files::HARD_RELEASE[2])?
                 .file(files::HARD_RELEASE[3])?
-                .write_as::<StageDeployment>(&mut deploy)
+                .write_as::<(StageDeployment, GreenDeployment)>(&mut deploy)
                 .read_as::<StageResult>(&mut deployed)
                 .file(files::HARD_RELEASE[4])?
-                .write_as::<StagingSmoke>(&mut smoke)
+                .write_as::<(StagingSmoke, GreenSmoke)>(&mut smoke)
                 .read_as::<StagingSample>(&mut sample);
             let mounts = ChoreoFsFiles::new(release_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
@@ -1670,6 +1714,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut inlet = file.into_endpoint();
             inlet.send::<FileExit>(&status).await?;
             inlet.send::<StageClosed>(&status).await?;
+            inlet.send::<GreenClosed>(&status).await?;
             inlet.send::<ReleaseRegistryClosed>(&status).await?;
             vm.send::<Exit>(&status).await?;
             Ok::<(), ShellError>(())
@@ -1806,7 +1851,63 @@ pub async fn run(path: &str) -> ShellResult<()> {
             Ok::<(), ShellError>(())
         };
         async {
+            let mut green_deployment = serde_json::Value::Null;
+            loop {
+                let next = green.offer().await?;
+                match next.label() {
+                    GreenDeployment::LOGICAL_LABEL => {
+                        let deploy = effects.apply(next.recv::<GreenDeployment>().await?);
+                        green.send::<GreenChecks>(&()).await?;
+                        let checks =
+                            crate::imp::json::decode(green.recv::<GreenAssessment>().await?)?;
+                        let result = if checks["success"] == true {
+                            let result = deploy.await?;
+                            if result["success"] == true {
+                                green_deployment = result.clone();
+                            }
+                            result
+                        } else {
+                            checks
+                        };
+                        let bytes = crate::imp::json::encode(&result)?;
+                        green.send::<GreenResult>(&bytes.as_slice()).await?;
+                    }
+                    GreenSmoke::LOGICAL_LABEL => {
+                        let request = next.recv::<GreenSmoke>().await?;
+                        let result =
+                            if let Some(receipt) = green_deployment["data"]["receipt"].as_u64() {
+                                let sample = effects.apply(request).await?;
+                                if sample["data"]["deployment"].as_u64() != Some(receipt)
+                                    || sample["data"]["artifacts"]
+                                        != green_deployment["data"]["artifacts"]
+                                {
+                                    return Err(ShellError::message(
+                                        "green smoke result differs from its deployment",
+                                    ));
+                                }
+                                sample
+                            } else {
+                                json!({"success":false, "error":"no green deployment to test"})
+                            };
+                        let bytes = crate::imp::json::encode(&result)?;
+                        green.send::<StagingSample>(&bytes.as_slice()).await?;
+                    }
+                    GreenClosed::LOGICAL_LABEL => {
+                        next.recv::<GreenClosed>().await?;
+                        break;
+                    }
+                    label => {
+                        return Err(ShellError::message(format!(
+                            "unexpected green operation {label}"
+                        )));
+                    }
+                }
+            }
+            Ok::<(), ShellError>(())
+        };
+        async {
             let mut migration = serde_json::Value::Null;
+            let mut staging_sample = serde_json::Value::Null;
             let mut deployed_receipt = None;
             for _ in 0..2 {
                 loop {
@@ -1854,6 +1955,29 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             let bytes = crate::imp::json::encode(&result)?;
                             stage.send::<StageResult>(&bytes.as_slice()).await?;
                         }
+                        GreenChecks::LOGICAL_LABEL => {
+                            next.recv::<GreenChecks>().await?;
+                            stage.send::<StageImages>(&()).await?;
+                            let verdict = stage.offer().await?;
+                            let assessment = if verdict.label() == StageApproved::LOGICAL_LABEL {
+                                crate::imp::json::decode(verdict.recv::<StageApproved>().await?)?
+                            } else {
+                                crate::imp::json::decode(verdict.recv::<StageDenied>().await?)?
+                            };
+                            let ready = assessment["success"] == true
+                                && migration["success"] == true
+                                && staging_sample["success"] == true
+                                && deployed_receipt.is_some()
+                                && staging_sample["data"]["deployment"].as_u64()
+                                    == deployed_receipt
+                                && staging_sample["data"]["artifacts"]
+                                    == assessment["workspace"]["checkout"]["data"]["artifacts"];
+                            let checks = json!({"success":ready,"assessment":assessment,"migration":migration,"staging_smoke":staging_sample});
+                            let bytes = crate::imp::json::encode(&checks)?;
+                            stage.send::<GreenAssessment>(&bytes.as_slice()).await?;
+                            let result = stage.recv::<GreenResult>().await?.to_vec();
+                            stage.send::<StageResult>(&result.as_slice()).await?;
+                        }
                         StagingSmoke::LOGICAL_LABEL => {
                             let request = next.recv::<StagingSmoke>().await?;
                             let result = if let Some(receipt) = deployed_receipt {
@@ -1868,6 +1992,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                 json!({"success":false,"error":"no staging deployment to test"})
                             };
                             let bytes = crate::imp::json::encode(&result)?;
+                            staging_sample = result;
                             stage.send::<StagingSample>(&bytes.as_slice()).await?;
                         }
                         StageClosed::LOGICAL_LABEL => {

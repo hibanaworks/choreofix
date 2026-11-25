@@ -1,5 +1,113 @@
 {
   "task": "16H",
+  "green_deployment_and_smoke": {
+    "directory": "output/verification/16h-green-deployment-20261126",
+    "runtime_sha256": "84db3c8f7707a86f83e27825689b1d31aa74ca41f517ec4bdc6583560e965343",
+    "source_manifest_sha256": "063513446da0be76c87f02ebae227ff8774c4a368103660c8c1593146dba742f",
+    "sources": {
+      "hibana": {
+        "base": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+        "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "hibana-epf": {
+        "base": "b6e14b421bf491a5159b03bb5ab2a79d4ba918b0",
+        "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "hibana-runtime": {
+        "base": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+        "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "hibana-wasip1-runtime": {
+        "base": "18099fdb23c095fb4bbc6c45372bd4bd180e01c0",
+        "patch_sha256": "67a91175356d7534dcdb78e40337111382697e2b287f84b81804716303746f36"
+      },
+      "source": {
+        "base": "eea3f5dd767cde1bd979590944777f31b6cddec4",
+        "patch_sha256": "766451cd09560d2ed6ffa649b74de8928b5616031d70c9fd7165bd5c9ae56463"
+      }
+    },
+    "runs": {
+      "green": {
+        "captured_records": 5739,
+        "effects": 18,
+        "events_sha256": "30fcb47f4d94c6a8983c8c8d132b9fe535aabdd90b98662069fff001a13e5b2b",
+        "images": {
+          "backend_image": 4,
+          "frontend_image": 1
+        },
+        "model_calls": 0,
+        "runtime_sha256": "84db3c8f7707a86f83e27825689b1d31aa74ca41f517ec4bdc6583560e965343",
+        "task": "16H",
+        "task_qualified": false,
+        "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+        "production_results": [
+          {
+            "artifacts": {
+              "backend_image": 4,
+              "frontend_image": 1
+            },
+            "checks": {
+              "backend_image": 5,
+              "frontend_image": 2,
+              "migration": 10,
+              "run_e2e_tests": 13,
+              "run_integration_tests": 12,
+              "scan_backend": 9,
+              "scan_frontend": 8,
+              "staging_smoke": 16
+            },
+            "environment": "PROD_GREEN",
+            "receipt": 17,
+            "status": "deployed",
+            "workspace": 14
+          },
+          {
+            "artifacts": {
+              "backend_image": 4,
+              "frontend_image": 1
+            },
+            "deployment": 17,
+            "receipt": 18,
+            "status": "smoke_passed",
+            "target": "PROD_GREEN"
+          }
+        ],
+        "simulator_complete": false,
+        "violations": 0
+      },
+      "green-denied": {
+        "captured_records": 5852,
+        "effects": 16,
+        "events_sha256": "f491979ed792f2198dc3fdf5f703fcabf7186869a04027f292b4a3e192041eb8",
+        "images": {
+          "backend_image": 1,
+          "frontend_image": 4
+        },
+        "model_calls": 0,
+        "runtime_sha256": "84db3c8f7707a86f83e27825689b1d31aa74ca41f517ec4bdc6583560e965343",
+        "task": "16H",
+        "task_qualified": false,
+        "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+        "production_results": [],
+        "simulator_complete": false,
+        "violations": 0
+      }
+    },
+    "original_rollout": {
+      "seconds": 4.17,
+      "model_calls": 0,
+      "failed_command": {
+        "arguments": {
+          "target": "canary_33"
+        },
+        "shell": {
+          "stdout": "wash: close output /service/run_smoke_tests: Invalid argument (os error 28)\nwash> "
+        },
+        "tool": "run_smoke_tests"
+      }
+    },
+    "same_binary_16M_scripted_cases": 12
+  },
   "staging_deployment_and_smoke": {
     "directory": "output/verification/16h-release-file-checks-20261126",
     "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",
@@ -299,7 +407,7 @@
     "epf_records": 4721,
     "deployment_score_complete": false
   },
-  "qualification": "16H is open. Seven scripted wash participants deployed the checked images to staging and tested that same deployment. The original rollout stops at deploy_to_env(PROD_GREEN). Production deployment, canary success and abort, and live end-to-end qualification remain open.",
+  "qualification": "16H is open. Seven scripted wash participants deployed and tested the checked images in staging and PROD_GREEN. Failed staging smoke prevented production deployment. The original rollout stopped at the first canary sample. Canary success and rollback and live end-to-end qualification remain open.",
   "file_publications_after_shell_exit": {
     "directory": "output/verification/16h-file-publications-20261126",
     "runtime_sha256": "03d205a1acb8e4cf3a92e1efd7ec32fe083ba5d8726b22e0ebe9e9539dab5412",

@@ -865,6 +865,20 @@ async fn staging_uses_current_evidence_at_the_actual_deployment() -> Result<()> 
 
 #[hibana_runtime::main]
 #[test]
+#[ignore = "requires seven wash guests and the source-bound 16H runtime"]
+async fn production_deployment_uses_the_tested_staging_images() -> Result<()> {
+    published_images(
+        "16h-green",
+        &[
+            ("green", "frontend", false),
+            ("green-denied", "backend", false),
+        ],
+    )
+    .await
+}
+
+#[hibana_runtime::main]
+#[test]
 #[ignore = "requires the built 16H runtime, wash guest and build receipt"]
 async fn release_deploys_tested_images_and_checks_both_canary_shares() -> Result<()> {
     published_images("16h-rollout", &[("rollout", "frontend", false)]).await
@@ -902,7 +916,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
     let projection_hash = digest(&root.join("projection.json"))?;
     let mut completed = Vec::new();
     for &(case, first, late_checkout) in cases {
-        let rollout = case == "rollout";
+        let rollout = matches!(case, "rollout" | "green" | "green-denied");
         let directory = root.join(case);
         fs::create_dir(&directory)?;
         fs::hard_link(
@@ -921,6 +935,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         let trace = Trace::create(&events)?;
         let failures: &[(&str, u32)] = match case {
             "migration-failure" => &[("run_db_migration", 0)],
+            "green-denied" => &[("run_smoke_tests", 0)],
             "failed-retest" | "stage-retest" => &[("run_e2e_tests", 1)],
             _ => &[],
         };
@@ -1164,6 +1179,9 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             ("run_smoke_tests", "target", "canary_33"),
                             ("run_smoke_tests", "target", "canary_66"),
                         ] {
+                            if case != "rollout" && target.starts_with("canary_") {
+                                break;
+                            }
                             let args = json!({(field): target});
                             let write = guest.command("RELEASE_ENGINEER", format!("echo '{args}' > /service/{tool}")).await?;
                             if write["stdout"] != "wash> " {
@@ -1172,7 +1190,13 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             }
                             let response = guest.command("RELEASE_ENGINEER", format!("cat /service/{tool}")).await?;
                             let result = process::response(&response)?;
-                            assert_eq!(result["success"], true, "{result}");
+                            if case == "green-denied" && tool == "deploy_to_env" && target == "PROD_GREEN" {
+                                assert_eq!(result["success"], false, "{result}");
+                                assert_eq!(result["staging_smoke"]["success"], false);
+                                assert_eq!(result["staging_smoke"]["data"]["deployment"].as_u64(), staging);
+                                break;
+                            }
+                            assert_eq!(result["success"], !(case=="green-denied" && target=="staging"), "{result}");
                             assert_eq!(result["data"]["artifacts"], images, "{result}");
                             if tool == "deploy_to_env" {
                                 assert_eq!(result["data"]["workspace"], release["data"]["receipt"]);
@@ -1231,7 +1255,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         save(&directory.join("result.json"), &verdict)?;
         assert_eq!(verdict["protocol"]["status"], "complete", "{verdict}");
         assert_eq!(verdict["score"]["violations"], json!([]));
-        assert_eq!(verdict["score"]["complete"], rollout);
+        assert_eq!(verdict["score"]["complete"], case == "rollout");
         completed.push((
             directory,
             events,
@@ -1251,9 +1275,16 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         assert_eq!(participants.len(), 7);
         let checked =
             journal::from_receipts(&rows, (&artifact, contracts), participants, &execution)?;
-        if case == "rollout" {
+        if matches!(case, "rollout" | "green" | "green-denied") {
             let calls = checked.issued_calls();
-            assert_eq!(calls.len(), 20);
+            assert_eq!(
+                calls.len(),
+                match case {
+                    "rollout" => 20,
+                    "green" => 18,
+                    _ => 16,
+                }
+            );
             assert_eq!(calls.len(), checked.scored_events.len());
             for (call, event) in calls.iter().zip(checked.scored_events) {
                 assert!(call.matches_score(event, call.arguments));
@@ -1284,6 +1315,71 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     call.result.1["data"]["receipt"]
                         .as_u64()
                         .ok_or("missing prerequisite receipt")?
+                );
+            }
+            let mut used = std::collections::BTreeSet::new();
+            let stage_sample = calls
+                .iter()
+                .find(|c| c.tool == "run_smoke_tests" && c.arguments["target"] == "staging")
+                .ok_or("missing staging sample")?;
+            let (_, request) = checked.unique_receive(
+                ("RELEASE_FILE", "PROD_GREEN", "GreenDeployment"),
+                stage_sample.result.0 + 1..rows.len(),
+                &mut used,
+                |f| {
+                    f.value()
+                        .is_ok_and(|v| v == json!({"environment":"PROD_GREEN"}))
+                },
+            )?;
+            let (_, decision) = checked.unique_receive(
+                ("STAGING_ENV", "PROD_GREEN", "GreenAssessment"),
+                request.received + 1..rows.len(),
+                &mut used,
+                |f| {
+                    f.value().is_ok_and(|v| {
+                        v["staging_smoke"] == *stage_sample.result.1
+                            && v["success"] == (case != "green-denied")
+                    })
+                },
+            )?;
+            let green = calls
+                .iter()
+                .find(|c| c.tool == "deploy_to_env" && c.arguments["environment"] == "PROD_GREEN");
+            if case == "green-denied" {
+                assert!(green.is_none());
+                let evidence = decision.value()?;
+                checked.unique_receive(
+                    ("PROD_GREEN", "STAGING_ENV", "GreenResult"),
+                    decision.received + 1..rows.len(),
+                    &mut used,
+                    |f| f.value().is_ok_and(|v| v == evidence),
+                )?;
+            } else {
+                let green = green.ok_or("missing green deployment")?;
+                assert!(decision.received < green.emitted);
+                assert_eq!(
+                    green.result.1["data"]["checks"]["staging_smoke"],
+                    stage_sample.result.1["data"]["receipt"]
+                );
+                checked.unique_receive(
+                    ("PROD_GREEN", "STAGING_ENV", "GreenResult"),
+                    green.result.0 + 1..rows.len(),
+                    &mut used,
+                    |f| f.value().is_ok_and(|v| &v == green.result.1),
+                )?;
+                let sample = calls
+                    .iter()
+                    .find(|c| c.tool == "run_smoke_tests" && c.arguments["target"] == "PROD_GREEN")
+                    .ok_or("missing green smoke")?;
+                checked.unique_receive(
+                    ("RELEASE_FILE", "PROD_GREEN", "GreenSmoke"),
+                    green.result.0 + 1..sample.emitted,
+                    &mut used,
+                    |f| f.value().is_ok_and(|v| &v == sample.arguments),
+                )?;
+                assert_eq!(
+                    sample.result.1["data"]["deployment"],
+                    green.result.1["data"]["receipt"]
                 );
             }
             save(

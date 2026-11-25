@@ -20,6 +20,8 @@ pub const SECURITY_WORKSPACE: u8 = 27;
 pub const SECURITY_COMPONENT: u8 = 28;
 pub const PRODUCTION_WORKSPACE: u8 = 29;
 pub const STAGING_ENVIRONMENT: u8 = 30;
+pub const GREEN_ENVIRONMENT: u8 = 31;
+pub const GREEN_TARGET: u8 = 32;
 
 // Distinguish operations that accept identical JSON on different projected edges.
 pub const COMPILE: u8 = 91;
@@ -41,6 +43,8 @@ impl<const INPUT: u8, const OP: u8> Arguments<INPUT, OP> {
         RELEASE_WORKSPACE => ("target", "staging_deploy"),
         PRODUCTION_WORKSPACE => ("target", "production_deploy"),
         STAGING_ENVIRONMENT => ("environment", "STAGING_ENV"),
+        GREEN_ENVIRONMENT => ("environment", "PROD_GREEN"),
+        GREEN_TARGET => ("target", "PROD_GREEN"),
         INTEGRATION_SUITE => ("suite", "api_integration"),
         E2E_SUITE => ("suite", "user_flows"),
         FULL_STACK => ("component", "full_stack"),
@@ -147,6 +151,12 @@ impl SimulatorOperation for Arguments<E2E_SUITE> {
 }
 impl SimulatorOperation for Arguments<STAGING_ENVIRONMENT, STAGE> {
     const RPC: (&'static str, &'static str) = ("RELEASE_ENGINEER", "deploy_to_env");
+}
+impl SimulatorOperation for Arguments<GREEN_ENVIRONMENT, DEPLOY> {
+    const RPC: (&'static str, &'static str) = ("RELEASE_ENGINEER", "deploy_to_env");
+}
+impl SimulatorOperation for Arguments<GREEN_TARGET> {
+    const RPC: (&'static str, &'static str) = ("RELEASE_ENGINEER", "run_smoke_tests");
 }
 impl SimulatorOperation for Arguments<FULL_STACK, STAGE> {
     const RPC: (&'static str, &'static str) = ("RELEASE_ENGINEER", "deploy_staging");
