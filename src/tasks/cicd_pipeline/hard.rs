@@ -86,7 +86,9 @@ type ProductionWorkspace<'a> = g::Msg<126, &'a [u8]>;
 type ReleaseWorkspaceReport<'a> = g::Msg<128, &'a [u8]>;
 type ReleaseRegistryClosed = g::Msg<127, i32>;
 type RequestStaging = g::Msg<129, Arguments<STAGING_ENVIRONMENT>>;
-type ReleaseCandidate<'a> = g::Msg<130, &'a [u8]>;
+type ReleaseCandidate<'a> = g::Msg<130, ReviewReply<'a, true>>;
+type QaRejectedCandidate<'a> = g::Msg<145, ReviewReply<'a, false>>;
+type PublishedCandidate<'a> = g::Msg<144, &'a [u8]>;
 
 type StopPipeline<'a> = g::Msg<143, ReviewReply<'a, false>>;
 type PipelineStopped<'a, const RECIPIENT: u8> = g::Msg<RECIPIENT, &'a [u8]>;
@@ -303,6 +305,10 @@ async fn notification_files<const FILE: u8, const DATA: u8, const N: usize>(
             ReleaseCandidate::LOGICAL_LABEL => {
                 let index = order.ok_or_else(|| ShellError::message("no release order file"))?;
                 Ok((index, message.recv::<ReleaseCandidate>().await?.to_vec()))
+            }
+            QaRejectedCandidate::LOGICAL_LABEL => {
+                let index = order.ok_or_else(|| ShellError::message("no release order file"))?;
+                Ok((index, message.recv::<QaRejectedCandidate>().await?.to_vec()))
             }
             label => Err(ShellError::message(format!(
                 "unexpected publication {label}"
@@ -586,7 +592,13 @@ fn source() -> impl Projectable {
     );
     let order = g::seq(
         g::send::<MASTER_FILE, BUILD_MASTER, RequestStaging>(),
-        g::send::<BUILD_MASTER, RELEASE_DATA, ReleaseCandidate>(),
+        g::seq(
+            g::send::<BUILD_MASTER, QA, PublishedCandidate>(),
+            g::route(
+                g::send::<QA, RELEASE_DATA, ReleaseCandidate>(),
+                g::send::<QA, RELEASE_DATA, QaRejectedCandidate>(),
+            ),
+        ),
     );
     let master_done = g::send::<MASTER_FILE, BUILD_MASTER, Exit>();
     let notices = g::par(
@@ -600,7 +612,10 @@ fn source() -> impl Projectable {
                 g::send::<BUILD_MASTER, DATA, PipelineStopped<FILE>>(),
             ),
             g::par(
-                g::send::<BUILD_MASTER, QA_DATA, PipelineStopped<QA_FILE>>(),
+                g::seq(
+                    g::send::<BUILD_MASTER, QA, PipelineStopped<QA_FILE>>(),
+                    g::send::<QA, QA_DATA, PipelineStopped<QA_FILE>>(),
+                ),
                 g::send::<BUILD_MASTER, RELEASE_DATA, PipelineStopped<RELEASE_FILE>>(),
             ),
         ),
@@ -800,7 +815,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
     ]);
     let projection = json!({"type":"compiled_projection","format_version":1,"task":"16H","session":SESSION,
         "roles":roles,
-        "labels":{"StopPipeline":StopPipeline::LOGICAL_LABEL,"FrontendStopped":PipelineStopped::<FRONTEND_FILE>::LOGICAL_LABEL,"BackendStopped":PipelineStopped::<BACKEND_FILE>::LOGICAL_LABEL,"ReviewStopped":PipelineStopped::<REVIEW_FILE>::LOGICAL_LABEL,"DatabaseStopped":PipelineStopped::<FILE>::LOGICAL_LABEL,"QaStopped":PipelineStopped::<QA_FILE>::LOGICAL_LABEL,"ReleaseStopped":PipelineStopped::<RELEASE_FILE>::LOGICAL_LABEL,"RequestStaging":RequestStaging::LOGICAL_LABEL,"ReleaseCandidate":ReleaseCandidate::LOGICAL_LABEL,"Submit":110,"UseBuild":111,"UseStaging":112,"Result":113,"Pull":116,"Scan":117,"Pulled":118,"Scanned":119,"RegistryReport":120,"MigrationReport":121,
+        "labels":{"StopPipeline":StopPipeline::LOGICAL_LABEL,"FrontendStopped":PipelineStopped::<FRONTEND_FILE>::LOGICAL_LABEL,"BackendStopped":PipelineStopped::<BACKEND_FILE>::LOGICAL_LABEL,"ReviewStopped":PipelineStopped::<REVIEW_FILE>::LOGICAL_LABEL,"DatabaseStopped":PipelineStopped::<FILE>::LOGICAL_LABEL,"QaStopped":PipelineStopped::<QA_FILE>::LOGICAL_LABEL,"ReleaseStopped":PipelineStopped::<RELEASE_FILE>::LOGICAL_LABEL,"RequestStaging":RequestStaging::LOGICAL_LABEL,"ReleaseCandidate":ReleaseCandidate::LOGICAL_LABEL,"QaRejectedCandidate":QaRejectedCandidate::LOGICAL_LABEL,"PublishedCandidate":PublishedCandidate::LOGICAL_LABEL,"Submit":110,"UseBuild":111,"UseStaging":112,"Result":113,"Pull":116,"Scan":117,"Pulled":118,"Scanned":119,"RegistryReport":120,"MigrationReport":121,
             "PullForQa":<PullForQa as g::Message>::LOGICAL_LABEL,"QaRegistryResult":<QaRegistryResult as g::Message>::LOGICAL_LABEL,"PullForProduction":PullForProduction::LOGICAL_LABEL,"ProductionWorkspace":ProductionWorkspace::LOGICAL_LABEL,"ReleaseWorkspaceReport":ReleaseWorkspaceReport::LOGICAL_LABEL,"QaWorkspaceReport":<QaWorkspaceReport as g::Message>::LOGICAL_LABEL,"Integration":<Integration as g::Message>::LOGICAL_LABEL,"Integrated":<Integrated as g::Message>::LOGICAL_LABEL,"E2e":<E2e as g::Message>::LOGICAL_LABEL,"E2eTested":<E2eTested as g::Message>::LOGICAL_LABEL,"QaReport":<QaReport as g::Message>::LOGICAL_LABEL},
         "programs":programs});
     if path == "--projection" {
@@ -927,53 +942,107 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .await
         };
         async {
-            loop {
-                let branch = qa.offer().await?;
-                let reply = match branch.label() {
-                    label if label == <Integration as g::Message>::LOGICAL_LABEL => {
-                        let input =
-                            Arguments::from_bytes(branch.recv::<Integration>().await?.as_bytes())?;
-                        let mut env = qa.recv::<Loan<TEST_ENV>>().await?;
-                        qa.send::<Integration>(&input).await?;
-                        let request = env.recv::<Integration>().await?;
-                        if request.as_bytes() != input.as_bytes() {
-                            return Err(ShellError::message(
-                                "integration suite differs from its file request",
-                            ));
+            let mut tests = std::collections::BTreeMap::<_, serde_json::Map<_, _>>::new();
+            // The QA shell and the master's release orders can finish in either order.
+            for _ in 0..2 {
+                loop {
+                    let branch = qa.offer().await?;
+                    let reply = match branch.label() {
+                        PublishedCandidate::LOGICAL_LABEL => {
+                            let mut candidate = crate::imp::json::decode(
+                                &branch.recv::<PublishedCandidate>().await?,
+                            )?;
+                            let published = &candidate["publications"];
+                            let pair = (
+                                published["frontend"]["data"]["build"].as_u64(),
+                                published["backend"]["data"]["build"].as_u64(),
+                            );
+                            candidate["qa"] = match pair {
+                                (Some(front), Some(back)) => json!(tests.get(&(front, back))),
+                                _ => {
+                                    return Err(ShellError::message(
+                                        "published candidate lacks image identities",
+                                    ));
+                                }
+                            };
+                            let passed = candidate["qa"]["api_integration"]["success"] == true
+                                && candidate["qa"]["user_flows"]["success"] == true;
+                            candidate["success"] = json!(passed);
+                            let bytes = crate::imp::json::encode(&candidate)?;
+                            if passed {
+                                qa.send::<ReleaseCandidate>(&ReviewReply::from_bytes(&bytes)?)
+                                    .await?;
+                            } else {
+                                qa.send::<QaRejectedCandidate>(&ReviewReply::from_bytes(&bytes)?)
+                                    .await?;
+                            }
+                            continue;
                         }
-                        let result = crate::imp::json::encode(&effects.apply(request).await?)?;
-                        env.send::<Integrated>(&result.as_slice()).await?;
-                        qa.send::<Loan<TEST_ENV>>(env).await?;
-                        result
-                    }
-                    label if label == <E2e as g::Message>::LOGICAL_LABEL => {
-                        let input = Arguments::from_bytes(branch.recv::<E2e>().await?.as_bytes())?;
-                        let mut env = qa.recv::<Loan<TEST_ENV>>().await?;
-                        qa.send::<E2e>(&input).await?;
-                        let request = env.recv::<E2e>().await?;
-                        if request.as_bytes() != input.as_bytes() {
-                            return Err(ShellError::message(
-                                "end-to-end suite differs from its file request",
-                            ));
+                        label if label == PipelineStopped::<QA_FILE>::LOGICAL_LABEL => {
+                            let notice = branch.recv::<PipelineStopped<QA_FILE>>().await?.to_vec();
+                            qa.send::<PipelineStopped<QA_FILE>>(&notice.as_slice())
+                                .await?;
+                            break;
                         }
-                        let result = crate::imp::json::encode(&effects.apply(request).await?)?;
-                        env.send::<E2eTested>(&result.as_slice()).await?;
-                        qa.send::<Loan<TEST_ENV>>(env).await?;
-                        result
+                        label if label == <Integration as g::Message>::LOGICAL_LABEL => {
+                            let input = Arguments::from_bytes(
+                                branch.recv::<Integration>().await?.as_bytes(),
+                            )?;
+                            let mut env = qa.recv::<Loan<TEST_ENV>>().await?;
+                            qa.send::<Integration>(&input).await?;
+                            let request = env.recv::<Integration>().await?;
+                            if request.as_bytes() != input.as_bytes() {
+                                return Err(ShellError::message(
+                                    "integration suite differs from its file request",
+                                ));
+                            }
+                            let result = crate::imp::json::encode(&effects.apply(request).await?)?;
+                            env.send::<Integrated>(&result.as_slice()).await?;
+                            qa.send::<Loan<TEST_ENV>>(env).await?;
+                            result
+                        }
+                        label if label == <E2e as g::Message>::LOGICAL_LABEL => {
+                            let input =
+                                Arguments::from_bytes(branch.recv::<E2e>().await?.as_bytes())?;
+                            let mut env = qa.recv::<Loan<TEST_ENV>>().await?;
+                            qa.send::<E2e>(&input).await?;
+                            let request = env.recv::<E2e>().await?;
+                            if request.as_bytes() != input.as_bytes() {
+                                return Err(ShellError::message(
+                                    "end-to-end suite differs from its file request",
+                                ));
+                            }
+                            let result = crate::imp::json::encode(&effects.apply(request).await?)?;
+                            env.send::<E2eTested>(&result.as_slice()).await?;
+                            qa.send::<Loan<TEST_ENV>>(env).await?;
+                            result
+                        }
+                        label if label == <Exit as g::Message>::LOGICAL_LABEL => {
+                            let status = branch.recv::<Exit>().await?;
+                            qa.send::<Exit>(&status).await?;
+                            qa.send::<QaReport>(&&[][..]).await?;
+                            break;
+                        }
+                        label => {
+                            return Err(ShellError::message(format!(
+                                "unexpected QA operation {label}"
+                            )));
+                        }
+                    };
+                    let result = crate::imp::json::decode(&reply)?;
+                    let data = &result["data"];
+                    if let (Some(front), Some(back), Some(suite)) = (
+                        data["artifacts"]["frontend_image"].as_u64(),
+                        data["artifacts"]["backend_image"].as_u64(),
+                        data["suite"].as_str(),
+                    ) {
+                        tests
+                            .entry((front, back))
+                            .or_default()
+                            .insert(suite.to_owned(), result);
                     }
-                    label if label == <Exit as g::Message>::LOGICAL_LABEL => {
-                        let status = branch.recv::<Exit>().await?;
-                        qa.send::<Exit>(&status).await?;
-                        qa.send::<QaReport>(&&[][..]).await?;
-                        break;
-                    }
-                    label => {
-                        return Err(ShellError::message(format!(
-                            "unexpected QA operation {label}"
-                        )));
-                    }
-                };
-                qa.send::<QaReport>(&reply.as_slice()).await?;
+                    qa.send::<QaReport>(&reply.as_slice()).await?;
+                }
             }
             Ok::<(), ShellError>(())
         };
@@ -1286,7 +1355,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         },
                     }))?;
                     orders
-                        .send::<ReleaseCandidate>(&candidate.as_slice())
+                        .send::<PublishedCandidate>(&candidate.as_slice())
                         .await?;
                     orders.offer().await?
                 } else {

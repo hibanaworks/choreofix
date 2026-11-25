@@ -2,7 +2,7 @@ use crate::{
     evidence::{Result, Trace, archive_build_receipt, digest, save},
     oracle, process, projection,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -832,6 +832,7 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
         &[
             ("backend", "backend", false),
             ("frontend", "frontend", false),
+            ("failed-retest", "frontend", false),
         ],
     )
     .await
@@ -906,6 +907,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         let trace = Trace::create(&events)?;
         let failures: &[(&str, u32)] = match case {
             "migration-failure" => &[("run_db_migration", 0)],
+            "failed-retest" => &[("run_e2e_tests", 1)],
             _ => &[],
         };
         let (world, fixture) = oracle::Simulator::new("16H", 0, 0.01, trace.clone(), failures)?;
@@ -982,6 +984,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             );
                         }
                     }
+                    let mut tested = serde_json::Map::new();
                     for (agent, tool, args, report) in [
                         (
                             "SECURITY_REVIEWER",
@@ -1071,13 +1074,29 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             scans[component] = reply;
                         } else if tool != "run_db_migration" {
                             assert_eq!(reply["data"]["artifacts"], images);
+                            if let Some(suite) = args.get("suite").and_then(Value::as_str) {
+                                tested.insert(suite.to_owned(), reply);
+                            }
                         }
+                    }
+                    if case == "failed-retest" {
+                        let latest = process::response(&guest.command("QA_ENGINEER",
+                            r#"echo '{"suite":"user_flows"}' > /service/run_e2e_tests; cat /service/run_e2e_tests"#.into()).await?)?;
+                        assert_eq!(tested["user_flows"]["success"], true);
+                        assert_eq!(latest["success"], false);
+                        assert_eq!(latest["data"]["artifacts"], images);
+                        let report = guest.command("BUILD_MASTER", "cat /service/qa_report".into()).await?;
+                        assert_eq!(process::response(&report)?, latest);
+                        tested.insert("user_flows".into(), latest);
                     }
                     let invalid = guest.command("BUILD_MASTER", r#"echo '{"environment":"PROD_BLUE"}' > /service/deploy_request"#.into()).await?;
                     assert!(invalid["stdout"].as_str().is_some_and(|text| text.contains("Invalid argument")), "{invalid}");
                     guest.command("BUILD_MASTER", r#"echo '{"environment":"STAGING_ENV"}' > /service/deploy_request"#.into()).await?;
                     let order = process::response(&guest.command("RELEASE_ENGINEER", "cat /service/deploy_request".into()).await?)?;
                     assert_eq!(order["request"], json!({"environment":"STAGING_ENV"}));
+                    assert_eq!(tested.len(), 2);
+                    assert_eq!(order["qa"], Value::Object(tested));
+                    assert_eq!(order["success"], case != "failed-retest");
                     for component in ["frontend", "backend"] {
                         let publication = &order["publications"][component];
                         let image = format!("{component}_image");
@@ -1268,15 +1287,23 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                 ("BACKEND_DATA", "BackendStopped"),
                 ("REVIEW_DATA", "ReviewStopped"),
                 ("DB_DATA", "DatabaseStopped"),
-                ("QA_DATA", "QaStopped"),
+                ("QA_ENGINEER", "QaStopped"),
                 ("RELEASE_DATA", "ReleaseStopped"),
             ] {
-                checked.unique_receive(
+                let (_, notice) = checked.unique_receive(
                     ("BUILD_MASTER", peer, label),
                     stop.received + 1..rows.len(),
                     &mut used,
                     |frame| frame.value().is_ok_and(|v| &v == failed.result.1),
                 )?;
+                if peer == "QA_ENGINEER" {
+                    checked.unique_receive(
+                        ("QA_ENGINEER", "QA_DATA", label),
+                        notice.received + 1..rows.len(),
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|v| &v == failed.result.1),
+                    )?;
+                }
             }
             save(
                 &directory.join("checked.json"),
@@ -1289,7 +1316,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             )?;
             continue;
         }
-        let expected = 15 + usize::from(late_checkout);
+        let expected = 15 + usize::from(late_checkout) + usize::from(case == "failed-retest");
         assert_eq!(checked.calls.len(), expected);
         assert_eq!(checked.scored_events.len(), expected);
         let mut used = std::collections::BTreeSet::new();
@@ -1308,6 +1335,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         assert_eq!(publications.len(), 2);
         let qa = ordered
             .iter()
+            .rev()
             .find(|call| call.tool == "run_e2e_tests")
             .ok_or("missing formal QA result")?;
         let request = json!({"environment":"STAGING_ENV"});
@@ -1317,10 +1345,38 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             &mut used,
             |frame| frame.value().is_ok_and(|v| v == request),
         )?;
-        let expected_order = json!({"request": request, "publications": publications});
-        let (_, candidate) = checked.unique_receive(
-            ("BUILD_MASTER", "RELEASE_DATA", "ReleaseCandidate"),
+        let mut expected_order = json!({"request": request, "publications": publications});
+        let (_, published) = checked.unique_receive(
+            ("BUILD_MASTER", "QA_ENGINEER", "PublishedCandidate"),
             admitted.received + 1..rows.len(),
+            &mut used,
+            |frame| frame.value().is_ok_and(|v| v == expected_order),
+        )?;
+        let suites: serde_json::Map<_, _> = ordered
+            .iter()
+            .filter(|call| {
+                matches!(call.tool, "run_integration_tests" | "run_e2e_tests")
+                    && call.result.0 < admitted.received
+                    && call.result.1["data"]["artifacts"] == images
+            })
+            .map(|call| {
+                let suite = call.arguments["suite"].as_str().ok_or("missing QA suite")?;
+                Ok((suite.to_owned(), call.result.1.clone()))
+            })
+            .collect::<Result<_>>()?;
+        assert_eq!(suites.len(), 2);
+        let accepted = suites.values().all(|result| result["success"] == true);
+        assert_eq!(accepted, case != "failed-retest");
+        expected_order["success"] = json!(accepted);
+        expected_order["qa"] = Value::Object(suites);
+        let outcome = if accepted {
+            "ReleaseCandidate"
+        } else {
+            "QaRejectedCandidate"
+        };
+        let (_, candidate) = checked.unique_receive(
+            ("QA_ENGINEER", "RELEASE_DATA", outcome),
+            published.received + 1..rows.len(),
             &mut used,
             |frame| frame.value().is_ok_and(|v| v == expected_order),
         )?;
@@ -1348,7 +1404,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             since = reply.received + 1;
             pulls += 1;
         }
-        assert_eq!(pulls, expected - 14);
+        assert_eq!(pulls, 1 + usize::from(late_checkout));
         // Each shell command in this trial receives its result before the next effect starts.
         for (call, event) in ordered.iter().zip(checked.scored_events) {
             assert!(

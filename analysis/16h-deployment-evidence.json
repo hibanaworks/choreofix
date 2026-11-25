@@ -1,5 +1,104 @@
 {
   "task": "16H",
+  "qa_at_release_order": {
+    "directory": "output/verification/16h-qa-release-decision-20261126",
+    "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "runtime_sha256": "81f4313fbf2d2f9386a013270aafeedd21711d7bf549cd0ed29e2343e278cb37",
+    "source_manifest_sha256": "1ad4d8e11eae9c0fc47258be834ef9d74be83e352756b2c359fe26df4a6645a0",
+    "tested_patch_sha256": "8033390850a5bdbb36452f1a99b9efa4bdc7282a8b5294106b9a466fec64aa51",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "scope": "Seven scripted wash guests. QA attaches the two original suite results for the published build pair. A later failed E2E result selects QaRejectedCandidate, even after the same two builds passed. The release reader receives the actual candidate and its latest results in both branches. No deployment occurred.",
+    "runs": {
+      "migration-failure": {
+        "captured_records": 4726,
+        "effects": 11,
+        "events_sha256": "559476d7501a6224e8af909706a27036e90b1a59238e89ff8bed0c859bf57b4d",
+        "checked_sha256": "7c9c4727f5441b769a4a96127b55da7bfce062e89db6c429410014ad8ed0e6d1",
+        "stop_notifications": 6
+      },
+      "backend": {
+        "captured_records": 5427,
+        "effects": 15,
+        "events_sha256": "9c1c476e33a8c0dc2bb0d467628388e30a32102355eb301130250fe7e541c47a",
+        "checked_sha256": "5c457e72cdaa86133050738ca9150b86b8c3bf2439380f7fbd8733e07f180a5e",
+        "e2e_receipts": [
+          {
+            "receipt": 14,
+            "success": true,
+            "images": {
+              "backend_image": 2,
+              "frontend_image": 5
+            }
+          }
+        ]
+      },
+      "failed-retest": {
+        "captured_records": 5675,
+        "effects": 16,
+        "events_sha256": "beca22978b6467da029ff3f89c3cee785534b06c9fad50ba5f352fd4eb2efa75",
+        "checked_sha256": "2f491c34af78d7e427b7503228f9dc547ce40f32188c9ee8b6c58c998f9ddb33",
+        "e2e_receipts": [
+          {
+            "receipt": 14,
+            "success": true,
+            "images": {
+              "backend_image": 5,
+              "frontend_image": 2
+            }
+          },
+          {
+            "receipt": 15,
+            "success": false,
+            "images": {
+              "backend_image": 5,
+              "frontend_image": 2
+            }
+          }
+        ]
+      },
+      "frontend": {
+        "captured_records": 5427,
+        "effects": 15,
+        "events_sha256": "65b64a415421220055c6809642a978d221f3d7b55bc019d4bbe2efa5441aec3c",
+        "checked_sha256": "4074ff88fdcef6ce7b6d3b187e160637a6351e0ee8fbd860a5b856bca3e96cfc",
+        "e2e_receipts": [
+          {
+            "receipt": 14,
+            "success": true,
+            "images": {
+              "backend_image": 5,
+              "frontend_image": 2
+            }
+          }
+        ]
+      }
+    },
+    "16M_regression": {
+      "cases": 12,
+      "effects": 207,
+      "captured_records": 65852,
+      "receipt_sha256": "0fa20001f0e3708e3f6d2aabd2c804a9fa3bf36f26b540f0ebf788c431ec614b"
+    },
+    "rollout": {
+      "command": {
+        "arguments": {
+          "environment": "STAGING_ENV"
+        },
+        "shell": {
+          "stdout": "wash: open output /service/deploy_to_env: No such file or directory (os error 44)\nwash> "
+        },
+        "tool": "deploy_to_env"
+      },
+      "events_sha256": "7c3791c72dbe6e6b66c4fc13fe193c257fb9a107ea439a932d451a244ed8aa72"
+    },
+    "previous_binary_after_peer_exit": {
+      "receipt": "output/verification/16h-qa-release-source-20261126/checked-trials/16h-late-release-checkout/frontend/audit-interrupted.json",
+      "status": "Seven shells completed. EPF source-path search was interrupted at 6m16s without a verdict."
+    },
+    "model_calls": 0,
+    "scored_runs": 0,
+    "qualified": false
+  },
   "first_standard_live_trial": {
     "directory": "output/verification/16h-standard-live-20261126/live-1",
     "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",
