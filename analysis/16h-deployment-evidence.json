@@ -1,6 +1,54 @@
 {
   "task": "16H",
   "qualification": "16H is open. Native Endpoint trials, common simulator schedules and scripted Wasm runs cover separate parts of deployment. Seven-participant production Wasm and live AI qualification remain open.",
+  "independent_shells": {
+    "upstream": "The build master requests the formal security review after both passing builds, migration after approval, QA after successful migration and deployment after QA. An inspection during the second build and a failed QA before migration are additional probes. Neither is a prerequisite for the upstream successful path.",
+    "description": "benchmark/descriptions/16H/description.md",
+    "directory": "output/verification/16h-independent-shells-20261125/checked/16h-published-images",
+    "build_receipt": "output/verification/16h-independent-shells-20261125/checked/16h-published-images/input-build-receipt.json",
+    "build_receipt_sha256": "e43076fafb57fcf457bb0980877ff763bd39ab09f96267e417cb95f91d386b8d",
+    "source_manifest_sha256": "ee811a7b22dc064c36e031ab316b5679902997b7abc1953aab5cb88c95b07ecf",
+    "runtime_sha256": "d31247210dfb7536cc1509c8c073e5a99aae2104ef44a5d05c95ae22745054ce",
+    "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "execution": "Six scripted real wash guests in both runs. Before the first build, security and DB each received Invalid argument for malformed input. QA ran its integration suite with no images and the master read its failed report. After publication, approval and test migration, QA pulled the two identified builds and both suites passed. Each run includes the failed early QA among its 14 observed tool calls. Release was absent, the common score was incomplete with no violations, and no models were invoked.",
+    "cases": [
+      {
+        "developer_first": "frontend",
+        "images": {
+          "backend_image": 5,
+          "frontend_image": 2
+        },
+        "effects": 14,
+        "captured_records": 4331,
+        "events_sha256": "f93561f2463651aa4e2d20ccf2a82d3d877c9fd8489716c5a70f911c1c064d86"
+      },
+      {
+        "developer_first": "backend",
+        "images": {
+          "backend_image": 2,
+          "frontend_image": 5
+        },
+        "effects": 14,
+        "captured_records": 4331,
+        "events_sha256": "b846cd22f697d08c3c200161c87283b356bcbd4ed87985827159482e19d15a0c"
+      }
+    ],
+    "medium_regression": {
+      "directory": "/Volumes/ChoreoFix10HQualification/16h-six-shells-regressions/cicd-pipeline-wasi/boundary.json",
+      "sha256": "7b0fb0d7f406ab20bde937c851f9545b4c7f10e1606585f6ac719067b80bab90",
+      "cases": 12,
+      "effects": 207,
+      "captured_records": 65852
+    },
+    "four_participant_regression": {
+      "case": "exit-unused",
+      "result": "failed",
+      "evidence": "/Volumes/ChoreoFix10HQualification/16h-six-shells-regressions/16h-migration/exit-unused/events.jsonl",
+      "events_sha256": "2a501ab36a239d044a63f25e1b59364df22591489e1cfa53f0f9d552d89f1d21",
+      "observation": "All six shells produced prompts. Both developers received no input. Security, DB and QA returned Invalid argument to malformed writes. The master read security_report before either build and got Permission denied where this four-participant fixture expected end of file. The assertion failed in 1.24 s; the later overlap and retry cases did not run."
+    },
+    "build_scope": "The first build hit a disk-space/strip failure. A separate frozen build produced the measured application binary, but the runner link hit a disk-space failure. The guarded Cargo test subsequently ran the six-shell cases and the medium regressions against the archived application receipt. This is not a full qualification run."
+  },
   "published_images": {
     "scope": "Six scripted wash guests used the same CI/CD binary. Each developer compiled, tested and published its component. Security scanned each published build. The DB administrator ran the test migration. QA pulled both images, ran integration and end-to-end tests and returned results identifying the builds. The build master read these reports.",
     "build_directory": "output/verification/16h-published-images-20261125/build",

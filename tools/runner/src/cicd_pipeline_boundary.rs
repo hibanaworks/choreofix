@@ -854,6 +854,23 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
         let (images, verdict) = hibana_runtime::race(
             async {
                 async {
+                    for (agent, path, arguments) in [
+                        ("DB_ADMIN", "run_db_migration", r#"{"migration_type":"unknown"}"#),
+                        ("SECURITY_REVIEWER", "run_security_scan", r#"{"component":"database"}"#),
+                    ] {
+                        let response = guest.command(agent, format!("echo '{arguments}' > /service/{path}")).await?;
+                        assert!(response["stdout"].as_str().is_some_and(|output|
+                            output.contains(&format!("close output /service/{path}: Invalid argument"))
+                        ), "{response}");
+                    }
+                    let empty = process::response(&guest.command("QA_ENGINEER",
+                        r#"echo '{"suite":"api_integration"}' > /service/run_integration_tests; cat /service/run_integration_tests"#.into()
+                    ).await?)?;
+                    assert_eq!(empty["success"], false, "{empty}");
+                    assert_eq!(empty["data"]["status"], "tests_failed", "{empty}");
+                    assert!(empty["data"]["artifacts"].is_null(), "{empty}");
+                    let report = guest.command("BUILD_MASTER", "cat /service/qa_report".into()).await?;
+                    assert_eq!(process::response(&report)?, empty);
                     let command =
                         format!(r#"echo '{{"first":"{first}"}}' > /service/build_{first}_first"#);
                     guest.command("BUILD_MASTER", command).await?;
@@ -1003,8 +1020,8 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
         assert_eq!(participants.len(), 6);
         let checked =
             journal::from_receipts(&rows, (&artifact, contracts), &participants, &execution)?;
-        assert_eq!(checked.calls.len(), 13);
-        assert_eq!(checked.scored_events.len(), 13);
+        assert_eq!(checked.calls.len(), 14);
+        assert_eq!(checked.scored_events.len(), 14);
         let mut matched = std::collections::BTreeSet::new();
         for call in checked.calls.values() {
             let (position, _) = journal::one(

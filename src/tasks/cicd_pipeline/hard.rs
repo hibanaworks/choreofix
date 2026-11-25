@@ -204,23 +204,18 @@ fn source() -> impl Projectable {
         g::seq(g::send::<DB, POOL, Exit>(), migration_report),
     );
     let file_exit = g::send::<FILE, DATA, FileExit>();
-    let database = g::seq(
-        g::send::<DATA, POOL, Loan<FILE>>(),
-        g::par(
-            g::route(
-                g::seq(g::seq(migration, migration_report).roll(), close),
-                close,
-            ),
-            g::par(
-                g::route(
-                    g::seq(file_metadata::<FILE, DATA>().roll(), file_exit),
-                    file_exit,
-                ),
-                g::seq(
-                    private_io::<VM, TERMINAL>(),
-                    g::send::<VM, TERMINAL, Exit>(),
-                ),
-            ),
+    let database = g::route(
+        g::seq(g::seq(migration, migration_report).roll(), close),
+        close,
+    );
+    let db_shell = g::par(
+        g::route(
+            g::seq(file_metadata::<FILE, DATA>().roll(), file_exit),
+            file_exit,
+        ),
+        g::seq(
+            private_io::<VM, TERMINAL>(),
+            g::send::<VM, TERMINAL, Exit>(),
         ),
     );
     let close_file = g::send::<REVIEW_FILE, REVIEW_DATA, FileExit>();
@@ -232,25 +227,19 @@ fn source() -> impl Projectable {
         ),
         close_qa_registry_file,
     );
-    let review = g::seq(
+    let review_shell = g::par(
+        qa_registry_metadata,
         g::par(
-            g::send::<REVIEW_DATA, REGISTRY_SERVICE, Loan<REVIEW_FILE>>(),
-            g::send::<QA_REGISTRY_DATA, REGISTRY_SERVICE, Loan<QA_REGISTRY_FILE>>(),
-        ),
-        g::par(
-            g::par(registry_access(), qa_registry_metadata),
-            g::par(
-                g::route(
-                    g::seq(
-                        file_metadata::<REVIEW_FILE, REVIEW_DATA>().roll(),
-                        close_file,
-                    ),
+            g::route(
+                g::seq(
+                    file_metadata::<REVIEW_FILE, REVIEW_DATA>().roll(),
                     close_file,
                 ),
-                g::seq(
-                    private_io::<REVIEW_VM, REVIEW_TERMINAL>(),
-                    g::send::<REVIEW_VM, REVIEW_TERMINAL, Exit>(),
-                ),
+                close_file,
+            ),
+            g::seq(
+                private_io::<REVIEW_VM, REVIEW_TERMINAL>(),
+                g::send::<REVIEW_VM, REVIEW_TERMINAL, Exit>(),
             ),
         ),
     );
@@ -346,18 +335,30 @@ fn source() -> impl Projectable {
     );
     let access = g::par(
         g::seq(g::send::<BUILD_MASTER, POOL, BuildLoan>(), database),
-        review,
+        registry_access(),
     );
     g::seq(
         g::par(
-            g::send::<MASTER_DATA, MASTER_VM, Loan<MASTER_FILE>>(),
             g::par(
-                g::send::<FRONTEND_DATA, FRONTEND_VM, Loan<FRONTEND_FILE>>(),
-                g::send::<BACKEND_DATA, BACKEND_VM, Loan<BACKEND_FILE>>(),
+                g::send::<MASTER_DATA, MASTER_VM, Loan<MASTER_FILE>>(),
+                g::par(
+                    g::send::<FRONTEND_DATA, FRONTEND_VM, Loan<FRONTEND_FILE>>(),
+                    g::send::<BACKEND_DATA, BACKEND_VM, Loan<BACKEND_FILE>>(),
+                ),
+            ),
+            g::par(
+                g::send::<DATA, POOL, Loan<FILE>>(),
+                g::par(
+                    g::send::<REVIEW_DATA, REGISTRY_SERVICE, Loan<REVIEW_FILE>>(),
+                    g::send::<QA_REGISTRY_DATA, REGISTRY_SERVICE, Loan<QA_REGISTRY_FILE>>(),
+                ),
             ),
         ),
         g::par(
-            g::par(master, g::par(front_shell, back_shell)),
+            g::par(
+                g::par(master, g::par(front_shell, back_shell)),
+                g::par(db_shell, review_shell),
+            ),
             g::par(
                 qa,
                 g::seq(
@@ -943,7 +944,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
             )
             .await
         };
-        let store = super::localside::registry_owner(&mut registry, asset, &effects).await?;
+        async {
+            let store = super::localside::registry_owner(&mut registry, asset, &effects).await?;
+            registry_store(store, &effects).await
+        };
         let inlet = test_owner.recv::<Loan<QA_FILE>>().await?;
         let (review_inlet, qa_registry_inlet) = async {
             let [mut review, mut checkout] = registry_service.par()?;
@@ -1023,8 +1027,6 @@ pub async fn run(path: &str) -> ShellResult<()> {
             vm.send::<Exit>(&status).await?;
             Ok::<(), ShellError>(())
         };
-        async { registry_store(store, &effects).await };
-        let mut build = pool.recv::<BuildLoan>().await?;
         let inlet = pool.recv::<Loan<FILE>>().await?;
         async {
             let mut request = vec![0; GUEST_MEMORY_BYTES];
@@ -1046,6 +1048,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             Ok::<(), ShellError>(())
         };
         async {
+            let mut build = pool.recv::<BuildLoan>().await?;
             loop {
                 let branch = pool.offer().await?;
                 if branch.label() == <Exit as g::Message>::LOGICAL_LABEL {
