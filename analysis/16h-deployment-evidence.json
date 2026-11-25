@@ -1,6 +1,29 @@
 {
   "task": "16H",
   "qualification": "16H is open. Seven scripted wash participants reached release checkout. The application still needs to run the staging and production deployments, canary checks and failure paths before live AI qualification.",
+  "migration_failure_notifications": {
+    "directory": "output/verification/16h-qa-stop-20261126",
+    "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "source_manifest_sha256": "48a9941b2439a1b8c583f2795914dc8f9d23d517e9e687b403ba31443d5bb3be",
+    "runtime_sha256": "8a6a327c9d44b11540279b072464e9560c41704165508e2fef7f180c5d200792",
+    "failed_migration": {
+      "case": "trials/16h-migration-stop/migration-failure",
+      "events_sha256": "5e640c3d7ed36b487f1e3b1ed439278cb558182f11e7d53bf1d50dabb21fe47a",
+      "checked_sha256": "726ee666eedb5a27d284809fb567c5153c188daf1d1d377597884e7731c1a423",
+      "result": "The master read the original failed migration receipt 11, wrote it to stop_pipeline and each of the six other wash guests read the identical reply. The protocol completed, EPF checked 4519 records, the common simulator recorded 11 effects, zero deployments, zero violations and an incomplete deployment score. The complete test took 4.33 seconds."
+    },
+    "early_guest_exit": {
+      "case": "trials/16h-published-images/backend",
+      "events_sha256": "a26c1dbd374ed2ea267e08283b548fce4571901706c462abb54130ed2edd07ba",
+      "result": "On the same binary, the frontend developer exited after reading build_verified. The notification reader belonged to the exiting guest. The run stopped with SessionFault(EndpointDropped) after seven effects, before the remaining shells could request release checkout. The previous binary passed both developer orders. The frontend-first case was not reached in this test."
+    },
+    "same_binary_16M": {
+      "record": "controls/16m-boundary.json",
+      "sha256": "3610a6bb218ac3fea7ae931c0abede31fadbc3be3b87572285700722f3433e4a",
+      "cases_passed": 12, "effects": 207, "captured_records": 65852, "complete_business_scores": 8
+    },
+    "scope": "Both 16H runs used seven scripted wash guests, with zero model calls. The source task requires the failure notification. Early guest exit is a separate application freedom control. This candidate does not qualify 16H."
+  },
   "migration_failure_shutdown_probe": {
     "record": "output/verification/16h-migration-stop-20261126/trials/16h-migration-stop/migration-failure/events.jsonl",
     "test": "cicd_pipeline_boundary::failed_test_migration_reaches_the_master_and_stops_before_deployment",

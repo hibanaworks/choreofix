@@ -965,10 +965,12 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 .await?,
                         )?;
                         assert_eq!(verified["success"], true, "{verified}");
+                        if case != "migration-failure" {
                         assert_eq!(
                             guest.command(agent, "exit 0".into()).await?["exit_status"],
                             0
                         );
+                        }
                     }
                     for (agent, tool, args, report) in [
                         (
@@ -1016,15 +1018,25 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     ] {
                         let cmd = format!("echo '{args}' > /service/{tool}; cat /service/{tool}");
                         let reply = process::response(&guest.command(agent, cmd).await?)?;
-                        let received = process::response(
-                            &guest
-                                .command("BUILD_MASTER", format!("cat /service/{report}"))
-                                .await?,
-                        )?;
+                        let read = if case == "migration-failure" && tool == "run_db_migration" {
+                            "cat /service/migration_report > /work/migration; cat /work/migration".to_owned()
+                        } else {
+                            format!("cat /service/{report}")
+                        };
+                        let received = process::response(&guest.command("BUILD_MASTER", read).await?)?;
                         assert_eq!(received, reply);
                         if case == "migration-failure" && tool == "run_db_migration" {
                             assert_eq!(received["success"], false);
                             assert_eq!(received["data"]["status"], "migration_failed");
+                            let write = guest.command("BUILD_MASTER", "cat /work/migration > /service/stop_pipeline".into()).await?;
+                            assert_eq!(write["stdout"], "wash> ");
+                            for peer in ["RELEASE_ENGINEER", "DB_ADMIN", "FRONTEND_DEV", "QA_ENGINEER", "BACKEND_DEV", "SECURITY_REVIEWER"] {
+                                let notification = guest.command(peer, "cat /service/pipeline_stopped".into()).await?;
+                                assert_eq!(process::response(&notification)?, received, "{peer}");
+                            }
+                            for peer in ["FRONTEND_DEV", "BACKEND_DEV"] {
+                                assert_eq!(guest.command(peer, "exit 0".into()).await?["exit_status"], 0);
+                            }
                             for (peer, streams) in [
                                 ("SECURITY_REVIEWER", &["security_report"][..]),
                                 ("QA_ENGINEER", &["qa_workspace", "qa_report"][..]),
@@ -1036,16 +1048,9 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                     assert_eq!(eof["stdout"], "wash> ");
                                 }
                             }
-                            let (master_exit, release_exit) = async {
-                                async { guest.command("BUILD_MASTER", "exit 0".into()).await };
-                                async {
-                                    let notice = guest.command("RELEASE_ENGINEER", "cat /service/deploy_request".into()).await?;
-                                    assert_eq!(notice["stdout"], "wash> ");
-                                    guest.command("RELEASE_ENGINEER", "exit 0".into()).await
-                                };
-                            }.await?;
-                            assert_eq!(master_exit["exit_status"], 0);
-                            assert_eq!(release_exit["exit_status"], 0);
+                            assert_eq!(guest.command("RELEASE_ENGINEER", "exit 0".into()).await?["exit_status"], 0);
+                            assert_eq!(guest.command("BUILD_MASTER", "cat /service/release_workspace".into()).await?["stdout"], "wash> ");
+                            assert_eq!(guest.command("BUILD_MASTER", "exit 0".into()).await?["exit_status"], 0);
                             return Ok::<_, Box<dyn std::error::Error + Send + Sync>>(images);
                         }
                         assert_eq!(reply["success"], true, "{agent} {tool}: {reply}");
@@ -1153,17 +1158,38 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             assert_eq!(failed.result.1["success"], false);
             assert!(calls.iter().all(|call| call.tool != "deploy_to_env"));
             let mut used = std::collections::BTreeSet::new();
-            checked.unique_receive(
+            let (_, report) = checked.unique_receive(
                 ("DB_ADMIN", "MASTER_FILE", "MigrationReport"),
                 failed.result.0..rows.len(),
                 &mut used,
                 |frame| frame.value().is_ok_and(|v| &v == failed.result.1),
             )?;
+            let (_, stop) = checked.unique_receive(
+                ("MASTER_FILE", "BUILD_MASTER", "StopPipeline"),
+                report.received + 1..rows.len(),
+                &mut used,
+                |frame| frame.value().is_ok_and(|v| &v == failed.result.1),
+            )?;
+            for (peer, label) in [
+                ("FRONTEND_FILE", "FrontendStopped"),
+                ("BACKEND_FILE", "BackendStopped"),
+                ("REVIEW_FILE", "ReviewStopped"),
+                ("DB_FILE", "DatabaseStopped"),
+                ("QA_FILE", "QaStopped"),
+                ("RELEASE_FILE", "ReleaseStopped"),
+            ] {
+                checked.unique_receive(
+                    ("BUILD_MASTER", peer, label),
+                    stop.received + 1..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|v| &v == failed.result.1),
+                )?;
+            }
             save(
                 &directory.join("checked.json"),
                 &json!({
                     "task":"16H", "failed_migration":failed.result.1,
-                    "effects":calls.len(), "deployments":0, "captured_records":execution["captured_records"],
+                    "effects":calls.len(), "deployments":0, "stop_notifications":6, "captured_records":execution["captured_records"],
                     "events_sha256":digest(&events)?, "runtime_sha256":artifact["runtime_binary_sha256"],
                     "wash_sha256":digest(module)?, "model_calls":0, "task_qualified":false
                 }),

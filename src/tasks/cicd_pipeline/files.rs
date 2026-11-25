@@ -31,21 +31,27 @@ const fn write(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
     )
 }
 
-pub const DB: [ChoreoFsObject<'static>; 1] = [write(b"service/run_db_migration", 4)];
-pub const SECURITY: [ChoreoFsObject<'static>; 2] = [
+const PIPELINE_STOPPED: ChoreoFsObject<'static> = read(b"service/pipeline_stopped", 15);
+
+pub const DB: [ChoreoFsObject<'static>; 2] =
+    [write(b"service/run_db_migration", 4), PIPELINE_STOPPED];
+pub const SECURITY: [ChoreoFsObject<'static>; 3] = [
     write(b"service/pull_artifacts", 4),
     write(b"service/run_security_scan", 5),
+    PIPELINE_STOPPED,
 ];
-pub const HARD_RELEASE: [ChoreoFsObject<'static>; 2] = [
+pub const HARD_RELEASE: [ChoreoFsObject<'static>; 3] = [
     write(b"service/pull_artifacts", 4),
     read(b"service/deploy_request", 5),
+    PIPELINE_STOPPED,
 ];
-pub const HARD_QA: [ChoreoFsObject<'static>; 3] = [
+pub const HARD_QA: [ChoreoFsObject<'static>; 4] = [
     write(b"service/run_integration_tests", 4),
     write(b"service/run_e2e_tests", 5),
     write(b"service/pull_artifacts", 6),
+    PIPELINE_STOPPED,
 ];
-pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 8] = [
+pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 9] = [
     read(b"service/security_report", 4),
     read(b"service/migration_report", 5),
     read(b"service/qa_report", 6),
@@ -69,6 +75,12 @@ pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 8] = [
         FdSpec::new(11, 64),
         protocol::FdBinding::write(protocol::FdWriteRow::Object),
     ),
+    ChoreoFsObject::writable(
+        b"service/stop_pipeline",
+        ObjectId(12),
+        FdSpec::new(12, 64),
+        protocol::FdBinding::write(protocol::FdWriteRow::Object),
+    ),
 ];
 
 pub const DEVELOPER: [ChoreoFsObject<'static>; 10] = [
@@ -83,7 +95,7 @@ pub const DEVELOPER: [ChoreoFsObject<'static>; 10] = [
     read(b"service/qa_done", 12),
     read(b"service/qa_revise", 13),
 ];
-pub const HARD_DEVELOPER: [ChoreoFsObject<'static>; 7] = [
+pub const HARD_DEVELOPER: [ChoreoFsObject<'static>; 8] = [
     DEVELOPER[0],
     DEVELOPER[1],
     DEVELOPER[2],
@@ -91,6 +103,7 @@ pub const HARD_DEVELOPER: [ChoreoFsObject<'static>; 7] = [
     DEVELOPER[5],
     DEVELOPER[6],
     DEVELOPER[7],
+    PIPELINE_STOPPED,
 ];
 pub const QA: [ChoreoFsObject<'static>; 5] = [
     read(b"service/start", 4),
