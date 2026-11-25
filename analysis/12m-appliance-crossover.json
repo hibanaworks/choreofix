@@ -430,6 +430,12 @@
     "decision": "Withdrew the application change after it lost independently repeatable appliance work. Both application versions used the same clean Hibana source. The alternating orders remain open."
   },
   "current_core_pilots_and_controls": {
+    "depth_interpretation": {
+      "configured_depths": [0, 1, 2],
+      "effective_failure_conditions": 1,
+      "fixture_sha256_after_jq_cS_del_depth": "5729c77bf064be9f5b6c63fd9b25ee4429aea43bd58c6aeb54371c384e7615bb",
+      "scope": "12M has no decision tools for set_scenario_depth. All three saved simulator-fixture.json files have the same seed, no failure overrides and identical contents after removing depth (jq -cS 'del(.depth)', including its final newline). These are three live executions of the ordinary meal. None exercises injected recovery."
+    },
     "revisions": {
       "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
       "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",

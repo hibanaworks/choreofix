@@ -8,7 +8,7 @@
 \lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,keepspaces=true,frame=single}
 \title{ChoreoFix: Enforcing Multi-Agent Coordination from Global Protocols}
 \author{Hayato Ohhashi}
-\date{24 November 2026\\Research draft, comparative evaluation incomplete}
+\date{25 November 2026\\Research draft, comparative evaluation incomplete}
 \begin{document}
 \maketitle
 \begin{abstract}
@@ -25,8 +25,8 @@ For these tasks, 43 audited live-agent runs link shell commands and Hibana
 operation occurrences to 732 shared effects and their replies. The common
 simulator recorded task completion in 39 of these runs. Each qualification
 applies to the software version that produced its trace. The sample includes
-replacement runs. Subsequent live trials qualified a seven-agent publication on task 7H and
-six-agent wafer fabrication on 15E, bringing the count to 38 tasks. Formal benchmark scoring has yet to begin.
+replacement runs. By 25 November the recorded qualifications covered 44 of
+48 tasks, including the seven-agent build in 10H. Formal benchmark scoring has yet to begin.
 \end{abstract}
 
 \section{Problem and scope}
@@ -677,6 +677,16 @@ The comparison must use paired task, failure-depth, and repetition identities.
 Confidence intervals and paired contrasts will be computed only after scored
 runs exist. Setup failures and unscored integration runs remain visible and
 outside the scored denominators. A rejected effect is not a completed task.
+
+The nominal depth can have the same effect on a task at all three settings.
+In 12M the simulator has no operation configured for failure injection. Three
+unscored live runs at depths 0, 1 and 2 used identical simulator inputs apart
+from that label. All three completed the meal with zero violations. Separate
+scripted trials on the same application executable found that a chef who had
+requested the free stove waited for another chef's oven job to finish. The
+task score records the three completed dishes. The appliance timing exposes
+an ordering constraint in the application global. See
+\path{analysis/12m-appliance-crossover.json}.
 
 \subsection{Separate shell experiment}
 The shell changes the original tool interface. Its integration results are
