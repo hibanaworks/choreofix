@@ -176,6 +176,7 @@ async fn registry_store(
     mut store: hibana::Endpoint<'_, ARTIFACT_STORE>,
     effects: &impl ReceivedEffects,
 ) -> ShellResult<()> {
+    let mut scans = std::collections::BTreeMap::new();
     for _ in 0..3 {
         loop {
             let next = store.offer().await?;
@@ -188,9 +189,11 @@ async fn registry_store(
                     store.send::<RegistryReport>(&bytes.as_slice()).await?;
                 }
                 label if label == <Scan as g::Message>::LOGICAL_LABEL => {
-                    let bytes = crate::imp::json::encode(
-                        &effects.apply(next.recv::<Scan>().await?).await?,
-                    )?;
+                    let result = effects.apply(next.recv::<Scan>().await?).await?;
+                    let bytes = crate::imp::json::encode(&result)?;
+                    if let Some(build) = result["data"]["build"].as_u64() {
+                        scans.insert(build, result);
+                    }
                     store.send::<Scanned>(&bytes.as_slice()).await?;
                     store.send::<RegistryReport>(&bytes.as_slice()).await?;
                 }
@@ -207,8 +210,10 @@ async fn registry_store(
                         .await?;
                     let bytes = crate::imp::json::encode(&result)?;
                     store.send::<ProductionWorkspace>(&bytes.as_slice()).await?;
+                    let report =
+                        crate::imp::json::encode(&release_workspace_report(result, &scans))?;
                     store
-                        .send::<ReleaseWorkspaceReport>(&bytes.as_slice())
+                        .send::<ReleaseWorkspaceReport>(&report.as_slice())
                         .await?;
                 }
                 label if label == ReleaseRegistryClosed::LOGICAL_LABEL => {
@@ -235,6 +240,22 @@ async fn registry_store(
         }
     }
     Ok::<(), ShellError>(())
+}
+
+fn release_workspace_report(
+    checkout: serde_json::Value,
+    scans: &std::collections::BTreeMap<u64, serde_json::Value>,
+) -> serde_json::Value {
+    let mut matched = serde_json::Map::new();
+    for (artifact, component) in [("frontend_image", "frontend"), ("backend_image", "backend")] {
+        if let Some(build) = checkout["data"]["artifacts"][artifact].as_u64()
+            && let Some(scan) = scans.get(&build)
+            && scan["data"]["component"] == component
+        {
+            matched.insert(component.to_owned(), scan.clone());
+        }
+    }
+    json!({"checkout": checkout, "scans": matched})
 }
 
 fn source() -> impl Projectable {

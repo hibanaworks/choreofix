@@ -912,6 +912,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                         format!(r#"echo '{{"first":"{first}"}}' > /service/build_{first}_first"#);
                     guest.command("BUILD_MASTER", command).await?;
                     let mut images = json!({});
+                    let mut scans = json!({});
                     let second = if first == "frontend" {
                         "backend"
                     } else {
@@ -1008,8 +1009,10 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                         )?;
                         assert_eq!(received, reply);
                         if tool == "run_security_scan" {
-                            let key = format!("{}_image", args["component"].as_str().unwrap());
+                            let component = args["component"].as_str().unwrap();
+                            let key = format!("{component}_image");
                             assert_eq!(reply["data"]["build"], images[key]);
+                            scans[component] = reply;
                         } else if tool != "run_db_migration" {
                             assert_eq!(reply["data"]["artifacts"], images);
                         }
@@ -1032,7 +1035,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     let release = process::response(&guest.command("RELEASE_ENGINEER", checkout.into()).await?)?;
                     assert_eq!(release["success"], true, "{release}");
                     assert_eq!(release["data"]["artifacts"], images);
-                    assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/release_workspace".into()).await?)?, release);
+                    assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/release_workspace".into()).await?)?, json!({"checkout":release,"scans":scans}));
                     if !late_checkout {
                         assert_eq!(guest.command("RELEASE_ENGINEER", "exit 0".into()).await?["exit_status"], 0);
                     }
@@ -1056,7 +1059,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                         let latest = process::response(&guest.command("RELEASE_ENGINEER", checkout.into()).await?)?;
                         assert_eq!(latest["success"], true, "{latest}");
                         assert_eq!(latest["data"]["artifacts"], images);
-                        assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/release_workspace".into()).await?)?, latest);
+                        assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/release_workspace".into()).await?)?, json!({"checkout":latest,"scans":scans}));
                         assert_eq!(guest.command("RELEASE_ENGINEER", "exit 0".into()).await?["exit_status"], 0);
                     }
                     assert_eq!(guest.command("BUILD_MASTER", "cat /service/release_workspace".into()).await?["stdout"], "wash> ");

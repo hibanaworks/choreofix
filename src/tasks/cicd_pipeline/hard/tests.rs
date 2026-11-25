@@ -7,6 +7,29 @@ use crate::pipeline::{
     },
 };
 
+#[test]
+fn checkout_uses_the_scan_of_each_retrieved_build_including_a_rejection() {
+    let previous = json!({"success":true,"data":{"build":2,"component":"frontend","receipt":7}});
+    let rejected = json!({"success":false,"data":{"build":5,"component":"backend","receipt":9}});
+    let scans = [(2, previous.clone()), (5, rejected.clone())].into();
+    let checkout = json!({"data":{"artifacts":{"frontend_image":2,"backend_image":5}}});
+    let report = release_workspace_report(checkout.clone(), &scans);
+    assert_eq!(
+        report,
+        json!({"checkout":checkout,"scans":{"frontend":previous,"backend":rejected}})
+    );
+    let replacement = json!({"data":{"artifacts":{"frontend_image":12,"backend_image":5}}});
+    assert_eq!(
+        release_workspace_report(replacement, &scans)["scans"],
+        json!({"backend":rejected})
+    );
+    let wrong_component = json!({"data":{"artifacts":{"frontend_image":5}}});
+    assert_eq!(
+        release_workspace_report(wrong_component, &scans)["scans"],
+        json!({})
+    );
+}
+
 // Stop the other developer immediately after accepting its compile request.
 // The first image must be inspectable with the same registry right while
 // the second developer still owns the build server and has sent no reply.
@@ -239,7 +262,7 @@ where
             assert_eq!(reply["agent"], "RELEASE_ENGINEER");
             assert_eq!(
                 crate::imp::json::decode(report_file.recv::<ReleaseWorkspaceReport>().await?)?,
-                reply
+                json!({"checkout":reply,"scans":{}})
             );
             release_file.send::<ReleaseRegistryClosed>(&0).await?;
             assert!(

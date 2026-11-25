@@ -1,6 +1,29 @@
 {
   "task": "16H",
-  "qualification": "16H is open. Native Endpoint trials, common simulator schedules and scripted Wasm runs cover separate parts of deployment. Seven-participant production Wasm and live AI qualification remain open.",
+  "qualification": "16H is open. Seven scripted wash participants reached release checkout. The application still needs to run the staging and production deployments, canary checks and failure paths before live AI qualification.",
+  "release_scan_receipts": {
+    "directory": "output/verification/16h-release-scan-receipts-20261126",
+    "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "source_manifest_sha256": "23bc5bafc8ef092e84258ce9570aaa44213cbe18553bd1022a5e3293a92ae95f",
+    "runtime_sha256": "542a3dd56f8a9ad8c811d074689e1d43296edc0fe6c960bb64a6d4e0f4faac15",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "test": "cicd_pipeline_boundary::actual_wash_qa_tests_the_images_published_by_both_developers",
+    "observation": "The master shell read the release checkout and the original security replies for each retrieved build. Both build orders produced 15 effects, 5,187 EPF records, zero deployments and zero simulator violations. Both business scores were incomplete. Model calls were zero.",
+    "cases": [
+      {"first":"frontend","frontend_build":2,"backend_build":5,"scan_receipts":[9,10],"checked_sha256":"66024064daea9ad5cac4e0bc33f1c1f25d32dbcaec6b1e5a0f96769e658da48d"},
+      {"first":"backend","frontend_build":5,"backend_build":2,"scan_receipts":[9,10],"checked_sha256":"f86697d2d58bd428d3203b00b1f28241cae4ab1f57bc1f9a31889371cd15e5a9"}
+    ],
+    "same_binary_16M": {
+      "test": "cicd_pipeline_boundary::actual_wash_pipeline_recovers_builds_qa_and_deployment",
+      "record": "controls/cicd-pipeline-wasi/boundary.json",
+      "sha256": "b0ce23969b4157be4008adb397a3a974e710595303216774f2e2dee43e03339c",
+      "cases_passed": 12,
+      "effects": 207,
+      "epf_records": 65852,
+      "complete_business_scores": 8,
+      "incomplete_business_scores": 4
+    }
+  },
   "staging_qa_receipt_controls": {
     "directory": "output/verification/16h-qa-receipts-20261126",
     "test": "benchmark.tests.test_canary_deployment.CanaryWorld.test_qa_before_and_after_migration_with_the_same_images",
