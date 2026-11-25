@@ -406,8 +406,14 @@ async fn either_appliance_can_finish_and_restart_during_its_peers_next_order() -
     check_medium_orders(&[
         ("crossover-oven-first", &[2, 3, 2, 3]),
         ("crossover-stove-first", &[3, 2, 3, 2]),
-        ("crossover-oven-first-new-dishes", &[2, 3, 5, 4]),
-        ("crossover-stove-first-new-dishes", &[3, 2, 4, 5]),
+        (
+            "crossover-oven-first-new-dishes",
+            &[2, 3, 5, 4, 0, 1, 8, 6, 7],
+        ),
+        (
+            "crossover-stove-first-new-dishes",
+            &[3, 2, 4, 5, 1, 0, 7, 6, 8],
+        ),
     ])
     .await
 }
@@ -498,7 +504,7 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
         } else if crossover || paired {
             world
                 .set_test_delays(
-                    json!({"prepare_base_dish":[2.0,2.0],"prepare_ingredient":[2.0,2.0]}),
+                    json!({"prepare_base_dish":[2.0,2.0],"prepare_ingredient":[2.0,2.0],"combine_dish":[0.0,0.0]}),
                 )
                 .await?;
         } else if timed {
@@ -567,6 +573,7 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
                         _ if crossover => {
                             let guest = &guest;
                             let events = &events;
+                            let (alternating, finish_meal) = order.split_at(4);
                             let completed = async {
                                 for participant in [0usize, 1] {
                                     async move {
@@ -581,7 +588,7 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
                                                 .await?;
                                         }
                                         let mut receipts = Vec::new();
-                                        for &op in order.iter().skip(participant).step_by(2) {
+                                        for &op in alternating.iter().skip(participant).step_by(2) {
                                             let chef = op % CHEFS.len();
                                             write(guest, chef, tool(op), "").await?;
                                             receipts.push((op, read(guest, chef, tool(op)).await?));
@@ -592,6 +599,11 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
                             }
                             .await?;
                             answers.extend(completed.into_iter().flatten());
+                            for &op in finish_meal {
+                                let chef = op % CHEFS.len();
+                                write(guest, chef, tool(op), "").await?;
+                                answers.push((op, read(guest, chef, tool(op)).await?));
+                            }
                         }
                         _ if reloan => {
                             let (&slow, short) = order.split_first().unwrap();
@@ -832,7 +844,7 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
                 let crossovers = if crossover {
                     assert_eq!(actual, expected);
                     Some(
-                        calls
+                        calls[..4]
                             .windows(2)
                             .map(|w| {
                                 w[0].ended.1.min(w[1].ended.1) - w[0].started.1.max(w[1].started.1)

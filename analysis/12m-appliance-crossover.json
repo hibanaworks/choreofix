@@ -5,6 +5,122 @@
   "scripted_cases_model_calls": 0,
   "scored_comparisons": 0,
   "task_qualified": false,
+  "complete_meal_turnover": {
+    "evidence_directory": "output/verification/12m-complete-meal-turnover-20261125",
+    "build_receipt_sha256": "4b8f8d9a64219595942e3e9f1540fda2cc61ba8e49f8ee3f166890692ac3dbc7",
+    "runtime_binary_sha256": "3760cf16c31bb0a948dc225a8a1ed8e16f6a2b2caed7347c1abca44cbbc554f1",
+    "harness_binary_sha256": "ee0d00967d7d7933d517c376f0b49d3b94aa19b6abd0c8415fcf1b31a6596856",
+    "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "compiled_projection_sha256": "f58e65ff0f01d848fcb8ae842bb7f5a40dc1b42aa1a997d1b213942455584f0b",
+    "core_revision": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "wasm_cases_directory": "12m-bases-1795606895072296000",
+    "wasm_test_source_sha256": "d12497bf5d9d1db50072d8b2151362cb85de6a200e4c3aec7e0776182a5341c4",
+    "wasm_test_source": "tested-kitchen_boundary.rs",
+    "rustfmt_test_source_sha256": "679f956592e716fdad0b3e3e8e9c35cab698546398df6e95f184169b3db34173",
+    "world_test_source_sha256": "084018a6a28d4f7bd55bca85de60c714527089147af5ef56ba57c3073ce3397d",
+    "common_meals_jsonl_sha256": "d41f587cdacb4d8047dc5ffe27e877bf63c4d2aed189a7c2cc1a66e8b7e4b1dd",
+    "wasm_overlap_test_log_sha256": "d7cdb50547e959da9e6a9cc037cfc24d59ba30820e71fe4ba6ae6a241acf8040",
+    "initial_attempt": "run.log stopped when plating reached a tool missing from the scripted delay profile. The completed measurements set combine_dish to zero seconds in both conditions.",
+    "profile": {
+      "cooking_seconds": 2,
+      "plating_seconds": 0,
+      "second_start_stagger_seconds": 0.75
+    },
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "cases": [
+      {
+        "name": "crossover-oven-first-new-dishes",
+        "operation_ids": [
+          2,
+          3,
+          5,
+          4,
+          0,
+          1,
+          8,
+          6,
+          7
+        ],
+        "common_world": {
+          "meal_complete": true,
+          "violations": [],
+          "adjacent_overlap_seconds": [
+            1.249244749546051,
+            0.7531418744474649,
+            1.249264375306666
+          ]
+        },
+        "three_wash_guests": {
+          "events_sha256": "48e936d9f969cf988a35ebcd22f0d28c868a6af85a5adff90d1899df0eb96b84",
+          "matched_effects": 9,
+          "matched_frames": 57,
+          "captured_records": 3310,
+          "common_score_complete": true,
+          "common_score_violations": [],
+          "consecutive_order_overlap_seconds": [
+            1.128917709,
+            0.6692930830000003,
+            -0.06205983400000026
+          ]
+        }
+      },
+      {
+        "name": "crossover-stove-first-new-dishes",
+        "operation_ids": [
+          3,
+          2,
+          4,
+          5,
+          1,
+          0,
+          7,
+          6,
+          8
+        ],
+        "common_world": {
+          "meal_complete": true,
+          "violations": [],
+          "adjacent_overlap_seconds": [
+            1.2494425410404801,
+            0.7528600404039025,
+            1.2495797500014305
+          ]
+        },
+        "three_wash_guests": {
+          "events_sha256": "74021f658fd824fd7dd534fc185ae18a6848498d2c0fdfc65c72a7df4020dade",
+          "matched_effects": 9,
+          "matched_frames": 57,
+          "captured_records": 3310,
+          "common_score_complete": true,
+          "common_score_violations": [],
+          "consecutive_order_overlap_seconds": [
+            1.1282085,
+            0.6689734170000001,
+            -0.05497249999999987
+          ]
+        }
+      }
+    ],
+    "related_wasm_controls": [
+      {
+        "directory": "12m-bases-1795607502636841000",
+        "passed": [
+          "no-orders",
+          "contended-stove",
+          "dessert-first"
+        ]
+      },
+      {
+        "directory": "12m-bases-1795607511284465000",
+        "passed": [
+          "stove-to-pair",
+          "oven-to-pair"
+        ]
+      }
+    ],
+    "interpretation": "Both schedules complete the same nine original effects and three dishes without a resource violation in both settings. A positive adjacent interval measures simultaneous cooking. In the application a fourth independent order only starts after the third ends in either direction. This tests a legal opportunity for concurrency, not a deadline in the meal score or a TraceFix comparison."
+  },
   "current_core_order_and_chef_controls": {
     "runtime_git": {
       "hibana": {

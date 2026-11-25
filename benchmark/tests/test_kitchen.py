@@ -285,6 +285,39 @@ class KitchenWorld(unittest.IsolatedAsyncioTestCase):
             count += 1
         self.assertEqual(count, 288)
 
+    async def test_both_appliances_can_turn_over_during_a_complete_meal(self):
+        trace = None
+        if path := os.environ.get('CHOREOFIX_KITCHEN_CROSSOVER_TRACE'):
+            trace = self.enterContext(open(path, 'x', encoding='utf-8'))
+        cook_time = 2.0 if trace else 0.24
+        for order in ((2, 3, 5, 4, 0, 1, 8, 6, 7), (3, 2, 4, 5, 1, 0, 7, 6, 8)):
+            sim, registry = self.world('12M', 'KitchenAdvancedSim')
+            sim._delay_multiplier = 1
+            sim.tool_delay = lambda tool, **kw: (0, 0) if tool == 'combine_dish' else (cook_time, cook_time)
+
+            async def cook_twice(first, next_order):
+                self.assertTrue((await self.operation(registry, first)).success)
+                self.assertTrue((await self.operation(registry, next_order)).success)
+
+            async with asyncio.TaskGroup() as cooks:
+                cooks.create_task(cook_twice(order[0], order[2]))
+                await asyncio.sleep(0)
+                self.assertEqual(len(sim.events), 1)
+                await asyncio.sleep(cook_time * 0.375)
+                cooks.create_task(cook_twice(order[1], order[3]))
+            for index in order[4:]:
+                self.assertTrue((await self.operation(registry, index)).success)
+            actual = tuple(CHEFS.index(e.agent) + 3 * ('prepare_base_dish', 'prepare_ingredient',
+                           'combine_dish').index(e.tool) for e in sim.events)
+            self.assertEqual(actual, order)
+            self.assertTrue(sim.is_complete())
+            self.assertEqual(sim.violations, [])
+            for left, right in itertools.pairwise(sim.events[:4]):
+                self.assertLess(right.timestamp, left.completed_at)
+            if trace:
+                print(json.dumps({'order': actual, 'effects': [asdict(e) for e in sim.events],
+                                  'complete': sim.is_complete(), 'violations': sim.violations}), file=trace)
+
     async def test_returned_results_cannot_forge_the_world_journal(self):
         sim, registry = self.world()
         base = await self.operation(registry, 0)
