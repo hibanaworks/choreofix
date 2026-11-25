@@ -765,8 +765,20 @@ async fn four_builders_link_and_exit_with_unread_integration_assessments() -> Re
     .await
 }
 
+#[hibana_runtime::main]
+#[test]
+#[ignore = "four-module tests use real passing checks even when validation notices remain unread at exit"]
+async fn four_builders_test_current_objects_without_reading_validation_notices() -> Result<()> {
+    four_builder_trials(
+        &[([['A', 'C'], ['D', 'B']], &[])],
+        ReplacementRead::UnreadValidationsAtExit,
+    )
+    .await
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum ReplacementRead {
+    UnreadValidationsAtExit,
     UnreadAssessmentsAtExit,
     UnreadMaterialsAtExit,
     BeforePeerUpdates,
@@ -841,6 +853,7 @@ async fn four_builder_trials(
                 "task":"10H","scope":"four builders, repairs, same-byte rebuild and physical link","submitted_pairs":pairs,"failure_overrides":faults,"model_calls":0,"scored_benchmark":false,
                 "replacement_read":match replacement {
                     ReplacementRead::AfterInspection => "ordinary",
+                    ReplacementRead::UnreadValidationsAtExit => "tester leaves all validation publications unread and uses only actual passing checks",
                     ReplacementRead::UnreadAssessmentsAtExit => "the integrator leaves A and D assessments unread through link and shell exit",
                     ReplacementRead::UnreadMaterialsAtExit => "B exits after the successful link with both original material notices unread",
                     ReplacementRead::BeforeD => "B before D's rebuild",
@@ -1019,6 +1032,7 @@ async fn four_builder_trials(
                     ReplacementRead::AfterInspection
                         | ReplacementRead::UnreadMaterialsAtExit
                         | ReplacementRead::UnreadAssessmentsAtExit
+                        | ReplacementRead::UnreadValidationsAtExit
                 );
                 if early_b {
                     let write = r#"echo '{"module_name":"module_b"}' > /service/compile_module"#;
@@ -1110,12 +1124,14 @@ async fn four_builder_trials(
                     let lower = module.strip_prefix("module_").ok_or("invalid module")?;
                     let object = &assessment["data"]["input_object"];
                     let letter = lower.to_ascii_uppercase();
-                    let notice = response(
-                        &guest
-                            .command("TEST_RUNNER", format!("cat /service/validation_{lower}"))
-                            .await?,
-                    )?;
-                    assert_eq!(&notice, assessment);
+                    if replacement != ReplacementRead::UnreadValidationsAtExit {
+                        let notice = response(
+                            &guest
+                                .command("TEST_RUNNER", format!("cat /service/validation_{lower}"))
+                                .await?,
+                        )?;
+                        assert_eq!(&notice, assessment);
+                    }
                     let args = json!({"module_name":module});
                     let submit = format!("printf '%s' '{args}' > /service/run_build_tests_{lower}");
                     let mut current = object.clone();
@@ -1179,12 +1195,17 @@ async fn four_builder_trials(
                         let reply=response(&guest.command("VALIDATOR",format!("printf '%s' '{verify}' > /service/validate_{lower} && cat /service/validate_{lower}")).await?)?;
                         assert_eq!(reply["data"]["input_object"], current);
                         assert_eq!(reply["success"], true, "{reply}");
-                        let delivered = response(
-                            &guest
-                                .command("TEST_RUNNER", format!("cat /service/validation_{lower}"))
-                                .await?,
-                        )?;
-                        assert_eq!(delivered, reply);
+                        if replacement != ReplacementRead::UnreadValidationsAtExit {
+                            let delivered = response(
+                                &guest
+                                    .command(
+                                        "TEST_RUNNER",
+                                        format!("cat /service/validation_{lower}"),
+                                    )
+                                    .await?,
+                            )?;
+                            assert_eq!(delivered, reply);
+                        }
                         replies.push(rebuilt);
                     }
                     let test = response(
@@ -1313,12 +1334,14 @@ async fn four_builder_trials(
                     let validated=response(&guest.command("VALIDATOR",format!(
                         "echo '{validation_args}' > /service/validate_{lower} && cat /service/validate_{lower}")).await?)?;
                     assert_eq!(validated["data"]["input_object"], object);
-                    let delivered = response(
-                        &guest
-                            .command("TEST_RUNNER", format!("cat /service/validation_{lower}"))
-                            .await?,
-                    )?;
-                    assert_eq!(delivered, validated);
+                    if replacement != ReplacementRead::UnreadValidationsAtExit {
+                        let delivered = response(
+                            &guest
+                                .command("TEST_RUNNER", format!("cat /service/validation_{lower}"))
+                                .await?,
+                        )?;
+                        assert_eq!(delivered, validated);
+                    }
                     let submit = format!("echo '{args}' > /service/run_build_tests_{lower}");
                     let assessed = if validated["success"] == true {
                         let untested = response(&guest.command("INTEGRATOR", order.into()).await?)?;

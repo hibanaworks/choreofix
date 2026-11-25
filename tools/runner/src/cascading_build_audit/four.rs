@@ -53,6 +53,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
         let feedback = journal.role(&format!("FEEDBACK_DATA_{letter}"))?;
         let vf = journal.role(&format!("VERIFY_{letter}"))?;
         let tf = journal.role(&format!("TEST_{letter}"))?;
+        let test_data = journal.role(&format!("TEST_DATA_{letter}"))?;
         match (call.tool, call.agent) {
             ("compile_module", agent) if agent.strip_prefix("BUILDER_") == Some(letter) => {
                 let order = ReceivedBefore(call.emitted).check(
@@ -136,7 +137,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                 let passed = result["success"]
                     .as_bool()
                     .ok_or("missing assessment verdict")?;
-                let (after, label, reply_label) = if call.tool == "validate_artifact" {
+                let (after, label) = if call.tool == "validate_artifact" {
                     let req = ReceivedBefore(call.emitted).check(
                         journal.edge(vf, inspector, who as u8),
                         &mut used,
@@ -145,7 +146,12 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                     if candidate_received >= req.sent {
                         return Err("validation precedes compiled object".into());
                     }
-                    let decision = SentAfter(at).check(
+                    let publication = SentAfter(at).check(
+                        journal.edge(inspector, test_data, test_data as u8),
+                        &mut used,
+                        result,
+                    )?;
+                    let decision = SentAfter(publication.sent).check(
                         journal.edge(inspector, tester, if passed { vf } else { tf } as u8),
                         &mut used,
                         result,
@@ -155,20 +161,16 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                         &mut used,
                         result,
                     )?;
-                    let delivered = if passed {
-                        SentAfter(decision.received)
-                            .check(journal.edge(tester, tf, vf as u8), &mut used, result)?
-                            .received
-                    } else {
-                        decision.received
-                    };
-                    if inspections.insert(id, (result, delivered)).is_some() {
+                    if inspections
+                        .insert(id, (result, decision.received))
+                        .is_some()
+                    {
                         return Err("duplicated assessment for one submitted object".into());
                     }
                     if passed {
                         continue;
                     }
-                    (decision.received, who, vf)
+                    (decision.received, who)
                 } else {
                     let &(validation, delivered) = inspections
                         .get(id)
@@ -184,18 +186,21 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                     if delivered >= req.sent {
                         return Err("test request precedes validation".into());
                     }
-                    (at, effect, tf)
+                    (at, effect)
                 };
                 let receipt = SentAfter(after).check(
                     journal.edge(tester, effect, label as u8),
                     &mut used,
                     result,
                 )?;
-                for (to, l) in [
-                    (tf, reply_label as u8),
-                    (feedback, 70),
-                    (physical, effect as u8),
-                ] {
+                if call.tool == "run_build_tests" {
+                    SentAfter(receipt.received).check(
+                        journal.edge(effect, tf, tf as u8),
+                        &mut used,
+                        result,
+                    )?;
+                }
+                for (to, l) in [(feedback, 70), (physical, effect as u8)] {
                     let received = SentAfter(receipt.received).check(
                         journal.edge(effect, to, l),
                         &mut used,

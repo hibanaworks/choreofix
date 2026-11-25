@@ -74,10 +74,10 @@ const TEST_D: u8 = 58;
 const TESTER: u8 = 59;
 const TEST_VM: u8 = 60;
 const TEST_IO: u8 = 61;
-const TEST_DATA_A: u8 = 62;
-const TEST_DATA_B: u8 = 63;
-const TEST_DATA_C: u8 = 64;
-const TEST_DATA_D: u8 = 65;
+pub(super) const TEST_DATA_A: u8 = 62;
+pub(super) const TEST_DATA_B: u8 = 63;
+pub(super) const TEST_DATA_C: u8 = 64;
+pub(super) const TEST_DATA_D: u8 = 65;
 const INTEGRATION_FILE: u8 = 66;
 const INTEGRATION_VM: u8 = 67;
 const INTEGRATION_IO: u8 = 68;
@@ -340,6 +340,7 @@ fn validate<
     const EFFECT: u8,
     const VF: u8,
     const TF: u8,
+    const TEST_DATA: u8,
     const FEEDBACK: u8,
     const OBJECT: u8,
     const X: u8,
@@ -350,55 +351,36 @@ fn validate<
     const CHANGED_Y: u16,
 >() -> impl Projectable {
     let candidate = g::send::<EFFECT, VF, Candidate>();
+    let assessments = g::par(
+        g::send::<EFFECT, FEEDBACK, BuilderAssessment>(),
+        g::seq(
+            g::send::<EFFECT, LINK_SERVICE, ResultBytes<EFFECT>>(),
+            g::send::<LINK_SERVICE, INTEGRATION_DATA, ResultBytes<EFFECT>>(),
+        ),
+    );
     let inspect = g::seq(
         g::send::<VF, INSPECTOR, VerifyFile<WHO>>(),
-        g::route(
-            g::seq(
-                g::send::<INSPECTOR, TESTER, Passed<VF>>(),
-                g::par(
-                    g::send::<INSPECTOR, VF, ResultBytes<VF>>(),
-                    g::seq(
-                        g::send::<TESTER, TF, ResultBytes<VF>>(),
+        g::seq(
+            g::send::<INSPECTOR, TEST_DATA, ResultBytes<TEST_DATA>>(),
+            g::route(
+                g::seq(
+                    g::send::<INSPECTOR, TESTER, Passed<VF>>(),
+                    g::par(
+                        g::send::<INSPECTOR, VF, ResultBytes<VF>>(),
                         g::seq(
                             g::send::<TF, TESTER, TestFile<WHO>>(),
                             g::seq(
                                 g::send::<TESTER, EFFECT, ResultBytes<EFFECT>>(),
-                                g::par(
-                                    g::send::<EFFECT, TF, ResultBytes<TF>>(),
-                                    g::par(
-                                        g::send::<EFFECT, FEEDBACK, BuilderAssessment>(),
-                                        g::seq(
-                                            g::send::<EFFECT, LINK_SERVICE, ResultBytes<EFFECT>>(),
-                                            g::send::<
-                                                LINK_SERVICE,
-                                                INTEGRATION_DATA,
-                                                ResultBytes<EFFECT>,
-                                            >(),
-                                        ),
-                                    ),
-                                ),
+                                g::par(g::send::<EFFECT, TF, ResultBytes<TF>>(), assessments),
                             ),
                         ),
                     ),
                 ),
-            ),
-            g::seq(
-                g::send::<INSPECTOR, TESTER, Failed<TF>>(),
-                g::par(
-                    g::send::<INSPECTOR, VF, ResultBytes<VF>>(),
-                    g::seq(
-                        g::send::<TESTER, EFFECT, Failed<WHO>>(),
-                        g::par(
-                            g::send::<EFFECT, TF, ResultBytes<VF>>(),
-                            g::par(
-                                g::send::<EFFECT, FEEDBACK, BuilderAssessment>(),
-                                g::seq(
-                                    g::send::<EFFECT, LINK_SERVICE, ResultBytes<EFFECT>>(),
-                                    g::send::<LINK_SERVICE, INTEGRATION_DATA, ResultBytes<EFFECT>>(
-                                    ),
-                                ),
-                            ),
-                        ),
+                g::seq(
+                    g::send::<INSPECTOR, TESTER, Failed<TF>>(),
+                    g::par(
+                        g::send::<INSPECTOR, VF, ResultBytes<VF>>(),
+                        g::seq(g::send::<TESTER, EFFECT, Failed<WHO>>(), assessments),
                     ),
                 ),
             ),
@@ -606,6 +588,7 @@ fn source() -> impl Projectable {
                             EFFECT_A,
                             VERIFY_A,
                             TEST_A,
+                            TEST_DATA_A,
                             FEEDBACK_DATA_A,
                             OBJECT_A,
                             CORE,
@@ -620,6 +603,7 @@ fn source() -> impl Projectable {
                             EFFECT_B,
                             VERIFY_B,
                             TEST_B,
+                            TEST_DATA_B,
                             FEEDBACK_DATA_B,
                             OBJECT_B,
                             CORE,
@@ -636,6 +620,7 @@ fn source() -> impl Projectable {
                             EFFECT_C,
                             VERIFY_C,
                             TEST_C,
+                            TEST_DATA_C,
                             FEEDBACK_DATA_C,
                             OBJECT_C,
                             API,
@@ -650,6 +635,7 @@ fn source() -> impl Projectable {
                             EFFECT_D,
                             VERIFY_D,
                             TEST_D,
+                            TEST_DATA_D,
                             FEEDBACK_DATA_D,
                             OBJECT_D,
                             API,
@@ -675,10 +661,19 @@ fn source() -> impl Projectable {
                         meta::<LINK_FILE, LINK_DATA>(),
                     ),
                     g::par(
-                        access::<TEST_A, TEST_DATA_A, TEST_VM, TEST_IO>(),
                         g::par(
-                            meta::<TEST_B, TEST_DATA_B>(),
-                            g::par(meta::<TEST_C, TEST_DATA_C>(), meta::<TEST_D, TEST_DATA_D>()),
+                            g::seq(
+                                private_io::<TEST_VM, TEST_IO>(),
+                                g::send::<TEST_VM, TEST_IO, Exit>(),
+                            ),
+                            super::publications::file::<TEST_A, TEST_DATA_A>(),
+                        ),
+                        g::par(
+                            super::publications::file::<TEST_B, TEST_DATA_B>(),
+                            g::par(
+                                super::publications::file::<TEST_C, TEST_DATA_C>(),
+                                super::publications::file::<TEST_D, TEST_DATA_D>(),
+                            ),
                         ),
                     ),
                 ),
@@ -930,11 +925,16 @@ async fn compiler<
                             "assessment references a different compiled object",
                         ));
                     }
-                    let [mut tests, mut builder, mut integrator] = validation.par()?;
+                    let (reply, mut builder, mut integrator) = if label == WHO {
+                        let [builder, integrator] = validation.par()?;
+                        (None, builder, integrator)
+                    } else {
+                        let [reply, builder, integrator] = validation.par()?;
+                        (Some(reply), builder, integrator)
+                    };
                     async {
-                        match label {
-                            n if n == WHO => tests.send::<ResultBytes<VF>>(&receipt.as_slice()).await?,
-                            _ => tests.send::<ResultBytes<TF>>(&receipt.as_slice()).await?,
+                        if let Some(mut reply) = reply {
+                            reply.send::<ResultBytes<TF>>(&receipt.as_slice()).await?;
                         }
                         Ok::<(), ShellError>(())
                     };
@@ -1144,6 +1144,9 @@ async fn inspector(
         let bytes = super::imp::encode(&result)?;
         match label {
             A => {
+                endpoint
+                    .send::<ResultBytes<TEST_DATA_A>>(&bytes.as_slice())
+                    .await?;
                 if result["success"] == true {
                     endpoint
                         .send::<Passed<VERIFY_A>>(&ReviewReply::from_bytes(&bytes)?)
@@ -1158,6 +1161,9 @@ async fn inspector(
                     .await?;
             }
             B => {
+                endpoint
+                    .send::<ResultBytes<TEST_DATA_B>>(&bytes.as_slice())
+                    .await?;
                 if result["success"] == true {
                     endpoint
                         .send::<Passed<VERIFY_B>>(&ReviewReply::from_bytes(&bytes)?)
@@ -1172,6 +1178,9 @@ async fn inspector(
                     .await?;
             }
             C => {
+                endpoint
+                    .send::<ResultBytes<TEST_DATA_C>>(&bytes.as_slice())
+                    .await?;
                 if result["success"] == true {
                     endpoint
                         .send::<Passed<VERIFY_C>>(&ReviewReply::from_bytes(&bytes)?)
@@ -1186,6 +1195,9 @@ async fn inspector(
                     .await?;
             }
             D => {
+                endpoint
+                    .send::<ResultBytes<TEST_DATA_D>>(&bytes.as_slice())
+                    .await?;
                 if result["success"] == true {
                     endpoint
                         .send::<Passed<VERIFY_D>>(&ReviewReply::from_bytes(&bytes)?)
@@ -1211,10 +1223,7 @@ async fn tester(
         let branch = endpoint.offer().await?;
         match branch.label() {
             VERIFY_A => {
-                let bytes = branch.recv::<Passed<VERIFY_A>>().await?.to_vec();
-                endpoint
-                    .send::<ResultBytes<VERIFY_A>>(&bytes.as_slice())
-                    .await?;
+                branch.recv::<Passed<VERIFY_A>>().await?;
             }
             TEST_A => {
                 let bytes = branch.recv::<Failed<TEST_A>>().await?.to_vec();
@@ -1230,10 +1239,7 @@ async fn tester(
                     .await?;
             }
             VERIFY_B => {
-                let bytes = branch.recv::<Passed<VERIFY_B>>().await?.to_vec();
-                endpoint
-                    .send::<ResultBytes<VERIFY_B>>(&bytes.as_slice())
-                    .await?;
+                branch.recv::<Passed<VERIFY_B>>().await?;
             }
             TEST_B => {
                 let bytes = branch.recv::<Failed<TEST_B>>().await?.to_vec();
@@ -1249,10 +1255,7 @@ async fn tester(
                     .await?;
             }
             VERIFY_C => {
-                let bytes = branch.recv::<Passed<VERIFY_C>>().await?.to_vec();
-                endpoint
-                    .send::<ResultBytes<VERIFY_C>>(&bytes.as_slice())
-                    .await?;
+                branch.recv::<Passed<VERIFY_C>>().await?;
             }
             TEST_C => {
                 let bytes = branch.recv::<Failed<TEST_C>>().await?.to_vec();
@@ -1268,10 +1271,7 @@ async fn tester(
                     .await?;
             }
             VERIFY_D => {
-                let bytes = branch.recv::<Passed<VERIFY_D>>().await?.to_vec();
-                endpoint
-                    .send::<ResultBytes<VERIFY_D>>(&bytes.as_slice())
-                    .await?;
+                branch.recv::<Passed<VERIFY_D>>().await?;
             }
             TEST_D => {
                 let bytes = branch.recv::<Failed<TEST_D>>().await?.to_vec();
@@ -1642,9 +1642,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 INTEGRATION_DATA,
                 INTEGRATION_FILE,
                 TEST_A,
+                TEST_DATA_A,
                 TEST_B,
+                TEST_DATA_B,
                 TEST_C,
+                TEST_DATA_C,
                 TEST_D,
+                TEST_DATA_D,
                 VERIFY_A,
                 VERIFY_B,
                 VERIFY_C,
@@ -1697,6 +1701,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
         material_interrupt_d,
     ] = [&term_a, &term_b, &term_c, &term_d].map(|terminal| terminal.read_interrupt(bus));
     let assessment_interrupt = term_i.read_interrupt(bus);
+    let [
+        validation_interrupt_a,
+        validation_interrupt_b,
+        validation_interrupt_c,
+        validation_interrupt_d,
+    ] = core::array::from_fn(|_| term_t.read_interrupt(bus));
     bus.projected(projection);
     let observe = |event| bus.capture(event);
     let mut memory = vec![0; 2 * 1024 * 1024];
@@ -2114,44 +2124,36 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     async {
                         let mut memory = vec![0; crate::shell::GUEST_MEMORY_BYTES];
                         let [
-                            mut oa,
                             mut va,
                             mut ra,
-                            mut ob,
                             mut vb,
                             mut rb,
-                            mut oc,
                             mut vc,
                             mut rc,
-                            mut od,
                             mut vd,
                             mut rd,
                         ] = core::array::from_fn(|_| vec![0; crate::shell::GUEST_MEMORY_BYTES]);
                         let files = ChoreoFsFiles::new(rv.enter(id, &p_test_vm)?)
                             .file(
                                 ChoreoFsFile::new(TEST_FILES[0], test_a)
-                                    .read_as::<ResultBytes<VERIFY_A>>(&mut oa)
                                     .file(TEST_FILES[1])?
                                     .write_as::<TestFile<A>>(&mut va)
                                     .read_as::<ResultBytes<TEST_A>>(&mut ra),
                             )?
                             .file(
                                 ChoreoFsFile::new(TEST_FILES[2], test_b)
-                                    .read_as::<ResultBytes<VERIFY_B>>(&mut ob)
                                     .file(TEST_FILES[3])?
                                     .write_as::<TestFile<B>>(&mut vb)
                                     .read_as::<ResultBytes<TEST_B>>(&mut rb),
                             )?
                             .file(
                                 ChoreoFsFile::new(TEST_FILES[4], test_c)
-                                    .read_as::<ResultBytes<VERIFY_C>>(&mut oc)
                                     .file(TEST_FILES[5])?
                                     .write_as::<TestFile<C>>(&mut vc)
                                     .read_as::<ResultBytes<TEST_C>>(&mut rc),
                             )?
                             .file(
                                 ChoreoFsFile::new(TEST_FILES[6], test_d)
-                                    .read_as::<ResultBytes<VERIFY_D>>(&mut od)
                                     .file(TEST_FILES[7])?
                                     .write_as::<TestFile<D>>(&mut vd)
                                     .read_as::<ResultBytes<TEST_D>>(&mut rd),
@@ -2182,46 +2184,51 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         )
                         .await?;
                     };
-                    async {
-                        let mut ep = rv.enter(id, &p_test_data_a)?;
-                        file_metadata::serve(
-                            &mut ep.borrow(&mut ()),
-                            [TEST_FILES[0], TEST_FILES[1]],
-                        )
-                        .await?;
-                    };
-                    async {
-                        let mut ep = rv.enter(id, &p_test_data_b)?;
-                        file_metadata::serve(
-                            &mut ep.borrow(&mut ()),
-                            [TEST_FILES[2], TEST_FILES[3]],
-                        )
-                        .await?;
-                    };
-                    async {
-                        let mut ep = rv.enter(id, &p_test_data_c)?;
-                        file_metadata::serve(
-                            &mut ep.borrow(&mut ()),
-                            [TEST_FILES[4], TEST_FILES[5]],
-                        )
-                        .await?;
-                    };
-                    async {
-                        let mut ep = rv.enter(id, &p_test_data_d)?;
-                        file_metadata::serve(
-                            &mut ep.borrow(&mut ()),
-                            [TEST_FILES[6], TEST_FILES[7]],
-                        )
-                        .await?;
-                    };
                     Ok::<(), ShellError>(())
                 },
                 async {
                     async {
+                        super::publications::serve(
+                            rv.enter(id, &p_test_data_a)?,
+                            [(TEST_FILES[0], Some(TEST_DATA_A)), (TEST_FILES[1], None)],
+                            validation_interrupt_a,
+                        )
+                        .await?;
+                    };
+                    async {
+                        super::publications::serve(
+                            rv.enter(id, &p_test_data_b)?,
+                            [(TEST_FILES[2], Some(TEST_DATA_B)), (TEST_FILES[3], None)],
+                            validation_interrupt_b,
+                        )
+                        .await?;
+                    };
+                    async {
+                        super::publications::serve(
+                            rv.enter(id, &p_test_data_c)?,
+                            [(TEST_FILES[4], Some(TEST_DATA_C)), (TEST_FILES[5], None)],
+                            validation_interrupt_c,
+                        )
+                        .await?;
+                    };
+                    async {
+                        super::publications::serve(
+                            rv.enter(id, &p_test_data_d)?,
+                            [(TEST_FILES[6], Some(TEST_DATA_D)), (TEST_FILES[7], None)],
+                            validation_interrupt_d,
+                        )
+                        .await?;
+                    };
+                    async {
                         let [a, b, c, d, _] = INTEGRATION_FILES;
                         super::publications::serve(
                             assessment_data,
-                            [(a, EFFECT_A), (b, EFFECT_B), (c, EFFECT_C), (d, EFFECT_D)],
+                            [
+                                (a, Some(EFFECT_A)),
+                                (b, Some(EFFECT_B)),
+                                (c, Some(EFFECT_C)),
+                                (d, Some(EFFECT_D)),
+                            ],
                             assessment_interrupt,
                         )
                         .await?;
@@ -2231,9 +2238,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         super::publications::serve(
                             material_data_a,
                             [
-                                (assessment, <BuilderAssessment as g::Message>::LOGICAL_LABEL),
-                                (first, CORE),
-                                (second, CONFIG),
+                                (
+                                    assessment,
+                                    Some(<BuilderAssessment as g::Message>::LOGICAL_LABEL),
+                                ),
+                                (first, Some(CORE)),
+                                (second, Some(CONFIG)),
                             ],
                             material_interrupt_a,
                         )
@@ -2244,9 +2254,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         super::publications::serve(
                             material_data_b,
                             [
-                                (assessment, <BuilderAssessment as g::Message>::LOGICAL_LABEL),
-                                (first, CORE),
-                                (second, MODELS),
+                                (
+                                    assessment,
+                                    Some(<BuilderAssessment as g::Message>::LOGICAL_LABEL),
+                                ),
+                                (first, Some(CORE)),
+                                (second, Some(MODELS)),
                             ],
                             material_interrupt_b,
                         )
@@ -2257,9 +2270,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         super::publications::serve(
                             material_data_c,
                             [
-                                (assessment, <BuilderAssessment as g::Message>::LOGICAL_LABEL),
-                                (first, API),
-                                (second, MODELS),
+                                (
+                                    assessment,
+                                    Some(<BuilderAssessment as g::Message>::LOGICAL_LABEL),
+                                ),
+                                (first, Some(API)),
+                                (second, Some(MODELS)),
                             ],
                             material_interrupt_c,
                         )
@@ -2270,9 +2286,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         super::publications::serve(
                             material_data_d,
                             [
-                                (assessment, <BuilderAssessment as g::Message>::LOGICAL_LABEL),
-                                (first, API),
-                                (second, CONFIG),
+                                (
+                                    assessment,
+                                    Some(<BuilderAssessment as g::Message>::LOGICAL_LABEL),
+                                ),
+                                (first, Some(API)),
+                                (second, Some(CONFIG)),
                             ],
                             material_interrupt_d,
                         )

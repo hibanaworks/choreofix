@@ -3119,6 +3119,129 @@
         "matched_request_and_result_receipts": 150,
         "epf_records": 16700
       }
-    ]
+    ],
+    "live_depth_two": {
+      "directory": "output/verification/10h-depth2-validator-choice-20261125/qualified-binary-live-2",
+      "revision": "01141b49bf2932f75c841848e4b32503ed148707",
+      "runtime_sha256": "3b60b3c9126df0de1894dd8b7b808e6960e8440a21ad4783a298025657d7cc4d",
+      "events_sha256": "55a266916b760dcd5303660b4ab4333613fd3e81a1d10be7c99ab8939ea62d5e",
+      "result_sha256": "6ad8139e9a57f944a91c2fab1557e933322456e7990a607b5bae0fd7ab7a57ed",
+      "elapsed_seconds": 86.53350925,
+      "models": 7,
+      "tester_permission_error_rpc_responses": [
+        16,
+        22,
+        37
+      ],
+      "physical_call_counts": {
+        "compile_module": 5,
+        "validate_artifact": 4,
+        "run_build_tests": 0,
+        "link_modules": 0
+      },
+      "validation_results": [
+        "inputs_unavailable",
+        "inputs_unavailable",
+        "inputs_unavailable",
+        "injected_failure"
+      ],
+      "exit_command_id": 46,
+      "protocol": {
+        "error": "EndpointError { operation: \"send\", kind: SessionFault(EndpointDropped) }",
+        "status": "failed",
+        "type": "run_result"
+      },
+      "common_score_complete": false,
+      "combined_audit": "failed",
+      "scored_benchmark": false,
+      "matched_controls": {
+        "unread": {
+          "terminal_responses": 50,
+          "physical_calls": 9,
+          "sha256": "d52db4ba75cb828fc1e94cb3f300aa7260bd8164041f6194e2abfbffb68e906d",
+          "result_sha256": "0f843c45015d41fb9a11d584a623fd6afd9dc06339de8c47c4ff2c55c17717cc",
+          "session": {
+            "error": "EndpointError { operation: \"send\", kind: SessionFault(EndpointDropped) }",
+            "status": "failed",
+            "type": "run_result"
+          },
+          "tester_exit_observed": false,
+          "continued_peer": null
+        },
+        "metadata_only": {
+          "terminal_responses": 50,
+          "physical_calls": 9,
+          "sha256": "3ec53776e8aca713b8e90108b92203005b495e5da51e505192ed9dc9d336381e",
+          "result_sha256": "ac12c81ac7b76798783433acc02374f82598eb591466bdf3e3cea5d2ea5fa268",
+          "session": {
+            "error": "EndpointError { operation: \"send\", kind: SessionFault(EndpointDropped) }",
+            "status": "failed",
+            "type": "run_result"
+          },
+          "tester_exit_observed": false,
+          "continued_peer": null
+        },
+        "consume_all_four": {
+          "terminal_responses": 50,
+          "physical_calls": 9,
+          "sha256": "d79808516268b060f6f1b97b7b20ae9b319d6bf5e1c2aa887214afd82b132cf5",
+          "result_sha256": "c182f2558a38b08d36a17831a46652e6acab29afb4487f11acde87d132acd49f",
+          "session": null,
+          "tester_exit_observed": true,
+          "continued_peer": "BUILDER_C"
+        }
+      },
+      "interpretation": "After the same prefix, statting each validation file still faulted on tester exit. Reading its four negative reports allowed tester exit and a subsequent shell command by BUILDER_C. These bounded continuations performed no new model calls or physical effects."
+    }
+  },
+  "independent_validation_publications_trial": {
+    "status": "open",
+    "model_calls": 0,
+    "task_qualified": false,
+    "directory": "output/verification/10h-depth2-validator-choice-20261125/inspector-publication-diagnostics",
+    "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "runtime_sha256": "850efbbc21148a2c4a86510964c885712eadc972461d8b9009f7262360d601bb",
+    "source_manifest_sha256": "a16c35ff903e8e55c1d013b6b357b072c4d2c70dd290605fc5f8467f220743a8",
+    "scripted_unread_validations": {
+      "trace_sha256": "af438d92ea029fbba730a6d08c01e0c42ee99d6156d519235627f53719a7dfec",
+      "completed_effects": {
+        "compile_module": 4,
+        "validate_artifact": 4,
+        "run_build_tests": 2
+      },
+      "tested": [
+        "module_b",
+        "module_d"
+      ],
+      "failed_validation": [
+        "module_c",
+        "module_a"
+      ],
+      "pending_command": 38,
+      "result": "The blocking write to run_build_tests_c received no terminal response before timeout. No C functional test was executed."
+    },
+    "original_command_replay": {
+      "trace_sha256": "c1cbdb4c4521464c9678626bac7b16b852ad1f05833d8ee0114a4f94d91fb694",
+      "error": "Error: \"waiting original terminal 17 at 3 effects, 21 responses: timed out\"",
+      "result": "The recorded command prefix diverged before the original tester exit; this replay did not validate exit."
+    },
+    "pending_write_across_rebuild": {
+      "directory": "output/verification/10h-depth2-validator-choice-20261125/inspector-publication-diagnostics/pending-c-across-replacement",
+      "trace_sha256": "5f0a7cd9936da7a3f71f73285ac196a209b3acfeb6507307fb052a6f12211cfb",
+      "result_sha256": "215ace0ad45e12dc7c741e62c5d3f5a8a7338a4314892e9000701105337a200c",
+      "driver_sha256": "341f287699cd29048df812a9f1057a2dac9b7fcf969aab60b78b74bfbe8fae07",
+      "source_git": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+      "runtime_sha256": "850efbbc21148a2c4a86510964c885712eadc972461d8b9009f7262360d601bb",
+      "matched_commands": 38,
+      "matched_terminal_responses": 44,
+      "matched_effects": 10,
+      "rejected_object": "object:2",
+      "rebuilt_validated_and_tested_object": "object:11",
+      "test_submissions_for_module_c": 1,
+      "model_calls": 0,
+      "scored_run": false,
+      "task_qualified": false,
+      "result": "The shell submitted only the module name while its old build had failed validation. The same blocking write returned after the replacement passed validation. Its test used the replacement. There was no test of the rejected object and no second submission. The original immediate-error condition is still open."
+    }
   }
 }

@@ -2,7 +2,7 @@
 //! Each open can read one publication from the corresponding FIFO, in chunks.
 use super::four_builders::{
     API, BuilderAssessment, CONFIG, CORE, EFFECT_A, EFFECT_B, EFFECT_C, EFFECT_D, MODELS,
-    ResultBytes,
+    ResultBytes, TEST_DATA_A, TEST_DATA_B, TEST_DATA_C, TEST_DATA_D,
 };
 use crate::shell::{
     ShellError, ShellResult,
@@ -35,7 +35,7 @@ pub(super) fn file<const FILE: u8, const DATA: u8>() -> impl Projectable {
 
 pub(super) async fn serve<const DATA: u8, const N: usize>(
     mut owner: Endpoint<'_, DATA>,
-    streams: [(ChoreoFsObject<'static>, u8); N],
+    streams: [(ChoreoFsObject<'static>, Option<u8>); N],
     mut interrupted: impl AsyncFnMut(),
 ) -> ShellResult<()> {
     let specs = streams.map(|(file, _)| file);
@@ -46,7 +46,11 @@ pub(super) async fn serve<const DATA: u8, const N: usize>(
     loop {
         let next = owner.offer().await?;
         let (i, read) = match next.label() {
-            label if let Some(i) = streams.iter().position(|(_, source)| *source == label) => {
+            label
+                if let Some(i) = streams
+                    .iter()
+                    .position(|(_, source)| *source == Some(label)) =>
+            {
                 drop(next);
                 (i, None)
             }
@@ -68,7 +72,10 @@ pub(super) async fn serve<const DATA: u8, const N: usize>(
                 let read = files.choreofs().fd_read(received);
                 let request = read.request();
                 let fd = request.fd();
-                let Some(i) = specs.iter().position(|s| s.fd().fd() == fd) else {
+                let Some(i) = streams
+                    .iter()
+                    .position(|(s, source)| s.fd().fd() == fd && source.is_some())
+                else {
                     let reply = p::FdReadDoneRet(p::FdReadDone::new_with_errno(fd, &[], 8)?);
                     owner.send::<p::FdReadRetMsg>(&reply).await?;
                     continue;
@@ -134,15 +141,19 @@ pub(super) async fn serve<const DATA: u8, const N: usize>(
         };
         let incoming = async {
             let bytes = match streams[i].1 {
-                CORE => owner.recv::<ResultBytes<CORE>>().await?,
-                CONFIG => owner.recv::<ResultBytes<CONFIG>>().await?,
-                MODELS => owner.recv::<ResultBytes<MODELS>>().await?,
-                API => owner.recv::<ResultBytes<API>>().await?,
-                EFFECT_A => owner.recv::<ResultBytes<EFFECT_A>>().await?,
-                EFFECT_B => owner.recv::<ResultBytes<EFFECT_B>>().await?,
-                EFFECT_C => owner.recv::<ResultBytes<EFFECT_C>>().await?,
-                EFFECT_D => owner.recv::<ResultBytes<EFFECT_D>>().await?,
-                BuilderAssessment::LOGICAL_LABEL => owner.recv::<BuilderAssessment>().await?,
+                Some(CORE) => owner.recv::<ResultBytes<CORE>>().await?,
+                Some(CONFIG) => owner.recv::<ResultBytes<CONFIG>>().await?,
+                Some(MODELS) => owner.recv::<ResultBytes<MODELS>>().await?,
+                Some(API) => owner.recv::<ResultBytes<API>>().await?,
+                Some(EFFECT_A) => owner.recv::<ResultBytes<EFFECT_A>>().await?,
+                Some(EFFECT_B) => owner.recv::<ResultBytes<EFFECT_B>>().await?,
+                Some(EFFECT_C) => owner.recv::<ResultBytes<EFFECT_C>>().await?,
+                Some(EFFECT_D) => owner.recv::<ResultBytes<EFFECT_D>>().await?,
+                Some(TEST_DATA_A) => owner.recv::<ResultBytes<TEST_DATA_A>>().await?,
+                Some(TEST_DATA_B) => owner.recv::<ResultBytes<TEST_DATA_B>>().await?,
+                Some(TEST_DATA_C) => owner.recv::<ResultBytes<TEST_DATA_C>>().await?,
+                Some(TEST_DATA_D) => owner.recv::<ResultBytes<TEST_DATA_D>>().await?,
+                Some(BuilderAssessment::LOGICAL_LABEL) => owner.recv::<BuilderAssessment>().await?,
                 _ => unreachable!("each stream binds a published message type"),
             };
             Ok::<_, hibana::EndpointError>(bytes.to_vec())
