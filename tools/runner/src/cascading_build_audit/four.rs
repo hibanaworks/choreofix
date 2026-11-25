@@ -221,6 +221,14 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
     }
     let linker = journal.role("LINKER")?;
     let file = journal.role("LINK_FILE")?;
+    let modules = ["module_a", "module_b", "module_c", "module_d"];
+    let latest_object = |module: &str, before| {
+        objects
+            .values()
+            .filter(|(o, _, stored)| o["module"] == module && *stored < before)
+            .max_by_key(|(_, _, stored)| *stored)
+            .map(|&(object, _, _)| object)
+    };
     let mut orders = journal.edge(file, linker, linker as u8).collect::<Vec<_>>();
     orders.sort_unstable_by_key(|(_, f)| f.received);
     for (&id, order) in orders {
@@ -247,12 +255,8 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
         let value = reply.value()?;
         // Read only evidence that had reached the physical link service by this request.
         let mut missing = BTreeSet::new();
-        for module in ["module_a", "module_b", "module_c", "module_d"] {
-            let Some(&(object, _, _)) = objects
-                .values()
-                .filter(|(o, _, stored)| o["module"] == module && *stored < after)
-                .max_by_key(|(_, _, stored)| *stored)
-            else {
+        for module in modules {
+            let Some(object) = latest_object(module, after) else {
                 missing.insert(module);
                 continue;
             };
@@ -284,14 +288,9 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                 {
                     return Err("link effect differs from the received request or reply".into());
                 }
-                for module in ["module_a", "module_b", "module_c", "module_d"] {
+                for module in modules {
                     let linked = &value["data"]["inputs"][module];
-                    let current = objects
-                        .values()
-                        .filter(|(o, _, t)| o["module"] == module && *t < after)
-                        .max_by_key(|(_, _, t)| *t)
-                        .ok_or("missing linked module")?
-                        .0;
+                    let current = latest_object(module, after).ok_or("missing linked module")?;
                     let id = linked["id"].as_str().ok_or("missing linked object ID")?;
                     let &(v, _) = inspections.get(id).ok_or("missing linked validation")?;
                     let &(t, at) = assessments.get(id).ok_or("missing linked test")?;
@@ -327,7 +326,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
             &mut used,
             &value,
         )?;
-        link_replies.insert(reply.sent, reply.bytes.as_slice());
+        link_replies.insert(reply.sent, value);
     }
     if links.next().is_some() {
         return Err("physical link without both slot requests".into());
@@ -340,15 +339,38 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                 .edge(physical, reader, reader as u8)
                 .filter(|(_, frame)| frame.sent > query.received)
                 .min_by_key(|(_, frame)| frame.sent)
-                .ok_or("missing link result for file open")?;
-            let expected = link_replies
-                .range(..snapshot.sent)
-                .next_back()
-                .map_or(&[][..], |(_, bytes)| *bytes);
-            if snapshot.bytes != expected || !used.insert(query_id) || !used.insert(id) {
-                return Err(
-                    "link result file differs from its physical reply or reuses a frame".into(),
+                .ok_or("missing build status for file open")?;
+            let before = query.received;
+            let mut expected_modules = serde_json::Map::new();
+            for module in modules {
+                let build = latest_object(module, before).map(|object| &object["id"]);
+                let assessment = assessments
+                    .values()
+                    .filter(|(result, received)| {
+                        result["data"]["module"] == module && *received < before
+                    })
+                    .max_by_key(|(_, received)| *received)
+                    .map(|(result, _)| {
+                        json!({
+                            "object": result["data"]["input_object"]["id"],
+                            "tool": result["tool_name"],
+                            "success": result["success"],
+                        })
+                    });
+                expected_modules.insert(
+                    module.to_owned(),
+                    json!({"build":build, "assessment":assessment}),
                 );
+            }
+            let last_link = link_replies
+                .range(..before)
+                .next_back()
+                .map(|(_, reply)| reply);
+            if snapshot.value()? != json!({"modules":expected_modules, "last_link":last_link}) {
+                return Err("build status differs from the linker's actual receipts".into());
+            }
+            if !used.insert(query_id) || !used.insert(id) {
+                return Err("reused build status query or reply".into());
             }
         }
     }

@@ -2137,5 +2137,147 @@
       "model_calls": 0
     },
     "task_qualified": false
+  },
+  "current_build_receipts_and_foreground_reads": {
+    "raw_directory": "output/verification/10h-current-receipts-20261125",
+    "source_base": "157395a3f9e4b4869b961bf04f538444c8078e8b",
+    "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "runtime_sha256": "60061a211775219e0ba2394062da59d4a4985911ce2ea6931f45481f696bed6f",
+    "projection_sha256": "82f89c372f710ab36c1deff0fdef0dae7e7fe96c8791f802e19104c8dfb03ec6",
+    "runtime_source_manifest_sha256": "722facf3e2209ffe0406374dc9676f9ca4164194e1012d05f91bdc26008e3c89",
+    "change": "The linker returns the current module objects, their latest assessments and the last physical link reply on the existing optional Endpoint-backed read.",
+    "scripted": {
+      "model_calls": 0,
+      "cases": [
+        {
+          "record": "qualified-reads/10h-build-tests-1795565781510554000/first-B",
+          "events_sha256": "54a4680d16199bf861139c9efbeafc8923945e65bd0a0a71c96b2ebf24ddb53a",
+          "audit_sha256": "efba11ff61c9342ac9a2543c6fa1c5c29a6d61aabeeb9d0d7bb9efd07ea431a7",
+          "effects": 20,
+          "receipts": 168,
+          "epf": 20322
+        },
+        {
+          "record": "without-reads/10h-build-tests-1795565824072148000/first-A",
+          "events_sha256": "4d4a13b849b1d95d2ec7d40475d6e57c23586e540e931c4bbfafe72cb79b148c",
+          "audit_sha256": "5766a4cb195e13ea8962afb10907a1d9072b02d7845a4477f0e5c3c5b49af96f",
+          "effects": 20,
+          "receipts": 150,
+          "epf": 15174
+        },
+        {
+          "record": "without-reads/10h-build-tests-1795565824072148000/first-B",
+          "events_sha256": "2a00cd5f5d4a981a99139642857482220b4039524c9adf1f86692c99e07bba93",
+          "audit_sha256": "624ad9dfc6f7bced88cad0eb33eef9b99cc092936cff11b7283b5c54f024bae7",
+          "effects": 20,
+          "receipts": 150,
+          "epf": 15174
+        },
+        {
+          "record": "without-reads/10h-build-tests-1795565824072148000/first-C",
+          "events_sha256": "6b55a81e84c6d7c80388a5747f14740584f1bbac964a384ae3a1b3ece0119f46",
+          "audit_sha256": "938bda586277342622e9b78f1e477b1ea5757d6b59c65e2584f55ad14b625653",
+          "effects": 20,
+          "receipts": 150,
+          "epf": 15174
+        },
+        {
+          "record": "without-reads/10h-build-tests-1795565824072148000/first-D",
+          "events_sha256": "44758a65b88564be1dbc837322a7edc203f6e45832b974fee267b1568664442f",
+          "audit_sha256": "3842ab2ee542e3c4375004dad98167e9543f7092e6b7fdf0114cce0487a7db77",
+          "effects": 20,
+          "receipts": 150,
+          "epf": 15174
+        },
+        {
+          "record": "unread-until-after-d/10h-build-tests-1795565950601229000/first-B",
+          "events_sha256": "d24d5b2f179c91c4eeb5fb5a5267b7a74c74b8f6ac11f84a33b90e6128049e1e",
+          "audit_sha256": "67ef605931b1e50cc721137527c6f461bc96da02e71d8d687ba6e47a94d9aafd",
+          "effects": 20,
+          "receipts": 150,
+          "epf": 15196
+        },
+        {
+          "record": "before-d/10h-build-tests-1795565975849963000/first-B",
+          "events_sha256": "0e8ebce70f02f5f2ea156f48f08995325c33b1cff5378bc028ca045882f25b19",
+          "audit_sha256": "bb72c6e342198ce714de8d43024456b315d4e1d7ee64e2671683e0523c3eb6c6",
+          "effects": 20,
+          "receipts": 150,
+          "epf": 15196
+        },
+        {
+          "record": "before-peer-updates/10h-build-tests-1795566001289134000/first-B",
+          "events_sha256": "6faaf7e92bb4cbabedfaaaeb1e40530870a8f73ab15d2876ac88bbe8a724f547",
+          "audit_sha256": "75c11bb052d79080d0f790a5ef2400c1bfb539915bc2322d726687a624c13d71",
+          "effects": 20,
+          "receipts": 150,
+          "epf": 15196
+        },
+        {
+          "record": "injected-failures/10h-build-tests-1795566026678963000/recovery-A",
+          "events_sha256": "e9202b39582433fc56240fba37b0a79b3cc4715b0cff327671d21df9c15b19da",
+          "audit_sha256": "7c856ec91492f51acfcf7a12db971da9cf08b3a519444c3138824a15ab335464",
+          "effects": 23,
+          "receipts": 183,
+          "epf": 17277
+        },
+        {
+          "record": "injected-failures/10h-build-tests-1795566026678963000/recovery-D",
+          "events_sha256": "f9059cc8b17b332489f8fe8a10a27822d246b2c60c5d58abad6f301397d6f083",
+          "audit_sha256": "33a28e050123ed2bb87ff112d80e50fcbfc71e5557f2ef558af24f5e4085ce84",
+          "effects": 25,
+          "receipts": 209,
+          "epf": 19048
+        }
+      ],
+      "effects": 208,
+      "matched_receipts": 1610,
+      "epf_observations": 162931,
+      "simulator_complete": true,
+      "violations": 0,
+      "stale_status_mutation": "Error: \"build status differs from the linker's actual receipts\""
+    },
+    "live": {
+      "depth": 0,
+      "participants": 7,
+      "model": "Luna xhigh",
+      "participant_timeouts": [
+        "BUILDER_D",
+        "INTEGRATOR"
+      ],
+      "elapsed_seconds": 1800.079254917,
+      "events_sha256": "f0d5551469784af662fea6ff27a643dc4c543ed308f570bb147fe08b03af46c3",
+      "compile_calls": 7,
+      "validate_calls": 7,
+      "test_calls": 5,
+      "link_calls": 0,
+      "simulator_complete": false,
+      "audit_accepted": false,
+      "producer_checkpoints_complete": false,
+      "trace": "The builder waited for another api_types update and the integrator for another assessment_d after receiving a successful D assessment. Their later exit and echo inputs did not complete."
+    },
+    "replay": {
+      "matching_effect_requests": 19,
+      "matching_terminal_outputs": 95,
+      "empty_nonblocking_read": "Resource temporarily unavailable (os error 6)",
+      "shell_status": 2,
+      "next_link_request_reached_physical_receiver": true,
+      "physical_link_replied_in_endpoint_replay": false,
+      "common_simulator_control": {
+        "matching_effect_results": 19,
+        "input_ids": {
+          "module_a": "object:7",
+          "module_b": "object:16",
+          "module_c": "object:9",
+          "module_d": "object:4"
+        },
+        "new_simulator_link": "linked",
+        "issues": [],
+        "simulator_complete": true,
+        "new_live_effects": 0
+      },
+      "endpoint_replay_log_sha256": "73c63d884e2d46bcee23e98c04ef38fb42f0032148312cf180021acaff21d522"
+    },
+    "task_qualified": false
   }
 }

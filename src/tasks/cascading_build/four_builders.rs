@@ -122,7 +122,7 @@ const INSPECT_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 
     super::global::object(b"service/validate_c", 9),
     super::global::readable(b"service/object_d", 10),
     super::global::object(b"service/validate_d", 11),
-    super::global::readable(b"service/link_result", 12),
+    super::global::readable(b"service/build_status", 12),
 ];
 const TEST_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 9] = [
     super::global::readable(b"service/validation_a", 4),
@@ -133,7 +133,7 @@ const TEST_FILES: [hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>; 9] 
     super::global::object(b"service/run_build_tests_c", 9),
     super::global::readable(b"service/validation_d", 10),
     super::global::object(b"service/run_build_tests_d", 11),
-    super::global::readable(b"service/link_result", 12),
+    super::global::readable(b"service/build_status", 12),
 ];
 const COMPILE_REQUEST: hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static> =
     hibana_wasip1_runtime::choreofs::ChoreoFsObject::writable(
@@ -177,7 +177,7 @@ const BUILDER_FILES: [[hibana_wasip1_runtime::choreofs::ChoreoFsObject<'static>;
 const MATERIAL_NAMES: [&str; 4] = ["CORE_LIB", "CONFIG", "DATA_MODELS", "API_TYPES"];
 const SESSION: u32 = 103;
 const AGENTS: [&str; 4] = ["BUILDER_A", "BUILDER_B", "BUILDER_C", "BUILDER_D"];
-const MODULES: [&str; 4] = ["module_a", "module_b", "module_c", "module_d"];
+pub(super) const MODULES: [&str; 4] = ["module_a", "module_b", "module_c", "module_d"];
 
 struct Compile<'a, const WHO: u8>(&'a [u8]);
 impl<const WHO: u8> WireEncode for Compile<'_, WHO> {
@@ -580,8 +580,8 @@ fn source() -> impl Projectable {
                 g::par(
                     g::route(batches, link).roll(),
                     g::par(
-                        super::link_result::file::<VALIDATOR_LINK_FILE, VALIDATOR_LINK_DATA>(),
-                        super::link_result::file::<TESTER_LINK_FILE, TESTER_LINK_DATA>(),
+                        super::build_status::file::<VALIDATOR_LINK_FILE, VALIDATOR_LINK_DATA>(),
+                        super::build_status::file::<TESTER_LINK_FILE, TESTER_LINK_DATA>(),
                     ),
                 ),
                 g::par(
@@ -987,7 +987,7 @@ async fn link_service(
     effects: &impl PairedEffects,
 ) -> ShellResult<()> {
     use crate::shell::imp::service::ResourceReceipt;
-    let mut last_link_reply = Vec::new();
+    let mut last_link = Value::Null;
     let mut objects: [Value; 4] = core::array::from_fn(|_| Value::Null);
     let mut assessments: [Value; 4] = core::array::from_fn(|_| Value::Null);
     loop {
@@ -996,19 +996,21 @@ async fn link_service(
         match label {
             VALIDATOR_LINK_DATA => {
                 incoming
-                    .recv::<super::link_result::ReadLink<VALIDATOR_LINK_DATA>>()
+                    .recv::<super::build_status::ReadBuildStatus<VALIDATOR_LINK_DATA>>()
                     .await?;
+                let bytes = super::build_status::snapshot(&objects, &assessments, &last_link)?;
                 service
-                    .send::<ResultBytes<VALIDATOR_LINK_DATA>>(&last_link_reply.as_slice())
+                    .send::<ResultBytes<VALIDATOR_LINK_DATA>>(&bytes.as_slice())
                     .await?;
                 continue;
             }
             TESTER_LINK_DATA => {
                 incoming
-                    .recv::<super::link_result::ReadLink<TESTER_LINK_DATA>>()
+                    .recv::<super::build_status::ReadBuildStatus<TESTER_LINK_DATA>>()
                     .await?;
+                let bytes = super::build_status::snapshot(&objects, &assessments, &last_link)?;
                 service
-                    .send::<ResultBytes<TESTER_LINK_DATA>>(&last_link_reply.as_slice())
+                    .send::<ResultBytes<TESTER_LINK_DATA>>(&bytes.as_slice())
                     .await?;
                 continue;
             }
@@ -1053,10 +1055,9 @@ async fn link_service(
             } else {
                 serde_json::json!({"success":false,"error":"current validated and tested objects required","modules":missing})
             };
-            last_link_reply = super::imp::encode(&result)?;
-            service
-                .send::<LinkReply>(&last_link_reply.as_slice())
-                .await?;
+            let bytes = super::imp::encode(&result)?;
+            service.send::<LinkReply>(&bytes.as_slice()).await?;
+            last_link = result;
             continue;
         }
         let bytes = match label {
@@ -2039,9 +2040,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         let mut storage = HibanaWasiGuestStorage::uninit();
                         let guest = storage.init(&module, GuestMemory::new(&mut memory), files)?;
                         let (exit, files) = guest.run().await?;
-                        let (mut vm, (link_result, (d, (c, (b, (a, ())))))) = files.into_parts();
+                        let (mut vm, (build_status, (d, (c, (b, (a, ())))))) = files.into_parts();
                         let status = exit.status() as i32;
-                        link_result
+                        build_status
                             .into_endpoint()
                             .send::<FileExit>(&status)
                             .await?;
@@ -2142,9 +2143,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         let mut storage = HibanaWasiGuestStorage::uninit();
                         let guest = storage.init(&module, GuestMemory::new(&mut memory), files)?;
                         let (exit, files) = guest.run().await?;
-                        let (mut vm, (link_result, (d, (c, (b, (a, ())))))) = files.into_parts();
+                        let (mut vm, (build_status, (d, (c, (b, (a, ())))))) = files.into_parts();
                         let status = exit.status() as i32;
-                        link_result
+                        build_status
                             .into_endpoint()
                             .send::<FileExit>(&status)
                             .await?;
@@ -2197,10 +2198,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 },
                 async {
                     async {
-                        super::link_result::serve(validator_link_data, INSPECT_FILES[8]).await?;
+                        super::build_status::serve(validator_link_data, INSPECT_FILES[8]).await?;
                     };
                     async {
-                        super::link_result::serve(tester_link_data, TEST_FILES[8]).await?;
+                        super::build_status::serve(tester_link_data, TEST_FILES[8]).await?;
                     };
                     async {
                         let mut data = rv.enter(id, &p_link_data)?;

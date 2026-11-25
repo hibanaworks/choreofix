@@ -835,18 +835,19 @@ async fn four_builder_trials(
             async {
                 if replacement == ReplacementRead::BeforePeerUpdatesAndTests {
                     for role in ["VALIDATOR", "TEST_RUNNER"] {
-                        let empty = guest
-                            .command(
-                                role,
-                                "printf '<'; cat /service/link_result; printf '>'".into(),
-                            )
-                            .await?;
-                        assert!(
-                            empty["stdout"].as_str().is_some_and(|s| s.contains("<>")),
-                            "{empty}"
-                        );
+                        let initial = response(
+                            &guest
+                                .command(role, "cat /service/build_status".into())
+                                .await?,
+                        )?;
+                        assert_eq!(initial.get("last_link"), Some(&Value::Null));
+                        let modules = initial["modules"].as_object().ok_or("module snapshot")?;
+                        assert_eq!(modules.len(), 4);
+                        for name in ["module_a", "module_b", "module_c", "module_d"] {
+                            assert_eq!(modules[name], json!({"build":null,"assessment":null}));
+                        }
                         let denied = guest
-                            .command(role, "echo forged > /service/link_result".into())
+                            .command(role, "echo forged > /service/build_status".into())
                             .await?;
                         assert!(
                             denied["stdout"]
@@ -1183,6 +1184,23 @@ async fn four_builder_trials(
                     let object = rebuilt["data"]["object"].clone();
                     assert_eq!(object["bytes"], previous_object["bytes"]);
                     assert_ne!(object["id"], previous_object["id"]);
+                    if replacement == ReplacementRead::BeforePeerUpdatesAndTests {
+                        let status = response(
+                            &guest
+                                .command("TEST_RUNNER", "cat /service/build_status".into())
+                                .await?,
+                        )?;
+                        assert_eq!(status["last_link"], *link_replies.last().unwrap());
+                        assert_eq!(status["modules"][&name]["build"], object["id"]);
+                        assert_eq!(
+                            status["modules"][&name]["assessment"]["object"],
+                            previous_object["id"]
+                        );
+                        assert_eq!(
+                            status["modules"][&name]["assessment"]["tool"],
+                            "run_build_tests"
+                        );
+                    }
                     previous_object = object.clone();
                     replies.push(rebuilt);
                     let stale = response(&guest.command("INTEGRATOR", order.into()).await?)?;
@@ -1193,10 +1211,10 @@ async fn four_builder_trials(
                         for role in ["TEST_RUNNER", "VALIDATOR"] {
                             let observed = response(
                                 &guest
-                                    .command(role, "cat /service/link_result".into())
+                                    .command(role, "cat /service/build_status".into())
                                     .await?,
                             )?;
-                            assert_eq!(observed, stale);
+                            assert_eq!(observed["last_link"], stale);
                         }
                     }
                     let published = response(
@@ -1262,10 +1280,17 @@ async fn four_builder_trials(
                         for role in ["VALIDATOR", "TEST_RUNNER"] {
                             let observed = response(
                                 &guest
-                                    .command(role, "cat /service/link_result".into())
+                                    .command(role, "cat /service/build_status".into())
                                     .await?,
                             )?;
-                            assert_eq!(observed, link);
+                            assert_eq!(observed["last_link"], link);
+                            assert_eq!(observed["modules"][&name]["build"], object["id"]);
+                            assert_eq!(
+                                observed["modules"][&name]["assessment"],
+                                json!({
+                                    "object": object["id"], "tool": assessed["tool_name"], "success": assessed["success"]
+                                })
+                            );
                         }
                     }
                     if assessed["success"] == true {

@@ -1,4 +1,4 @@
-//! Read-only link replies. Opening the file takes a snapshot from the physical linker.
+//! Read-only snapshots of the builds, assessments and link reply received by the linker.
 use super::four_builders::{LINK_SERVICE, ResultBytes};
 use crate::shell::{ShellError, ShellResult, global::FileExit};
 use hibana::{
@@ -10,14 +10,40 @@ use hibana_wasip1_runtime::{
     choreofs::{ChoreoFsObject, ChoreoFsObjectSet},
     protocol as p,
 };
+use serde_json::{Value, json};
 
-pub(super) type ReadLink<const READER: u8> = g::Msg<READER, ()>;
+pub(super) fn snapshot(
+    objects: &[Value; 4],
+    assessments: &[Value; 4],
+    last_link: &Value,
+) -> ShellResult<Vec<u8>> {
+    let modules: serde_json::Map<_, _> = super::four_builders::MODULES
+        .iter()
+        .zip(objects.iter().zip(assessments))
+        .map(|(&name, (object, assessment))| {
+            let checked = assessment.as_object().map(|_| {
+                json!({
+                    "object": assessment["data"]["input_object"]["id"],
+                    "tool": assessment["tool_name"],
+                    "success": assessment["success"],
+                })
+            });
+            (
+                name.to_owned(),
+                json!({"build":object["id"], "assessment":checked}),
+            )
+        })
+        .collect();
+    super::imp::encode(&json!({"modules":modules, "last_link":last_link}))
+}
+
+pub(super) type ReadBuildStatus<const READER: u8> = g::Msg<READER, ()>;
 
 pub(super) fn file<const FILE: u8, const DATA: u8>() -> impl Projectable {
     let open = g::seq(
         g::send::<FILE, DATA, p::PathOpenReqMsg>(),
         g::seq(
-            g::send::<DATA, LINK_SERVICE, ReadLink<DATA>>(),
+            g::send::<DATA, LINK_SERVICE, ReadBuildStatus<DATA>>(),
             g::seq(
                 g::send::<LINK_SERVICE, DATA, ResultBytes<DATA>>(),
                 g::send::<DATA, FILE, p::PathOpenRetMsg>(),
@@ -74,7 +100,7 @@ pub(super) async fn serve<const DATA: u8>(
             p::LABEL_WASI_PATH_OPEN => {
                 let request = next.recv::<p::PathOpenReqMsg>().await?;
                 let reply = files.choreofs().path_open(request).opened_ret();
-                owner.send::<ReadLink<DATA>>(&()).await?;
+                owner.send::<ReadBuildStatus<DATA>>(&()).await?;
                 let received = owner.recv::<ResultBytes<DATA>>().await?;
                 if reply.0.errno() == 0 {
                     bytes.clear();
