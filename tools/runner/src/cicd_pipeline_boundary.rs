@@ -74,12 +74,25 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
         if timed {
             world
                 .set_test_delays(json!({"run_db_migration":[0.5,0.5],
-                "pull_artifacts":[0.5,0.5],"run_security_scan":[0.5,0.5]}))
+                "pull_artifacts":[0.5,0.5],"run_security_scan":[0.5,0.5],
+                "run_integration_tests":[0.5,0.5],"run_e2e_tests":[0.5,0.5]}))
                 .await?;
         }
         let (guest, runtime) =
             process::guest((&binary, &root), wasm, &["16H"], &directory, trace, world)?;
-        let (answers, (reviews, (reports, migrations)), verdict) = hibana_runtime::race(async {
+        let suites: &[(&str, &str)] = match case {
+            "exit-unused" => &[],
+            "production-first" => &[
+                ("run_e2e_tests", "user_flows"),
+                ("run_integration_tests", "api_integration"),
+            ],
+            _ => &[
+                ("run_integration_tests", "api_integration"),
+                ("run_e2e_tests", "user_flows"),
+                ("run_integration_tests", "api_integration"),
+            ],
+        };
+        let (answers, qa, (reviews, (reports, migrations, qa_reports)), verdict) = hibana_runtime::race(async {
             async {
                 let denied = guest.command(agent, r#"echo '{"migration_type":"unknown"}' > /service/run_db_migration"#.into()).await?;
                 assert!(denied["stdout"].as_str().is_some_and(|line| line.contains("wash: close output /service/run_db_migration: Invalid argument")), "{denied}");
@@ -94,6 +107,22 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
                 }
                 assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
                 Ok::<_, Box<dyn std::error::Error + Send + Sync>>(answers)
+            };
+            async {
+                let denied = guest.command("QA_ENGINEER", r#"echo '{"suite":"other"}' > /service/run_e2e_tests"#.into()).await?;
+                assert!(denied["stdout"].as_str().is_some_and(|s| s.contains("wash: close output /service/run_e2e_tests: Invalid argument")), "{denied}");
+                let mut replies = Vec::new();
+                for &(tool, suite) in suites {
+                    let args = json!({"suite":suite});
+                    let command = format!("echo '{args}' > /service/{tool}; cat /service/{tool}");
+                    let reply = process::response(&guest.command("QA_ENGINEER", command).await?)?;
+                    assert_eq!(reply["success"], false, "{reply}");
+                    assert_eq!(reply["data"]["status"], "tests_failed", "{reply}");
+                    assert!(reply["data"]["artifacts"].is_null(), "{reply}");
+                    replies.push((tool, args, reply));
+                }
+                assert_eq!(guest.command("QA_ENGINEER", "exit 0".into()).await?["exit_status"], 0);
+                Ok::<_, Box<dyn std::error::Error + Send + Sync>>(replies)
             };
             async {
                 let review_requests = async {
@@ -118,9 +147,11 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
                 let read_reports = async {
                     let mut reports = Vec::new();
                     let mut migrations = Vec::new();
+                    let mut qa = Vec::new();
                     let mut streams = [
                         ("security_report", review.len(), &mut reports),
                         ("migration_report", requests.len(), &mut migrations),
+                        ("qa_report", suites.len(), &mut qa),
                     ];
                     if timed {
                         streams.reverse();
@@ -135,7 +166,7 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
                         assert_eq!(end["stdout"], "wash> ", "{file}: {end}");
                     }
                     assert_eq!(guest.command("BUILD_MASTER", "exit 0".into()).await?["exit_status"], 0);
-                    Ok::<_, Box<dyn std::error::Error + Send + Sync>>((reports, migrations))
+                    Ok::<_, Box<dyn std::error::Error + Send + Sync>>((reports, migrations, qa))
                 };
                 if timed {
                     async {
@@ -160,11 +191,13 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
             .ok_or("participants")?
             .iter()
             .filter(|p| {
-                p["agent"] == agent || p["agent"] == security || p["agent"] == "BUILD_MASTER"
+                [agent, security, "BUILD_MASTER", "QA_ENGINEER"]
+                    .contains(&p["agent"].as_str().unwrap_or(""))
             })
             .cloned()
             .collect();
-        assert_eq!(participants.len(), 3);
+        assert_eq!(participants.len(), 4);
+        assert!(qa_reports.iter().eq(qa.iter().map(|(_, _, reply)| reply)));
         let outcomes = reviews.iter().map(|(_, _, reply)| reply);
         assert!(
             reports.iter().eq(outcomes),
@@ -178,24 +211,40 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
         );
         let checked =
             journal::from_receipts(&rows, (&artifact, contracts), &participants, &execution)?;
-        let count = requests.len() + review.len();
+        let count = requests.len() + review.len() + suites.len();
         let overlaps = checked
             .overlapping_calls()
             .filter(|(l, r)| l.agent != r.agent)
             .count();
+        let simultaneous = checked
+            .calls
+            .values()
+            .map(|call| {
+                let time = call.started.1;
+                checked
+                    .calls
+                    .values()
+                    .filter(|other| other.started.1 <= time && time < other.ended.1)
+                    .map(|other| other.agent)
+                    .collect::<BTreeSet<_>>()
+                    .len()
+            })
+            .max()
+            .unwrap_or(0);
         if timed {
-            assert!(
-                overlaps > 0,
-                "registry inspection did not overlap database migration"
+            assert_eq!(
+                simultaneous, 3,
+                "migration, registry inspection and QA must overlap"
             );
         }
         assert_eq!(checked.calls.len(), count);
         assert_eq!(checked.scored_events.len(), count);
         let mut used = BTreeSet::new();
         let mut scored = BTreeSet::new();
-        for (actor, file, observed) in [
-            (agent, "DB_FILE", &answers),
-            (security, "REVIEW_FILE", &reviews),
+        for (actor, file, report, observed) in [
+            (agent, "DB_FILE", "MigrationReport", &answers),
+            (security, "REVIEW_FILE", "RegistryReport", &reviews),
+            ("QA_ENGINEER", "QA_FILE", "QaReport", &qa),
         ] {
             let calls = checked.calls.values().filter(|c| c.agent == actor);
             assert_eq!(calls.clone().count(), observed.len());
@@ -231,6 +280,13 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
                         "ARTIFACT_STORE",
                         "Scanned",
                     ),
+                    "run_e2e_tests" => ("E2e", &[("TEST_ENV", "E2e")][..], "TEST_ENV", "E2eTested"),
+                    "run_integration_tests" => (
+                        "Integration",
+                        &[("TEST_ENV", "Integration")][..],
+                        "TEST_ENV",
+                        "Integrated",
+                    ),
                     _ => return Err(format!("unexpected experiment tool {tool}").into()),
                 };
                 let (_, admission) = checked.unique_receive(
@@ -240,6 +296,7 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
                     |f| f.value().is_ok_and(|v| &v == args),
                 )?;
                 let holder = checked.role(actor)?;
+                assert_eq!(admission.receipt["receive_commit"]["actor"], holder);
                 for &(resource, label) in resources {
                     checked.unique_receive(
                         (actor, resource, label),
@@ -258,11 +315,6 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
                     |f| f.value().is_ok_and(|v| &v == reply),
                 )?;
                 since = delivery.received + 1;
-                let report = if actor == security {
-                    "RegistryReport"
-                } else {
-                    "MigrationReport"
-                };
                 checked.unique_receive(
                     (actor, "MASTER_FILE", report),
                     call.result.0..rows.len(),
@@ -272,7 +324,11 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
             }
         }
         assert_eq!(scored.len(), count);
-        for (actor, label) in [(security, "RegistryReport"), (agent, "MigrationReport")] {
+        for (actor, label) in [
+            (security, "RegistryReport"),
+            (agent, "MigrationReport"),
+            ("QA_ENGINEER", "QaReport"),
+        ] {
             checked.unique_receive(
                 (actor, "MASTER_FILE", label),
                 0..rows.len(),
@@ -291,13 +347,17 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
             ("REVIEW_VM", "REVIEW_TERMINAL", 240),
             ("MASTER_FILE", "MASTER_DATA", 241),
             ("MASTER_VM", "MASTER_IO", 240),
+            ("QA_FILE", "QA_ENGINEER", 240),
+            ("QA_ENGINEER", "TEST_OWNER", 240),
+            ("QA_FILE", "QA_DATA", 241),
+            ("QA_VM", "QA_IO", 240),
         ]
         .map(|(from, to, label)| checked.exit(checked.role(from)?, checked.role(to)?, label));
         let exits = exits.into_iter().collect::<Result<BTreeSet<_>>>()?;
         checked.check_application_data(|id, _| used.contains(&id) || exits.contains(&id))?;
         save(
             &directory.join("checked.json"),
-            &json!({"task":"16H","scope":"database migration, empty registry inspection and delivery of both independent result streams to the build master","effects":count,"review_replies":reviews,"master_reports":reports,"migration_reports":migrations,"cross_participant_effect_overlaps":overlaps,
+            &json!({"task":"16H","scope":"migration, empty registry inspection, QA suites without a pulled build, and three independent report streams","effects":count,"review_replies":reviews,"master_reports":reports,"migration_reports":migrations,"qa_replies":qa,"qa_reports":qa_reports,"cross_participant_effect_overlaps":overlaps,"simultaneous_effect_actors":simultaneous,
             "shell_results":answers,"matched_request_and_reply_frames":used.len(),"captured_records":execution["captured_records"],
             "events_sha256":digest(&events)?,"runtime_sha256":artifact["runtime_binary_sha256"],"wash_sha256":wasm_hash,
             "failure_overrides":failures,"model_calls":0,"task_qualified":false,"scored_comparison":false}),

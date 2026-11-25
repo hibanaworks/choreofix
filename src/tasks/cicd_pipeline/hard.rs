@@ -3,8 +3,9 @@ use super::{
     arguments::{Arguments, MIGRATION, SECURITY_COMPONENT, SECURITY_WORKSPACE},
     files,
     global::{
-        ARTIFACT_STORE, BUILD_SERVER, MASTER_DATA, MASTER_FILE, MASTER_IO, MASTER_VM,
-        REGISTRY_OWNER, RegistryLoan,
+        ARTIFACT_STORE, BUILD_SERVER, E2e, E2eTested, Integrated, Integration, MASTER_DATA,
+        MASTER_FILE, MASTER_IO, MASTER_VM, QA, QA_DATA, QA_FILE, QA_IO, QA_VM, QaReport,
+        REGISTRY_OWNER, RegistryLoan, TEST_ENV,
     },
 };
 use crate::{
@@ -43,6 +44,7 @@ const REVIEW_FILE: u8 = 41;
 const REVIEW_DATA: u8 = 42;
 const REVIEW_VM: u8 = 43;
 const REVIEW_TERMINAL: u8 = 44;
+const TEST_OWNER: u8 = 45;
 const SESSION: u32 = 163;
 
 type Submit = g::Msg<110, Arguments<MIGRATION>>;
@@ -219,6 +221,51 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ),
     );
     let master_exit = g::send::<MASTER_FILE, MASTER_DATA, FileExit>();
+    let qa_report = g::send::<QA, MASTER_FILE, QaReport>();
+    let lend = g::send::<TEST_OWNER, QA, Loan<TEST_ENV>>();
+    let release = g::send::<QA, TEST_OWNER, Loan<TEST_ENV>>();
+    let integration = g::seq(
+        g::send::<QA_FILE, QA, Integration>(),
+        g::seq(
+            lend,
+            g::seq(
+                g::send::<QA, TEST_ENV, Integration>(),
+                g::send::<TEST_ENV, QA_FILE, Integrated>(),
+            ),
+        ),
+    );
+    let e2e = g::seq(
+        g::send::<QA_FILE, QA, E2e>(),
+        g::seq(
+            lend,
+            g::seq(
+                g::send::<QA, TEST_ENV, E2e>(),
+                g::send::<TEST_ENV, QA_FILE, E2eTested>(),
+            ),
+        ),
+    );
+    let suites = g::seq(g::route(integration, e2e), g::seq(release, qa_report));
+    let qa_exit = g::seq(
+        g::send::<QA_FILE, QA, Exit>(),
+        g::seq(g::send::<QA, TEST_OWNER, Exit>(), qa_report),
+    );
+    let close_qa_file = g::send::<QA_FILE, QA_DATA, FileExit>();
+    let qa = g::seq(
+        g::send::<QA_DATA, TEST_OWNER, Loan<QA_FILE>>(),
+        g::par(
+            g::route(g::seq(suites.roll(), qa_exit), qa_exit),
+            g::par(
+                g::route(
+                    g::seq(file_metadata::<QA_FILE, QA_DATA>().roll(), close_qa_file),
+                    close_qa_file,
+                ),
+                g::seq(
+                    private_io::<QA_VM, QA_IO>(),
+                    g::send::<QA_VM, QA_IO, Exit>(),
+                ),
+            ),
+        ),
+    );
     let master = g::par(
         g::route(
             g::seq(
@@ -234,12 +281,19 @@ pub async fn run(path: &str) -> ShellResult<()> {
     );
     let source = g::seq(
         g::send::<MASTER_DATA, MASTER_VM, Loan<MASTER_FILE>>(),
-        g::par(master, g::par(database, review)),
+        g::par(master, g::par(qa, g::par(database, review))),
     );
     let master_file_p = project::<MASTER_FILE>(&source);
     let master_data_p = project::<MASTER_DATA>(&source);
     let master_vm_p = project::<MASTER_VM>(&source);
     let master_io_p = project::<MASTER_IO>(&source);
+    let qa_p = project::<QA>(&source);
+    let owner_p = project::<TEST_OWNER>(&source);
+    let test_p = project::<TEST_ENV>(&source);
+    let qa_vm_p = project::<QA_VM>(&source);
+    let qa_file_p = project::<QA_FILE>(&source);
+    let qa_data_p = project::<QA_DATA>(&source);
+    let qa_io_p = project::<QA_IO>(&source);
     let sec_p = project::<SECURITY>(&source);
     let registry_p = project::<REGISTRY_OWNER>(&source);
     let store_p = project::<ARTIFACT_STORE>(&source);
@@ -258,20 +312,28 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let projection = json!({"type":"compiled_projection","format_version":1,"task":"16H","session":SESSION,
         "roles":{"DB_ADMIN":DB,"POOL":POOL,"BUILD_SERVER":BUILD_SERVER,"STAGING_ENV":STAGING_ENV,
         "DB_FILE":FILE,"DB_DATA":DATA,"DB_VM":VM,"DB_TERMINAL":TERMINAL,
+        "QA_ENGINEER":QA,"TEST_OWNER":TEST_OWNER,"TEST_ENV":TEST_ENV,"QA_VM":QA_VM,"QA_FILE":QA_FILE,"QA_DATA":QA_DATA,"QA_IO":QA_IO,
         "MASTER_FILE":MASTER_FILE,"MASTER_DATA":MASTER_DATA,"MASTER_VM":MASTER_VM,"MASTER_IO":MASTER_IO,
         "SECURITY_REVIEWER":SECURITY,"REGISTRY_OWNER":REGISTRY_OWNER,"ARTIFACT_STORE":ARTIFACT_STORE,
         "REVIEW_FILE":REVIEW_FILE,"REVIEW_DATA":REVIEW_DATA,"REVIEW_VM":REVIEW_VM,"REVIEW_TERMINAL":REVIEW_TERMINAL},
-        "labels":{"Submit":110,"UseBuild":111,"UseStaging":112,"Result":113,"Pull":116,"Scan":117,"Pulled":118,"Scanned":119,"RegistryReport":120,"MigrationReport":121},
+        "labels":{"Submit":110,"UseBuild":111,"UseStaging":112,"Result":113,"Pull":116,"Scan":117,"Pulled":118,"Scanned":119,"RegistryReport":120,"MigrationReport":121,
+            "Integration":<Integration as g::Message>::LOGICAL_LABEL,"Integrated":<Integrated as g::Message>::LOGICAL_LABEL,"E2e":<E2e as g::Message>::LOGICAL_LABEL,"E2eTested":<E2eTested as g::Message>::LOGICAL_LABEL,"QaReport":<QaReport as g::Message>::LOGICAL_LABEL},
         "programs":[rows(&master_file_p),rows(&master_data_p),rows(&master_vm_p),rows(&master_io_p),rows(&db_p),rows(&pool_p),rows(&build_p),rows(&stage_p),rows(&file_p),rows(&data_p),rows(&vm_p),rows(&terminal_p),
-            rows(&sec_p),rows(&registry_p),rows(&store_p),rows(&review_file_p),rows(&review_data_p),rows(&review_vm_p),rows(&review_terminal_p)]});
+            rows(&sec_p),rows(&registry_p),rows(&store_p),rows(&review_file_p),rows(&review_data_p),rows(&review_vm_p),rows(&review_terminal_p),
+            rows(&owner_p),rows(&qa_p),rows(&test_p),rows(&qa_vm_p),rows(&qa_file_p),rows(&qa_data_p),rows(&qa_io_p)]});
     if path == "--projection" {
         println!("{projection}");
         return Ok(());
     }
     let wash = std::fs::read(path)?;
     let session = SessionId::new(SESSION);
-    let (mut connection, mut io, [shell, reviewer_shell, master_shell]) = Bus::open(
-        ["DB_ADMIN", "SECURITY_REVIEWER", "BUILD_MASTER"],
+    let (mut connection, mut io, [shell, reviewer_shell, master_shell, qa_shell]) = Bus::open(
+        [
+            "DB_ADMIN",
+            "SECURITY_REVIEWER",
+            "BUILD_MASTER",
+            "QA_ENGINEER",
+        ],
         [
             BUILD_SERVER,
             STAGING_ENV,
@@ -279,6 +341,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
             ARTIFACT_STORE,
             REVIEW_FILE,
             MASTER_FILE,
+            QA_FILE,
+            TEST_ENV,
         ]
         .map(|role| (session, role)),
     );
@@ -310,6 +374,109 @@ pub async fn run(path: &str) -> ShellResult<()> {
         let master_file = rv.enter(session, &master_file_p)?;
         let mut master_vm = rv.enter(session, &master_vm_p)?;
         let mut master_io = rv.enter(session, &master_io_p)?;
+        let mut qa = rv.enter(session, &qa_p)?;
+        let mut test_owner = rv.enter(session, &owner_p)?;
+        let mut test_env = rv.enter(session, &test_p)?;
+        let qa_vm = rv.enter(session, &qa_vm_p)?;
+        let mut qa_data = rv.enter(session, &qa_data_p)?;
+        let qa_file = rv.enter(session, &qa_file_p)?;
+        let mut qa_io = rv.enter(session, &qa_io_p)?;
+        async { localside::file_metadata::run(&mut qa_data, qa_file, files::HARD_QA_SUITES).await };
+        async {
+            localside::private_io::run(
+                &mut qa_io,
+                PrivateFs::new(qa_shell, bus, &files::HARD_QA_SUITES),
+            )
+            .await
+        };
+        async {
+            loop {
+                let branch = qa.offer().await?;
+                let reply = match branch.label() {
+                    label if label == <Integration as g::Message>::LOGICAL_LABEL => {
+                        let input =
+                            Arguments::from_bytes(branch.recv::<Integration>().await?.as_bytes())?;
+                        let mut env = qa.recv::<Loan<TEST_ENV>>().await?;
+                        qa.send::<Integration>(&input).await?;
+                        let request = env.recv::<Integration>().await?;
+                        if request.as_bytes() != input.as_bytes() {
+                            return Err(ShellError::message(
+                                "integration suite differs from its file request",
+                            ));
+                        }
+                        let result = crate::imp::json::encode(&effects.apply(request).await?)?;
+                        env.send::<Integrated>(&result.as_slice()).await?;
+                        qa.send::<Loan<TEST_ENV>>(env).await?;
+                        result
+                    }
+                    label if label == <E2e as g::Message>::LOGICAL_LABEL => {
+                        let input = Arguments::from_bytes(branch.recv::<E2e>().await?.as_bytes())?;
+                        let mut env = qa.recv::<Loan<TEST_ENV>>().await?;
+                        qa.send::<E2e>(&input).await?;
+                        let request = env.recv::<E2e>().await?;
+                        if request.as_bytes() != input.as_bytes() {
+                            return Err(ShellError::message(
+                                "end-to-end suite differs from its file request",
+                            ));
+                        }
+                        let result = crate::imp::json::encode(&effects.apply(request).await?)?;
+                        env.send::<E2eTested>(&result.as_slice()).await?;
+                        qa.send::<Loan<TEST_ENV>>(env).await?;
+                        result
+                    }
+                    label if label == <Exit as g::Message>::LOGICAL_LABEL => {
+                        let status = branch.recv::<Exit>().await?;
+                        qa.send::<Exit>(&status).await?;
+                        qa.send::<QaReport>(&&[][..]).await?;
+                        break;
+                    }
+                    label => {
+                        return Err(ShellError::message(format!(
+                            "unexpected QA operation {label}"
+                        )));
+                    }
+                };
+                qa.send::<QaReport>(&reply.as_slice()).await?;
+            }
+            Ok::<(), ShellError>(())
+        };
+        let inlet = test_owner.recv::<Loan<QA_FILE>>().await?;
+        async {
+            loop {
+                let next = test_owner.offer().await?;
+                if next.label() == <Exit as g::Message>::LOGICAL_LABEL {
+                    next.recv::<Exit>().await?;
+                    break;
+                }
+                next.send::<Loan<TEST_ENV>>(test_env).await?;
+                test_env = test_owner.recv::<Loan<TEST_ENV>>().await?;
+            }
+            Ok::<(), ShellError>(())
+        };
+        async {
+            let mut integration = vec![0; GUEST_MEMORY_BYTES];
+            let mut integrated = vec![0; GUEST_MEMORY_BYTES];
+            let mut e2e = vec![0; GUEST_MEMORY_BYTES];
+            let mut tested = vec![0; GUEST_MEMORY_BYTES];
+            let file = ChoreoFsFile::new(files::HARD_QA_SUITES[0], inlet)
+                .write_as::<Integration>(&mut integration)
+                .read_as::<Integrated>(&mut integrated)
+                .file(files::HARD_QA_SUITES[1])?
+                .write_as::<E2e>(&mut e2e)
+                .read_as::<E2eTested>(&mut tested);
+            let mounts = ChoreoFsFiles::new(qa_vm).file(file)?;
+            let mut memory = vec![0; GUEST_MEMORY_BYTES];
+            let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
+            let guest = storage.init(&wash, GuestMemory::new(&mut memory), mounts)?;
+            let (exit, mounts) = guest.run().await?;
+            let status = exit.status() as i32;
+            let (mut vm, (file, ())) = mounts.into_parts();
+            let mut file = file.into_endpoint();
+            file.send::<FileExit>(&status).await?;
+            file.send::<Exit>(&status).await?;
+            vm.send::<Exit>(&status).await?;
+            Ok::<(), ShellError>(())
+        };
         async {
             localside::file_metadata::run(&mut master_data, master_file, files::MASTER_REPORTS)
                 .await
@@ -325,10 +492,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
         async {
             let mut reports = vec![0; GUEST_MEMORY_BYTES];
             let mut migrations = vec![0; GUEST_MEMORY_BYTES];
+            let mut suites = vec![0; GUEST_MEMORY_BYTES];
             let file = ChoreoFsFile::new(files::MASTER_REPORTS[0], report_inlet)
                 .read_as::<RegistryReport>(&mut reports)
                 .file(files::MASTER_REPORTS[1])?
-                .read_as::<MigrationReport>(&mut migrations);
+                .read_as::<MigrationReport>(&mut migrations)
+                .file(files::MASTER_REPORTS[2])?
+                .read_as::<QaReport>(&mut suites);
             let mounts = ChoreoFsFiles::new(master_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
