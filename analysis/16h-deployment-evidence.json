@@ -1,6 +1,115 @@
 {
   "task": "16H",
   "qualification": "16H is open. Native Endpoint trials, common simulator schedules and scripted Wasm runs cover separate parts of deployment. Seven-participant production Wasm and live AI qualification remain open.",
+  "qa_suite_reports": {
+    "scope": "Four scripted wash guests. Each valid QA file write borrows TEST_ENV for one suite, consumes the received arguments, and returns the real result to the file and the build master. QA had no pulled artifacts in these runs. A successful test on published images, the remaining participants, the rollout and seven-agent live qualification are open.",
+    "source": {
+      "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+      "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "18099fdb23c095fb4bbc6c45372bd4bd180e01c0",
+      "source": "7f0c749599e693e433805d908323187825cbde1c"
+    },
+    "binary_sha256": "9107c81690e67d62492dbb74524a468214e25ca8ba8f18adb7e8481396e198e6",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "source_manifest_sha256": "89653daef63c4b7b2d5e9c2f98ae526ba72f6303e4f3f95b1dad22338e352b3f",
+    "build_receipt": "output/verification/16h-qa-workspace-20261125/final-source/cicd_pipeline-build-receipt.json",
+    "build_receipt_sha256": "a7bc3bdd8ab86f77d52accbaf2533d14d6882343ebe8ebbc7c562bf549f364f7",
+    "first_build": "The projector rejected a trial global that returned the test-environment loan after a loop without a fresh grant. The tested global grants and returns the actual test environment for each suite.",
+    "initial_test_failure": "The first timed fixture omitted both QA tools from its explicit delay table. Its aborted record is under output/verification/16h-qa-workspace-20261125/wash/16h-migration/production-first. The final timing condition assigns the same delay to all five tools and requires three overlapping effect actors.",
+    "cases": {
+      "exit-unused": {
+        "directory": "output/verification/16h-qa-workspace-20261125/final/16h-migration/exit-unused",
+        "effects": 0,
+        "qa_suite_order": [
+
+        ],
+        "qa_result_statuses": [
+
+        ],
+        "master_read_reports": {
+          "qa": 0,
+          "security": 0,
+          "migration": 0
+        },
+        "simultaneous_effect_actors": 0,
+        "epf_observations": 846,
+        "matched_application_frames": 3,
+        "common_score_complete": false,
+        "common_score_violations": [
+
+        ],
+        "checked_sha256": "b46348e0bdce5ba86b49b3f01dc9ed932cd4461b6b588f23c3ca0ef7e1c7fb56",
+        "events_sha256": "31de0f9a9aeafe746b16e1fc7b088dc3d9618c89788a394aeea16f1201cd4cfe",
+        "result_sha256": "52ec2ee62ae012d6e82fba673c012d08279fb20bf769c2537e3df0be43da3396"
+      },
+      "production-first": {
+        "directory": "output/verification/16h-qa-workspace-20261125/final/16h-migration/production-first",
+        "effects": 7,
+        "qa_suite_order": [
+          "user_flows",
+          "api_integration"
+        ],
+        "qa_result_statuses": [
+          "tests_failed",
+          "tests_failed"
+        ],
+        "master_read_reports": {
+          "qa": 2,
+          "security": 3,
+          "migration": 2
+        },
+        "simultaneous_effect_actors": 3,
+        "epf_observations": 2560,
+        "matched_application_frames": 33,
+        "common_score_complete": false,
+        "common_score_violations": [
+
+        ],
+        "checked_sha256": "177f486e5e8f746aa2865357591a358e11cfc50ef3558fdd3f34e5b51e9a2b32",
+        "events_sha256": "8e3298fdb77ccc4df875068708add244c440f2d002a54bb6e3928a6ca9ff0a1d",
+        "result_sha256": "d1173e85511bf83f79e1d33ceb3fed698068c35598ea7d288efcc281a92ef526"
+      },
+      "retry": {
+        "directory": "output/verification/16h-qa-workspace-20261125/final/16h-migration/retry",
+        "effects": 11,
+        "qa_suite_order": [
+          "api_integration",
+          "user_flows",
+          "api_integration"
+        ],
+        "qa_result_statuses": [
+          "tests_failed",
+          "tests_failed",
+          "tests_failed"
+        ],
+        "master_read_reports": {
+          "qa": 3,
+          "security": 5,
+          "migration": 3
+        },
+        "simultaneous_effect_actors": 2,
+        "epf_observations": 3541,
+        "matched_application_frames": 50,
+        "common_score_complete": false,
+        "common_score_violations": [
+
+        ],
+        "checked_sha256": "2e76f48f1250d6ca8f7bfdff0503c7344d46465755e2f70ca945bdbb99070f74",
+        "events_sha256": "8e0e7bbcc3704d4b3cf3139ff51ee6b7562d39f2d944375696e553629570e41f",
+        "result_sha256": "750027205cbc8eec72d79a4771605dcbaa31930132dc369185d2bf85cddea8ed"
+      }
+    },
+    "medium_regression": {
+      "cases": 12,
+      "effects": 207,
+      "boundary": "output/verification/16h-qa-workspace-20261125/final/cicd-pipeline-wasi/boundary.json",
+      "sha256": "b4342949ed20ca8e4b3bd03911b37577fd054c0481240d9ee4885851154fe1a1"
+    },
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "task_qualified": false
+  },
   "migration_and_security_reports": {
     "directory": "output/verification/16h-migration-reports-20261125",
     "scope": "Three scripted wash guests read two independent streams of actual results through the master Endpoint. The production-first case reads migrations first and the retry case reads security reports first. The empty streams and the failed migration are retained. Seven-agent qualification is still open.",
