@@ -1191,6 +1191,7 @@
     "scope": "Source-bound direct ChoreoFS ports. Earlier procedure reports retain their recorded sources and historical pre-direct-boundary scope.",
     "migrated_tasks": [
       "10E",
+      "10H",
       "10M",
       "11E",
       "11H",
@@ -1234,9 +1235,9 @@
       "9H",
       "9M"
     ],
-    "count": 43,
-    "remaining": 5,
-    "qualified_direct_families": 35,
+    "count": 44,
+    "remaining": 4,
+    "qualified_direct_families": 36,
     "final_source_all_family_certification": false,
     "scored_comparisons": 0,
     "removed_legacy_adapters": {
@@ -1254,16 +1255,16 @@
     },
     "latest_source_bound_port": {
       "tasks": [
-        "12H"
+        "10H"
       ],
-      "simulator_contract": "common-environment-v37",
-      "evidence": "analysis/12h-plated-dishes.json",
+      "simulator_contract": "common-environment-v39",
+      "evidence": "analysis/10h-independent-assessments.json",
       "record": "qualified_live_depth_zero_one_and_two"
     },
     "direct_choreofs_boundary": {
       "status": "migration_in_progress",
-      "strengthened_boundary_qualified_tasks": 43,
-      "remaining_tasks": 5,
+      "strengthened_boundary_qualified_tasks": 44,
+      "remaining_tasks": 4,
       "unsafe_application_miri_required": false,
       "scored_runs": 0,
       "full_48_task_goal_unchanged": true,
@@ -1444,7 +1445,6 @@
       }
     },
     "remaining_task_ids": [
-      "10H",
       "12M",
       "15H",
       "15M",

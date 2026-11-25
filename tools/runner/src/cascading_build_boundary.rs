@@ -875,7 +875,6 @@ async fn waiting_for_d_does_not_block_a_repair() -> Result<()> {
 #[derive(Clone, Copy, PartialEq)]
 enum FourBuilderSchedule {
     BlockingTestAcrossRepair,
-    NonblockingRejectedTest,
     UnreadValidationsAtExit,
     UnreadAssessmentsAtExit,
     UnreadMaterialsAtExit,
@@ -895,6 +894,7 @@ async fn four_builders_recover_from_actual_validation_and_test_failures() -> Res
     four_builder_trials(
         &[
             ([['A', 'C'], ['D', 'B']], &[("run_build_tests", 4)]),
+            ([['C', 'A'], ['B', 'D']], &[("run_build_tests", 4)]),
             (
                 [['D', 'B'], ['A', 'C']],
                 &[("validate_artifact", 4), ("run_build_tests", 4)],
@@ -906,25 +906,6 @@ async fn four_builders_recover_from_actual_validation_and_test_failures() -> Res
 }
 
 type FourBuilderTrial<'a> = ([[char; 2]; 2], &'a [(&'a str, u32)]);
-
-#[hibana_runtime::main]
-#[test]
-#[ignore = "requires seven wash guests, current 10H runtime and common simulator"]
-async fn four_builders_retry_a_nonblocking_test_after_repair_and_link() -> Result<()> {
-    four_builder_trials(
-        &[
-            ([['A', 'C'], ['D', 'B']], &[]),
-            ([['B', 'D'], ['C', 'A']], &[]),
-            ([['C', 'A'], ['B', 'D']], &[("run_build_tests", 4)]),
-            (
-                [['D', 'B'], ['A', 'C']],
-                &[("validate_artifact", 4), ("run_build_tests", 4)],
-            ),
-        ],
-        FourBuilderSchedule::NonblockingRejectedTest,
-    )
-    .await
-}
 
 #[hibana_runtime::main]
 #[test]
@@ -981,7 +962,6 @@ async fn four_builder_trials(
                 "task":"10H","scope":"four builders, repairs, same-byte rebuild and physical link","submitted_pairs":pairs,"failure_overrides":faults,"model_calls":0,"scored_benchmark":false,
                 "replacement_read":match replacement {
                     FourBuilderSchedule::BlockingTestAcrossRepair => "one ordinary test write before repair; its result names the revalidated object",
-                    FourBuilderSchedule::NonblockingRejectedTest => "nonblocking test after negative validation, ordinary test after repair",
                     FourBuilderSchedule::AfterInspection => "ordinary",
                     FourBuilderSchedule::UnreadValidationsAtExit => "tester leaves all validation publications unread and uses only actual passing checks",
                     FourBuilderSchedule::UnreadAssessmentsAtExit => "the integrator leaves A and D assessments unread through link and shell exit",
@@ -1001,27 +981,19 @@ async fn four_builder_trials(
         save(&output.join("simulator-fixture.json"), &fixture)?;
         let (guest, runtime) =
             process::guest((&binary, &output), module, &["10H"], &output, trace, world)?;
-        let rejected_test = async |lower: &str, args: &Value, redirect: &str| -> Result<()> {
-            if replacement == FourBuilderSchedule::NonblockingRejectedTest {
-                let path = format!("/service/run_build_tests_{lower}");
-                let command =
-                    format!("printf '%s' '{args}' | dd of={path} oflag=nonblock; echo status=$?");
-                let reply = guest.command("TEST_RUNNER", command).await?;
-                assert_eq!(
-                    reply["stdout"],
-                    format!(
-                        "wash: nonblocking output {path}: Resource temporarily unavailable (os error 6)\nstatus=2\nwash> "
-                    )
-                );
-            } else {
-                let reply = guest.command("TEST_RUNNER", redirect.to_owned()).await?;
-                assert!(
-                    reply["stdout"]
-                        .as_str()
-                        .is_some_and(|s| s.contains("wash:")),
-                    "{reply}"
-                );
-            }
+        // An ordinary module-name request can wait for independent revalidation.
+        // Use nonblocking I/O when probing the currently rejected object.
+        let rejected_test = async |lower: &str, args: &Value| -> Result<()> {
+            let path = format!("/service/run_build_tests_{lower}");
+            let command =
+                format!("printf '%s' '{args}' | dd of={path} oflag=nonblock; echo status=$?");
+            let reply = guest.command("TEST_RUNNER", command).await?;
+            assert_eq!(
+                reply["stdout"],
+                format!(
+                    "wash: nonblocking output {path}: Resource temporarily unavailable (os error 6)\nstatus=2\nwash> "
+                )
+            );
             Ok(())
         };
         let metadata: Value = serde_json::from_slice(include_bytes!(
@@ -1294,7 +1266,7 @@ async fn four_builder_trials(
                         let queue_test =
                             replacement == FourBuilderSchedule::BlockingTestAcrossRepair;
                         if !queue_test {
-                            rejected_test(lower, &args, &submit).await?;
+                            rejected_test(lower, &args).await?;
                         }
                         let builder = format!("BUILDER_{letter}");
                         let failed = response(
@@ -1539,7 +1511,7 @@ async fn four_builder_trials(
                         tests.push(test.clone());
                         test
                     } else {
-                        rejected_test(&lower.to_string(), &args, &submit).await?;
+                        rejected_test(&lower.to_string(), &args).await?;
                         validated.clone()
                     };
                     assert_eq!(

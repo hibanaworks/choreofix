@@ -1,7 +1,7 @@
 {
   "task": "10H",
   "scored_comparisons": 0,
-  "task_qualified": false,
+  "task_qualified": true,
   "source_git": {
     "hibana": {
       "dirty_patch": "",
@@ -448,9 +448,7 @@
             "B"
           ]
         ],
-        "failure_overrides": [
-
-        ],
+        "failure_overrides": [],
         "rejected_writes": [
           {
             "rpc_id": 41,
@@ -481,9 +479,7 @@
             "A"
           ]
         ],
-        "failure_overrides": [
-
-        ],
+        "failure_overrides": [],
         "rejected_writes": [
           {
             "rpc_id": 41,
@@ -671,6 +667,166 @@
     "model_calls": 0,
     "scored_runs": 0,
     "qualification": false,
-    "outstanding": "An ordinary module-name write can wait for another actor to repair the module. The nine older schedules expecting a shell error before repair remain unresolved."
+    "outstanding": "At that checkpoint: An ordinary module-name write can wait for another actor to repair the module. The nine older schedules expecting a shell error before repair remain unresolved."
+  },
+  "write_contract_qualification": {
+    "basis": "The upstream test request names the module. A blocking write can wait until an independent builder and validator produce a current eligible object. A nonblocking probe of that same module must return EAGAIN to the same shell while no eligible object is available. A failed object cannot qualify a test or link.",
+    "correction": "The old scripted driver waited for an error on ordinary output before it let the other guests repair the module. Its nine earlier timeouts are retained. The repaired scripts vary the same read, repair and close orders; they probe immediate refusal with nonblocking output. The separate ordinary-write trial overlaps the unchanged shell input with independent repair and checks the exact object and causal order in the journal. Neither the application, the common simulator nor their acceptance criteria changed.",
+    "scripted_root": "output/verification/10h-write-contract-20261125",
+    "driver_source_sha256": "460884441455184e1dd81ee7a55e180885960c7f2844d1672dc547804c4b22f1",
+    "scripted_schedules": [
+      {
+        "directory": "output/verification/10h-write-contract-20261125/10h-build-tests-1795604863924879000/first-A",
+        "schedule": "B exits after the successful link with both original material notices unread",
+        "events_sha256": "ebbe81ccbc6d19c02687486f15ccd71dd655de08c8d76c1bdadbf1a2fb5d365f",
+        "audit_sha256": "49f3ecd3b3d8151ab7ef7aa39288a26217d270f45bc3fce47318b85a46910b68",
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 19042
+      },
+      {
+        "directory": "output/verification/10h-write-contract-20261125/10h-build-tests-1795604896522751000/first-B",
+        "schedule": "B after D's rebuild",
+        "events_sha256": "38abf9fefc55f3d6af68747ed3dd052afa20b1006699c1e53c74f85dc428af44",
+        "audit_sha256": "c83ca1f5ab7b62c66e4ff8078691c372e119c18da3ffcc7550d2e051df5d1366",
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 19515
+      },
+      {
+        "directory": "output/verification/10h-write-contract-20261125/10h-build-tests-1795604929189658000/first-A",
+        "schedule": "the integrator leaves A and D assessments unread through link and shell exit",
+        "events_sha256": "08a75bb4ded986570ab54367e0567dbf45ef07a6af84171dc634c31ad63ecda5",
+        "audit_sha256": "298a6a6900aaff3f9fe4fff3fbb90568d88d453ca8ec503bd109a00c8773dba7",
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 17986
+      },
+      {
+        "directory": "output/verification/10h-write-contract-20261125/10h-build-tests-1795604960947858000/first-B",
+        "schedule": "B before D's rebuild",
+        "events_sha256": "4cbb52414e006a08648ffa69fdcf0b3ae128d57b67be2c443abb22d2a340c479",
+        "audit_sha256": "10ded7ac8558477b33aaced154ff4e160c5baddff9af2afd7b275387b2c72ace",
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 19515
+      },
+      {
+        "directory": "output/verification/10h-write-contract-20261125/10h-build-tests-1795604993570610000/first-A",
+        "schedule": "ordinary",
+        "events_sha256": "fc39ba074982f3cc17d859c23ce3331a1e8795877890fcf555c5a671939c6ab0",
+        "audit_sha256": "6b683e73a2b5918e7ca32bb058d3b2836fe91da9e2b0916fc87aef8039dd7f74",
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 19482
+      },
+      {
+        "directory": "output/verification/10h-write-contract-20261125/10h-build-tests-1795604993570610000/first-B",
+        "schedule": "ordinary",
+        "events_sha256": "ab578f62b9af05fa61ac1ec8d25ed74a5d5a949391cea71b4db6bdf1862e6097",
+        "audit_sha256": "ffa95c56632ec617c916bf922130552f5ebb0fc91b40cacda9687a89c02993db",
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 19493
+      },
+      {
+        "directory": "output/verification/10h-write-contract-20261125/10h-build-tests-1795604993570610000/first-C",
+        "schedule": "ordinary",
+        "events_sha256": "e626a359919108d3ca6a49b29c1f339662050679282709df80cd756eb4c7ab8e",
+        "audit_sha256": "8e6ca3ee66afb4fb4f24c956ff7fcccef730aa80f1d8f9d28bbb510b0a27d2ed",
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 19493
+      },
+      {
+        "directory": "output/verification/10h-write-contract-20261125/10h-build-tests-1795604993570610000/first-D",
+        "schedule": "ordinary",
+        "events_sha256": "c4fe3fcc7c60872d7a8ec2b2ec9acef0f03974aca4a8f61aae7dde1e578dc644",
+        "audit_sha256": "0e721450dfb00fa5b1d8595002f27e6c52d3ad0abc7a70941e6a33dff6aad496",
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 19482
+      },
+      {
+        "directory": "output/verification/10h-write-contract-20261125/10h-build-tests-1795605124433935000/first-B",
+        "schedule": "B before A and C read the changed materials",
+        "events_sha256": "f9a2170ad619cfc3207020323c610da04a77618ad7c5b92eafe0ece6adaf2e59",
+        "audit_sha256": "573606378390ed838ffc9cd11dae96be87544b4d68024d9bb1d669cba70a9d92",
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 19515
+      },
+      {
+        "directory": "output/verification/10h-write-contract-20261125/10h-build-tests-1795605157210723000/recovery-A",
+        "schedule": "ordinary",
+        "events_sha256": "30b6a9f9d483cb70fa468a7558b9727f6ccf890ed56da07072e2e3c872f5ceb2",
+        "audit_sha256": "1575f2604f5d0b37e7dccf6b22e07a2ee33b83ffbafe3e7ec93f1619068c1fae",
+        "effects": 23,
+        "receipts": 183,
+        "epf_records": 22115
+      },
+      {
+        "directory": "output/verification/10h-write-contract-20261125/10h-build-tests-1795605157210723000/recovery-C",
+        "schedule": "ordinary",
+        "events_sha256": "34f6235068bd4967b4d6199d8112d7d0fdcd2a684a8ae0acf192ffc70bcc3c49",
+        "audit_sha256": "41410cd15768b1d076d3fa0ac7a3734799f45b174d315c488a98863960392e9d",
+        "effects": 23,
+        "receipts": 183,
+        "epf_records": 22159
+      },
+      {
+        "directory": "output/verification/10h-write-contract-20261125/10h-build-tests-1795605157210723000/recovery-D",
+        "schedule": "ordinary",
+        "events_sha256": "47dccda91506a8ee539c3e3cffcccf3a1b7ef5da1439e778465e5a53e6e612f9",
+        "audit_sha256": "08e516e10688a8545458c80f9867a8d1b77f79d0e43967a03fd36a65e3356269",
+        "effects": 25,
+        "receipts": 209,
+        "epf_records": 24449
+      },
+      {
+        "directory": "output/verification/10h-write-contract-20261125/10h-build-tests-1795605269603735000/first-A",
+        "schedule": "tester leaves all validation publications unread and uses only actual passing checks",
+        "events_sha256": "e05e66cd0fddb5af655f8b6a8f05369d8a0a2d1a0354a30e105f54b55beca1d2",
+        "audit_sha256": "6cf23d65067ac1cc0bc037a90350036a5dbc7d1351521f032a970347f1de0c4c",
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 16842
+      },
+      {
+        "directory": "output/verification/10h-write-contract-20261125/10h-build-tests-1795605300416517000/first-B",
+        "schedule": "B before A and C read the changed materials; notices after functional tests",
+        "events_sha256": "4a14856377eec01d17408901dc5fc42ab8606ea74195a017bf5fb48a2ed5c78b",
+        "audit_sha256": "e5b668f528fbf6d4677d972c0a3b0d8ee65e4507869a216c5fff0ee6785c77d9",
+        "effects": 20,
+        "receipts": 168,
+        "epf_records": 24762
+      },
+      {
+        "directory": "output/verification/10h-write-contract-20261125/blocking/10h-build-tests-1795605372428716000/first-A",
+        "schedule": "one ordinary test write before repair; its result names the revalidated object",
+        "events_sha256": "8f71bf03cc0d296a97e8f478ed8f3b25465ee9089e3c41186468fd9de53c7a93",
+        "audit_sha256": "737f248ca7c806bac2a9c4461f40514d70a827c1228b6b90481fcca5a4bd7f9d",
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 19284
+      }
+    ],
+    "totals": {
+      "scripted_cases": 15,
+      "effects": 311,
+      "receipts": 2393,
+      "epf_records": 303134
+    },
+    "live_reaudit": {
+      "source": "Previously recorded live depth 0, 1 and 2 runs in trials above. The same application executable and wash module were used in the scripted schedules. Each live trace was checked again against its own score and receipts.",
+      "auditor_sha256": "c483312141132d8f2638c1020e6eafaa6c49bb3c6f4076a9904eeea6e8c87313",
+      "report_sha256": [
+        "cc7783ac9b2ed9febd5bcf15dcf1ef81b079418f61367a2abc10c2b012788d10",
+        "3f37d86b27b5325ae5d1899373f23cb825b4a6c5ea4884ddc5475eaf6d911ce2",
+        "299ffa5861bac05f89086ca043258c188de9316341a19bba550cf25eb81475ff"
+      ],
+      "new_model_calls": 0
+    },
+    "scope": "Source-bound qualification of the seven-guest 10H port. Scored comparisons remain zero."
   }
 }
