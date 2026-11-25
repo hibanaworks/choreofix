@@ -18,6 +18,7 @@ pub const REPAIR_SELECTION: u8 = 25;
 pub const MIGRATION: u8 = 26;
 pub const SECURITY_WORKSPACE: u8 = 27;
 pub const SECURITY_COMPONENT: u8 = 28;
+pub const PRODUCTION_WORKSPACE: u8 = 29;
 
 // Distinguish operations that accept identical JSON on different projected edges.
 pub const COMPILE: u8 = 91;
@@ -37,6 +38,7 @@ impl<const INPUT: u8, const OP: u8> Arguments<INPUT, OP> {
         BACKEND_DEV => ("artifact", "backend_image"),
         QA_WORKSPACE => ("target", "test_harness"),
         RELEASE_WORKSPACE => ("target", "staging_deploy"),
+        PRODUCTION_WORKSPACE => ("target", "production_deploy"),
         INTEGRATION_SUITE => ("suite", "api_integration"),
         E2E_SUITE => ("suite", "user_flows"),
         FULL_STACK => ("component", "full_stack"),
@@ -128,6 +130,9 @@ impl SimulatorOperation for Arguments<SECURITY_COMPONENT> {
 }
 impl SimulatorOperation for Arguments<QA_WORKSPACE> {
     const RPC: (&'static str, &'static str) = ("QA_ENGINEER", "pull_artifacts");
+}
+impl SimulatorOperation for Arguments<PRODUCTION_WORKSPACE> {
+    const RPC: (&'static str, &'static str) = ("RELEASE_ENGINEER", "pull_artifacts");
 }
 impl SimulatorOperation for Arguments<RELEASE_WORKSPACE> {
     const RPC: (&'static str, &'static str) = ("RELEASE_ENGINEER", "pull_artifacts");

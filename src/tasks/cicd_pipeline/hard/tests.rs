@@ -53,7 +53,10 @@ where
             g::send::<MASTER_DATA, MASTER_VM, Loan<MASTER_FILE>>(),
             g::par(
                 g::send::<REVIEW_DATA, REGISTRY_OWNER, Loan<REVIEW_FILE>>(),
-                g::send::<QA_REGISTRY_DATA, REGISTRY_OWNER, Loan<QA_REGISTRY_FILE>>(),
+                g::par(
+                    g::send::<QA_REGISTRY_DATA, REGISTRY_OWNER, Loan<QA_REGISTRY_FILE>>(),
+                    g::send::<RELEASE_DATA, REGISTRY_OWNER, Loan<RELEASE_FILE>>(),
+                ),
             ),
         ),
         g::seq(
@@ -75,6 +78,7 @@ where
             ARTIFACT_STORE,
             REVIEW_FILE,
             QA_REGISTRY_FILE,
+            RELEASE_FILE,
             MASTER_FILE,
         ]
         .map(|role| (session, role)),
@@ -93,6 +97,8 @@ where
     let mut service = rv.enter(session, &project::<REGISTRY_SERVICE>(&source))?;
     let mut qa_data = rv.enter(session, &project::<QA_REGISTRY_DATA>(&source))?;
     let qa_file = rv.enter(session, &project::<QA_REGISTRY_FILE>(&source))?;
+    let mut release_data = rv.enter(session, &project::<RELEASE_DATA>(&source))?;
+    let release_file = rv.enter(session, &project::<RELEASE_FILE>(&source))?;
     let mut data = rv.enter(session, &project::<REVIEW_DATA>(&source))?;
     let file = rv.enter(session, &project::<REVIEW_FILE>(&source))?;
     let mut master = rv.enter(session, &project::<MASTER_VM>(&source))?;
@@ -102,10 +108,14 @@ where
     let mut report_file = master.recv::<Loan<MASTER_FILE>>().await?;
     data.send::<Loan<REVIEW_FILE>>(file).await?;
     qa_data.send::<Loan<QA_REGISTRY_FILE>>(qa_file).await?;
-    let (mut review_file, mut qa_file) = async {
-        let [mut review, mut checkout] = registry.par()?;
+    release_data
+        .send::<Loan<RELEASE_FILE>>(release_file)
+        .await?;
+    let (mut review_file, mut qa_file, mut release_file) = async {
+        let [mut review, mut checkout, mut release] = registry.par()?;
         async { review.recv::<Loan<REVIEW_FILE>>().await };
         async { checkout.recv::<Loan<QA_REGISTRY_FILE>>().await };
+        async { release.recv::<Loan<RELEASE_FILE>>().await };
     }
     .await?;
 
@@ -171,6 +181,13 @@ where
     async {
         async { registry_store(store, &effects).await };
         if FIRST == BACKEND_DEV {
+            release_file.send::<ReleaseRegistryClosed>(&0).await?;
+            assert!(
+                report_file
+                    .recv::<ReleaseWorkspaceReport>()
+                    .await?
+                    .is_empty()
+            );
             qa_file.send::<QaRegistryClosed>(&0).await?;
             assert!(report_file.recv::<QaWorkspaceReport>().await?.is_empty());
         }
@@ -212,6 +229,25 @@ where
             );
             qa_file.send::<QaRegistryClosed>(&0).await?;
             assert!(report_file.recv::<QaWorkspaceReport>().await?.is_empty());
+            release_file
+                .send::<PullForProduction>(&Arguments::from_bytes(
+                    br#"{"target":"production_deploy"}"#,
+                )?)
+                .await?;
+            let reply =
+                crate::imp::json::decode(release_file.recv::<ProductionWorkspace>().await?)?;
+            assert_eq!(reply["agent"], "RELEASE_ENGINEER");
+            assert_eq!(
+                crate::imp::json::decode(report_file.recv::<ReleaseWorkspaceReport>().await?)?,
+                reply
+            );
+            release_file.send::<ReleaseRegistryClosed>(&0).await?;
+            assert!(
+                report_file
+                    .recv::<ReleaseWorkspaceReport>()
+                    .await?
+                    .is_empty()
+            );
         }
         Ok::<(), ShellError>(())
     }

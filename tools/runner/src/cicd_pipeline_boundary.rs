@@ -843,6 +843,7 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
     archive_build_receipt(&binary, &receipt, &root)?;
     let artifact = projection::archive(&binary, &root, "16H")?;
     let module = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
+    let mut completed = Vec::new();
     for first in ["frontend", "backend"] {
         let directory = root.join(first);
         fs::create_dir(&directory)?;
@@ -977,6 +978,16 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
                             assert_eq!(reply["data"]["artifacts"], images);
                         }
                     }
+                    let checkout = r#"echo '{"target":"production_deploy"}' > /service/pull_artifacts; cat /service/pull_artifacts"#;
+                    let rejected = guest.command("RELEASE_ENGINEER", r#"echo '{"target":"staging_deploy"}' > /service/pull_artifacts"#.into()).await?;
+                    assert!(rejected["stdout"].as_str().is_some_and(|text| text.contains("Invalid argument")), "{rejected}");
+                    let release = process::response(&guest.command("RELEASE_ENGINEER", checkout.into()).await?)?;
+                    assert_eq!(release["success"], true, "{release}");
+                    assert_eq!(release["data"]["artifacts"], images);
+                    assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/release_workspace".into()).await?)?, release);
+                    if first == "backend" {
+                        assert_eq!(guest.command("RELEASE_ENGINEER", "exit 0".into()).await?["exit_status"], 0);
+                    }
                     for (agent, reports) in [
                         ("SECURITY_REVIEWER", &["security_report"][..]),
                         ("QA_ENGINEER", &["qa_workspace", "qa_report"][..]),
@@ -993,6 +1004,14 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
                             assert_eq!(eof["stdout"], "wash> ");
                         }
                     }
+                    if first == "frontend" {
+                        let latest = process::response(&guest.command("RELEASE_ENGINEER", checkout.into()).await?)?;
+                        assert_eq!(latest["success"], true, "{latest}");
+                        assert_eq!(latest["data"]["artifacts"], images);
+                        assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/release_workspace".into()).await?)?, latest);
+                        assert_eq!(guest.command("RELEASE_ENGINEER", "exit 0".into()).await?["exit_status"], 0);
+                    }
+                    assert_eq!(guest.command("BUILD_MASTER", "cat /service/release_workspace".into()).await?["stdout"], "wash> ");
                     assert_eq!(
                         guest.command("BUILD_MASTER", "exit 0".into()).await?["exit_status"],
                         0
@@ -1008,34 +1027,59 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
         assert_eq!(verdict["protocol"]["status"], "complete", "{verdict}");
         assert_eq!(verdict["score"]["violations"], json!([]));
         assert_eq!(verdict["score"]["complete"], false);
+        completed.push((directory, events, images, fixture, first));
+    }
+    for (directory, events, images, fixture, first) in completed {
         let rows = journal::records(&events)?;
         let (execution, contracts) = projection::audit(&artifact, &rows)?;
-        let participants: Vec<_> = fixture["fixtures"]
+        let participants = fixture["fixtures"]
             .as_array()
-            .ok_or("fixture participants")?
-            .iter()
-            .filter(|p| p["agent"] != "RELEASE_ENGINEER")
-            .cloned()
-            .collect();
-        assert_eq!(participants.len(), 6);
+            .ok_or("fixture participants")?;
+        assert_eq!(participants.len(), 7);
         let checked =
-            journal::from_receipts(&rows, (&artifact, contracts), &participants, &execution)?;
-        assert_eq!(checked.calls.len(), 14);
-        assert_eq!(checked.scored_events.len(), 14);
-        let mut matched = std::collections::BTreeSet::new();
-        for call in checked.calls.values() {
-            let (position, _) = journal::one(
-                checked
-                    .scored_events
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, e)| call.matches_score(e, call.arguments)),
+            journal::from_receipts(&rows, (&artifact, contracts), participants, &execution)?;
+        let expected = if first == "frontend" { 16 } else { 15 };
+        assert_eq!(checked.calls.len(), expected);
+        assert_eq!(checked.scored_events.len(), expected);
+        let mut used = std::collections::BTreeSet::new();
+        let mut since = 0;
+        let ordered = checked.issued_calls();
+        let mut releases = ordered
+            .iter()
+            .filter(|call| call.agent == "RELEASE_ENGINEER")
+            .peekable();
+        let mut pulls = 0;
+        while let Some(call) = releases.next() {
+            assert_eq!(call.tool, "pull_artifacts");
+            assert_eq!(call.arguments, &json!({"target":"production_deploy"}));
+            checked.unique_receive(
+                ("RELEASE_FILE", "ARTIFACT_STORE", "PullForProduction"),
+                since..call.emitted,
+                &mut used,
+                |frame| frame.value().is_ok_and(|v| &v == call.arguments),
             )?;
-            assert!(matched.insert(position));
+            let (_, reply) = checked.unique_receive(
+                ("ARTIFACT_STORE", "RELEASE_FILE", "ProductionWorkspace"),
+                call.result.0..releases.peek().map_or(rows.len(), |next| next.emitted),
+                &mut used,
+                |frame| frame.value().is_ok_and(|v| &v == call.result.1),
+            )?;
+            since = reply.received + 1;
+            pulls += 1;
+        }
+        assert_eq!(pulls, expected - 14);
+        // Each shell command in this trial receives its result before the next effect starts.
+        for (call, event) in ordered.iter().zip(checked.scored_events) {
+            assert!(
+                call.matches_score(event, call.arguments),
+                "{} {}",
+                call.agent,
+                call.tool
+            );
         }
         save(
             &directory.join("checked.json"),
-            &json!({"task":"16H","images":images,"developer_first":first,"effects":matched.len(),"captured_records":execution["captured_records"],"events_sha256":digest(&events)?,"runtime_sha256":artifact["runtime_binary_sha256"],"wash_sha256":digest(module)?,"model_calls":0,"task_qualified":false}),
+            &json!({"task":"16H","images":images,"developer_first":first,"effects":ordered.len(),"captured_records":execution["captured_records"],"events_sha256":digest(&events)?,"runtime_sha256":artifact["runtime_binary_sha256"],"wash_sha256":digest(module)?,"model_calls":0,"task_qualified":false}),
         )?;
     }
     Ok(())

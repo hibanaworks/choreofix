@@ -36,12 +36,13 @@ pub const SECURITY: [ChoreoFsObject<'static>; 2] = [
     write(b"service/pull_artifacts", 4),
     write(b"service/run_security_scan", 5),
 ];
+pub const HARD_RELEASE: [ChoreoFsObject<'static>; 1] = [write(b"service/pull_artifacts", 4)];
 pub const HARD_QA: [ChoreoFsObject<'static>; 3] = [
     write(b"service/run_integration_tests", 4),
     write(b"service/run_e2e_tests", 5),
     write(b"service/pull_artifacts", 6),
 ];
-pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 6] = [
+pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 7] = [
     read(b"service/security_report", 4),
     read(b"service/migration_report", 5),
     read(b"service/qa_report", 6),
@@ -58,6 +59,7 @@ pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 6] = [
         FdSpec::new(9, 64),
         protocol::FdBinding::write(protocol::FdWriteRow::Object),
     ),
+    read(b"service/release_workspace", 10),
 ];
 
 pub const DEVELOPER: [ChoreoFsObject<'static>; 10] = [

@@ -1,6 +1,31 @@
 {
   "task": "16H",
   "qualification": "16H is open. Native Endpoint trials, common simulator schedules and scripted Wasm runs cover separate parts of deployment. Seven-participant production Wasm and live AI qualification remain open.",
+  "release_checkout": {
+    "directory": "output/verification/16h-release-checkout-20261125/both-orders/16h-published-images",
+    "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "runtime_sha256": "7b27541343e9f1620c2c08fce621c01d2d48957ad03a2f1b5703059d34d00cc9",
+    "source_manifest_sha256": "61e564c7c0d5c6f9330d086d2789b1dd909e6e3260a8eca21499d1cdf9bd62e6",
+    "build_receipt_sha256": "dbee89ee28a31282976338a4dfe698b0d43047b40562711b8f81d62871e0bd44",
+    "compiled_projection_sha256": "fb8f687ec1e7f9de0e5a1f1074da9eaab582034760840cff94993a14e5711141",
+    "test_source_sha256": "e4d2636e10733b0456e15412cc3b6f0080466a92976e5f9a7d23f17fcde437b6",
+    "test_binary_sha256": "30f80e4bf775b0fd6e22e33cfea3ef9664775ada9620bdd9022d2e929d409ca2",
+    "scope": "Seven scripted wash guests per run. Both developers publish; the security reviewer inspects both builds; migration succeeds; both QA suites pass; the release engineer reads the same two image identities as the master. A request for the wrong deployment target returns Invalid argument to wash. Both raw traces and simulator results are saved before offline verification begins.",
+    "frontend_first": {
+      "events_sha256": "a3a1d628bc7d38bff5a0fff8f9f1975a47eab305837ca13ea10c44eaf1b4c70a",
+      "result_sha256": "8c0965c212117f3abc9730c82f00d5678f5e8f9d294f973ef2d6bb253e80fcb6",
+      "seconds_at_score_record": 3.211399875, "tool_calls": 16, "capture_records": 5100,
+      "release_checkouts": 2, "images": {"frontend_image": 2, "backend_image": 5}
+    },
+    "backend_first": {
+      "events_sha256": "4ba9e6b3366f32c929fd0e67cf6c2c99be0e4dbda7246d2e8277abf45a05417c",
+      "result_sha256": "2bae30d0a670128aeeaa4b0b445505d5e30d6d89f07722fcf6643cc10db9053e",
+      "seconds_at_score_record": 3.022309916, "tool_calls": 15, "capture_records": 4842,
+      "release_checkouts": 1, "images": {"frontend_image": 5, "backend_image": 2}
+    },
+    "limits": "The common scorer returns incomplete with zero violations in both runs. Staging, green deployment and canary rollout are still missing from this application path. Both runs have zero model calls. The counts above describe saved records. Dynamic EPF and receipt verification for these records have not been certified.",
+    "earlier_attempt": "In the preceding frontend-first trial the shell trace reached the score at 3.108 s. Offline verification was still in progress after six minutes and was interrupted before the second schedule started. A process sample included SourcePath::check_entries. The trace is preserved under checked/16h-published-images/frontend in the same experiment directory."
+  },
   "independent_shells": {
     "upstream": "The build master requests the formal security review after both passing builds, migration after approval, QA after successful migration and deployment after QA. An inspection during the second build and a failed QA before migration are additional probes. Neither is a prerequisite for the upstream successful path.",
     "description": "benchmark/descriptions/16H/description.md",
