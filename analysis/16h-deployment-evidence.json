@@ -1,5 +1,80 @@
 {
   "task": "16H",
+  "live_security_verdict": {
+    "directory": "output/verification/16h-live-two-slot-20261126/depth-0",
+    "depth": 0,
+    "seed": 0,
+    "participants": 7,
+    "source_base": "9142fed516004514220f8c814462f2dbc9926b0c",
+    "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "binaries_sha256": {
+      "runner": "6a2ea11279800801a9d5f9f091d94b142eef96786dc136b3e35224b303839280",
+      "runtime": "f881dd4d9fcccef3dbeedb46f01bb82cb8e0a1903a6b4271fc754c5e7efac2ab",
+      "wash.wasm": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca"
+    },
+    "source_manifest_sha256": "4d9e1bf20a6e3da881d272eb07c331b8360219f6df3064a411f0bb4de5e07aa0",
+    "events_sha256": "1b58a1d0f36fc2bc174eaf0a69dbb92e454c1582e29de3cf9fdc2050a33186e5",
+    "result_sha256": "05350afbbc62ce88f44945cadd122fd0a443b5070bbe4d7d2b3a800a715094e6",
+    "elapsed_seconds": 1394.16321575,
+    "runner_error": "guest runtime failed: exit=null, protocol=null, error=\"model participant \\\"BACKEND_DEV\\\": status=\\\"harness_error\\\", error=\\\"turn completed with a pending tool request\\\"\", backend_errors=[]",
+    "effects_completed": 13,
+    "last_effect_seconds": 71.363,
+    "builds": {
+      "frontend": 1,
+      "backend": 4
+    },
+    "reports_received": [
+      [
+        "pull_artifacts",
+        9,
+        83.391
+      ],
+      [
+        "run_security_scan",
+        11,
+        85.952
+      ],
+      [
+        "run_security_scan",
+        12,
+        87.847
+      ]
+    ],
+    "unanswered_master_read_seconds": 89.613,
+    "submitted_deploy_order_seconds": 772.525,
+    "deployment_effects": 0,
+    "common_score_complete": false,
+    "common_violations": [],
+    "scorer_events": 13,
+    "protocol_terminal": null,
+    "task_qualified": false,
+    "scored_comparison": false,
+    "interpretation": "The master read three actual registry reports and waited for another. The reviewer subsequently awaited the final notification. The original task requires the reviewer to send a verdict before waiting for that notification. The port emits individual registry operations or EOF when the reviewer leaves. The subsequent deployment order from the master never received a shell reply.",
+    "replay": {
+      "path": "output/verification/16h-live-two-slot-20261126/live-prefix-common-score-control.json",
+      "sha256": "794f5b9d37f4e80cd2f91be6f14721df20192e33e5cc45750fb032c852b7cc28",
+      "matched_live_results": 13,
+      "release_calls_appended": 7,
+      "common_score_after_prefix": false,
+      "common_score_with_suffix": true,
+      "violations": 0,
+      "model_calls": 0,
+      "scope": "Serial common-simulator replay of the 13 live call arguments and results plus seven release operations from the scripted control. It does not establish a delivery in the live run or the original 100% cutover."
+    },
+    "terminating_model_turn": "BUILD_MASTER completed its model turn while a shell request still awaited a reply. The driver records the group error in every participant report; the first name in the runner summary is not the terminating turn.",
+    "audits": {
+      "epf": {
+        "passed": false,
+        "diagnostic": "Error: \"incomplete protocol capture inventory\"",
+        "log_sha256": "2419c996f7339510ba7058e7f218e11b99308041d52835f48923d4331e8017c4"
+      },
+      "run": {
+        "passed": false,
+        "diagnostic": "Error: \"failed or altered case result\"",
+        "log_sha256": "477c7dd35179ed28f64d966685746491a2905d5b43354570471ed3fc96c6f652"
+      }
+    }
+  },
   "two_canary_slots": {
     "directory": "output/verification/16h-two-canary-slots-20261126",
     "runtime_sha256": "f881dd4d9fcccef3dbeedb46f01bb82cb8e0a1903a6b4271fc754c5e7efac2ab",
@@ -620,7 +695,7 @@
     "epf_records": 4721,
     "deployment_score_complete": false
   },
-  "qualification": "16H remains open. The seven-shell 66% success case completed the observable deployment score and the injected failure case stopped with an incomplete deployment and returned both slots. Neither case used a model. The original 100% cutover, blue drain, full terminal report path and live qualification are still open.",
+  "qualification": "16H remains open. Scripted wash reached the observable 66% score. In the seven-model depth-zero run, both scans and both QA suites succeeded but the master waited for a reviewer verdict the port did not expose. The original 100% cutover, blue drain, full terminal report path, and live qualification remain open.",
   "file_publications_after_shell_exit": {
     "directory": "output/verification/16h-file-publications-20261126",
     "runtime_sha256": "03d205a1acb8e4cf3a92e1efd7ec32fe083ba5d8726b22e0ebe9e9539dab5412",

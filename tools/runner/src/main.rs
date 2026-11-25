@@ -255,6 +255,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
         "topic":actor["calls"][0]["arguments"]["topic"],
         "section_name":actor["calls"][1]["arguments"]["section_name"]})
     };
+    let pipeline_files;
     let objects = if task == "4H" {
         match agent {
             "ARCHITECT" => {
@@ -300,25 +301,25 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
             _ => return Err("unknown large document participant".into()),
         }
     } else if task == "16H" {
-        match agent {
+        let coordination_files = match agent {
             "BUILD_MASTER" => {
-                "/service/build_frontend_first, /service/build_backend_first, /service/deploy_request, /service/stop_pipeline; read /service/security_report, /service/migration_report, /service/qa_workspace, /service/qa_report and /service/release_workspace"
+                "write /service/build_frontend_first, /service/build_backend_first, /service/deploy_request and /service/stop_pipeline; read /service/security_report, /service/migration_report, /service/qa_workspace, /service/qa_report and /service/release_workspace"
             }
             "FRONTEND_DEV" | "BACKEND_DEV" => {
-                "/service/compile_code, /service/run_unit_tests and /service/publish_artifact; read /service/start, /service/workspace, /service/revise, /service/build_verified and /service/pipeline_stopped"
+                "read /service/start, /service/workspace, /service/revise, /service/build_verified and /service/pipeline_stopped"
             }
-            "DB_ADMIN" => "/service/run_db_migration; read /service/pipeline_stopped",
-            "SECURITY_REVIEWER" => {
-                "/service/pull_artifacts and /service/run_security_scan; read /service/pipeline_stopped"
-            }
-            "QA_ENGINEER" => {
-                "/service/pull_artifacts, /service/run_integration_tests and /service/run_e2e_tests; read /service/pipeline_stopped"
-            }
-            "RELEASE_ENGINEER" => {
-                "/service/pull_artifacts; read /service/deploy_request and /service/pipeline_stopped"
-            }
+            "DB_ADMIN" | "SECURITY_REVIEWER" | "QA_ENGINEER" => "read /service/pipeline_stopped",
+            "RELEASE_ENGINEER" => "read /service/deploy_request and /service/pipeline_stopped",
             _ => return Err("unknown 16H participant".into()),
+        };
+        let mut paths = Vec::new();
+        for schema in &schemas {
+            let name = schema["name"].as_str().ok_or("16H operation name")?;
+            paths.push(format!("/service/{name}"));
         }
+        paths.push(coordination_files.to_owned());
+        pipeline_files = paths.join(", ");
+        &pipeline_files
     } else if cicd_pipeline {
         match agent {
             "BUILD_MASTER" => {

@@ -8,7 +8,7 @@
 \lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,keepspaces=true,frame=single}
 \title{ChoreoFix: Enforcing Multi-Agent Coordination from Global Protocols}
 \author{Hayato Ohhashi}
-\date{25 November 2026\\Research draft, comparative evaluation incomplete}
+\date{26 November 2026\\Research draft, comparative evaluation incomplete}
 \begin{document}
 \maketitle
 \begin{abstract}
@@ -716,6 +716,32 @@ A method following the prescribed stop can therefore score at most three
 deployment completions in its nine scheduled 16H episodes. The common
 tools do not observe the final switch to 100\% traffic, draining the blue
 environment, or returning the three slots.
+
+Two seven-shell trials on one 16H executable measured what happened to the
+first two slots. In both trials the green deployment kept the first Endpoint
+after the 33\% sample and received the second before the 66\% sample. The
+effect used the same deployment and images as the first sample. When the
+second sample passed, the release shell received the reply while green held
+both slots. When it failed, green returned both Endpoints to the pool before
+the failure reply was sent. We matched 20 simulator effects and 6,107 EPF
+observations in each trial. The common deployment score passed in the first
+trial and remained incomplete in the second, with zero violations in both.
+These scripted runs used no model calls. The recorded observations establish
+Endpoint custody through sampling. Physical traffic and connection draining
+were outside the measurement. See \path{analysis/16h-deployment-evidence.json}.
+
+A seven-model trial at depth zero exposed a missing communication in our
+16H port. The original reviewer sends an approval or rejection before
+waiting for the pipeline notification. Our port delivered the checkout
+and individual scan results to the master, and signalled EOF on reviewer
+exit. All 13 tool calls through testing succeeded within 71.36 seconds.
+The master read both passing scan results, then waited for another report.
+Its later deployment command never ran in the waiting shell. The trial
+ended after 1,394.16 seconds with zero deployments and an incomplete EPF
+capture. Replaying the 13 calls reproduced every result value. Appending
+seven release calls from the scripted control reached the common deployment
+score with zero violations. This trial is recorded as a failed pilot.
+See \path{analysis/16h-deployment-evidence.json}.
 
 \subsection{Separate shell experiment}
 The shell changes the original tool interface. Its integration results are
