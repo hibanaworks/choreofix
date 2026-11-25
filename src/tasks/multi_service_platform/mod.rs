@@ -460,7 +460,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             let result = if publishable("service_b", &evidence, deployed) {
                                 let reply = simulator.submit(request)?;
                                 store.send::<backend_release::RegistrationSampled>(&()).await?;
-                                let actual = reply.await?;
+                                let actual = reply.await;
                                 if !registered(&actual, deployed) {
                                     return Err(ShellError::message("8H B registration installed a different deployment"));
                                 }
@@ -505,7 +505,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             let result = if publishable("frontend_dev", &evidence, deployed) {
                                 let reply = simulator.submit(request)?;
                                 store.send::<frontend_release::RegistrationSampled>(&()).await?;
-                                let actual = reply.await?;
+                                let actual = reply.await;
                                 if !registered(&actual, deployed) {
                                     return Err(ShellError::message("8H frontend registration installed a different deployment"));
                                 }
@@ -628,7 +628,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             let result = if proposed["schema"].is_u64() && publishable("service_a",&validation,deployed) {
                                 let response = simulator.submit(request)?;
                                 store.send::<RegistrationSampled>(&()).await?;
-                                let actual = response.await?;
+                                let actual = response.await;
                                 if !registered(&actual, deployed) {
                                     return Err(ShellError::message("8H registry installed a different deployment"));
                                 }
@@ -841,7 +841,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             let subject = decode(request.as_bytes())?["subject"].take();
                             let reply = simulator.submit(request)?;
                             reviews.send::<Sampled>(&()).await?;
-                            let actual = reply.await?;
+                            let actual = reply.await;
                             if actual["data"]["subject"] != subject {
                                 return Err(ShellError::message("8H review used different material"));
                             }
@@ -996,7 +996,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                 } else {
                                     let reply = simulator.submit(request)?;
                                     test_lab.send::<TestUiSampled>(&()).await?;
-                                    let actual = reply.await?;
+                                    let actual = reply.await;
                                     if !suite_matches(&actual, &material, "frontend_dev") {
                                         return Err(ShellError::message("8H frontend test used different inputs"));
                                     }
@@ -1044,7 +1044,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                                 } else {
                                     let reply = simulator.submit(request)?;
                                     test_lab.send::<TestBSampled>(&()).await?;
-                                    let actual = reply.await?;
+                                    let actual = reply.await;
                                     if !suite_matches(&actual, &material, "service_b") {
                                         return Err(ShellError::message("8H B test used different inputs"));
                                     }
@@ -1092,7 +1092,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             } else {
                                 let reply = simulator.submit(request)?;
                                 test_lab.send::<TestSampled>(&()).await?;
-                                let actual = reply.await?;
+                                let actual = reply.await;
                                 if actual["data"]["subject"] != material["subject"]
                                     || (!material["review"].is_null() && actual["data"]["review"] != material["review"])
                                 {
@@ -1299,7 +1299,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             } else {
                                 let reply = simulator.submit(request)?;
                                 stage.send::<backend_release::StageSampled>(&()).await?;
-                                let actual = reply.await?;
+                                let actual = reply.await;
                                 if !matches_validation(&actual,&material) {
                                     return Err(ShellError::message("8H B staging used different validation evidence"));
                                 }
@@ -1362,7 +1362,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             } else {
                                 let reply = simulator.submit(request)?;
                                 stage.send::<frontend_release::StageSampled>(&()).await?;
-                                let actual = reply.await?;
+                                let actual = reply.await;
                                 if !matches_validation(&actual,&material) {
                                     return Err(ShellError::message("8H frontend staging used different validation evidence"));
                                 }
@@ -1420,7 +1420,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             } else {
                                 let reply = simulator.submit(request)?;
                                 stage.send::<StageSampled>(&()).await?;
-                                let actual = reply.await?;
+                                let actual = reply.await;
                                 if !matches_validation(&actual, &material) {
                                     return Err(ShellError::message("8H staging used different validation evidence"));
                                 }
@@ -1518,7 +1518,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             let material = decode(request.as_bytes())?;
                             let reply = simulator.submit(request)?;
                             builder_b.send::<BuildBSampled>(&()).await?;
-                            let actual = reply.await?;
+                            let actual = reply.await;
                             if !build_matches(&actual,&material,"service_b") {
                                 return Err(ShellError::message("8H backend B built against a different release"));
                             }
@@ -1674,7 +1674,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             let material = decode(request.as_bytes())?;
                             let reply = simulator.submit(request)?;
                             builder_ui.send::<BuildUiSampled>(&()).await?;
-                            let actual = reply.await?;
+                            let actual = reply.await;
                             if !build_matches(&actual,&material,"frontend_dev") {
                                 return Err(ShellError::message("8H frontend built against different registered releases"));
                             }
@@ -1766,7 +1766,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             let subject = decode(request.as_bytes())?["subject"].take();
                             let response = simulator.submit(request)?;
                             reviewer.send::<ReviewUiSampled>(&()).await?;
-                            let actual = response.await?;
+                            let actual = response.await;
                             if actual["data"]["subject"] != subject || actual["data"]["service"] != "frontend_dev"
                                 || actual["data"]["pr_id"] != "frontend_dev" || actual["data"]["receipt"].as_u64().is_none_or(|id| id == 0) {
                                 return Err(ShellError::message("8H frontend review used a different build"));
@@ -1790,7 +1790,7 @@ pub(super) async fn run_stdio(programs: &Programs, wash: &[u8]) -> ShellResult<(
                             let subject = decode(request.as_bytes())?["subject"].take();
                             let response = simulator.submit(request)?;
                             reviewer.send::<ReviewBSampled>(&()).await?;
-                            let actual = response.await?;
+                            let actual = response.await;
                             if actual["data"]["subject"] != subject || actual["data"]["service"] != "service_b"
                                 || actual["data"]["pr_id"] != "service_b" || actual["data"]["receipt"].as_u64().is_none_or(|id| id == 0) {
                                 return Err(ShellError::message("8H backend B review used different material"));

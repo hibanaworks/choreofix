@@ -1306,7 +1306,7 @@ async fn main() -> ShellResult<()> {
                 let [mut exposure, mut release] = stepper.par()?;
                 async {
                     exposure
-                        .send::<Exposed>(&encode(&exposed.await?)?.as_slice())
+                        .send::<Exposed>(&encode(&exposed.await)?.as_slice())
                         .await?;
                 };
                 let stage = release.recv::<Loan<STAGE>>().await?;
@@ -1317,7 +1317,7 @@ async fn main() -> ShellResult<()> {
             stepper.send::<Loan<STAGE>>(stage).await?;
             let [mut load, mut release] = stepper.par()?;
             async {
-                let result = mounted.await?;
+                let result = mounted.await;
                 load.send::<Mounted>(&encode(&result)?.as_slice()).await?;
                 Ok(())
             };
@@ -1356,7 +1356,7 @@ async fn main() -> ShellResult<()> {
             async {
                 let [mut load, mut release] = dep.par()?;
                 async {
-                    load.send::<Grown>(&encode(&growth.await?)?.as_slice())
+                    load.send::<Grown>(&encode(&growth.await)?.as_slice())
                         .await?;
                     Ok(())
                 };
