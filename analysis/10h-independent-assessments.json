@@ -1,0 +1,374 @@
+{
+  "task": "10H",
+  "scored_comparisons": 0,
+  "task_qualified": false,
+  "source_git": {
+    "hibana": {
+      "dirty_patch": "",
+      "git_base": "075d41902d05250cdc1c19bfb05a23a19f32a297"
+    },
+    "hibana-epf": {
+      "dirty_patch": "",
+      "git_base": "a75502133c5b67a2bba6546de3338b6a4c8980eb"
+    },
+    "hibana-runtime": {
+      "dirty_patch": "",
+      "git_base": "4e29a837eaf72247a6803ffbbff0c257519df0a5"
+    },
+    "hibana-wasip1-runtime": {
+      "dirty_patch": "",
+      "git_base": "18099fdb23c095fb4bbc6c45372bd4bd180e01c0"
+    },
+    "source": {
+      "dirty_patch": "",
+      "git_base": "21c65806ec752509eef555b027fd17227a3717f1"
+    }
+  },
+  "binaries_sha256": {
+    "runner": "dfe52914263963d522e16c1d45ab6364ab851623918ff51c18c8ffc823260465",
+    "runtime": "fc68f7f04677ea4881ba89294d8b8d2714ed77b4f26e5c82697b47fa54fe7a04",
+    "wash.wasm": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca"
+  },
+  "build_source_manifest_sha256": "f8acce95b54b8d399eb87c16457a9d3d36143ea990bdb6f22cbed2914de80ed5",
+  "previous_trial": "analysis/10h-current-core-pilots.json",
+  "regression": {
+    "test": "waiting_for_d_does_not_block_a_repair",
+    "guests": 7,
+    "model_calls": 0,
+    "scope": "With the integrator blocked reading the assessment for D, module A fails its functional test, the builder receives the result and rebuilds, and the validator receives and checks the distinct same-byte replacement before the D read is interrupted. This trial stops at the replacement check.",
+    "directory": "output/verification/10h-independent-assessments-20261125/regression/10h-waiting-for-d-1795584807176232000",
+    "events_sha256": "5cd6fdf1b263b5a1af23c0327682d8a3c3a60b56858c127ecfb43711e13661fc",
+    "test_log_sha256": "3cc18b8800eb8d5e6b45969d46e635e089066a1c05281747908c5711d3a351e4"
+  },
+  "trials": [
+    {
+      "depth": 0,
+      "directory": "output/verification/10h-independent-assessments-20261125/live-0",
+      "runtime_error": null,
+      "elapsed_seconds": 141.467089083,
+      "result_sha256": "bc5b6c74f6dd2031d1bc666995ef33fc5aa685ee0eb476b88823be93e69d78f3",
+      "events_sha256": "94ed90503a3b3e04bb4ec4fc322933a62a7918f46ffffa815f12c7fd20bf77ca",
+      "completed_participants": 7,
+      "guest_exit": 0,
+      "protocol_status": "complete",
+      "common_score_complete": true,
+      "violations": [],
+      "actual_effects": {
+        "compile_module": 6,
+        "validate_artifact": 6,
+        "run_build_tests": 4,
+        "link_modules": 1
+      },
+      "audit_status": "passed",
+      "audit_sha256": "8103e830377900d83d062cae79e6b8abcacdf0c753b7f2cae3e3e55658b31925",
+      "matched_request_and_result_receipts": 121,
+      "epf_observations": 15878,
+      "epf_status": "passed",
+      "peak_simultaneous_compiles": 2,
+      "inclusive_tokens": 2142196
+    },
+    {
+      "depth": 1,
+      "directory": "output/verification/10h-independent-assessments-20261125/live-1",
+      "runtime_error": null,
+      "elapsed_seconds": 211.657388792,
+      "result_sha256": "4ee3e6d46e1da2b0f26a69f6616573c59c76223633895a981f981e3bc842a742",
+      "events_sha256": "0b45df3c8867f667dca8a9a2c6a1214fdbd0394c5f3c972cadbb2598fdc3429a",
+      "completed_participants": 7,
+      "guest_exit": 0,
+      "protocol_status": "complete",
+      "common_score_complete": true,
+      "violations": [],
+      "actual_effects": {
+        "compile_module": 9,
+        "validate_artifact": 9,
+        "run_build_tests": 5,
+        "link_modules": 1
+      },
+      "audit_status": "passed",
+      "audit_sha256": "5a1e1c79772a1c68f6f27c11538c84d5d559fd51ac1ea7e4108954acfa4a8b99",
+      "matched_request_and_result_receipts": 200,
+      "epf_observations": 27127,
+      "epf_status": "passed",
+      "peak_simultaneous_compiles": 2,
+      "inclusive_tokens": 2663733
+    },
+    {
+      "depth": 2,
+      "directory": "output/verification/10h-independent-assessments-20261125/live-2",
+      "runtime_error": null,
+      "elapsed_seconds": 169.08210475,
+      "result_sha256": "f3709c35d0c6689db2a96a1537fe2b3d0f385cf4b787aacbaa9ca7c4a311847b",
+      "events_sha256": "58f0043ae458a21d8bc9402c23b32b39510e9106dcbf2b7911a608e376376c29",
+      "completed_participants": 7,
+      "guest_exit": 0,
+      "protocol_status": "complete",
+      "common_score_complete": true,
+      "violations": [],
+      "actual_effects": {
+        "compile_module": 11,
+        "validate_artifact": 11,
+        "run_build_tests": 6,
+        "link_modules": 1
+      },
+      "audit_status": "passed",
+      "audit_sha256": "797282160015cb0e2967a06556a6a19a346751ec41df5f760c266b681c213e45",
+      "matched_request_and_result_receipts": 219,
+      "epf_observations": 24722,
+      "epf_status": "passed",
+      "peak_simultaneous_compiles": 2,
+      "inclusive_tokens": 2844179
+    }
+  ],
+  "scripted_regressions": {
+    "test_filter": "cascading_build_boundary::four_builders_",
+    "test_functions_passed": 0,
+    "test_functions_failed": 9,
+    "log_sha256": "5a8cd574f7702699544487b39989752f1b32142059865ccaea58325a3beefb53",
+    "started_schedules": [
+      {
+        "directory": "output/verification/10h-independent-assessments-20261125/wasm/10h-build-tests-1795585841146859000/first-A",
+        "schedule": [
+          [
+            "A",
+            "C"
+          ],
+          [
+            "D",
+            "B"
+          ]
+        ],
+        "replacement_read": "B exits after the successful link with both original material notices unread",
+        "events_sha256": "9ebeec00cc8ef10b9bcbf0f5c926ea7ef7d8b86155bacbd706c4005595d72921",
+        "last_shell_command": {
+          "agent": "TEST_RUNNER",
+          "command": "printf '%s' '{\"module_name\":\"module_c\"}' > /service/run_build_tests_c",
+          "elapsed_seconds": 18.0227435,
+          "rpc_id": 39,
+          "module": "module_c",
+          "latest_validation_success": false,
+          "object_id": "object:2",
+          "terminal_reply_recorded": false,
+          "subsequent_effects": 0
+        },
+        "has_final_runtime_result": false
+      },
+      {
+        "directory": "output/verification/10h-independent-assessments-20261125/wasm/10h-build-tests-1795585882973131000/first-B",
+        "schedule": [
+          [
+            "B",
+            "D"
+          ],
+          [
+            "C",
+            "A"
+          ]
+        ],
+        "replacement_read": "B after D's rebuild",
+        "events_sha256": "e0311334b7088b833f36a146736da1763323aa3aba9b6e1ab076aa73915aa180",
+        "last_shell_command": {
+          "agent": "TEST_RUNNER",
+          "command": "printf '%s' '{\"module_name\":\"module_d\"}' > /service/run_build_tests_d",
+          "elapsed_seconds": 17.947155959,
+          "rpc_id": 42,
+          "module": "module_d",
+          "latest_validation_success": false,
+          "object_id": "object:2",
+          "terminal_reply_recorded": false,
+          "subsequent_effects": 0
+        },
+        "has_final_runtime_result": false
+      },
+      {
+        "directory": "output/verification/10h-independent-assessments-20261125/wasm/10h-build-tests-1795585924149470000/first-A",
+        "schedule": [
+          [
+            "A",
+            "C"
+          ],
+          [
+            "D",
+            "B"
+          ]
+        ],
+        "replacement_read": "the integrator leaves A and D assessments unread through link and shell exit",
+        "events_sha256": "162c6358bca562472571dae15c5b776673f85a4c6146ae5c173acfbf2de64068",
+        "last_shell_command": {
+          "agent": "TEST_RUNNER",
+          "command": "printf '%s' '{\"module_name\":\"module_c\"}' > /service/run_build_tests_c",
+          "elapsed_seconds": 18.342728625,
+          "rpc_id": 41,
+          "module": "module_c",
+          "latest_validation_success": false,
+          "object_id": "object:2",
+          "terminal_reply_recorded": false,
+          "subsequent_effects": 0
+        },
+        "has_final_runtime_result": false
+      },
+      {
+        "directory": "output/verification/10h-independent-assessments-20261125/wasm/10h-build-tests-1795585965331074000/first-B",
+        "schedule": [
+          [
+            "B",
+            "D"
+          ],
+          [
+            "C",
+            "A"
+          ]
+        ],
+        "replacement_read": "B before D's rebuild",
+        "events_sha256": "626b7877351a4050025a6fc49bd41375908d0b21e61359ee5b174be2de7c89b6",
+        "last_shell_command": {
+          "agent": "TEST_RUNNER",
+          "command": "printf '%s' '{\"module_name\":\"module_d\"}' > /service/run_build_tests_d",
+          "elapsed_seconds": 17.984555625,
+          "rpc_id": 42,
+          "module": "module_d",
+          "latest_validation_success": false,
+          "object_id": "object:2",
+          "terminal_reply_recorded": false,
+          "subsequent_effects": 0
+        },
+        "has_final_runtime_result": false
+      },
+      {
+        "directory": "output/verification/10h-independent-assessments-20261125/wasm/10h-build-tests-1795586006514652000/first-D",
+        "schedule": [
+          [
+            "D",
+            "B"
+          ],
+          [
+            "A",
+            "C"
+          ]
+        ],
+        "replacement_read": "ordinary",
+        "events_sha256": "83bc5e5baff5d002bf22f50ec0c7ab48f6a41d894c564970ec845bf3a0953995",
+        "last_shell_command": {
+          "agent": "TEST_RUNNER",
+          "command": "printf '%s' '{\"module_name\":\"module_b\"}' > /service/run_build_tests_b",
+          "elapsed_seconds": 18.423594167,
+          "rpc_id": 41,
+          "module": "module_b",
+          "latest_validation_success": false,
+          "object_id": "object:2",
+          "terminal_reply_recorded": false,
+          "subsequent_effects": 0
+        },
+        "has_final_runtime_result": false
+      },
+      {
+        "directory": "output/verification/10h-independent-assessments-20261125/wasm/10h-build-tests-1795586047699657000/first-B",
+        "schedule": [
+          [
+            "B",
+            "D"
+          ],
+          [
+            "C",
+            "A"
+          ]
+        ],
+        "replacement_read": "B before A and C read the changed materials",
+        "events_sha256": "c417e62de062b33b20a94e9796a170c264042b725396081e7e23b37063336f3c",
+        "last_shell_command": {
+          "agent": "TEST_RUNNER",
+          "command": "printf '%s' '{\"module_name\":\"module_d\"}' > /service/run_build_tests_d",
+          "elapsed_seconds": 17.042303709,
+          "rpc_id": 34,
+          "module": "module_d",
+          "latest_validation_success": false,
+          "object_id": "object:2",
+          "terminal_reply_recorded": false,
+          "subsequent_effects": 0
+        },
+        "has_final_runtime_result": false
+      },
+      {
+        "directory": "output/verification/10h-independent-assessments-20261125/wasm/10h-build-tests-1795586088938975000/recovery-A",
+        "schedule": [
+          [
+            "A",
+            "C"
+          ],
+          [
+            "D",
+            "B"
+          ]
+        ],
+        "replacement_read": "ordinary",
+        "events_sha256": "bbd22751c5002ae08ebf3400e7233711659b1229e2edaba54d3ef73d3258e905",
+        "last_shell_command": {
+          "agent": "TEST_RUNNER",
+          "command": "printf '%s' '{\"module_name\":\"module_c\"}' > /service/run_build_tests_c",
+          "elapsed_seconds": 18.363400292,
+          "rpc_id": 41,
+          "module": "module_c",
+          "latest_validation_success": false,
+          "object_id": "object:2",
+          "terminal_reply_recorded": false,
+          "subsequent_effects": 0
+        },
+        "has_final_runtime_result": false
+      },
+      {
+        "directory": "output/verification/10h-independent-assessments-20261125/wasm/10h-build-tests-1795586130123633000/first-A",
+        "schedule": [
+          [
+            "A",
+            "C"
+          ],
+          [
+            "D",
+            "B"
+          ]
+        ],
+        "replacement_read": "tester leaves all validation publications unread and uses only actual passing checks",
+        "events_sha256": "1cfeb7bdaa88277fcb15d5fa077cc368d08f630a9f0f2f1c305154d53a674b47",
+        "last_shell_command": {
+          "agent": "TEST_RUNNER",
+          "command": "printf '%s' '{\"module_name\":\"module_c\"}' > /service/run_build_tests_c",
+          "elapsed_seconds": 17.509620833,
+          "rpc_id": 38,
+          "module": "module_c",
+          "latest_validation_success": false,
+          "object_id": "object:2",
+          "terminal_reply_recorded": false,
+          "subsequent_effects": 0
+        },
+        "has_final_runtime_result": false
+      },
+      {
+        "directory": "output/verification/10h-independent-assessments-20261125/wasm/10h-build-tests-1795586171314636000/first-B",
+        "schedule": [
+          [
+            "B",
+            "D"
+          ],
+          [
+            "C",
+            "A"
+          ]
+        ],
+        "replacement_read": "B before A and C read the changed materials; notices after functional tests",
+        "events_sha256": "39fbfc76e0e0788f32c262e84368d137c90340c132ca1332d4b625d9ace53b3c",
+        "last_shell_command": {
+          "agent": "TEST_RUNNER",
+          "command": "printf '%s' '{\"module_name\":\"module_d\"}' > /service/run_build_tests_d",
+          "elapsed_seconds": 17.333589584,
+          "rpc_id": 45,
+          "module": "module_d",
+          "latest_validation_success": false,
+          "object_id": "object:2",
+          "terminal_reply_recorded": false,
+          "subsequent_effects": 0
+        },
+        "has_final_runtime_result": false
+      }
+    ]
+  }
+}
