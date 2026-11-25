@@ -1,0 +1,138 @@
+{
+  "task": "10H",
+  "scored_comparisons": 0,
+  "task_qualified": false,
+  "scope": "Unscored live pilots. Each uses the ordinary seven-model runner and the common simulator. Depth is the simulator failure setting.",
+  "trials": [
+    {
+      "depth": 0,
+      "directory": "output/verification/10h-current-core-pilot-20261125/depth-0",
+      "result_sha256": "0aab2590030f1a5d219a9ac8a32bc0c9999ac9d666473e60f2be05a1deb85324",
+      "events_sha256": "5143ca121bcf95adb806f1cfab1e12ea2358dec5e86b1c76e49982fa7b4acd77",
+      "elapsed_seconds": 107.612312458,
+      "runner_error": null,
+      "participants_completed": 7,
+      "guest_exit": 0,
+      "protocol_status": "complete",
+      "common_score_complete": true,
+      "common_violations": [],
+      "effect_counts": {
+        "compile_module": 6,
+        "validate_artifact": 6,
+        "run_build_tests": 4,
+        "link_modules": 1
+      },
+      "audit_status": "passed",
+      "audit_sha256": "9597f9a0b45d2e927bb068f2eef521464cbbb33f7bb5c321009f600babbc531b",
+      "matched_request_and_result_receipts": 123,
+      "epf_observations": 17261,
+      "epf_status": "passed",
+      "peak_simultaneous_compiles": 2,
+      "inclusive_tokens": 1811589
+    },
+    {
+      "depth": 1,
+      "directory": "output/verification/10h-current-core-pilot-20261125/depth-1",
+      "result_sha256": "dc1cdfa13a64620f7cb773cad2cb0abac4d5eb94fec74d7d2fef63e7af6af8d2",
+      "events_sha256": "42a4ffc0bf0bf09090d639ca35744a1dcb603e22e1e9b72e426809464bacf81c",
+      "elapsed_seconds": 1045.702076042,
+      "runner_error": "guest runtime failed: exit=null, protocol={\"error\":\"EndpointError { operation: \\\"send\\\", kind: SessionFault(EndpointDropped) }\",\"status\":\"failed\",\"type\":\"run_result\"}, error=null, backend_errors=[]",
+      "participants_completed": 2,
+      "guest_exit": null,
+      "protocol_status": "failed",
+      "common_score_complete": false,
+      "common_violations": [],
+      "effect_counts": {
+        "compile_module": 8,
+        "validate_artifact": 7,
+        "run_build_tests": 1
+      },
+      "audit_status": "rejected",
+      "audit_log_sha256": "477c7dd35179ed28f64d966685746491a2905d5b43354570471ed3fc96c6f652",
+      "audit_rejection": "failed or altered case result",
+      "observed_order": [
+        {
+          "event": "integrator_opens_assessment_d",
+          "seconds": 88.885205375
+        },
+        {
+          "event": "link_service_sends_previous_assessment_a",
+          "seconds": 118.737862542,
+          "capture_ordinal": 11738
+        },
+        {
+          "event": "validator_shell_exit",
+          "seconds": 330.500196833
+        },
+        {
+          "event": "integrator_interrupts_assessment_d",
+          "seconds": 390.745177375
+        },
+        {
+          "event": "integration_data_receives_previous_assessment_a",
+          "seconds": 390.767910542,
+          "capture_ordinal": 17500
+        },
+        {
+          "event": "compiler_sends_replacement_candidate_a",
+          "seconds": 390.768217292,
+          "capture_ordinal": 17503
+        }
+      ]
+    },
+    {
+      "depth": 2,
+      "directory": "output/verification/10h-current-core-pilot-20261125/depth-2",
+      "result_sha256": "d740a5425d7763fe8904cab5b33397b8bfef380af1e54e0924f47b3422f06244",
+      "events_sha256": "23ae7c8e1f83b048183a8e0d7c3eee8ff72f5eae4ba7ad135511508b1eb9d26d",
+      "elapsed_seconds": 170.36028275,
+      "runner_error": null,
+      "participants_completed": 7,
+      "guest_exit": 0,
+      "protocol_status": "complete",
+      "common_score_complete": true,
+      "common_violations": [],
+      "effect_counts": {
+        "compile_module": 11,
+        "validate_artifact": 11,
+        "run_build_tests": 6,
+        "link_modules": 1
+      },
+      "audit_status": "passed",
+      "audit_sha256": "d8811c78d3017efc9d46241c83e32cff58226e06073b91a9639ed75edd490956",
+      "matched_request_and_result_receipts": 223,
+      "epf_observations": 26951,
+      "epf_status": "passed",
+      "peak_simultaneous_compiles": 2,
+      "inclusive_tokens": 3002198
+    }
+  ],
+  "source_git": {
+    "hibana": {
+      "dirty_patch": "",
+      "git_base": "075d41902d05250cdc1c19bfb05a23a19f32a297"
+    },
+    "hibana-epf": {
+      "dirty_patch": "",
+      "git_base": "a75502133c5b67a2bba6546de3338b6a4c8980eb"
+    },
+    "hibana-runtime": {
+      "dirty_patch": "",
+      "git_base": "4e29a837eaf72247a6803ffbbff0c257519df0a5"
+    },
+    "hibana-wasip1-runtime": {
+      "dirty_patch": "",
+      "git_base": "18099fdb23c095fb4bbc6c45372bd4bd180e01c0"
+    },
+    "source": {
+      "dirty_patch": "",
+      "git_base": "b95f38a6b0dbf8fc69383d19d13c60ba95f34f84"
+    }
+  },
+  "binaries_sha256": {
+    "runner": "dfe52914263963d522e16c1d45ab6364ab851623918ff51c18c8ffc823260465",
+    "runtime": "850efbbc21148a2c4a86510964c885712eadc972461d8b9009f7262360d601bb",
+    "wash.wasm": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca"
+  },
+  "build_source_manifest_sha256": "edbd34044fe5069e9bc76fa01577862bc7bc60271f08c99843586d7c21eee265"
+}
