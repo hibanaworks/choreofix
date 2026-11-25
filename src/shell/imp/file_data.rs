@@ -22,6 +22,12 @@ impl FileData {
             flags: 0,
         }
     }
+    pub fn object(&self) -> ChoreoFsObject<'static> {
+        self.object
+    }
+    pub fn nonblocking(&self) -> bool {
+        self.flags & 4 != 0
+    }
     pub fn objects(&self) -> ChoreoFsObjectSet<[ChoreoFsObject<'_>; 1]> {
         ChoreoFsObjectSet::new([ChoreoFsObject::read_write(
             self.object.path(),

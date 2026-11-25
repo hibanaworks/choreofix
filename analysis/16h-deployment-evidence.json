@@ -1,6 +1,50 @@
 {
   "task": "16H",
   "qualification": "16H is open. Seven scripted wash participants reached release checkout. The application still needs to run the staging and production deployments, canary checks and failure paths before live AI qualification.",
+  "file_publications_after_shell_exit": {
+    "directory": "output/verification/16h-file-publications-20261126",
+    "runtime_sha256": "03d205a1acb8e4cf3a92e1efd7ec32fe083ba5d8726b22e0ebe9e9539dab5412",
+    "source_manifest_sha256": "24a78374721a8e676daade1a70523f4f70da97ea26607c27b5fc79f1211c19ad",
+    "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "epf": "b6e14b421bf491a5159b03bb5ab2a79d4ba918b0",
+    "model_calls": 0,
+    "cases": [
+      {
+        "trial": "trials/16h-migration-stop/migration-failure",
+        "effects": 11,
+        "epf_records": 4721,
+        "checked_sha256": "f61def64d32fb567b15d2ff24f89ad4e9854b96ff5f78fe8afceab1e76e2db68",
+        "events_sha256": "b30a01002d85593451998fceed4ef00c438edc4e71aed4613a6142deaeeb59a7",
+        "score_complete": false,
+        "terminal_results_read_by_guests": 6
+      },
+      {
+        "trial": "trials/16h-published-images/backend",
+        "effects": 15,
+        "epf_records": 5296,
+        "checked_sha256": "6d4a9205b022483f0849d1cb7f1deaeaebc43d028cdbf7e810cab98e1e396a90",
+        "events_sha256": "98209ac40677b8a6ae65743681be3c2786f04d7ae966cc0bb2bbbbdb641a6c8c",
+        "score_complete": false
+      },
+      {
+        "trial": "trials/16h-published-images/frontend",
+        "effects": 15,
+        "epf_records": 5296,
+        "checked_sha256": "08e5eb015811f45e27e35752f2a5f955d233ac1b5352a64949e99c45d6be684f",
+        "events_sha256": "d2d72e485e628856f4b7f8265ef5bfbbc62a7a05a19ec00346f83232b76bf338",
+        "score_complete": false
+      }
+    ],
+    "same_binary_16M": {
+      "checked": "controls/16m-boundary.json",
+      "sha256": "073d217a124563174c5de6a23edbde73fb731c36b75cba8780320f661aa3f8b4",
+      "raw": "/Volumes/ChoreoFix10HQualification/16h-file-publications-20261126/trials/cicd-pipeline-wasi",
+      "cases": 12,
+      "effects": 207,
+      "epf_records": 65852
+    },
+    "interpretation": "In the injected database failure all six shells read the same original failed migration result published by the master, and no deployment occurred. In each checkout trial the developers exited immediately after build verification. The remaining shells finished QA and the release engineer received the order and retrieved the two published builds. The file owners can receive notices for departed shells; those deliveries do not establish that departed participants read them. All three trials used seven scripted wash guests; none deployed to staging or production."
+  },
   "migration_failure_notifications": {
     "directory": "output/verification/16h-qa-stop-20261126",
     "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",

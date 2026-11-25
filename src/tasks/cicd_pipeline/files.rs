@@ -31,7 +31,7 @@ const fn write(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
     )
 }
 
-const PIPELINE_STOPPED: ChoreoFsObject<'static> = read(b"service/pipeline_stopped", 15);
+pub(super) const PIPELINE_STOPPED: ChoreoFsObject<'static> = read(b"service/pipeline_stopped", 15);
 
 pub const DB: [ChoreoFsObject<'static>; 2] =
     [write(b"service/run_db_migration", 4), PIPELINE_STOPPED];

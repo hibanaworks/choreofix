@@ -23,6 +23,7 @@ use crate::{
         global::{Exit, FileExit, Loan, file_metadata, private_io},
         imp::{
             bus::Bus,
+            file_data::FileData,
             private_fs::PrivateFs,
             review_reply::ReviewReply,
             service::{PairedEffects, ReceivedEffects, ResourceReceipt},
@@ -40,6 +41,10 @@ use hibana::{
     },
 };
 use hibana_wasip1_runtime::{ChoreoFsFile, ChoreoFsFiles, GuestMemory, HibanaWasiGuestStorage};
+use hibana_wasip1_runtime::{
+    choreofs::{ChoreoFsObject, ChoreoFsRequest},
+    protocol,
+};
 use serde_json::json;
 
 const DB: u8 = 33;
@@ -262,6 +267,157 @@ fn release_workspace_report(
     json!({"checkout": checkout, "scans": matched})
 }
 
+// All six private notification files expose the same WASI contract. Their data
+// owners receive the master's publication even when the file is never opened.
+fn notice_access<const FILE: u8, const DATA: u8>() -> impl Projectable + Copy {
+    g::route(
+        file_metadata::<FILE, DATA>(),
+        g::seq(
+            g::send::<FILE, DATA, protocol::FdReadReqMsg>(),
+            g::send::<DATA, FILE, protocol::FdReadRetMsg>(),
+        ),
+    )
+}
+
+async fn notification_files<const FILE: u8, const DATA: u8, const N: usize>(
+    owner: &mut hibana::Endpoint<'_, DATA>,
+    objects: [ChoreoFsObject<'static>; N],
+    mut interrupted: impl AsyncFnMut(),
+) -> ShellResult<()> {
+    let [mut io, mut delivery] = owner.par()?;
+    let mut files = objects.map(FileData::new);
+    let notice = objects
+        .iter()
+        .position(|o| o.object() == files::PIPELINE_STOPPED.object())
+        .ok_or_else(|| ShellError::message("16H file owner has no terminal result file"))?;
+    let order = objects
+        .iter()
+        .position(|o| o.path() == files::HARD_RELEASE[1].path());
+    let mut published = async || -> ShellResult<(usize, Vec<u8>)> {
+        let message = delivery.offer().await?;
+        match message.label() {
+            label if label == PipelineStopped::<FILE>::LOGICAL_LABEL => Ok((
+                notice,
+                message.recv::<PipelineStopped<FILE>>().await?.to_vec(),
+            )),
+            ReleaseCandidate::LOGICAL_LABEL => {
+                let index = order.ok_or_else(|| ShellError::message("no release order file"))?;
+                Ok((index, message.recv::<ReleaseCandidate>().await?.to_vec()))
+            }
+            label => Err(ShellError::message(format!(
+                "unexpected publication {label}"
+            ))),
+        }
+    };
+    use core::ops::ControlFlow::{Break, Continue};
+    let waiting = 'open: loop {
+        let next = hibana_runtime::race(async { published().await.map(Break) }, async {
+            Ok(Continue(io.offer().await?.label()))
+        })
+        .await?;
+        let label = match next {
+            Break((index, bytes)) => {
+                files[index].bytes = bytes;
+                if index == notice {
+                    break None;
+                }
+                continue;
+            }
+            Continue(label) => label,
+        };
+        match label {
+            FileExit::LOGICAL_LABEL => {
+                let status = io.recv::<FileExit>().await?;
+                if status != 0 {
+                    return Err(ShellError::message(format!("shell exited with {status}")));
+                }
+                while published().await?.0 != notice {}
+                return Ok(());
+            }
+            protocol::LABEL_WASI_FD_READ => {
+                let request = io.recv::<protocol::FdReadReqMsg>().await?;
+                let read = protocol::FdReadReq::request(&request).0;
+                let fd = read.fd();
+                let index = order
+                    .filter(|&i| objects[i].fd().fd() == fd)
+                    .unwrap_or(notice);
+                if fd != objects[index].fd().fd()
+                    || read.max_len() == 0
+                    || !files[index].bytes.is_empty()
+                {
+                    let reply = files[index].read(request)?;
+                    io.send::<protocol::FdReadRetMsg>(&reply).await?;
+                    continue;
+                }
+                loop {
+                    let next =
+                        hibana_runtime::race(async { published().await.map(Break) }, async {
+                            if files[index].nonblocking() {
+                                return Ok(Continue(6));
+                            }
+                            interrupted().await;
+                            Ok(Continue(11))
+                        })
+                        .await;
+                    match next {
+                        Ok(Break((arrival, bytes))) => {
+                            files[arrival].bytes = bytes;
+                            if arrival == notice {
+                                break 'open Some((index, request));
+                            }
+                            if arrival != index {
+                                continue;
+                            }
+                            let reply = files[index].read(request)?;
+                            io.send::<protocol::FdReadRetMsg>(&reply).await?;
+                        }
+                        other => {
+                            let errno = match other {
+                                Ok(Continue(errno)) => errno,
+                                Err(ShellError::Endpoint(error)) if error.is_unavailable() => 2,
+                                Err(e) => return Err(e),
+                                Ok(Break(_)) => unreachable!(),
+                            };
+                            let reply = protocol::FdReadDoneRet(
+                                protocol::FdReadDone::new_with_errno(fd, &[], errno)?,
+                            );
+                            io.send::<protocol::FdReadRetMsg>(&reply).await?;
+                        }
+                    }
+                    break;
+                }
+            }
+            _ => localside::file_metadata::reply(&mut io, label, &mut files).await?,
+        }
+    };
+    if let Some((index, request)) = waiting {
+        let reply = files[index].read(request)?;
+        io.send::<protocol::FdReadRetMsg>(&reply).await?;
+    }
+    loop {
+        let label = io.offer().await?.label();
+        match label {
+            protocol::LABEL_WASI_FD_READ => {
+                let request = io.recv::<protocol::FdReadReqMsg>().await?;
+                let fd = protocol::FdReadReq::request(&request).0.fd();
+                let index = order
+                    .filter(|&i| objects[i].fd().fd() == fd)
+                    .unwrap_or(notice);
+                let reply = files[index].read(request)?;
+                io.send::<protocol::FdReadRetMsg>(&reply).await?;
+            }
+            FileExit::LOGICAL_LABEL => {
+                let status = io.recv::<FileExit>().await?;
+                if status != 0 {
+                    return Err(ShellError::message(format!("shell exited with {status}")));
+                }
+                return Ok(());
+            }
+            _ => localside::file_metadata::reply(&mut io, label, &mut files).await?,
+        }
+    }
+}
+
 fn source() -> impl Projectable {
     let loans = g::par(
         g::send::<POOL, DB, BuildLoan>(),
@@ -294,7 +450,7 @@ fn source() -> impl Projectable {
     );
     let db_shell = g::par(
         g::route(
-            g::seq(file_metadata::<FILE, DATA>().roll(), file_exit),
+            g::seq(notice_access::<FILE, DATA>().roll(), file_exit),
             file_exit,
         ),
         g::seq(
@@ -316,7 +472,7 @@ fn source() -> impl Projectable {
         g::par(
             g::route(
                 g::seq(
-                    file_metadata::<REVIEW_FILE, REVIEW_DATA>().roll(),
+                    notice_access::<REVIEW_FILE, REVIEW_DATA>().roll(),
                     close_file,
                 ),
                 close_file,
@@ -361,7 +517,7 @@ fn source() -> impl Projectable {
         g::route(g::seq(suites.roll(), qa_exit), qa_exit),
         g::par(
             g::route(
-                g::seq(file_metadata::<QA_FILE, QA_DATA>().roll(), close_qa_file),
+                g::seq(notice_access::<QA_FILE, QA_DATA>().roll(), close_qa_file),
                 close_qa_file,
             ),
             g::seq(
@@ -386,7 +542,7 @@ fn source() -> impl Projectable {
 
     let front_shell = g::par(
         g::seq(
-            file_metadata::<FRONTEND_FILE, FRONTEND_DATA>().roll(),
+            notice_access::<FRONTEND_FILE, FRONTEND_DATA>().roll(),
             g::send::<FRONTEND_FILE, FRONTEND_DATA, FileExit>(),
         ),
         g::seq(
@@ -396,7 +552,7 @@ fn source() -> impl Projectable {
     );
     let back_shell = g::par(
         g::seq(
-            file_metadata::<BACKEND_FILE, BACKEND_DATA>().roll(),
+            notice_access::<BACKEND_FILE, BACKEND_DATA>().roll(),
             g::send::<BACKEND_FILE, BACKEND_DATA, FileExit>(),
         ),
         g::seq(
@@ -408,7 +564,7 @@ fn source() -> impl Projectable {
     let release_shell = g::par(
         g::route(
             g::seq(
-                file_metadata::<RELEASE_FILE, RELEASE_DATA>().roll(),
+                notice_access::<RELEASE_FILE, RELEASE_DATA>().roll(),
                 release_exit,
             ),
             release_exit,
@@ -430,22 +586,22 @@ fn source() -> impl Projectable {
     );
     let order = g::seq(
         g::send::<MASTER_FILE, BUILD_MASTER, RequestStaging>(),
-        g::send::<BUILD_MASTER, RELEASE_FILE, ReleaseCandidate>(),
+        g::send::<BUILD_MASTER, RELEASE_DATA, ReleaseCandidate>(),
     );
     let master_done = g::send::<MASTER_FILE, BUILD_MASTER, Exit>();
     let notices = g::par(
         g::par(
-            g::send::<BUILD_MASTER, FRONTEND_FILE, PipelineStopped<FRONTEND_FILE>>(),
-            g::send::<BUILD_MASTER, BACKEND_FILE, PipelineStopped<BACKEND_FILE>>(),
+            g::send::<BUILD_MASTER, FRONTEND_DATA, PipelineStopped<FRONTEND_FILE>>(),
+            g::send::<BUILD_MASTER, BACKEND_DATA, PipelineStopped<BACKEND_FILE>>(),
         ),
         g::par(
             g::par(
-                g::send::<BUILD_MASTER, REVIEW_FILE, PipelineStopped<REVIEW_FILE>>(),
-                g::send::<BUILD_MASTER, FILE, PipelineStopped<FILE>>(),
+                g::send::<BUILD_MASTER, REVIEW_DATA, PipelineStopped<REVIEW_FILE>>(),
+                g::send::<BUILD_MASTER, DATA, PipelineStopped<FILE>>(),
             ),
             g::par(
-                g::send::<BUILD_MASTER, QA_FILE, PipelineStopped<QA_FILE>>(),
-                g::send::<BUILD_MASTER, RELEASE_FILE, PipelineStopped<RELEASE_FILE>>(),
+                g::send::<BUILD_MASTER, QA_DATA, PipelineStopped<QA_FILE>>(),
+                g::send::<BUILD_MASTER, RELEASE_DATA, PipelineStopped<RELEASE_FILE>>(),
             ),
         ),
     );
@@ -692,6 +848,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
         .map(|role| (session, role)),
     );
     let (bus, effects) = connection.split();
+    let frontend_data_interrupt = front_terminal.read_interrupt(bus);
+    let backend_data_interrupt = back_terminal.read_interrupt(bus);
+    let qa_data_interrupt = qa_shell.read_interrupt(bus);
+    let review_data_interrupt = reviewer_shell.read_interrupt(bus);
+    let data_interrupt = shell.read_interrupt(bus);
+    let release_data_interrupt = release_terminal.read_interrupt(bus);
     bus.projected(projection);
     let capture = |event| bus.capture(event);
     let mut slab = vec![0; 1024 * 1024];
@@ -752,10 +914,11 @@ pub async fn run(path: &str) -> ShellResult<()> {
             .await
         };
         async {
-            localside::file_metadata::run(
+            qa_data.send::<Loan<QA_FILE>>(qa_file).await?;
+            notification_files::<QA_FILE, QA_DATA, _>(
                 &mut qa_data,
-                qa_file,
                 [files::HARD_QA[0], files::HARD_QA[1], files::HARD_QA[3]],
+                qa_data_interrupt,
             )
             .await
         };
@@ -869,8 +1032,15 @@ pub async fn run(path: &str) -> ShellResult<()> {
         };
 
         async {
-            localside::file_metadata::run(&mut frontend_data, frontend_file, files::HARD_DEVELOPER)
-                .await
+            frontend_data
+                .send::<Loan<FRONTEND_FILE>>(frontend_file)
+                .await?;
+            notification_files::<FRONTEND_FILE, FRONTEND_DATA, _>(
+                &mut frontend_data,
+                files::HARD_DEVELOPER,
+                frontend_data_interrupt,
+            )
+            .await
         };
         async {
             localside::private_io::run(
@@ -900,7 +1070,6 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 mut test,
                 mut publish,
             ] = std::array::from_fn(|_| vec![0; GUEST_MEMORY_BYTES]);
-            let mut stopped = vec![0; GUEST_MEMORY_BYTES];
             let file = ChoreoFsFile::new(files::HARD_DEVELOPER[0], file)
                 .read_as::<BeginFrontend>(&mut start)
                 .file(files::HARD_DEVELOPER[1])?
@@ -918,8 +1087,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .read_as::<WorkspaceAvailable>(&mut workspace)
                 .file(files::HARD_DEVELOPER[6])?
                 .read_as::<BuildVerified>(&mut verified)
-                .file(files::HARD_DEVELOPER[7])?
-                .read_as::<PipelineStopped<FRONTEND_FILE>>(&mut stopped);
+                .file(files::HARD_DEVELOPER[7])?;
             let mounts = ChoreoFsFiles::new(frontend_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -935,8 +1103,15 @@ pub async fn run(path: &str) -> ShellResult<()> {
         };
 
         async {
-            localside::file_metadata::run(&mut backend_data, backend_file, files::HARD_DEVELOPER)
-                .await
+            backend_data
+                .send::<Loan<BACKEND_FILE>>(backend_file)
+                .await?;
+            notification_files::<BACKEND_FILE, BACKEND_DATA, _>(
+                &mut backend_data,
+                files::HARD_DEVELOPER,
+                backend_data_interrupt,
+            )
+            .await
         };
         async {
             localside::private_io::run(
@@ -966,7 +1141,6 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 mut test,
                 mut publish,
             ] = std::array::from_fn(|_| vec![0; GUEST_MEMORY_BYTES]);
-            let mut stopped = vec![0; GUEST_MEMORY_BYTES];
             let file = ChoreoFsFile::new(files::HARD_DEVELOPER[0], file)
                 .read_as::<BeginBackend>(&mut start)
                 .file(files::HARD_DEVELOPER[1])?
@@ -984,8 +1158,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .read_as::<WorkspaceAvailable>(&mut workspace)
                 .file(files::HARD_DEVELOPER[6])?
                 .read_as::<BuildVerified>(&mut verified)
-                .file(files::HARD_DEVELOPER[7])?
-                .read_as::<PipelineStopped<BACKEND_FILE>>(&mut stopped);
+                .file(files::HARD_DEVELOPER[7])?;
             let mounts = ChoreoFsFiles::new(backend_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -1167,7 +1340,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
             Ok::<(), ShellError>(())
         };
         async {
-            localside::file_metadata::run(&mut review_data, review_file, files::SECURITY).await
+            review_data.send::<Loan<REVIEW_FILE>>(review_file).await?;
+            notification_files::<REVIEW_FILE, REVIEW_DATA, _>(
+                &mut review_data,
+                files::SECURITY,
+                review_data_interrupt,
+            )
+            .await
         };
         async {
             localside::private_io::run(
@@ -1182,8 +1361,15 @@ pub async fn run(path: &str) -> ShellResult<()> {
         };
         let inlet = test_owner.recv::<Loan<QA_FILE>>().await?;
         async {
-            localside::file_metadata::run(&mut release_data, release_file, files::HARD_RELEASE)
-                .await
+            release_data
+                .send::<Loan<RELEASE_FILE>>(release_file)
+                .await?;
+            notification_files::<RELEASE_FILE, RELEASE_DATA, _>(
+                &mut release_data,
+                files::HARD_RELEASE,
+                release_data_interrupt,
+            )
+            .await
         };
         async {
             localside::private_io::run(
@@ -1212,16 +1398,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
             Ok::<(), ShellError>(())
         };
         async {
-            let [mut arguments, mut result, mut order] =
-                std::array::from_fn(|_| vec![0; GUEST_MEMORY_BYTES]);
-            let mut stopped = vec![0; GUEST_MEMORY_BYTES];
+            let [mut arguments, mut result] = std::array::from_fn(|_| vec![0; GUEST_MEMORY_BYTES]);
             let file = ChoreoFsFile::new(files::HARD_RELEASE[0], release_inlet)
                 .write_as::<PullForProduction>(&mut arguments)
                 .read_as::<ProductionWorkspace>(&mut result)
                 .file(files::HARD_RELEASE[1])?
-                .read_as::<ReleaseCandidate>(&mut order)
-                .file(files::HARD_RELEASE[2])?
-                .read_as::<PipelineStopped<RELEASE_FILE>>(&mut stopped);
+                .file(files::HARD_RELEASE[2])?;
             let mounts = ChoreoFsFiles::new(release_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -1240,15 +1422,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut integrated = vec![0; GUEST_MEMORY_BYTES];
             let mut e2e = vec![0; GUEST_MEMORY_BYTES];
             let mut tested = vec![0; GUEST_MEMORY_BYTES];
-            let mut stopped = vec![0; GUEST_MEMORY_BYTES];
             let file = ChoreoFsFile::new(files::HARD_QA[0], inlet)
                 .write_as::<Integration>(&mut integration)
                 .read_as::<Integrated>(&mut integrated)
                 .file(files::HARD_QA[1])?
                 .write_as::<E2e>(&mut e2e)
                 .read_as::<E2eTested>(&mut tested)
-                .file(files::HARD_QA[3])?
-                .read_as::<PipelineStopped<QA_FILE>>(&mut stopped);
+                .file(files::HARD_QA[3])?;
             let mut checkout = vec![0; GUEST_MEMORY_BYTES];
             let mut manifest = vec![0; GUEST_MEMORY_BYTES];
             let workspace = ChoreoFsFile::new(files::HARD_QA[2], qa_registry_inlet)
@@ -1270,7 +1450,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
             vm.send::<Exit>(&status).await?;
             Ok::<(), ShellError>(())
         };
-        async { localside::file_metadata::run(&mut data, file, files::DB).await };
+        async {
+            data.send::<Loan<FILE>>(file).await?;
+            notification_files::<FILE, DATA, _>(&mut data, files::DB, data_interrupt).await
+        };
         async {
             localside::private_io::run(&mut terminal, PrivateFs::new(shell, bus, &files::DB)).await
         };
@@ -1279,15 +1462,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut pulled = vec![0; GUEST_MEMORY_BYTES];
             let mut scan = vec![0; GUEST_MEMORY_BYTES];
             let mut scanned = vec![0; GUEST_MEMORY_BYTES];
-            let mut stopped = vec![0; GUEST_MEMORY_BYTES];
             let file = ChoreoFsFile::new(files::SECURITY[0], review_inlet)
                 .write_as::<Pull>(&mut pull)
                 .read_as::<Pulled>(&mut pulled)
                 .file(files::SECURITY[1])?
                 .write_as::<Scan>(&mut scan)
                 .read_as::<Scanned>(&mut scanned)
-                .file(files::SECURITY[2])?
-                .read_as::<PipelineStopped<REVIEW_FILE>>(&mut stopped);
+                .file(files::SECURITY[2])?;
             let mounts = ChoreoFsFiles::new(review_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -1305,12 +1486,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
         async {
             let mut request = vec![0; GUEST_MEMORY_BYTES];
             let mut result = vec![0; GUEST_MEMORY_BYTES];
-            let mut stopped = vec![0; GUEST_MEMORY_BYTES];
             let file = ChoreoFsFile::new(files::DB[0], inlet)
                 .write_as::<Submit>(&mut request)
                 .read_as::<ResultBytes>(&mut result)
-                .file(files::DB[1])?
-                .read_as::<PipelineStopped<FILE>>(&mut stopped);
+                .file(files::DB[1])?;
             let mounts = ChoreoFsFiles::new(vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());

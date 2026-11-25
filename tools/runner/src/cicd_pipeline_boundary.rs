@@ -1171,12 +1171,12 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                 |frame| frame.value().is_ok_and(|v| &v == failed.result.1),
             )?;
             for (peer, label) in [
-                ("FRONTEND_FILE", "FrontendStopped"),
-                ("BACKEND_FILE", "BackendStopped"),
-                ("REVIEW_FILE", "ReviewStopped"),
-                ("DB_FILE", "DatabaseStopped"),
-                ("QA_FILE", "QaStopped"),
-                ("RELEASE_FILE", "ReleaseStopped"),
+                ("FRONTEND_DATA", "FrontendStopped"),
+                ("BACKEND_DATA", "BackendStopped"),
+                ("REVIEW_DATA", "ReviewStopped"),
+                ("DB_DATA", "DatabaseStopped"),
+                ("QA_DATA", "QaStopped"),
+                ("RELEASE_DATA", "ReleaseStopped"),
             ] {
                 checked.unique_receive(
                     ("BUILD_MASTER", peer, label),
@@ -1226,7 +1226,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         )?;
         let expected_order = json!({"request": request, "publications": publications});
         let (_, candidate) = checked.unique_receive(
-            ("BUILD_MASTER", "RELEASE_FILE", "ReleaseCandidate"),
+            ("BUILD_MASTER", "RELEASE_DATA", "ReleaseCandidate"),
             admitted.received + 1..rows.len(),
             &mut used,
             |frame| frame.value().is_ok_and(|v| v == expected_order),
