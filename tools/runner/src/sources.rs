@@ -118,54 +118,59 @@ fn from_metadata(root: &Path, metadata: &Value) -> Result<BTreeMap<PathBuf, Path
         repositories.insert(repository);
     }
     for repository in repositories {
-        let prefix = repository.file_name().ok_or("dependency source name")?;
-        if prefix == "source" {
-            return Err("dependency collides with archived application sources".into());
-        }
-        let output = Command::new("git")
-            .current_dir(&repository)
-            .args([
-                "ls-files",
-                "--cached",
-                "--others",
-                "--exclude-standard",
-                "-z",
-            ])
-            .output()?;
-        if !output.status.success() {
-            return Err("cannot enumerate the actual local dependency source".into());
-        }
-        for name in String::from_utf8(output.stdout)?
-            .split('\0')
-            .filter(|name| !name.is_empty())
-        {
-            let relative = Path::new(name);
-            if !relative
-                .components()
-                .all(|c| matches!(c, Component::Normal(_)))
-            {
-                return Err("dependency source path escapes its repository".into());
-            }
-            let path = repository.join(relative);
-            match fs::symlink_metadata(&path) {
-                Ok(info) if info.file_type().is_file() => {}
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                _ => {
-                    return Err(format!(
-                        "dependency source is not a regular file: {}",
-                        path.display()
-                    )
-                    .into());
-                }
-            }
-            let actual = path.canonicalize()?;
-            if !actual.starts_with(&repository) {
-                return Err("dependency source escapes its repository".into());
-            }
-            inputs.insert(Path::new(prefix).join(relative), actual);
-        }
+        dependency_files(&repository, &mut inputs)?;
     }
     Ok(inputs)
+}
+
+fn dependency_files(repository: &Path, inputs: &mut BTreeMap<PathBuf, PathBuf>) -> Result<()> {
+    let prefix = repository.file_name().ok_or("dependency source name")?;
+    if prefix == "source" {
+        return Err("dependency collides with archived application sources".into());
+    }
+    let output = Command::new("git")
+        .current_dir(repository)
+        .args([
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+        ])
+        .output()?;
+    if !output.status.success() {
+        return Err("cannot enumerate the actual local dependency source".into());
+    }
+    for name in String::from_utf8(output.stdout)?
+        .split('\0')
+        .filter(|name| !name.is_empty())
+    {
+        let relative = Path::new(name);
+        if !relative
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
+        {
+            return Err("dependency source path escapes its repository".into());
+        }
+        let path = repository.join(relative);
+        match fs::symlink_metadata(&path) {
+            Ok(info) if info.file_type().is_file() => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            _ => {
+                return Err(format!(
+                    "dependency source is not a regular file: {}",
+                    path.display()
+                )
+                .into());
+            }
+        }
+        let actual = path.canonicalize()?;
+        if !actual.starts_with(repository) {
+            return Err("dependency source escapes its repository".into());
+        }
+        inputs.insert(Path::new(prefix).join(relative), actual);
+    }
+    Ok(())
 }
 
 pub fn inputs(root: &Path) -> Result<BTreeMap<PathBuf, PathBuf>> {
@@ -238,8 +243,12 @@ pub fn git_provenance(root: &Path, inputs: &BTreeMap<PathBuf, PathBuf>) -> Resul
 }
 
 pub fn manifest(path: &Path) -> Result<BTreeMap<PathBuf, String>> {
+    manifest_rows(&fs::read_to_string(path)?)
+}
+
+fn manifest_rows(text: &str) -> Result<BTreeMap<PathBuf, String>> {
     let mut entries = BTreeMap::new();
-    for row in fs::read_to_string(path)?.lines() {
+    for row in text.lines() {
         let (hash, name) = row.split_once("  ").ok_or("invalid build-source row")?;
         let name = Path::new(name);
         if hash.len() != 64
@@ -255,6 +264,43 @@ pub fn manifest(path: &Path) -> Result<BTreeMap<PathBuf, String>> {
         return Err("empty build-source manifest".into());
     }
     Ok(entries)
+}
+
+/// Resolve the checkout where the experiment is launched, including local edits
+/// and untracked build inputs. Offline auditing reads its archived manifest.
+pub(super) fn current_core() -> Result<(Value, BTreeMap<PathBuf, String>)> {
+    let output = Command::new("git")
+        .args(["rev-parse", "--show-toplevel"])
+        .output()?;
+    if !output.status.success() {
+        return Err("cannot locate the experiment checkout".into());
+    }
+    let root = PathBuf::from(String::from_utf8(output.stdout)?.trim()).canonicalize()?;
+    let repository = root.parent().ok_or("workspace parent")?.join("hibana");
+    let mut files = BTreeMap::new();
+    dependency_files(&repository, &mut files)?;
+    let mut git = git_provenance(&root, &files)?;
+    Ok((
+        git.as_object_mut()
+            .and_then(|v| v.remove("hibana"))
+            .ok_or("missing core provenance")?,
+        hashes(&files)?,
+    ))
+}
+
+pub(super) fn check_current_core(receipt: &Value, manifest: &[u8]) -> Result<()> {
+    let (git, files) = current_core()?;
+    if receipt["source_git"]["hibana"] != git {
+        return Err("runtime was built with a different Hibana revision or worktree patch".into());
+    }
+    let recorded = manifest_rows(std::str::from_utf8(manifest)?)?;
+    if files.iter().ne(recorded
+        .iter()
+        .filter(|(name, _)| name.starts_with("hibana")))
+    {
+        return Err("runtime build inputs differ from the current Hibana checkout".into());
+    }
+    Ok(())
 }
 
 #[cfg(test)]

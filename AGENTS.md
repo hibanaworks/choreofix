@@ -447,7 +447,13 @@ libraries on that one core; verify actual Cargo metadata and locks. Do not selec
 an older Git pin as a fallback or create another checkout. Keep the core source
 frozen during its active validation. Record its Git base, dirty patch and source
 hashes, and distinguish development results from completed qualification of that
-source. Core examples and proofs do not establish that
+source. Every new ChoreoFix run, including scripted Wasm, live pilots, scored
+trials and reruns, must use that same current core. Before starting participants,
+check the selected executable's receipt against the core Git revision, worktree
+patch and complete source file hashes. Report older trials under the revision
+they actually used. Count a task on a new core only after its required conditions
+have run successfully on that core. Saved traces can be audited offline under
+their original revision. Core examples and proofs do not establish that
 ChoreoFix has been ported or that its experiments have passed.
 
 For a shared operation requiring multiple resources, the effect service must

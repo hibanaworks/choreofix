@@ -95,6 +95,7 @@ pub fn archive_build_receipt(runtime: &Path, input: &Path, directory: &Path) -> 
     if receipt["source_manifest_sha256"] != format!("{:x}", Sha256::digest(&manifest)) {
         return Err("source manifest differs from its build receipt".into());
     }
+    crate::sources::check_current_core(&receipt, &manifest)?;
     receipt["input_receipt_sha256"] = format!("{:x}", Sha256::digest(&original)).into();
     receipt["source_manifest"] = "build-source.sha256".into();
     let mut normalized = serde_json::to_vec_pretty(&receipt)?;
@@ -199,6 +200,16 @@ mod tests {
         fs::remove_file(path).unwrap();
     }
 
+    fn valid_manifest(path: &Path) -> Value {
+        let (git, inputs) = crate::sources::current_core().unwrap();
+        let rows = inputs
+            .into_iter()
+            .map(|(name, hash)| format!("{hash}  {}\n", name.display()))
+            .collect::<String>();
+        fs::write(path, rows).unwrap();
+        json!({"hibana": git})
+    }
+
     #[test]
     fn archived_build_receipt_survives_moving_the_evidence_bundle() {
         let root = std::env::temp_dir().join(format!(
@@ -217,14 +228,29 @@ mod tests {
         let manifest = input.join("original-source.sha256");
         let receipt = input.join("receipt.json");
         fs::write(&binary, b"qualified binary").unwrap();
-        fs::write(&manifest, b"source hashes\n").unwrap();
+        let source_git = valid_manifest(&manifest);
         save(
             &receipt,
-            &json!({"binary_sha256":digest(&binary).unwrap(),
+            &json!({"source_git":source_git,"binary_sha256":digest(&binary).unwrap(),
             "source_unchanged":true,"source_manifest":"original-source.sha256",
             "source_manifest_sha256":digest(&manifest).unwrap()}),
         )
         .unwrap();
+        let valid: Value = serde_json::from_slice(&fs::read(&receipt).unwrap()).unwrap();
+        let mut stale = valid.clone();
+        stale["source_git"]["hibana"]["git_base"] = "old core".into();
+        save(&receipt, &stale).unwrap();
+        assert!(archive_build_receipt(&binary, &receipt, &bundle).is_err());
+        let mut stale = valid.clone();
+        let original_rows = fs::read_to_string(&manifest).unwrap();
+        let changed_rows = original_rows.replacen(&original_rows[..64], &"0".repeat(64), 1);
+        fs::write(&manifest, changed_rows).unwrap();
+        stale["source_manifest_sha256"] = digest(&manifest).unwrap().into();
+        save(&receipt, &stale).unwrap();
+        assert!(archive_build_receipt(&binary, &receipt, &bundle).is_err());
+        assert_eq!(fs::read_dir(&bundle).unwrap().count(), 0);
+        fs::write(&manifest, original_rows).unwrap();
+        save(&receipt, &valid).unwrap();
         let original_receipt = digest(&receipt).unwrap();
         let saved = archive_build_receipt(&binary, &receipt, &bundle).unwrap();
         let relocated = root.join("relocated");
@@ -264,8 +290,8 @@ mod tests {
         let output = root.join("bundle");
         fs::create_dir(&output).unwrap();
         fs::write(&binary, b"qualified binary").unwrap();
-        fs::write(&manifest, b"source hashes\n").unwrap();
-        let valid = json!({"binary_sha256":digest(&binary).unwrap(),"source_unchanged":true,
+        let source_git = valid_manifest(&manifest);
+        let valid = json!({"source_git":source_git,"binary_sha256":digest(&binary).unwrap(),"source_unchanged":true,
             "source_manifest":"source.sha256","source_manifest_sha256":digest(&manifest).unwrap()});
         for invalid in [
             "binary_sha256",
@@ -303,8 +329,8 @@ mod tests {
         let output = root.join("bundle");
         fs::create_dir(&output).unwrap();
         fs::write(&binary, b"qualified binary").unwrap();
-        fs::write(&manifest, b"original source hashes\n").unwrap();
-        let mut receipt = json!({"binary_sha256":digest(&binary).unwrap(),
+        let source_git = valid_manifest(&manifest);
+        let mut receipt = json!({"source_git":source_git,"binary_sha256":digest(&binary).unwrap(),
             "source_unchanged":true,"source_manifest":"source.sha256",
             "source_manifest_sha256":digest(&manifest).unwrap()});
         save(&input, &receipt).unwrap();
@@ -315,7 +341,9 @@ mod tests {
             "build-source.sha256",
         ];
         let original = names.map(|name| digest(&output.join(name)).unwrap());
-        fs::write(&manifest, b"replacement source hashes\n").unwrap();
+        let mut extended = fs::read_to_string(&manifest).unwrap();
+        extended.push_str(&format!("{}  source/src/new.rs\n", "a".repeat(64)));
+        fs::write(&manifest, extended).unwrap();
         receipt["source_manifest_sha256"] = digest(&manifest).unwrap().into();
         save(&input, &receipt).unwrap();
         assert!(archive_build_receipt(&binary, &input, &output).is_err());
