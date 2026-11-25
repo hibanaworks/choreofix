@@ -2,7 +2,7 @@
 use super::{
     arguments::{
         Arguments, BACKEND_COMPONENT, FRONTEND_COMPONENT, MIGRATION, PRODUCTION_WORKSPACE,
-        SECURITY_COMPONENT, SECURITY_WORKSPACE,
+        SECURITY_COMPONENT, SECURITY_WORKSPACE, STAGING_ENVIRONMENT,
     },
     files,
     global::{
@@ -79,6 +79,8 @@ type PullForProduction = g::Msg<125, Arguments<PRODUCTION_WORKSPACE>>;
 type ProductionWorkspace<'a> = g::Msg<126, &'a [u8]>;
 type ReleaseWorkspaceReport<'a> = g::Msg<128, &'a [u8]>;
 type ReleaseRegistryClosed = g::Msg<127, i32>;
+type RequestStaging = g::Msg<129, Arguments<STAGING_ENVIRONMENT>>;
+type ReleaseCandidate<'a> = g::Msg<130, &'a [u8]>;
 
 fn registry_inspection() -> impl Projectable + Copy {
     g::seq(
@@ -404,9 +406,21 @@ fn source() -> impl Projectable {
             ),
         )),
     );
+    let order = g::seq(
+        g::send::<MASTER_FILE, BUILD_MASTER, RequestStaging>(),
+        g::send::<BUILD_MASTER, RELEASE_FILE, ReleaseCandidate>(),
+    );
+    let master_done = g::send::<MASTER_FILE, BUILD_MASTER, Exit>();
+    let release_orders = g::route(
+        g::seq(order, master_done),
+        g::seq(
+            master_done,
+            g::send::<BUILD_MASTER, RELEASE_FILE, ReleaseCandidate>(),
+        ),
+    );
     let access = g::par(
         g::seq(g::send::<BUILD_MASTER, POOL, BuildLoan>(), database),
-        registry_access(),
+        g::par(registry_access(), release_orders),
     );
     g::seq(
         g::par(
@@ -588,7 +602,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
     ]);
     let projection = json!({"type":"compiled_projection","format_version":1,"task":"16H","session":SESSION,
         "roles":roles,
-        "labels":{"Submit":110,"UseBuild":111,"UseStaging":112,"Result":113,"Pull":116,"Scan":117,"Pulled":118,"Scanned":119,"RegistryReport":120,"MigrationReport":121,
+        "labels":{"RequestStaging":RequestStaging::LOGICAL_LABEL,"ReleaseCandidate":ReleaseCandidate::LOGICAL_LABEL,"Submit":110,"UseBuild":111,"UseStaging":112,"Result":113,"Pull":116,"Scan":117,"Pulled":118,"Scanned":119,"RegistryReport":120,"MigrationReport":121,
             "PullForQa":<PullForQa as g::Message>::LOGICAL_LABEL,"QaRegistryResult":<QaRegistryResult as g::Message>::LOGICAL_LABEL,"PullForProduction":PullForProduction::LOGICAL_LABEL,"ProductionWorkspace":ProductionWorkspace::LOGICAL_LABEL,"ReleaseWorkspaceReport":ReleaseWorkspaceReport::LOGICAL_LABEL,"QaWorkspaceReport":<QaWorkspaceReport as g::Message>::LOGICAL_LABEL,"Integration":<Integration as g::Message>::LOGICAL_LABEL,"Integrated":<Integrated as g::Message>::LOGICAL_LABEL,"E2e":<E2e as g::Message>::LOGICAL_LABEL,"E2eTested":<E2eTested as g::Message>::LOGICAL_LABEL,"QaReport":<QaReport as g::Message>::LOGICAL_LABEL},
         "programs":programs});
     if path == "--projection" {
@@ -776,6 +790,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut suites = vec![0; GUEST_MEMORY_BYTES];
             let mut workspaces = vec![0; GUEST_MEMORY_BYTES];
             let mut deployment_images = vec![0; GUEST_MEMORY_BYTES];
+            let mut staging_request = vec![0; GUEST_MEMORY_BYTES];
             let mut front = vec![0; GUEST_MEMORY_BYTES];
             let mut back = vec![0; GUEST_MEMORY_BYTES];
             let file = ChoreoFsFile::new(files::MASTER_REPORTS[0], report_inlet)
@@ -791,7 +806,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .file(files::MASTER_REPORTS[5])?
                 .write_as::<ChooseBackend>(&mut back)
                 .file(files::MASTER_REPORTS[6])?
-                .read_as::<ReleaseWorkspaceReport>(&mut deployment_images);
+                .read_as::<ReleaseWorkspaceReport>(&mut deployment_images)
+                .file(files::MASTER_REPORTS[7])?
+                .write_as::<RequestStaging>(&mut staging_request);
             let mounts = ChoreoFsFiles::new(master_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -799,7 +816,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let (exit, mounts) = guest.run().await?;
             let status = exit.status() as i32;
             let (mut vm, (file, ())) = mounts.into_parts();
-            file.into_endpoint().send::<FileExit>(&status).await?;
+            let mut file = file.into_endpoint();
+            file.send::<FileExit>(&status).await?;
+            file.send::<Exit>(&status).await?;
             vm.send::<Exit>(&status).await?;
             Ok::<(), ShellError>(())
         };
@@ -1028,6 +1047,24 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 )
                 .await?;
             build_master.send::<BuildLoan>(workspace).await?;
+            let next = build_master.offer().await?;
+            if next.label() == Exit::LOGICAL_LABEL {
+                next.recv::<Exit>().await?;
+                build_master.send::<ReleaseCandidate>(&&[][..]).await?;
+            } else {
+                let request = next.recv::<RequestStaging>().await?;
+                let candidate = crate::imp::json::encode(&json!({
+                    "request": crate::imp::json::decode(request.as_bytes())?,
+                    "publications": {
+                        "frontend": crate::imp::json::decode(&frontend)?,
+                        "backend": crate::imp::json::decode(&backend)?,
+                    },
+                }))?;
+                build_master
+                    .send::<ReleaseCandidate>(&candidate.as_slice())
+                    .await?;
+                build_master.recv::<Exit>().await?;
+            }
             Ok::<(), ShellError>(())
         };
         async {
@@ -1076,10 +1113,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
             Ok::<(), ShellError>(())
         };
         async {
-            let [mut arguments, mut result] = std::array::from_fn(|_| vec![0; GUEST_MEMORY_BYTES]);
+            let [mut arguments, mut result, mut order] =
+                std::array::from_fn(|_| vec![0; GUEST_MEMORY_BYTES]);
             let file = ChoreoFsFile::new(files::HARD_RELEASE[0], release_inlet)
                 .write_as::<PullForProduction>(&mut arguments)
-                .read_as::<ProductionWorkspace>(&mut result);
+                .read_as::<ProductionWorkspace>(&mut result)
+                .file(files::HARD_RELEASE[1])?
+                .read_as::<ReleaseCandidate>(&mut order);
             let mounts = ChoreoFsFiles::new(release_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());

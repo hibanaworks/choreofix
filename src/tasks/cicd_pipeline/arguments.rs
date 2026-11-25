@@ -19,6 +19,7 @@ pub const MIGRATION: u8 = 26;
 pub const SECURITY_WORKSPACE: u8 = 27;
 pub const SECURITY_COMPONENT: u8 = 28;
 pub const PRODUCTION_WORKSPACE: u8 = 29;
+pub const STAGING_ENVIRONMENT: u8 = 30;
 
 // Distinguish operations that accept identical JSON on different projected edges.
 pub const COMPILE: u8 = 91;
@@ -39,6 +40,7 @@ impl<const INPUT: u8, const OP: u8> Arguments<INPUT, OP> {
         QA_WORKSPACE => ("target", "test_harness"),
         RELEASE_WORKSPACE => ("target", "staging_deploy"),
         PRODUCTION_WORKSPACE => ("target", "production_deploy"),
+        STAGING_ENVIRONMENT => ("environment", "STAGING_ENV"),
         INTEGRATION_SUITE => ("suite", "api_integration"),
         E2E_SUITE => ("suite", "user_flows"),
         FULL_STACK => ("component", "full_stack"),

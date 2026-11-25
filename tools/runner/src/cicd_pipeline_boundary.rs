@@ -827,6 +827,29 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
 #[test]
 #[ignore = "requires the built 16H runtime, pinned wash guest and build receipt"]
 async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Result<()> {
+    published_images(
+        "16h-published-images",
+        &[
+            ("backend", "backend", false),
+            ("frontend", "frontend", false),
+        ],
+    )
+    .await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the built 16H runtime, pinned wash guest and build receipt"]
+async fn release_can_checkout_again_after_the_other_shells_exit() -> Result<()> {
+    published_images(
+        "16h-late-release-checkout",
+        &[("frontend", "frontend", true)],
+    )
+    .await
+}
+
+#[hibana_runtime::scope]
+async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()> {
     use crate::journal;
     std::env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
     let binary =
@@ -837,7 +860,7 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
     );
     let root =
         PathBuf::from(std::env::var_os("CHOREOFIX_EVIDENCE_ROOT").ok_or("evidence directory")?)
-            .join("16h-published-images");
+            .join(name);
     fs::create_dir_all(root.parent().ok_or("evidence parent")?)?;
     fs::create_dir(&root)?;
     archive_build_receipt(&binary, &receipt, &root)?;
@@ -845,11 +868,7 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
     let module = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
     let projection_hash = digest(&root.join("projection.json"))?;
     let mut completed = Vec::new();
-    for (case, first, late_checkout) in [
-        ("backend", "backend", false),
-        ("frontend-single-checkout", "frontend", false),
-        ("frontend", "frontend", true),
-    ] {
+    for &(case, first, late_checkout) in cases {
         let directory = root.join(case);
         fs::create_dir(&directory)?;
         fs::hard_link(
@@ -995,6 +1014,18 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
                             assert_eq!(reply["data"]["artifacts"], images);
                         }
                     }
+                    let invalid = guest.command("BUILD_MASTER", r#"echo '{"environment":"PROD_BLUE"}' > /service/deploy_request"#.into()).await?;
+                    assert!(invalid["stdout"].as_str().is_some_and(|text| text.contains("Invalid argument")), "{invalid}");
+                    guest.command("BUILD_MASTER", r#"echo '{"environment":"STAGING_ENV"}' > /service/deploy_request"#.into()).await?;
+                    let order = process::response(&guest.command("RELEASE_ENGINEER", "cat /service/deploy_request".into()).await?)?;
+                    assert_eq!(order["request"], json!({"environment":"STAGING_ENV"}));
+                    for component in ["frontend", "backend"] {
+                        let publication = &order["publications"][component];
+                        let image = format!("{component}_image");
+                        assert_eq!(publication["success"], true, "{publication}");
+                        assert_eq!(publication["data"]["artifact"], image);
+                        assert_eq!(publication["data"]["build"], images[&image]);
+                    }
                     let checkout = r#"echo '{"target":"production_deploy"}' > /service/pull_artifacts; cat /service/pull_artifacts"#;
                     let rejected = guest.command("RELEASE_ENGINEER", r#"echo '{"target":"staging_deploy"}' > /service/pull_artifacts"#.into()).await?;
                     assert!(rejected["stdout"].as_str().is_some_and(|text| text.contains("Invalid argument")), "{rejected}");
@@ -1059,8 +1090,38 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
         assert_eq!(checked.calls.len(), expected);
         assert_eq!(checked.scored_events.len(), expected);
         let mut used = std::collections::BTreeSet::new();
-        let mut since = 0;
         let ordered = checked.issued_calls();
+        let publications: serde_json::Map<_, _> = ordered
+            .iter()
+            .filter(|call| call.tool == "publish_artifact")
+            .map(|call| {
+                let image = call.arguments["artifact"]
+                    .as_str()
+                    .ok_or("published image")?;
+                let component = image.strip_suffix("_image").ok_or("component image")?;
+                Ok((component.to_owned(), call.result.1.clone()))
+            })
+            .collect::<Result<_>>()?;
+        assert_eq!(publications.len(), 2);
+        let qa = ordered
+            .iter()
+            .find(|call| call.tool == "run_e2e_tests")
+            .ok_or("missing formal QA result")?;
+        let request = json!({"environment":"STAGING_ENV"});
+        let (_, admitted) = checked.unique_receive(
+            ("MASTER_FILE", "BUILD_MASTER", "RequestStaging"),
+            qa.result.0..rows.len(),
+            &mut used,
+            |frame| frame.value().is_ok_and(|v| v == request),
+        )?;
+        let expected_order = json!({"request": request, "publications": publications});
+        let (_, candidate) = checked.unique_receive(
+            ("BUILD_MASTER", "RELEASE_FILE", "ReleaseCandidate"),
+            admitted.received + 1..rows.len(),
+            &mut used,
+            |frame| frame.value().is_ok_and(|v| v == expected_order),
+        )?;
+        let mut since = candidate.received + 1;
         let mut releases = ordered
             .iter()
             .filter(|call| call.agent == "RELEASE_ENGINEER")

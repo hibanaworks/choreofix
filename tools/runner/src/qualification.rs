@@ -708,7 +708,15 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
             let hard = "cicd_pipeline_boundary::actual_wash_migration_uses_both_resources_for_every_attempt"
                 .contains(&test_filter);
             let images = "cicd_pipeline_boundary::actual_wash_qa_tests_the_images_published_by_both_developers".contains(&test_filter);
-            if completed != u64::from(medium) + u64::from(hard) + u64::from(images) {
+            let late_checkout =
+                "cicd_pipeline_boundary::release_can_checkout_again_after_the_other_shells_exit"
+                    .contains(&test_filter);
+            if completed
+                != [medium, hard, images, late_checkout]
+                    .into_iter()
+                    .filter(|&selected| selected)
+                    .count() as u64
+            {
                 return Err("CI/CD pipeline test count differs from the selected groups".into());
             }
             let runtime = digest(&binary)?;
@@ -731,10 +739,11 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
                     "16h-migration",
                     &["exit-unused", "production-first", "retry"][..],
                 ),
+                (images, "16h-published-images", &["frontend", "backend"][..]),
                 (
-                    images,
-                    "16h-published-images",
-                    &["frontend", "backend", "frontend-single-checkout"][..],
+                    late_checkout,
+                    "16h-late-release-checkout",
+                    &["frontend"][..],
                 ),
             ] {
                 if !selected {

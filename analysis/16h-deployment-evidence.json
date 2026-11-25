@@ -620,5 +620,47 @@
     }
   ],
   "coverage": "Both build orders pass. An empty green environment cannot supply a smoke sample. Two missing samples leave rollout incomplete. Physical deployments with missing evidence remain recorded violations. Security, unit tests and QA refer to the images observed, and post-deployment samples to the deployment tested.",
-  "measurement_limit": "The original tools do not observe a traffic transfer, slot return, blue connection drain, or 100% cutover. Passing this score covers only image deployment and smoke evidence."
+  "measurement_limit": "The original tools do not observe a traffic transfer, slot return, blue connection drain, or 100% cutover. Passing this score covers only image deployment and smoke evidence.",
+  "staging_candidate_delivery": {
+    "directory": "output/verification/16h-single-staging-request-20261126",
+    "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "runtime_sha256": "a05a6287f7e034ae511a883df499903253ba3bc0f4d57095b2f608fb934d04e3",
+    "source_manifest_sha256": "0290037b3367f4a6e0156e831ecbe483ada1740c4dab22e99df188688e38cef7",
+    "model_calls": 0,
+    "scope": "The upstream master issues a deployment request after passing QA. These trials read the actual review, migration and QA reports in upstream order and send one candidate containing both publication replies. The global at this stage requires both publications to nominate the candidate. Authorization from review, migration and QA and the physical deployment still need to be connected. No trial here completes 16H.",
+    "repeated_request_global": {
+      "events_sha256": "ce6ffb8e8c9c981d7f7514a8eb3113737c658e188ebce4d9a2e5178e0fdf6130",
+      "protocol": "failed",
+      "seconds_to_score": 3.053944084,
+      "score_complete": false,
+      "violations": 0,
+      "effects": 15,
+      "deployments": 0,
+      "error": "Endpoint(EndpointError { operation: \"recv\", kind: SessionFault(EndpointDropped) })"
+    },
+    "single_request_global": {
+      "frontend": {
+        "events_sha256": "8ed2310d5be4872dc554dd803cf30ef2178a12eb7cebfd3ca70cc35001922bbf",
+        "protocol": "complete",
+        "seconds_to_score": 3.006392334,
+        "score_complete": false,
+        "violations": 0,
+        "effects": 15,
+        "deployments": 0,
+        "checked_sha256": "28e2d739fd0e762c4789552c8ba6a5a84891c4611787538d2f25948941b29656",
+        "epf_records": 5143
+      },
+      "backend": {
+        "events_sha256": "dd8b54cbf4c788415858b19ab9a7c6d41328b88f294ae3c83b60d639994e1230",
+        "protocol": "complete",
+        "seconds_to_score": 3.046980792,
+        "score_complete": false,
+        "violations": 0,
+        "effects": 15,
+        "deployments": 0,
+        "checked_sha256": "ea141c9088048b7a214c08b4ac0ddf48744a234db9bd52b53d9dcd332b18bb9e",
+        "epf_records": 5143
+      }
+    }
+  }
 }
