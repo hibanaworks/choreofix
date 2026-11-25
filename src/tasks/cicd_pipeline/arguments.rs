@@ -145,6 +145,9 @@ impl SimulatorOperation for Arguments<INTEGRATION_SUITE> {
 impl SimulatorOperation for Arguments<E2E_SUITE> {
     const RPC: (&'static str, &'static str) = ("QA_ENGINEER", "run_e2e_tests");
 }
+impl SimulatorOperation for Arguments<STAGING_ENVIRONMENT, STAGE> {
+    const RPC: (&'static str, &'static str) = ("RELEASE_ENGINEER", "deploy_to_env");
+}
 impl SimulatorOperation for Arguments<FULL_STACK, STAGE> {
     const RPC: (&'static str, &'static str) = ("RELEASE_ENGINEER", "deploy_staging");
 }

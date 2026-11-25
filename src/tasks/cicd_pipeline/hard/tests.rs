@@ -88,7 +88,13 @@ where
                 compile,
                 g::seq(
                     g::send::<REGISTRY_OWNER, REGISTRY_SERVICE, RegistryLoan>(),
-                    registry_access(),
+                    g::par(
+                        registry_access(),
+                        g::seq(
+                            g::send::<STAGING_ENV, ARTIFACT_STORE, StageClosed>(),
+                            g::send::<ARTIFACT_STORE, QA, StageClosed>(),
+                        ),
+                    ),
                 ),
             ),
         ),
@@ -109,6 +115,8 @@ where
     let mut slab = vec![0; 128 * 1024];
     let mut storage = SessionKitStorage::uninit();
     let rv = storage.init().rendezvous(&mut slab, &bus.transport)?;
+    let mut qa = rv.enter(session, &project::<QA>(&source))?;
+    let mut stage = rv.enter(session, &project::<STAGING_ENV>(&source))?;
     let mut pool = rv.enter(session, &project::<POOL>(&source))?;
     let mut registry = rv.enter(session, &project::<REGISTRY_OWNER>(&source))?;
     let workspace = rv.enter(session, &project::<BUILD_SERVER>(&source))?;
@@ -203,6 +211,11 @@ where
     let store = service.recv::<RegistryLoan>().await?;
     async {
         async { registry_store(store, &effects).await };
+        async {
+            stage.send::<StageClosed>(&0).await?;
+            assert_eq!(qa.recv::<StageClosed>().await?, 0);
+            Ok::<(), ShellError>(())
+        };
         if FIRST == BACKEND_DEV {
             release_file.send::<ReleaseRegistryClosed>(&0).await?;
             assert!(

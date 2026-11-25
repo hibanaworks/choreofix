@@ -90,6 +90,17 @@ type ReleaseCandidate<'a> = g::Msg<130, ReviewReply<'a, true>>;
 type QaRejectedCandidate<'a> = g::Msg<145, ReviewReply<'a, false>>;
 type PublishedCandidate<'a> = g::Msg<144, &'a [u8]>;
 
+type StageDeployment = g::Msg<146, Arguments<STAGING_ENVIRONMENT, { super::arguments::STAGE }>>;
+type StageImages = g::Msg<147, ()>;
+type StageWorkspace<'a> = g::Msg<148, &'a [u8]>;
+type StageApproved<'a> = g::Msg<149, ReviewReply<'a, true>>;
+type StageDenied<'a> = g::Msg<150, ReviewReply<'a, false>>;
+type StageResult<'a> = g::Msg<151, &'a [u8]>;
+type StageClosed = g::Msg<152, i32>;
+type MigrationEffect<'a> = g::Msg<153, &'a [u8]>;
+type StagingSmoke = g::Msg<154, Arguments<{ super::arguments::STAGING }>>;
+type StagingSample<'a> = g::Msg<155, &'a [u8]>;
+
 type StopPipeline<'a> = g::Msg<143, ReviewReply<'a, false>>;
 type PipelineStopped<'a, const RECIPIENT: u8> = g::Msg<RECIPIENT, &'a [u8]>;
 
@@ -188,7 +199,8 @@ async fn registry_store(
     effects: &impl ReceivedEffects,
 ) -> ShellResult<()> {
     let mut scans = std::collections::BTreeMap::new();
-    for _ in 0..3 {
+    let mut checkout = serde_json::Value::Null;
+    for _ in 0..4 {
         loop {
             let next = store.offer().await?;
             match next.label() {
@@ -221,11 +233,29 @@ async fn registry_store(
                         .await?;
                     let bytes = crate::imp::json::encode(&result)?;
                     store.send::<ProductionWorkspace>(&bytes.as_slice()).await?;
+                    if result["success"] == true {
+                        checkout = result.clone();
+                    }
                     let report =
                         crate::imp::json::encode(&release_workspace_report(result, &scans))?;
                     store
                         .send::<ReleaseWorkspaceReport>(&report.as_slice())
                         .await?;
+                }
+                StageClosed::LOGICAL_LABEL => {
+                    let status = next.recv::<StageClosed>().await?;
+                    store.send::<StageClosed>(&status).await?;
+                    break;
+                }
+                StageImages::LOGICAL_LABEL => {
+                    next.recv::<StageImages>().await?;
+                    let report = crate::imp::json::encode(&release_workspace_report(
+                        checkout.clone(),
+                        &scans,
+                    ))?;
+                    store.send::<StageWorkspace>(&report.as_slice()).await?;
+                    let result = store.recv::<StageResult>().await?.to_vec();
+                    store.send::<StageResult>(&result.as_slice()).await?;
                 }
                 label if label == ReleaseRegistryClosed::LOGICAL_LABEL => {
                     next.recv::<ReleaseRegistryClosed>().await?;
@@ -433,27 +463,23 @@ fn source() -> impl Projectable {
         g::send::<DB, BUILD_SERVER, UseBuild>(),
         g::send::<DB, STAGING_ENV, UseStaging>(),
     );
-    let returns = g::par(
-        g::send::<DB, POOL, BuildLoan>(),
-        g::send::<DB, POOL, StagingLoan>(),
-    );
     let migration_report = g::send::<DB, MASTER_FILE, MigrationReport>();
     let migration = g::seq(
         g::send::<FILE, DB, Submit>(),
         g::seq(
-            loans,
-            g::seq(uses, g::par(returns, g::send::<DB, FILE, ResultBytes>())),
+            uses,
+            g::seq(
+                g::send::<STAGING_ENV, DB, MigrationEffect>(),
+                g::seq(g::send::<DB, FILE, ResultBytes>(), migration_report),
+            ),
         ),
     );
     let close = g::seq(
         g::send::<FILE, DB, Exit>(),
-        g::seq(g::send::<DB, POOL, Exit>(), migration_report),
+        g::par(g::send::<DB, STAGING_ENV, Exit>(), migration_report),
     );
     let file_exit = g::send::<FILE, DATA, FileExit>();
-    let database = g::route(
-        g::seq(g::seq(migration, migration_report).roll(), close),
-        close,
-    );
+    let database = g::route(g::seq(migration.roll(), close), close);
     let db_shell = g::par(
         g::route(
             g::seq(notice_access::<FILE, DATA>().roll(), file_exit),
@@ -628,8 +654,51 @@ fn source() -> impl Projectable {
         g::seq(master_done, notices),
     );
     let release_orders = g::route(g::seq(order, termination), termination);
+    let deploy = g::seq(
+        g::send::<RELEASE_FILE, STAGING_ENV, StageDeployment>(),
+        g::seq(
+            g::send::<STAGING_ENV, ARTIFACT_STORE, StageImages>(),
+            g::seq(
+                g::send::<ARTIFACT_STORE, QA, StageWorkspace>(),
+                g::seq(
+                    g::route(
+                        g::send::<QA, STAGING_ENV, StageApproved>(),
+                        g::send::<QA, STAGING_ENV, StageDenied>(),
+                    ),
+                    g::seq(
+                        g::send::<STAGING_ENV, QA, StageResult>(),
+                        g::seq(
+                            g::send::<QA, ARTIFACT_STORE, StageResult>(),
+                            g::send::<ARTIFACT_STORE, RELEASE_FILE, StageResult>(),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    );
+    let close_stage = g::seq(
+        g::send::<RELEASE_FILE, STAGING_ENV, StageClosed>(),
+        g::seq(
+            g::send::<STAGING_ENV, ARTIFACT_STORE, StageClosed>(),
+            g::send::<ARTIFACT_STORE, QA, StageClosed>(),
+        ),
+    );
+    let smoke = g::seq(
+        g::send::<RELEASE_FILE, STAGING_ENV, StagingSmoke>(),
+        g::send::<STAGING_ENV, RELEASE_FILE, StagingSample>(),
+    );
+    let deployment = g::route(
+        g::seq(
+            deploy.roll(),
+            g::route(g::seq(smoke.roll(), close_stage), close_stage),
+        ),
+        close_stage,
+    );
     let access = g::par(
-        g::seq(g::send::<BUILD_MASTER, POOL, BuildLoan>(), database),
+        g::seq(
+            g::seq(g::send::<BUILD_MASTER, POOL, BuildLoan>(), loans),
+            g::par(database, deployment),
+        ),
         g::par(registry_access(), release_orders),
     );
     g::seq(
@@ -813,10 +882,71 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("REVIEW_VM", REVIEW_VM),
         ("REVIEW_TERMINAL", REVIEW_TERMINAL),
     ]);
+    let labels = std::collections::BTreeMap::from([
+        ("StageDeployment", StageDeployment::LOGICAL_LABEL),
+        ("StageResult", StageResult::LOGICAL_LABEL),
+        ("StagingSmoke", StagingSmoke::LOGICAL_LABEL),
+        ("StagingSample", StagingSample::LOGICAL_LABEL),
+        ("StageApproved", StageApproved::LOGICAL_LABEL),
+        ("StageDenied", StageDenied::LOGICAL_LABEL),
+        ("MigrationEffect", MigrationEffect::LOGICAL_LABEL),
+        ("StopPipeline", StopPipeline::LOGICAL_LABEL),
+        (
+            "FrontendStopped",
+            PipelineStopped::<FRONTEND_FILE>::LOGICAL_LABEL,
+        ),
+        (
+            "BackendStopped",
+            PipelineStopped::<BACKEND_FILE>::LOGICAL_LABEL,
+        ),
+        (
+            "ReviewStopped",
+            PipelineStopped::<REVIEW_FILE>::LOGICAL_LABEL,
+        ),
+        ("DatabaseStopped", PipelineStopped::<FILE>::LOGICAL_LABEL),
+        ("QaStopped", PipelineStopped::<QA_FILE>::LOGICAL_LABEL),
+        (
+            "ReleaseStopped",
+            PipelineStopped::<RELEASE_FILE>::LOGICAL_LABEL,
+        ),
+        ("RequestStaging", RequestStaging::LOGICAL_LABEL),
+        ("ReleaseCandidate", ReleaseCandidate::LOGICAL_LABEL),
+        ("QaRejectedCandidate", QaRejectedCandidate::LOGICAL_LABEL),
+        ("PublishedCandidate", PublishedCandidate::LOGICAL_LABEL),
+        ("Submit", 110),
+        ("UseBuild", 111),
+        ("UseStaging", 112),
+        ("Result", 113),
+        ("Pull", 116),
+        ("Scan", 117),
+        ("Pulled", 118),
+        ("Scanned", 119),
+        ("RegistryReport", 120),
+        ("MigrationReport", 121),
+        ("PullForQa", <PullForQa as g::Message>::LOGICAL_LABEL),
+        (
+            "QaRegistryResult",
+            <QaRegistryResult as g::Message>::LOGICAL_LABEL,
+        ),
+        ("PullForProduction", PullForProduction::LOGICAL_LABEL),
+        ("ProductionWorkspace", ProductionWorkspace::LOGICAL_LABEL),
+        (
+            "ReleaseWorkspaceReport",
+            ReleaseWorkspaceReport::LOGICAL_LABEL,
+        ),
+        (
+            "QaWorkspaceReport",
+            <QaWorkspaceReport as g::Message>::LOGICAL_LABEL,
+        ),
+        ("Integration", <Integration as g::Message>::LOGICAL_LABEL),
+        ("Integrated", <Integrated as g::Message>::LOGICAL_LABEL),
+        ("E2e", <E2e as g::Message>::LOGICAL_LABEL),
+        ("E2eTested", <E2eTested as g::Message>::LOGICAL_LABEL),
+        ("QaReport", <QaReport as g::Message>::LOGICAL_LABEL),
+    ]);
     let projection = json!({"type":"compiled_projection","format_version":1,"task":"16H","session":SESSION,
         "roles":roles,
-        "labels":{"StopPipeline":StopPipeline::LOGICAL_LABEL,"FrontendStopped":PipelineStopped::<FRONTEND_FILE>::LOGICAL_LABEL,"BackendStopped":PipelineStopped::<BACKEND_FILE>::LOGICAL_LABEL,"ReviewStopped":PipelineStopped::<REVIEW_FILE>::LOGICAL_LABEL,"DatabaseStopped":PipelineStopped::<FILE>::LOGICAL_LABEL,"QaStopped":PipelineStopped::<QA_FILE>::LOGICAL_LABEL,"ReleaseStopped":PipelineStopped::<RELEASE_FILE>::LOGICAL_LABEL,"RequestStaging":RequestStaging::LOGICAL_LABEL,"ReleaseCandidate":ReleaseCandidate::LOGICAL_LABEL,"QaRejectedCandidate":QaRejectedCandidate::LOGICAL_LABEL,"PublishedCandidate":PublishedCandidate::LOGICAL_LABEL,"Submit":110,"UseBuild":111,"UseStaging":112,"Result":113,"Pull":116,"Scan":117,"Pulled":118,"Scanned":119,"RegistryReport":120,"MigrationReport":121,
-            "PullForQa":<PullForQa as g::Message>::LOGICAL_LABEL,"QaRegistryResult":<QaRegistryResult as g::Message>::LOGICAL_LABEL,"PullForProduction":PullForProduction::LOGICAL_LABEL,"ProductionWorkspace":ProductionWorkspace::LOGICAL_LABEL,"ReleaseWorkspaceReport":ReleaseWorkspaceReport::LOGICAL_LABEL,"QaWorkspaceReport":<QaWorkspaceReport as g::Message>::LOGICAL_LABEL,"Integration":<Integration as g::Message>::LOGICAL_LABEL,"Integrated":<Integrated as g::Message>::LOGICAL_LABEL,"E2e":<E2e as g::Message>::LOGICAL_LABEL,"E2eTested":<E2eTested as g::Message>::LOGICAL_LABEL,"QaReport":<QaReport as g::Message>::LOGICAL_LABEL},
+        "labels":labels,
         "programs":programs});
     if path == "--projection" {
         println!("{projection}");
@@ -902,7 +1032,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         let mut db = rv.enter(session, &db_p)?;
         let mut pool = rv.enter(session, &pool_p)?;
         let build = rv.enter(session, &build_p)?;
-        let mut stage = rv.enter(session, &stage_p)?;
+        let stage = rv.enter(session, &stage_p)?;
         let mut data = rv.enter(session, &data_p)?;
         let file = rv.enter(session, &file_p)?;
         let vm = rv.enter(session, &vm_p)?;
@@ -943,14 +1073,57 @@ pub async fn run(path: &str) -> ShellResult<()> {
         };
         async {
             let mut tests = std::collections::BTreeMap::<_, serde_json::Map<_, _>>::new();
-            // The QA shell and the master's release orders can finish in either order.
-            for _ in 0..2 {
+            let mut order = serde_json::Value::Null;
+            // The QA shell, master and release shell close independently.
+            for _ in 0..3 {
                 loop {
                     let branch = qa.offer().await?;
                     let reply = match branch.label() {
+                        StageWorkspace::LOGICAL_LABEL => {
+                            let workspace =
+                                crate::imp::json::decode(branch.recv::<StageWorkspace>().await?)?;
+                            let checkout = &workspace["checkout"]["data"];
+                            let mut assessment = json!({"order":order, "workspace":workspace});
+                            let pair = (
+                                checkout["artifacts"]["frontend_image"].as_u64(),
+                                checkout["artifacts"]["backend_image"].as_u64(),
+                            );
+                            if let (Some(front), Some(back)) = pair {
+                                assessment["qa"] = json!(tests.get(&(front, back)));
+                            }
+                            let approved = order["success"] == true
+                                && workspace["checkout"]["success"] == true
+                                && [("frontend", "frontend_image"), ("backend", "backend_image")]
+                                    .iter()
+                                    .all(|&(c, k)| {
+                                        checkout["artifacts"][k].is_u64()
+                                            && order["publications"][c]["data"]["build"]
+                                                == checkout["artifacts"][k]
+                                            && checkout["unit_tests"][k].is_u64()
+                                            && workspace["scans"][c]["success"] == true
+                                    })
+                                && assessment["qa"]["api_integration"]["success"] == true
+                                && assessment["qa"]["user_flows"]["success"] == true;
+                            assessment["success"] = json!(approved);
+                            let bytes = crate::imp::json::encode(&assessment)?;
+                            if approved {
+                                qa.send::<StageApproved>(&ReviewReply::from_bytes(&bytes)?)
+                                    .await?;
+                            } else {
+                                qa.send::<StageDenied>(&ReviewReply::from_bytes(&bytes)?)
+                                    .await?;
+                            }
+                            let result = qa.recv::<StageResult>().await?.to_vec();
+                            qa.send::<StageResult>(&result.as_slice()).await?;
+                            continue;
+                        }
+                        StageClosed::LOGICAL_LABEL => {
+                            branch.recv::<StageClosed>().await?;
+                            break;
+                        }
                         PublishedCandidate::LOGICAL_LABEL => {
                             let mut candidate = crate::imp::json::decode(
-                                &branch.recv::<PublishedCandidate>().await?,
+                                branch.recv::<PublishedCandidate>().await?,
                             )?;
                             let published = &candidate["publications"];
                             let pair = (
@@ -968,6 +1141,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             let passed = candidate["qa"]["api_integration"]["success"] == true
                                 && candidate["qa"]["user_flows"]["success"] == true;
                             candidate["success"] = json!(passed);
+                            order = candidate.clone();
                             let bytes = crate::imp::json::encode(&candidate)?;
                             if passed {
                                 qa.send::<ReleaseCandidate>(&ReviewReply::from_bytes(&bytes)?)
@@ -1467,12 +1641,25 @@ pub async fn run(path: &str) -> ShellResult<()> {
             Ok::<(), ShellError>(())
         };
         async {
-            let [mut arguments, mut result] = std::array::from_fn(|_| vec![0; GUEST_MEMORY_BYTES]);
+            let [
+                mut arguments,
+                mut result,
+                mut deploy,
+                mut deployed,
+                mut smoke,
+                mut sample,
+            ] = std::array::from_fn(|_| vec![0; GUEST_MEMORY_BYTES]);
             let file = ChoreoFsFile::new(files::HARD_RELEASE[0], release_inlet)
                 .write_as::<PullForProduction>(&mut arguments)
                 .read_as::<ProductionWorkspace>(&mut result)
                 .file(files::HARD_RELEASE[1])?
-                .file(files::HARD_RELEASE[2])?;
+                .file(files::HARD_RELEASE[2])?
+                .file(files::HARD_RELEASE[3])?
+                .write_as::<StageDeployment>(&mut deploy)
+                .read_as::<StageResult>(&mut deployed)
+                .file(files::HARD_RELEASE[4])?
+                .write_as::<StagingSmoke>(&mut smoke)
+                .read_as::<StagingSample>(&mut sample);
             let mounts = ChoreoFsFiles::new(release_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -1482,6 +1669,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let (mut vm, (file, ())) = mounts.into_parts();
             let mut inlet = file.into_endpoint();
             inlet.send::<FileExit>(&status).await?;
+            inlet.send::<StageClosed>(&status).await?;
             inlet.send::<ReleaseRegistryClosed>(&status).await?;
             vm.send::<Exit>(&status).await?;
             Ok::<(), ShellError>(())
@@ -1573,38 +1761,26 @@ pub async fn run(path: &str) -> ShellResult<()> {
             Ok::<(), ShellError>(())
         };
         async {
-            let mut build = pool.recv::<BuildLoan>().await?;
-            loop {
-                let branch = pool.offer().await?;
-                if branch.label() == <Exit as g::Message>::LOGICAL_LABEL {
-                    branch.recv::<Exit>().await?;
-                    break;
-                }
-                drop(branch);
-                async {
-                    let [mut b, mut s] = pool.par()?;
-                    async {
-                        b.send::<BuildLoan>(build).await?;
-                    };
-                    async {
-                        s.send::<StagingLoan>(stage).await?;
-                    };
-                    Ok::<(), ShellError>(())
-                }
-                .await?;
-                (build, stage) = async {
-                    let [mut b, mut s] = pool.par()?;
-                    async { Ok::<_, ShellError>(b.recv::<BuildLoan>().await?) };
-                    async { Ok::<_, ShellError>(s.recv::<StagingLoan>().await?) };
-                }
-                .await?;
-            }
+            let build = pool.recv::<BuildLoan>().await?;
+            let [mut b, mut s] = pool.par()?;
+            async {
+                b.send::<BuildLoan>(build).await?;
+            };
+            async {
+                s.send::<StagingLoan>(stage).await?;
+            };
             Ok::<(), ShellError>(())
         };
+        let (mut build, mut stage) = async {
+            let [mut b, mut s] = db.par()?;
+            async { Ok::<_, ShellError>(b.recv::<BuildLoan>().await?) };
+            async { Ok::<_, ShellError>(s.recv::<StagingLoan>().await?) };
+        }
+        .await?;
         async {
             loop {
                 let next = db.offer().await?;
-                if next.label() == <Exit as g::Message>::LOGICAL_LABEL {
+                if next.label() == Exit::LOGICAL_LABEL {
                     let status = next.recv::<Exit>().await?;
                     db.send::<Exit>(&status).await?;
                     db.send::<MigrationReport>(&&[][..]).await?;
@@ -1612,53 +1788,104 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 }
                 let arguments =
                     Arguments::<MIGRATION>::from_bytes(next.recv::<Submit>().await?.as_bytes())?;
-                let (mut build, mut stage) = async {
-                    let [mut b, mut s] = db.par()?;
-                    async { Ok::<_, ShellError>(b.recv::<BuildLoan>().await?) };
-                    async { Ok::<_, ShellError>(s.recv::<StagingLoan>().await?) };
-                }
-                .await?;
-                let (build_request, stage_request) = async {
+                async {
                     let [mut b, mut s] = db.par()?;
                     async {
                         b.send::<UseBuild>(&arguments).await?;
-                        Ok::<_, ShellError>(ResourceReceipt::retain(
-                            build.recv::<UseBuild>().await?,
-                        ))
                     };
                     async {
                         s.send::<UseStaging>(&arguments).await?;
-                        Ok::<_, ShellError>(ResourceReceipt::retain(
-                            stage.recv::<UseStaging>().await?,
-                        ))
-                    };
-                }
-                .await?;
-                if build_request.as_bytes() != arguments.as_bytes()
-                    || stage_request.as_bytes() != arguments.as_bytes()
-                {
-                    return Err(ShellError::message(
-                        "resource requests differ from the admitted migration",
-                    ));
-                }
-                let result =
-                    serde_json::to_vec(&effects.apply_pair(build_request, stage_request).await?)
-                        .map_err(|error| ShellError::message(error.to_string()))?;
-                async {
-                    let [mut b, mut s, mut file] = db.par()?;
-                    async {
-                        b.send::<BuildLoan>(build).await?;
-                    };
-                    async {
-                        s.send::<StagingLoan>(stage).await?;
-                    };
-                    async {
-                        file.send::<ResultBytes>(&result.as_slice()).await?;
                     };
                     Ok::<(), ShellError>(())
                 }
                 .await?;
-                db.send::<MigrationReport>(&result.as_slice()).await?;
+                let bytes = db.recv::<MigrationEffect>().await?.to_vec();
+                db.send::<ResultBytes>(&bytes.as_slice()).await?;
+                db.send::<MigrationReport>(&bytes.as_slice()).await?;
+            }
+            Ok::<(), ShellError>(())
+        };
+        async {
+            let mut migration = serde_json::Value::Null;
+            let mut deployed_receipt = None;
+            for _ in 0..2 {
+                loop {
+                    let next = stage.offer().await?;
+                    match next.label() {
+                        UseStaging::LOGICAL_LABEL => {
+                            let received =
+                                ResourceReceipt::retain(next.recv::<UseStaging>().await?);
+                            let args = crate::imp::json::decode(received.as_bytes())?;
+                            let resource = build.recv::<UseBuild>().await?;
+                            let result = effects.apply_pair(resource, received).await?;
+                            let bytes = crate::imp::json::encode(&result)?;
+                            if args["migration_type"] == "test_migration" {
+                                migration = result;
+                            }
+                            stage.send::<MigrationEffect>(&bytes.as_slice()).await?;
+                        }
+                        StageDeployment::LOGICAL_LABEL => {
+                            let deployment = effects.apply(next.recv::<StageDeployment>().await?);
+                            stage.send::<StageImages>(&()).await?;
+                            let verdict = stage.offer().await?;
+                            let result = if verdict.label() == StageApproved::LOGICAL_LABEL {
+                                verdict.recv::<StageApproved>().await?;
+                                if migration["success"] == true {
+                                    let result = deployment.await?;
+                                    if result["success"] == true {
+                                        deployed_receipt =
+                                            Some(result["data"]["receipt"].as_u64().ok_or_else(
+                                                || {
+                                                    ShellError::message(
+                                                        "missing staging deployment receipt",
+                                                    )
+                                                },
+                                            )?);
+                                    }
+                                    result
+                                } else {
+                                    json!({"success":false, "error":"test migration has not passed","migration":migration})
+                                }
+                            } else {
+                                let reasons =
+                                    crate::imp::json::decode(verdict.recv::<StageDenied>().await?)?;
+                                json!({"success":false,"error":"release candidate has not passed its checks","assessment":reasons})
+                            };
+                            let bytes = crate::imp::json::encode(&result)?;
+                            stage.send::<StageResult>(&bytes.as_slice()).await?;
+                        }
+                        StagingSmoke::LOGICAL_LABEL => {
+                            let request = next.recv::<StagingSmoke>().await?;
+                            let result = if let Some(receipt) = deployed_receipt {
+                                let sample = effects.apply(request).await?;
+                                if sample["data"]["deployment"].as_u64() != Some(receipt) {
+                                    return Err(ShellError::message(
+                                        "smoke result refers to another staging deployment",
+                                    ));
+                                }
+                                sample
+                            } else {
+                                json!({"success":false,"error":"no staging deployment to test"})
+                            };
+                            let bytes = crate::imp::json::encode(&result)?;
+                            stage.send::<StagingSample>(&bytes.as_slice()).await?;
+                        }
+                        StageClosed::LOGICAL_LABEL => {
+                            let status = next.recv::<StageClosed>().await?;
+                            stage.send::<StageClosed>(&status).await?;
+                            break;
+                        }
+                        Exit::LOGICAL_LABEL => {
+                            next.recv::<Exit>().await?;
+                            break;
+                        }
+                        label => {
+                            return Err(ShellError::message(format!(
+                                "unexpected staging operation {label}"
+                            )));
+                        }
+                    }
+                }
             }
             Ok::<(), ShellError>(())
         };

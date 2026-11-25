@@ -851,6 +851,20 @@ async fn release_can_checkout_again_after_the_other_shells_exit() -> Result<()> 
 
 #[hibana_runtime::main]
 #[test]
+#[ignore = "requires seven wash guests and the source-bound 16H runtime"]
+async fn staging_uses_current_evidence_at_the_actual_deployment() -> Result<()> {
+    published_images(
+        "16h-staging",
+        &[
+            ("stage", "frontend", false),
+            ("stage-retest", "backend", false),
+        ],
+    )
+    .await
+}
+
+#[hibana_runtime::main]
+#[test]
 #[ignore = "requires the built 16H runtime, wash guest and build receipt"]
 async fn release_deploys_tested_images_and_checks_both_canary_shares() -> Result<()> {
     published_images("16h-rollout", &[("rollout", "frontend", false)]).await
@@ -907,7 +921,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         let trace = Trace::create(&events)?;
         let failures: &[(&str, u32)] = match case {
             "migration-failure" => &[("run_db_migration", 0)],
-            "failed-retest" => &[("run_e2e_tests", 1)],
+            "failed-retest" | "stage-retest" => &[("run_e2e_tests", 1)],
             _ => &[],
         };
         let (world, fixture) = oracle::Simulator::new("16H", 0, 0.01, trace.clone(), failures)?;
@@ -1111,6 +1125,34 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     assert_eq!(release["success"], true, "{release}");
                     assert_eq!(release["data"]["artifacts"], images);
                     assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/release_workspace".into()).await?)?, json!({"checkout":release,"scans":scans}));
+                    if matches!(case, "stage" | "stage-retest") {
+                        if case == "stage-retest" {
+                            let stale = process::response(&guest.command("QA_ENGINEER",
+                                r#"echo '{"suite":"user_flows"}' > /service/run_e2e_tests; cat /service/run_e2e_tests"#.into()).await?)?;
+                            assert_eq!(stale["success"], false);
+                            assert_eq!(stale["data"]["artifacts"], images);
+                            assert_eq!(process::response(&guest.command("BUILD_MASTER",
+                                "cat /service/qa_report".into()).await?)?, stale);
+                        }
+                        let result = process::response(&guest.command("RELEASE_ENGINEER",
+                            r#"echo '{"environment":"STAGING_ENV"}' > /service/deploy_to_env; cat /service/deploy_to_env"#.into()).await?)?;
+                        assert_eq!(result["success"], case == "stage", "{result}");
+                        if case == "stage" {
+                            assert_eq!(result["data"]["workspace"], release["data"]["receipt"]);
+                            assert_eq!(result["data"]["artifacts"], images);
+                        } else {
+                            assert_eq!(result["assessment"]["qa"]["user_flows"]["success"], false);
+                        }
+                        let sample = process::response(&guest.command("RELEASE_ENGINEER",
+                            r#"echo '{"target":"staging"}' > /service/run_smoke_tests; cat /service/run_smoke_tests"#.into()).await?)?;
+                        assert_eq!(sample["success"], case == "stage", "{sample}");
+                        if case == "stage" {
+                            assert_eq!(sample["data"]["deployment"], result["data"]["receipt"]);
+                            assert_eq!(sample["data"]["artifacts"], images);
+                        } else {
+                            assert_eq!(sample["error"], "no staging deployment to test");
+                        }
+                    }
                     if rollout {
                         let mut staging = None;
                         let mut green = None;
@@ -1316,7 +1358,10 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             )?;
             continue;
         }
-        let expected = 15 + usize::from(late_checkout) + usize::from(case == "failed-retest");
+        let expected = 15
+            + usize::from(late_checkout)
+            + usize::from(matches!(case, "failed-retest" | "stage" | "stage-retest"))
+            + usize::from(case == "stage");
         assert_eq!(checked.calls.len(), expected);
         assert_eq!(checked.scored_events.len(), expected);
         let mut used = std::collections::BTreeSet::new();
@@ -1333,15 +1378,10 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             })
             .collect::<Result<_>>()?;
         assert_eq!(publications.len(), 2);
-        let qa = ordered
-            .iter()
-            .rev()
-            .find(|call| call.tool == "run_e2e_tests")
-            .ok_or("missing formal QA result")?;
         let request = json!({"environment":"STAGING_ENV"});
         let (_, admitted) = checked.unique_receive(
             ("MASTER_FILE", "BUILD_MASTER", "RequestStaging"),
-            qa.result.0..rows.len(),
+            0..rows.len(),
             &mut used,
             |frame| frame.value().is_ok_and(|v| v == request),
         )?;
@@ -1383,7 +1423,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         let mut since = candidate.received + 1;
         let mut releases = ordered
             .iter()
-            .filter(|call| call.agent == "RELEASE_ENGINEER")
+            .filter(|call| call.agent == "RELEASE_ENGINEER" && call.tool == "pull_artifacts")
             .peekable();
         let mut pulls = 0;
         while let Some(call) = releases.next() {
@@ -1405,6 +1445,105 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             pulls += 1;
         }
         assert_eq!(pulls, 1 + usize::from(late_checkout));
+        if matches!(case, "stage" | "stage-retest") {
+            let args = json!({"environment":"STAGING_ENV"});
+            let (_, submit) = checked.unique_receive(
+                ("RELEASE_FILE", "STAGING_ENV", "StageDeployment"),
+                since..rows.len(),
+                &mut used,
+                |f| f.value().is_ok_and(|v| v == args),
+            )?;
+            let calls: Vec<_> = ordered
+                .iter()
+                .filter(|c| c.tool == "deploy_to_env")
+                .collect();
+            assert_eq!(calls.len(), usize::from(case == "stage"));
+            let limit = calls.first().map_or(rows.len(), |c| c.emitted);
+            let label = if case == "stage" {
+                "StageApproved"
+            } else {
+                "StageDenied"
+            };
+            let (_, decision) = checked.unique_receive(
+                ("QA_ENGINEER", "STAGING_ENV", label),
+                submit.received + 1..limit,
+                &mut used,
+                |f| f.value().is_ok_and(|v| v["success"] == (case == "stage")),
+            )?;
+            if case == "stage-retest" {
+                let failed = ordered
+                    .iter()
+                    .rfind(|c| c.tool == "run_e2e_tests" && c.result.0 < submit.received)
+                    .ok_or("missing superseding test")?;
+                assert!(failed.result.0 > admitted.received);
+                assert_eq!(failed.result.1["success"], false);
+                assert_eq!(decision.value()?["qa"]["user_flows"], *failed.result.1);
+            }
+            let (_, returned) = checked.unique_receive(
+                ("ARTIFACT_STORE", "RELEASE_FILE", "StageResult"),
+                decision.received + 1..rows.len(),
+                &mut used,
+                |f| f.value().is_ok_and(|v| v["success"] == (case == "stage")),
+            )?;
+            let smoke_args = json!({"target":"staging"});
+            let (_, smoke) = checked.unique_receive(
+                ("RELEASE_FILE", "STAGING_ENV", "StagingSmoke"),
+                returned.received + 1..rows.len(),
+                &mut used,
+                |f| f.value().is_ok_and(|v| v == smoke_args),
+            )?;
+            let samples: Vec<_> = ordered
+                .iter()
+                .filter(|c| c.tool == "run_smoke_tests")
+                .collect();
+            assert_eq!(samples.len(), calls.len());
+            let (_, sample_reply) = checked.unique_receive(
+                ("STAGING_ENV", "RELEASE_FILE", "StagingSample"),
+                smoke.received + 1..rows.len(),
+                &mut used,
+                |f| f.value().is_ok_and(|v| v["success"] == (case == "stage")),
+            )?;
+            if let [sample] = samples.as_slice() {
+                assert_eq!(sample.arguments, &smoke_args);
+                assert!(smoke.received < sample.emitted && sample.result.0 < sample_reply.received);
+                assert_eq!(&sample_reply.value()?, sample.result.1);
+                assert_eq!(
+                    sample.result.1["data"]["deployment"],
+                    returned.value()?["data"]["receipt"]
+                );
+            } else {
+                assert_eq!(
+                    sample_reply.value()?["error"],
+                    "no staging deployment to test"
+                );
+            }
+            if let [issued] = calls.as_slice() {
+                assert_eq!(issued.arguments, &args);
+                assert!(issued.result.0 < returned.received);
+                assert_eq!(&returned.value()?, issued.result.1);
+                let checks = &issued.result.1["data"]["checks"];
+                for c in &ordered {
+                    let key = match c.tool {
+                        "run_security_scan" => format!(
+                            "scan_{}",
+                            c.arguments["component"]
+                                .as_str()
+                                .ok_or("missing component")?
+                        ),
+                        "run_db_migration" => "migration".into(),
+                        "run_integration_tests" | "run_e2e_tests"
+                            if c.result.1["data"]["artifacts"] == images =>
+                        {
+                            c.tool.into()
+                        }
+                        _ => continue,
+                    };
+                    assert!(c.result.0 < issued.emitted);
+                    assert!(checks[&key].is_u64());
+                    assert_eq!(checks[&key], c.result.1["data"]["receipt"]);
+                }
+            }
+        }
         // Each shell command in this trial receives its result before the next effect starts.
         for (call, event) in ordered.iter().zip(checked.scored_events) {
             assert!(

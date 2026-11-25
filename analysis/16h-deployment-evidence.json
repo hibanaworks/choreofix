@@ -1,5 +1,116 @@
 {
   "task": "16H",
+  "staging_deployment_and_smoke": {
+    "directory": "output/verification/16h-release-file-checks-20261126",
+    "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "choreofix_base": "1dd93502801e47ddde95973ebeeed8d2e60834d7",
+    "runtime_sha256": "3bd28f96c6b38c8df49e5f349271e896cb2c3095576b278c6abe888fc003b957",
+    "source_manifest_sha256": "4df2e276785881e193315f3942c3654116a2214f5e52e2f9dca3afae8dabfc3a",
+    "tested_patch_sha256": "0c02521fa52ef0cf1ccbb85d4cbc06b9bb87cc91f5a9aad954228707a8d44802",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "scope": "Seven scripted wash participants. Staging deployment and smoke read the real receipts. Superseding failed QA prevents both effects. The original complete rollout is still open. Zero model calls and zero scored trials.",
+    "runs": {
+      "migration-failure": {
+        "effects": 11,
+        "captured_records": 4743,
+        "events_sha256": "5fd465a68f41a6a2d777d177939effdba2d7c56a48aef65ba075a3ca37c5276d",
+        "checked_sha256": "b0b8244b5959446ef517bc1f97c12127d87cb2f99c4dc9bcf0f6bb9e52b6e098",
+        "violations": 0,
+        "simulator_complete": false,
+        "stop_notifications": 6
+      },
+      "backend": {
+        "effects": 15,
+        "captured_records": 5444,
+        "events_sha256": "85f43e4b7068b89c4499994570742043a3db3e6327286737277736d9743e05c1",
+        "checked_sha256": "c43e98c61c2514708d68d3182b674946a440dc24df605d9b6072908e735697be",
+        "violations": 0,
+        "simulator_complete": false
+      },
+      "failed-retest": {
+        "effects": 16,
+        "captured_records": 5692,
+        "events_sha256": "be84752d20bf407f5670a62f2612642fed7d96b3245ab4d99b5fc73753f12294",
+        "checked_sha256": "a248d28f3f3a55268d4fb51ac20e357f729a567d0946b8cfc901702297f36bd1",
+        "violations": 0,
+        "simulator_complete": false
+      },
+      "frontend": {
+        "effects": 15,
+        "captured_records": 5444,
+        "events_sha256": "e11aca34ac79a745cf9c25cfe743131e27f9f3e29c9c6e4450bdcfab2aa96a41",
+        "checked_sha256": "c701e8e7324533fc947a5f6e91d33c4996af0914ea9d8aae807a6f94cc9d40e9",
+        "violations": 0,
+        "simulator_complete": false
+      },
+      "stage": {
+        "effects": 17,
+        "captured_records": 5759,
+        "events_sha256": "b941ad8a8e98893685ca84e3655e8543d934202878168227698ef7fe53f56e53",
+        "checked_sha256": "3ccc3599f1ee95473f5544f11947714721a8d4e4f48d913f688938cbc1f518c5",
+        "violations": 0,
+        "simulator_complete": false,
+        "deploy_and_smoke_results": [
+          {
+            "artifacts": {
+              "backend_image": 5,
+              "frontend_image": 2
+            },
+            "checks": {
+              "backend_image": 6,
+              "frontend_image": 3,
+              "migration": 11,
+              "run_e2e_tests": 14,
+              "run_integration_tests": 13,
+              "scan_backend": 10,
+              "scan_frontend": 9
+            },
+            "environment": "STAGING_ENV",
+            "receipt": 16,
+            "status": "deployed",
+            "workspace": 15
+          },
+          {
+            "artifacts": {
+              "backend_image": 5,
+              "frontend_image": 2
+            },
+            "deployment": 16,
+            "receipt": 17,
+            "status": "smoke_passed",
+            "target": "staging"
+          }
+        ]
+      },
+      "stage-retest": {
+        "effects": 16,
+        "captured_records": 6227,
+        "events_sha256": "ea52cdd9580e8bfc5cd7517962bef0aee91ec47777bcd192e3340f91540a65e9",
+        "checked_sha256": "a271018f02e6fd6317f7e8f7e057ba81d792199b3af68dd88abf4ba28feded41",
+        "violations": 0,
+        "simulator_complete": false,
+        "deploy_and_smoke_results": []
+      }
+    },
+    "original_rollout": {
+      "status": "failed",
+      "command": {
+        "arguments": {
+          "environment": "PROD_GREEN"
+        },
+        "shell": {
+          "stdout": "wash: close output /service/deploy_to_env: Invalid argument (os error 28)\nwash> "
+        },
+        "tool": "deploy_to_env"
+      },
+      "events_sha256": "f634942f7af98104079c61ce7a4c2bc263c8a7e6c4189cf6cb08909f6dbe1f48"
+    },
+    "medium_regression": {
+      "cases": 12,
+      "effects": 207,
+      "boundary_sha256": "578c5ad573650bba6e0a2e0f7a2d681d8f2594f0e36c3b9745841669b02b1ab2"
+    }
+  },
   "qa_at_release_order": {
     "directory": "output/verification/16h-qa-release-decision-20261126",
     "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",
@@ -188,7 +299,7 @@
     "epf_records": 4721,
     "deployment_score_complete": false
   },
-  "qualification": "16H is open. Seven scripted wash participants reached release checkout. The application still needs to run the staging and production deployments, canary checks and failure paths before live AI qualification.",
+  "qualification": "16H is open. Seven scripted wash participants deployed the checked images to staging and tested that same deployment. The original rollout stops at deploy_to_env(PROD_GREEN). Production deployment, canary success and abort, and live end-to-end qualification remain open.",
   "file_publications_after_shell_exit": {
     "directory": "output/verification/16h-file-publications-20261126",
     "runtime_sha256": "03d205a1acb8e4cf3a92e1efd7ec32fe083ba5d8726b22e0ebe9e9539dab5412",
