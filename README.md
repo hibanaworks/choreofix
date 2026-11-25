@@ -38,8 +38,11 @@ This establishes a strict extension for those visible actions in 9E.
 
 ## Experiment
 
-The experiment uses all 48 TraceFix tasks: 16 scenarios at three difficulty
-levels, with three injected failure conditions and three repetitions.
+The experiment uses all 48 TraceFix tasks across 16 scenarios and three
+difficulty levels. Each task has three configured failure depths and three
+repetitions per depth. In 12M all depths give the same cooking conditions.
+In 16H the first database migration fails at both positive depths, where the
+task requires the team to report the failure and stop.
 
 | Condition | Runs |
 | --- | ---: |

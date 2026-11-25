@@ -1,7 +1,7 @@
 """16H grades the images and deployment actually tested by the original tools."""
 import asyncio
 from importlib import import_module
-from itertools import combinations
+from itertools import combinations, product
 import unittest
 
 from benchmark.tools import load_tools
@@ -53,11 +53,11 @@ class CanaryWorld(unittest.IsolatedAsyncioTestCase):
         return await self.deploy("PROD_GREEN")
 
     async def test_observable_rollout_at_each_experiment_depth(self):
-        for depth in (0, 1, 2):
+        for depth, seed in product(range(3), range(3)):
             for components in (("frontend", "backend"), ("backend", "frontend")):
-                with self.subTest(depth=depth, order=components):
+                with self.subTest(depth=depth, seed=seed, order=components):
                     self.setUp()
-                    self.world._seed = 0
+                    self.world._seed = seed
                     self.world.set_scenario_depth(depth)
                     for component in components:
                         # Both compile and unit test may fail depth times per developer.

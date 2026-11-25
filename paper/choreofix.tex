@@ -708,7 +708,14 @@ first test migration, the call fails. The original task directs the build
 master to notify all six peers and stop. We retain an incomplete deployment
 in the primary score and report delivery of the failure, participant
 termination and any subsequent deployment separately for each method.
-Depth zero permits the successful rollout.
+We replayed the prescribed procedure in the common simulator for each
+scheduled depth and seed, starting with each developer in turn. The six
+depth-zero controls reached the deployment score at the 66\% traffic
+sample. All twelve positive-depth controls stopped at the failed migration.
+A method following the prescribed stop can therefore score at most three
+deployment completions in its nine scheduled 16H episodes. The common
+tools do not observe the final switch to 100\% traffic, draining the blue
+environment, or returning the three slots.
 
 \subsection{Separate shell experiment}
 The shell changes the original tool interface. Its integration results are
