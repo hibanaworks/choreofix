@@ -843,10 +843,27 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
     archive_build_receipt(&binary, &receipt, &root)?;
     let artifact = projection::archive(&binary, &root, "16H")?;
     let module = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
+    let projection_hash = digest(&root.join("projection.json"))?;
     let mut completed = Vec::new();
-    for first in ["frontend", "backend"] {
-        let directory = root.join(first);
+    for (case, first, late_checkout) in [
+        ("backend", "backend", false),
+        ("frontend-single-checkout", "frontend", false),
+        ("frontend", "frontend", true),
+    ] {
+        let directory = root.join(case);
         fs::create_dir(&directory)?;
+        fs::hard_link(
+            root.join("projection.json"),
+            directory.join("projection.json"),
+        )?;
+        save(
+            &directory.join("case.json"),
+            &json!({
+                "task": "16H", "developer_first": first, "checkout_after_peer_exit": late_checkout,
+                "runtime_binary_sha256": artifact["runtime_binary_sha256"],
+                "compiled_projection_sha256": projection_hash,
+            }),
+        )?;
         let events = directory.join("events.jsonl");
         let trace = Trace::create(&events)?;
         let (world, fixture) = oracle::Simulator::new("16H", 0, 0.01, trace.clone(), &[])?;
@@ -985,7 +1002,7 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
                     assert_eq!(release["success"], true, "{release}");
                     assert_eq!(release["data"]["artifacts"], images);
                     assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/release_workspace".into()).await?)?, release);
-                    if first == "backend" {
+                    if !late_checkout {
                         assert_eq!(guest.command("RELEASE_ENGINEER", "exit 0".into()).await?["exit_status"], 0);
                     }
                     for (agent, reports) in [
@@ -1004,7 +1021,7 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
                             assert_eq!(eof["stdout"], "wash> ");
                         }
                     }
-                    if first == "frontend" {
+                    if late_checkout {
                         let latest = process::response(&guest.command("RELEASE_ENGINEER", checkout.into()).await?)?;
                         assert_eq!(latest["success"], true, "{latest}");
                         assert_eq!(latest["data"]["artifacts"], images);
@@ -1027,9 +1044,9 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
         assert_eq!(verdict["protocol"]["status"], "complete", "{verdict}");
         assert_eq!(verdict["score"]["violations"], json!([]));
         assert_eq!(verdict["score"]["complete"], false);
-        completed.push((directory, events, images, fixture, first));
+        completed.push((directory, events, images, fixture, first, late_checkout));
     }
-    for (directory, events, images, fixture, first) in completed {
+    for (directory, events, images, fixture, first, late_checkout) in completed {
         let rows = journal::records(&events)?;
         let (execution, contracts) = projection::audit(&artifact, &rows)?;
         let participants = fixture["fixtures"]
@@ -1038,7 +1055,7 @@ async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Resul
         assert_eq!(participants.len(), 7);
         let checked =
             journal::from_receipts(&rows, (&artifact, contracts), participants, &execution)?;
-        let expected = if first == "frontend" { 16 } else { 15 };
+        let expected = 15 + usize::from(late_checkout);
         assert_eq!(checked.calls.len(), expected);
         assert_eq!(checked.scored_events.len(), expected);
         let mut used = std::collections::BTreeSet::new();

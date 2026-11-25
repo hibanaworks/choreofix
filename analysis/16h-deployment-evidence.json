@@ -1,6 +1,16 @@
 {
   "task": "16H",
   "qualification": "16H is open. Native Endpoint trials, common simulator schedules and scripted Wasm runs cover separate parts of deployment. Seven-participant production Wasm and live AI qualification remain open.",
+  "release_schedule_control": {
+    "directory": "output/verification/16h-release-checkout-20261125/epf-prefixes/16h-published-images",
+    "runtime_sha256": "7b27541343e9f1620c2c08fce621c01d2d48957ad03a2f1b5703059d34d00cc9",
+    "runner_test_sha256": "03e35c7438104ede8ac5b5cc9baf8073b2f15e8f4408b23964094baad4748ac9",
+    "epf_audit_source_sha256": "f8ed5984fad2ed0aed7864e1ff57ee33fcdd6b114879f87a2169602c3af620c4",
+    "backend": {"seconds_to_score":3.033295917,"effects":15,"epf_records":4842,"checked_sha256":"0f6a97c0ef5a17832f84d95e5ae9d4c68d0fbc44a555f5ff5e4153a7320edb14"},
+    "frontend_single_checkout": {"seconds_to_score":2.927538958,"effects":15,"epf_records":4842,"checked_sha256":"2d37ad5bf6699d58bab3bebd06d7e0bd0595a690cc26cf43ed8e684d28a837b9"},
+    "frontend_late_checkout": {"seconds_to_score":2.979880333,"events_sha256":"7a46f999f29dd8230540066c05b22a2d8f51c0eb3fd4c6789f396038c480fe70","result_sha256":"3dc91ed61f2e1f0dad85a25eabbed5347e8a01e923ffd839487270c6316199cc","audit":"Interrupted with the two single-checkout reports already on disk. No execution witness obtained for this condition."},
+    "scope": "All three trials used the same seven scripted wash guests and application binary, with zero model calls. For either build order, one release checkout before the remaining shells exit passed the dynamic protocol and effect checks. Holding the frontend-first order fixed and adding another release checkout after the other shells exit reproduces the slow offline search. Extra checkout and later release exit vary together. All three simulator scores are incomplete, with zero violations and zero deployments."
+  },
   "release_checkout": {
     "directory": "output/verification/16h-release-checkout-20261125/both-orders/16h-published-images",
     "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
@@ -21,9 +31,12 @@
       "events_sha256": "4ba9e6b3366f32c929fd0e67cf6c2c99be0e4dbda7246d2e8277abf45a05417c",
       "result_sha256": "2bae30d0a670128aeeaa4b0b445505d5e30d6d89f07722fcf6643cc10db9053e",
       "seconds_at_score_record": 3.022309916, "tool_calls": 15, "capture_records": 4842,
-      "release_checkouts": 1, "images": {"frontend_image": 5, "backend_image": 2}
+      "release_checkouts": 1, "images": {"frontend_image": 5, "backend_image": 2},
+      "epf_sha256": "a80a795ca874a5735ec8d20b3805ead4eab5e1a167bcc1334d2138f32a2d6b84",
+      "epf": "The saved journal and projection were replayed offline against the runtime and projection hashes recorded above. Both the previous qualifier and the updated search returned byte-identical protocol witnesses for 4,842 records and 907 wire frames. The application effects are outside this check."
     },
-    "limits": "The common scorer returns incomplete with zero violations in both runs. Staging, green deployment and canary rollout are still missing from this application path. Both runs have zero model calls. The counts above describe saved records. Dynamic EPF and receipt verification for these records have not been certified.",
+    "formal_qa": "In each saved simulator result, receipt 1 is an unsuccessful integration probe with no images. Migration receipt 11 completes before the successful integration and e2e requests yielding receipts 13 and 14. Both successful suites report the two build identities listed for that run. There are zero deploy_to_env calls. This records the upstream procedure separately from the common score.",
+    "limits": "The common scorer returns incomplete with zero violations in both runs. Staging, green deployment and canary rollout are still missing from this application path. Both runs have zero model calls. The offline check of the frontend-first journal was interrupted after 16 minutes 19 seconds with both raw journals already saved. It has a second release checkout after other shells exit, while the backend-first case exits after one checkout. These runs change both the build order and the release schedule. The frontend-first dynamic audit and both end-to-end effect qualifications remain open.",
     "earlier_attempt": "In the preceding frontend-first trial the shell trace reached the score at 3.108 s. Offline verification was still in progress after six minutes and was interrupted before the second schedule started. A process sample included SourcePath::check_entries. The trace is preserved under checked/16h-published-images/frontend in the same experiment directory."
   },
   "independent_shells": {

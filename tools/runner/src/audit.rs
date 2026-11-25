@@ -414,7 +414,7 @@ pub(crate) fn task_audit(task: &str) -> Result<(&'static str, &'static str, Effe
                     include_str!(concat!("../../../benchmark/descriptions/", $id, "/tools.json")),
                     crate::$($module)::+::check,
                 )),)+
-                _ => Err("task has no delegated WASI implementation".into()),
+                _ => Err(format!("no effect audit registered for task {task}").into()),
             }
         };
     }

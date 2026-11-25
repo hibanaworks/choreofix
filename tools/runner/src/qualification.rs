@@ -731,7 +731,11 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
                     "16h-migration",
                     &["exit-unused", "production-first", "retry"][..],
                 ),
-                (images, "16h-published-images", &["frontend", "backend"][..]),
+                (
+                    images,
+                    "16h-published-images",
+                    &["frontend", "backend", "frontend-single-checkout"][..],
+                ),
             ] {
                 if !selected {
                     continue;
