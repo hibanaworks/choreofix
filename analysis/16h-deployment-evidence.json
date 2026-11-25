@@ -1,5 +1,24 @@
 {
   "task": "16H",
+  "migration_report_at_release": {
+    "disposition": "Removed the experimental second lookup of the DB result when preparing a release order. The original protocol delivers the migration report to the master. The stage effect must use the matching completed migration; the original task does not require the master to query DB again.",
+    "withdrawn_trials": [
+      ["output/verification/16h-migration-at-release-20261126", "recv: PhaseInvariant"],
+      ["output/verification/16h-migration-fragment-20261126", "offer: SessionFault(EndpointDropped)"]
+    ],
+    "restored": {
+      "directory": "output/verification/16h-restored-migration-20261126",
+      "runtime_sha256": "03d205a1acb8e4cf3a92e1efd7ec32fe083ba5d8726b22e0ebe9e9539dab5412",
+      "wasm_16h": {
+        "developer_first": ["backend", "frontend"],
+        "effects_per_order": 15,
+        "failed_migration_effects": 11,
+        "deployment_effects": 0
+      },
+      "wasm_16m": {"cases": 12, "effects": 207},
+      "model_calls": 0
+    }
+  },
   "original_rollout": {
     "directory": "output/verification/16h-original-rollout-20261126",
     "core": "075d41902",
@@ -29,6 +48,18 @@
       "completed_effects": 20,
       "violations": 0,
       "completed": true,
+      "first_complete_prefix": {
+        "matched_saved_effect_results": 20,
+        "score_after_19": false,
+        "score_after_20": true,
+        "last_tool": "run_smoke_tests",
+        "last_target": "canary_66",
+        "unobserved_original_steps": [
+          "take the third canary slot and transfer 100% of traffic",
+          "acquire PROD_BLUE and drain remaining connections",
+          "return all three canary slots"
+        ]
+      },
       "scope": "Replay the recorded tool calls from domain_start in order, then the failed staging request and its five remaining original deployment checks. The receipt data of each prefix call agreed exactly. This separate world-only control used zero simulated delay."
     }
   },
