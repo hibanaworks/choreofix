@@ -114,6 +114,7 @@ pub type FrontendFinished<'a> = g::Msg<121, &'a [u8]>;
 pub type BackendFinished<'a> = g::Msg<122, &'a [u8]>;
 pub type BuildVerified<'a> = g::Msg<139, ReviewReply<'a, true>>;
 pub type FrontendVerified<'a> = g::Msg<125, ReviewReply<'a, true>>;
+pub type ReadyForSecurity<'a> = g::Msg<142, ReviewReply<'a, true>>;
 pub type BackendVerified<'a> = g::Msg<126, ReviewReply<'a, true>>;
 pub type QaFinished<'a> = g::Msg<123, &'a [u8]>;
 pub type ReleaseFinished<'a> = g::Msg<124, &'a [u8]>;
@@ -180,10 +181,30 @@ fn build<const DEVELOPER: u8, const FILE: u8, const COMPONENT: u8>() -> impl Pro
     )
 }
 
-pub fn pipeline() -> impl Projectable {
+fn verified_frontend() -> impl Projectable + Copy {
+    g::seq(
+        g::send::<BUILD_MASTER, REGISTRY_OWNER, FrontendVerified>(),
+        g::seq(
+            g::send::<REGISTRY_OWNER, FRONTEND_DEV, BuildVerified>(),
+            g::send::<FRONTEND_DEV, FRONTEND_FILE, BuildVerified>(),
+        ),
+    )
+}
+
+fn verified_backend() -> impl Projectable + Copy {
+    g::seq(
+        g::send::<BUILD_MASTER, REGISTRY_OWNER, BackendVerified>(),
+        g::seq(
+            g::send::<REGISTRY_OWNER, BACKEND_DEV, BuildVerified>(),
+            g::send::<BACKEND_DEV, BACKEND_FILE, BuildVerified>(),
+        ),
+    )
+}
+
+pub(super) fn initial_builds() -> impl Projectable + Copy {
     let frontend = || build::<FRONTEND_DEV, FRONTEND_FILE, FRONTEND_COMPONENT>();
     let backend = || build::<BACKEND_DEV, BACKEND_FILE, BACKEND_COMPONENT>();
-    let builds = g::seq(
+    g::seq(
         g::par(
             g::send::<BUILD_MASTER, FRONTEND_FILE, BeginFrontend>(),
             g::send::<BUILD_MASTER, BACKEND_FILE, BeginBackend>(),
@@ -198,26 +219,13 @@ pub fn pipeline() -> impl Projectable {
                 g::seq(backend(), frontend()),
             ),
         ),
-    );
-    let verified_frontend = || {
-        g::seq(
-            g::send::<BUILD_MASTER, REGISTRY_OWNER, FrontendVerified>(),
-            g::seq(
-                g::send::<REGISTRY_OWNER, FRONTEND_DEV, BuildVerified>(),
-                g::send::<FRONTEND_DEV, FRONTEND_FILE, BuildVerified>(),
-            ),
-        )
-    };
-    let verified_backend = || {
-        g::seq(
-            g::send::<BUILD_MASTER, REGISTRY_OWNER, BackendVerified>(),
-            g::seq(
-                g::send::<REGISTRY_OWNER, BACKEND_DEV, BuildVerified>(),
-                g::send::<BACKEND_DEV, BACKEND_FILE, BuildVerified>(),
-            ),
-        )
-    };
-    let build_recovery = g::seq(
+    )
+}
+
+pub(super) fn build_recovery(backend_verified: impl Projectable + Copy) -> impl Projectable + Copy {
+    let frontend = || build::<FRONTEND_DEV, FRONTEND_FILE, FRONTEND_COMPONENT>();
+    let backend = || build::<BACKEND_DEV, BACKEND_FILE, BACKEND_COMPONENT>();
+    g::seq(
         g::route(
             verified_frontend(),
             g::seq(
@@ -230,17 +238,22 @@ pub fn pipeline() -> impl Projectable {
             ),
         ),
         g::route(
-            verified_backend(),
+            backend_verified,
             g::seq(
                 g::seq(
                     g::send::<BUILD_MASTER, BACKEND_FILE, Revise<BACKEND_DEV>>(),
                     backend(),
                 )
                 .roll(),
-                verified_backend(),
+                backend_verified,
             ),
         ),
-    );
+    )
+}
+
+pub fn pipeline() -> impl Projectable {
+    let frontend = || build::<FRONTEND_DEV, FRONTEND_FILE, FRONTEND_COMPONENT>();
+    let backend = || build::<BACKEND_DEV, BACKEND_FILE, BACKEND_COMPONENT>();
     let qa = || {
         g::seq(
             g::send::<BUILD_MASTER, QA, WorkspaceLoan>(),
@@ -473,8 +486,11 @@ pub fn pipeline() -> impl Projectable {
         ),
     );
     g::seq(
-        builds,
-        g::seq(build_recovery, g::seq(qa_and_recovery, finished)),
+        initial_builds(),
+        g::seq(
+            build_recovery(verified_backend()),
+            g::seq(qa_and_recovery, finished),
+        ),
     )
 }
 

@@ -1,6 +1,24 @@
 {
   "task": "16H",
   "qualification": "16H is open. Native Endpoint trials, common simulator schedules and scripted Wasm runs cover separate parts of deployment. Seven-participant production Wasm and live AI qualification remain open.",
+  "published_images": {
+    "scope": "Six scripted wash guests used the same CI/CD binary. Each developer compiled, tested and published its component. Security scanned each published build. The DB administrator ran the test migration. QA pulled both images, ran integration and end-to-end tests and returned results identifying the builds. The build master read these reports.",
+    "build_directory": "output/verification/16h-published-images-20261125/build",
+    "build_receipt_sha256": "655d4fa186f028ecdfd9ca8155b75cdf4deace74f10e2556b493e9eb4526e1d8",
+    "source_manifest_sha256": "b540dd864215cc82e2e1dd7c0e2e0bd8ff77d7902a639c68b79298fc640fd739",
+    "runtime_sha256": "2d78a70cbed03744ab7445e66b2930c954b3f68cd95c648f304594cc7cb55fe0",
+    "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "cases": [
+      {"developer_first":"frontend","images":{"frontend_image":1,"backend_image":4},"effects":13,"epf_records":3874,"events_sha256":"984482717c21f11aea4a483720763af500842cfe6cd0aaba3b81a2ab3e8da4aa"},
+      {"developer_first":"backend","images":{"frontend_image":4,"backend_image":1},"effects":13,"epf_records":3874,"events_sha256":"909d424541da1b3f9dcc85f74beeddae993aa5bd4f7914e4f0be13d7cd21c096"}
+    ],
+    "common_score": {"complete":false,"violations":[]},
+    "model_calls": 0,
+    "qualification": "Release, repair after failed review or QA, and the seven-agent end-to-end trial remain open.",
+    "initial_attach": "The first attempt stopped before the shells started. It issued QA_REGISTRY_FILE before entering its initial owner QA_REGISTRY_DATA. The two runs above issue the file after entering the owner.",
+    "empty_registry_regression": {"case":"exit-unused","deadline_seconds":30,"status":"timeout","events_sha256":"76c316a025534645b2f8477cdf068cb2b774d2f61b0efbb9a96beb5d8e62a4e2","observation":"The former four-guest fixture sent commands to DB, security and QA. Only the master and both builders produced shell prompts. The current source places registry access after the builds. The earlier empty-registry and independent-work checks remain open on this binary."},
+    "medium_regression": {"cases":12,"effects":207,"boundary":"evidence/cicd-pipeline-wasi/boundary.json","sha256":"ada53ddf209df5627e1f3f527340a71b1ac0a83e495cd93d25339e3efe0a75c1"}
+  },
   "qa_suite_reports": {
     "scope": "Four scripted wash guests. Each valid QA file write borrows TEST_ENV for one suite, consumes the received arguments, and returns the real result to the file and the build master. QA had no pulled artifacts in these runs. A successful test on published images, the remaining participants, the rollout and seven-agent live qualification are open.",
     "source": {

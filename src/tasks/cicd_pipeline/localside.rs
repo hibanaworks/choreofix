@@ -20,6 +20,10 @@ pub async fn developer<const DEVELOPER: u8, const COMPONENT: u8>(
     loop {
         let next = endpoint.offer().await?;
         let mut workspace = match next.label() {
+            crate::shell::global::Exit::LOGICAL_LABEL => {
+                next.recv::<crate::shell::global::Exit>().await?;
+                return Ok(());
+            }
             WorkspaceLoan::LOGICAL_LABEL => next.recv::<WorkspaceLoan>().await?,
             label if label == BuildVerified::LOGICAL_LABEL => {
                 let published = next.recv::<BuildVerified>().await?.to_vec();
@@ -110,7 +114,7 @@ pub async fn registry_owner<'run>(
     endpoint: &mut Endpoint<'run, REGISTRY_OWNER>,
     mut registry: Endpoint<'run, ARTIFACT_STORE>,
     effects: &impl PairedEffects,
-) -> ShellResult<()> {
+) -> ShellResult<Endpoint<'run, ARTIFACT_STORE>> {
     loop {
         let next = endpoint.offer().await?;
         let result = match next.label() {
@@ -184,6 +188,13 @@ pub async fn registry_owner<'run>(
                     .await?;
                 continue;
             }
+            ReadyForSecurity::LOGICAL_LABEL => {
+                let published = next.recv::<ReadyForSecurity>().await?.to_vec();
+                endpoint
+                    .send::<BuildVerified>(&ReviewReply::from_bytes(&published)?)
+                    .await?;
+                return Ok(registry);
+            }
             QaSnapshot::LOGICAL_LABEL => {
                 next.recv::<QaSnapshot>().await?;
                 let arguments = registry.recv::<PullForQa>().await?;
@@ -200,11 +211,11 @@ pub async fn registry_owner<'run>(
                 registry
                     .send::<ReleasePulled>(&ReviewReply::from_bytes(&encode(&result)?)?)
                     .await?;
-                return Ok(());
+                return Ok(registry);
             }
             ReleaseDenied::LOGICAL_LABEL => {
                 next.recv::<ReleaseDenied>().await?;
-                return Ok(());
+                return Ok(registry);
             }
             label => {
                 return Err(ShellError::message(format!(

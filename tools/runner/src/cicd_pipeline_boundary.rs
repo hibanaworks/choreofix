@@ -822,3 +822,204 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
         }),
     )
 }
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the built 16H runtime, pinned wash guest and build receipt"]
+async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Result<()> {
+    use crate::journal;
+    std::env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
+    let binary =
+        PathBuf::from(std::env::var_os("CHOREOFIX_CICD_PIPELINE_WASI_BINARY").ok_or("16H binary")?)
+            .canonicalize()?;
+    let receipt = PathBuf::from(
+        std::env::var_os("CHOREOFIX_CICD_PIPELINE_BUILD_RECEIPT").ok_or("16H receipt")?,
+    );
+    let root =
+        PathBuf::from(std::env::var_os("CHOREOFIX_EVIDENCE_ROOT").ok_or("evidence directory")?)
+            .join("16h-published-images");
+    fs::create_dir_all(root.parent().ok_or("evidence parent")?)?;
+    fs::create_dir(&root)?;
+    archive_build_receipt(&binary, &receipt, &root)?;
+    let artifact = projection::archive(&binary, &root, "16H")?;
+    let module = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
+    for first in ["frontend", "backend"] {
+        let directory = root.join(first);
+        fs::create_dir(&directory)?;
+        let events = directory.join("events.jsonl");
+        let trace = Trace::create(&events)?;
+        let (world, fixture) = oracle::Simulator::new("16H", 0, 0.01, trace.clone(), &[])?;
+        let (guest, runtime) =
+            process::guest((&binary, &root), module, &["16H"], &directory, trace, world)?;
+        let (images, verdict) = hibana_runtime::race(
+            async {
+                async {
+                    let command =
+                        format!(r#"echo '{{"first":"{first}"}}' > /service/build_{first}_first"#);
+                    guest.command("BUILD_MASTER", command).await?;
+                    let mut images = json!({});
+                    let second = if first == "frontend" {
+                        "backend"
+                    } else {
+                        "frontend"
+                    };
+                    for component in [first, second] {
+                        let agent = format!("{}_DEV", component.to_uppercase());
+                        guest
+                            .command(&agent, "cat /service/start; cat /service/workspace".into())
+                            .await?;
+                        for (tool, args) in [
+                            ("compile_code", json!({"component":component})),
+                            ("run_unit_tests", json!({"component":component})),
+                            (
+                                "publish_artifact",
+                                json!({"artifact":format!("{component}_image")}),
+                            ),
+                        ] {
+                            let cmd =
+                                format!("echo '{args}' > /service/{tool}; cat /service/{tool}");
+                            let reply = process::response(&guest.command(&agent, cmd).await?)?;
+                            assert_eq!(reply["success"], true, "{reply}");
+                            if tool == "publish_artifact" {
+                                let build = reply["data"]["build"]
+                                    .as_u64()
+                                    .ok_or("published build occurrence")?;
+                                images[format!("{component}_image")] = json!(build);
+                            }
+                        }
+                    }
+                    for agent in ["FRONTEND_DEV", "BACKEND_DEV"] {
+                        let verified = process::response(
+                            &guest
+                                .command(agent, "cat /service/build_verified".into())
+                                .await?,
+                        )?;
+                        assert_eq!(verified["success"], true, "{verified}");
+                        assert_eq!(
+                            guest.command(agent, "exit 0".into()).await?["exit_status"],
+                            0
+                        );
+                    }
+                    for (agent, tool, args, report) in [
+                        (
+                            "SECURITY_REVIEWER",
+                            "pull_artifacts",
+                            json!({"target":"security_scan"}),
+                            "security_report",
+                        ),
+                        (
+                            "SECURITY_REVIEWER",
+                            "run_security_scan",
+                            json!({"component":"frontend"}),
+                            "security_report",
+                        ),
+                        (
+                            "SECURITY_REVIEWER",
+                            "run_security_scan",
+                            json!({"component":"backend"}),
+                            "security_report",
+                        ),
+                        (
+                            "DB_ADMIN",
+                            "run_db_migration",
+                            json!({"migration_type":"test_migration"}),
+                            "migration_report",
+                        ),
+                        (
+                            "QA_ENGINEER",
+                            "pull_artifacts",
+                            json!({"target":"test_harness"}),
+                            "qa_workspace",
+                        ),
+                        (
+                            "QA_ENGINEER",
+                            "run_integration_tests",
+                            json!({"suite":"api_integration"}),
+                            "qa_report",
+                        ),
+                        (
+                            "QA_ENGINEER",
+                            "run_e2e_tests",
+                            json!({"suite":"user_flows"}),
+                            "qa_report",
+                        ),
+                    ] {
+                        let cmd = format!("echo '{args}' > /service/{tool}; cat /service/{tool}");
+                        let reply = process::response(&guest.command(agent, cmd).await?)?;
+                        assert_eq!(reply["success"], true, "{agent} {tool}: {reply}");
+                        let received = process::response(
+                            &guest
+                                .command("BUILD_MASTER", format!("cat /service/{report}"))
+                                .await?,
+                        )?;
+                        assert_eq!(received, reply);
+                        if tool == "run_security_scan" {
+                            let key = format!("{}_image", args["component"].as_str().unwrap());
+                            assert_eq!(reply["data"]["build"], images[key]);
+                        } else if tool != "run_db_migration" {
+                            assert_eq!(reply["data"]["artifacts"], images);
+                        }
+                    }
+                    for (agent, reports) in [
+                        ("SECURITY_REVIEWER", &["security_report"][..]),
+                        ("QA_ENGINEER", &["qa_workspace", "qa_report"][..]),
+                        ("DB_ADMIN", &["migration_report"][..]),
+                    ] {
+                        assert_eq!(
+                            guest.command(agent, "exit 0".into()).await?["exit_status"],
+                            0
+                        );
+                        for report in reports {
+                            let eof = guest
+                                .command("BUILD_MASTER", format!("cat /service/{report}"))
+                                .await?;
+                            assert_eq!(eof["stdout"], "wash> ");
+                        }
+                    }
+                    assert_eq!(
+                        guest.command("BUILD_MASTER", "exit 0".into()).await?["exit_status"],
+                        0
+                    );
+                    Ok::<_, Box<dyn std::error::Error + Send + Sync>>(images)
+                };
+                async { runtime.await };
+            },
+            hibana_runtime::host::deadline(Duration::from_secs(60)),
+        )
+        .await?;
+        save(&directory.join("result.json"), &verdict)?;
+        assert_eq!(verdict["protocol"]["status"], "complete", "{verdict}");
+        assert_eq!(verdict["score"]["violations"], json!([]));
+        assert_eq!(verdict["score"]["complete"], false);
+        let rows = journal::records(&events)?;
+        let (execution, contracts) = projection::audit(&artifact, &rows)?;
+        let participants: Vec<_> = fixture["fixtures"]
+            .as_array()
+            .ok_or("fixture participants")?
+            .iter()
+            .filter(|p| p["agent"] != "RELEASE_ENGINEER")
+            .cloned()
+            .collect();
+        assert_eq!(participants.len(), 6);
+        let checked =
+            journal::from_receipts(&rows, (&artifact, contracts), &participants, &execution)?;
+        assert_eq!(checked.calls.len(), 13);
+        assert_eq!(checked.scored_events.len(), 13);
+        let mut matched = std::collections::BTreeSet::new();
+        for call in checked.calls.values() {
+            let (position, _) = journal::one(
+                checked
+                    .scored_events
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, e)| call.matches_score(e, call.arguments)),
+            )?;
+            assert!(matched.insert(position));
+        }
+        save(
+            &directory.join("checked.json"),
+            &json!({"task":"16H","images":images,"developer_first":first,"effects":matched.len(),"captured_records":execution["captured_records"],"events_sha256":digest(&events)?,"runtime_sha256":artifact["runtime_binary_sha256"],"wash_sha256":digest(module)?,"model_calls":0,"task_qualified":false}),
+        )?;
+    }
+    Ok(())
+}

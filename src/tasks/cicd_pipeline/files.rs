@@ -36,14 +36,28 @@ pub const SECURITY: [ChoreoFsObject<'static>; 2] = [
     write(b"service/pull_artifacts", 4),
     write(b"service/run_security_scan", 5),
 ];
-pub const HARD_QA_SUITES: [ChoreoFsObject<'static>; 2] = [
+pub const HARD_QA: [ChoreoFsObject<'static>; 3] = [
     write(b"service/run_integration_tests", 4),
     write(b"service/run_e2e_tests", 5),
+    write(b"service/pull_artifacts", 6),
 ];
-pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 3] = [
+pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 6] = [
     read(b"service/security_report", 4),
     read(b"service/migration_report", 5),
     read(b"service/qa_report", 6),
+    read(b"service/qa_workspace", 7),
+    ChoreoFsObject::writable(
+        b"service/build_frontend_first",
+        ObjectId(8),
+        FdSpec::new(8, 64),
+        protocol::FdBinding::write(protocol::FdWriteRow::Object),
+    ),
+    ChoreoFsObject::writable(
+        b"service/build_backend_first",
+        ObjectId(9),
+        FdSpec::new(9, 64),
+        protocol::FdBinding::write(protocol::FdWriteRow::Object),
+    ),
 ];
 
 pub const DEVELOPER: [ChoreoFsObject<'static>; 10] = [
@@ -57,6 +71,15 @@ pub const DEVELOPER: [ChoreoFsObject<'static>; 10] = [
     read(b"service/build_verified", 11),
     read(b"service/qa_done", 12),
     read(b"service/qa_revise", 13),
+];
+pub const HARD_DEVELOPER: [ChoreoFsObject<'static>; 7] = [
+    DEVELOPER[0],
+    DEVELOPER[1],
+    DEVELOPER[2],
+    DEVELOPER[3],
+    DEVELOPER[5],
+    DEVELOPER[6],
+    DEVELOPER[7],
 ];
 pub const QA: [ChoreoFsObject<'static>; 5] = [
     read(b"service/start", 4),

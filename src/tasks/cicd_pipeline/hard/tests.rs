@@ -3,7 +3,7 @@ use crate::pipeline::{
     arguments::{ARTIFACT_PUBLICATION, COMPILE},
     global::{
         BACKEND_DEV, BACKEND_FILE, Compile, Compiled, FRONTEND_DEV, FRONTEND_FILE, Publish,
-        Published, ReadBuild, RegisterArtifact, RegistryIntent, publication,
+        Published, ReadBuild, RegisterArtifact, RegistryIntent, RegistryLoan, publication,
     },
 };
 
@@ -51,14 +51,33 @@ where
     let source = g::seq(
         g::seq(
             g::send::<MASTER_DATA, MASTER_VM, Loan<MASTER_FILE>>(),
-            g::send::<REVIEW_DATA, REGISTRY_OWNER, Loan<REVIEW_FILE>>(),
+            g::par(
+                g::send::<REVIEW_DATA, REGISTRY_OWNER, Loan<REVIEW_FILE>>(),
+                g::send::<QA_REGISTRY_DATA, REGISTRY_OWNER, Loan<QA_REGISTRY_FILE>>(),
+            ),
         ),
-        g::seq(publish, g::par(compile, registry_inspection())),
+        g::seq(
+            publish,
+            g::par(
+                compile,
+                g::seq(
+                    g::send::<REGISTRY_OWNER, REGISTRY_SERVICE, RegistryLoan>(),
+                    registry_access(),
+                ),
+            ),
+        ),
     );
     let session = SessionId::new(SESSION);
     let (bus, _, _) = Bus::open(
         [],
-        [BUILD_SERVER, ARTIFACT_STORE, REVIEW_FILE, MASTER_FILE].map(|role| (session, role)),
+        [
+            BUILD_SERVER,
+            ARTIFACT_STORE,
+            REVIEW_FILE,
+            QA_REGISTRY_FILE,
+            MASTER_FILE,
+        ]
+        .map(|role| (session, role)),
     );
     let mut slab = vec![0; 128 * 1024];
     let mut storage = SessionKitStorage::uninit();
@@ -71,7 +90,9 @@ where
     let mut first_file = rv.enter(session, &project::<FIRST_FILE>(&source))?;
     let mut second = rv.enter(session, &project::<SECOND>(&source))?;
     let mut second_file = rv.enter(session, &project::<SECOND_FILE>(&source))?;
-    let security = rv.enter(session, &project::<SECURITY>(&source))?;
+    let mut service = rv.enter(session, &project::<REGISTRY_SERVICE>(&source))?;
+    let mut qa_data = rv.enter(session, &project::<QA_REGISTRY_DATA>(&source))?;
+    let qa_file = rv.enter(session, &project::<QA_REGISTRY_FILE>(&source))?;
     let mut data = rv.enter(session, &project::<REVIEW_DATA>(&source))?;
     let file = rv.enter(session, &project::<REVIEW_FILE>(&source))?;
     let mut master = rv.enter(session, &project::<MASTER_VM>(&source))?;
@@ -80,7 +101,13 @@ where
     master_data.send::<Loan<MASTER_FILE>>(master_file).await?;
     let mut report_file = master.recv::<Loan<MASTER_FILE>>().await?;
     data.send::<Loan<REVIEW_FILE>>(file).await?;
-    let mut review_file = registry.recv::<Loan<REVIEW_FILE>>().await?;
+    qa_data.send::<Loan<QA_REGISTRY_FILE>>(qa_file).await?;
+    let (mut review_file, mut qa_file) = async {
+        let [mut review, mut checkout] = registry.par()?;
+        async { review.recv::<Loan<REVIEW_FILE>>().await };
+        async { checkout.recv::<Loan<QA_REGISTRY_FILE>>().await };
+    }
+    .await?;
 
     pool.send::<BuildLoan>(workspace).await?;
     let mut workspace = first.recv::<BuildLoan>().await?;
@@ -139,21 +166,14 @@ where
         .await?;
     let pending = compiling.recv::<Compile<COMPONENT>>().await?;
     assert_eq!(pending.as_bytes(), other_component);
+    registry.send::<RegistryLoan>(store).await?;
+    let store = service.recv::<RegistryLoan>().await?;
     async {
-        async { security_reviewer(security, &effects).await };
-        async {
-            let mut store = store;
-            loop {
-                let next = registry.offer().await?;
-                if next.label() == <Exit as g::Message>::LOGICAL_LABEL {
-                    assert_eq!(next.recv::<Exit>().await?, 0);
-                    break;
-                }
-                next.send::<RegistryLoan>(store).await?;
-                store = registry.recv::<RegistryLoan>().await?;
-            }
-            Ok::<(), ShellError>(())
-        };
+        async { registry_store(store, &effects).await };
+        if FIRST == BACKEND_DEV {
+            qa_file.send::<QaRegistryClosed>(&0).await?;
+            assert!(report_file.recv::<QaWorkspaceReport>().await?.is_empty());
+        }
         let pull = Arguments::<SECURITY_WORKSPACE>::from_bytes(br#"{"target":"security_scan"}"#)?;
         review_file.send::<Pull>(&pull).await?;
         let pulled = crate::imp::json::decode(review_file.recv::<Pulled>().await?)?;
@@ -180,6 +200,19 @@ where
         );
         review_file.send::<Exit>(&0).await?;
         assert!(report_file.recv::<RegistryReport>().await?.is_empty());
+        if FIRST == FRONTEND_DEV {
+            let request = Arguments::from_bytes(br#"{"target":"test_harness"}"#)?;
+            qa_file.send::<PullForQa>(&request).await?;
+            let pulled = crate::imp::json::decode(qa_file.recv::<QaRegistryResult>().await?)?;
+            assert_eq!(pulled["agent"], "QA_ENGINEER");
+            assert_eq!(pulled["tool"], "pull_artifacts");
+            assert_eq!(
+                crate::imp::json::decode(report_file.recv::<QaWorkspaceReport>().await?)?,
+                pulled
+            );
+            qa_file.send::<QaRegistryClosed>(&0).await?;
+            assert!(report_file.recv::<QaWorkspaceReport>().await?.is_empty());
+        }
         Ok::<(), ShellError>(())
     }
     .await?;
@@ -231,4 +264,9 @@ async fn registry_inspection_can_finish_while_the_other_developer_holds_the_buil
         hibana_runtime::host::deadline(std::time::Duration::from_secs(5)),
     )
     .await
+}
+
+#[test]
+fn hard_pipeline_projects() {
+    assert_eq!(g::diagnose(&source()), None);
 }

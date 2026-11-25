@@ -707,7 +707,8 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
                     .contains(&test_filter);
             let hard = "cicd_pipeline_boundary::actual_wash_migration_uses_both_resources_for_every_attempt"
                 .contains(&test_filter);
-            if completed != u64::from(medium) + u64::from(hard) {
+            let images = "cicd_pipeline_boundary::actual_wash_qa_tests_the_images_published_by_both_developers".contains(&test_filter);
+            if completed != u64::from(medium) + u64::from(hard) + u64::from(images) {
                 return Err("CI/CD pipeline test count differs from the selected groups".into());
             }
             let runtime = digest(&binary)?;
@@ -724,9 +725,19 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
                     );
                 }
             }
-            if hard {
-                for case in ["exit-unused", "production-first", "retry"] {
-                    let directory = output.join("evidence/16h-migration").join(case);
+            for (selected, group, cases) in [
+                (
+                    hard,
+                    "16h-migration",
+                    &["exit-unused", "production-first", "retry"][..],
+                ),
+                (images, "16h-published-images", &["frontend", "backend"][..]),
+            ] {
+                if !selected {
+                    continue;
+                }
+                for case in cases {
+                    let directory = output.join("evidence").join(group).join(case);
                     let report: Value =
                         serde_json::from_slice(&fs::read(directory.join("checked.json"))?)?;
                     if report["task"] != "16H"
