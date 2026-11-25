@@ -27,25 +27,53 @@ pub fn files(path: &Path, result: &mut Vec<PathBuf>) -> Result<()> {
     Ok(())
 }
 
-fn from_metadata(root: &Path, metadata: &Value) -> Result<BTreeMap<PathBuf, PathBuf>> {
+fn packages(directory: &Path, canonical_core: &Path) -> Result<Vec<Value>> {
+    let output = Command::new("cargo")
+        .current_dir(directory)
+        .args([
+            "+stable",
+            "metadata",
+            "--offline",
+            "--locked",
+            "--format-version",
+            "1",
+        ])
+        .output()?;
+    if !output.status.success() {
+        return Err(format!(
+            "cannot resolve build sources: {}",
+            String::from_utf8_lossy(&output.stderr)
+        )
+        .into());
+    }
+    let mut metadata: Value = serde_json::from_slice(&output.stdout)?;
+    let packages = metadata["packages"]
+        .as_array_mut()
+        .ok_or("resolved source packages")?;
+    let mut cores = packages
+        .iter()
+        .filter(|package| package["name"] == "hibana");
+    let core = cores.next().ok_or("missing canonical Hibana dependency")?;
+    if cores.next().is_some()
+        || !core["source"].is_null()
+        || Path::new(core["manifest_path"].as_str().ok_or("core manifest")?).canonicalize()?
+            != canonical_core
+    {
+        return Err(format!(
+            "{} must resolve exactly the canonical Hibana dependency",
+            directory.display()
+        )
+        .into());
+    }
+    Ok(std::mem::take(packages))
+}
+
+pub fn inputs(root: &Path) -> Result<BTreeMap<PathBuf, PathBuf>> {
     let root = root.canonicalize()?;
     let workspace = root.parent().ok_or("source workspace parent")?;
-    let packages = metadata["packages"]
-        .as_array()
-        .ok_or("resolved source packages")?;
-    let core = packages
-        .iter()
-        .filter(|package| package["name"] == "hibana")
-        .collect::<Vec<_>>();
-    let [core] = core.as_slice() else {
-        return Err("one canonical core is required by the source snapshot".into());
-    };
-    if !core["source"].is_null()
-        || Path::new(core["manifest_path"].as_str().ok_or("core manifest")?).canonicalize()?
-            != workspace.join("hibana/Cargo.toml").canonicalize()?
-    {
-        return Err("the source snapshot must use the current canonical core".into());
-    }
+    let core = workspace.join("hibana/Cargo.toml").canonicalize()?;
+    let app = packages(&root, &core)?;
+    let runner = packages(&root.join("tools/runner"), &core)?;
     let mut paths = Vec::new();
     for directory in [
         "src",
@@ -90,7 +118,7 @@ fn from_metadata(root: &Path, metadata: &Value) -> Result<BTreeMap<PathBuf, Path
         inputs.insert(Path::new("source").join(path.strip_prefix(&root)?), path);
     }
     let mut repositories = BTreeSet::new();
-    for package in packages {
+    for package in app.iter().chain(&runner) {
         if !package["source"].is_null() {
             continue;
         }
@@ -171,28 +199,6 @@ fn dependency_files(repository: &Path, inputs: &mut BTreeMap<PathBuf, PathBuf>) 
         inputs.insert(Path::new(prefix).join(relative), actual);
     }
     Ok(())
-}
-
-pub fn inputs(root: &Path) -> Result<BTreeMap<PathBuf, PathBuf>> {
-    let output = Command::new("cargo")
-        .current_dir(root)
-        .args([
-            "+stable",
-            "metadata",
-            "--offline",
-            "--locked",
-            "--format-version",
-            "1",
-        ])
-        .output()?;
-    if !output.status.success() {
-        return Err(format!(
-            "cannot resolve build sources: {}",
-            String::from_utf8_lossy(&output.stderr)
-        )
-        .into());
-    }
-    from_metadata(root, &serde_json::from_slice(&output.stdout)?)
 }
 
 pub fn hashes(inputs: &BTreeMap<PathBuf, PathBuf>) -> Result<BTreeMap<PathBuf, String>> {
@@ -348,6 +354,11 @@ mod tests {
                 "[package]\nname='source-fixture'\nversion='0.0.0'\nedition='2024'\n[dependencies]\nhibana={path='../hibana'}\n",
             )?;
             fs::write(app.join("src/lib.rs"), "pub fn application() {}\n")?;
+            let runner = app.join("tools/runner");
+            fs::create_dir_all(runner.join("src"))?;
+            fs::write(runner.join("src/main.rs"), "fn main() {}")?;
+            let runner_manifest = "[package]\nname='runner-fixture'\nversion='0.0.0'\nedition='2024'\n[dependencies]\nhibana={path='../../../hibana'}\n";
+            fs::write(runner.join("Cargo.toml"), runner_manifest)?;
             fs::create_dir_all(core.join("src"))?;
             fs::write(
                 core.join("Cargo.toml"),
@@ -373,7 +384,30 @@ mod tests {
                     .into_owned()
                     .into());
             }
+            let lock = Command::new("cargo")
+                .current_dir(&runner)
+                .args(["+stable", "generate-lockfile", "--offline"])
+                .output()?;
+            assert!(lock.status.success());
             let original = hashes(&inputs(&app)?)?;
+            // Both manifests can resolve successfully at the same package version
+            // while only the runner selects a different checkout.
+            let alternate = workspace.join("alternate-core");
+            fs::create_dir_all(alternate.join("src"))?;
+            fs::copy(core.join("Cargo.toml"), alternate.join("Cargo.toml"))?;
+            fs::write(alternate.join("src/lib.rs"), "pub fn older() {}")?;
+            fs::write(
+                runner.join("Cargo.toml"),
+                runner_manifest.replace("../../../hibana", "../../../alternate-core"),
+            )?;
+            assert!(
+                inputs(&app)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("must resolve exactly the canonical Hibana")
+            );
+            fs::write(runner.join("Cargo.toml"), runner_manifest)?;
+            assert_eq!(hashes(&inputs(&app)?)?, original);
             fs::create_dir_all(app.join("benchmark/ports"))?;
             fs::write(app.join("benchmark/ports/12M.md"), "Measured order overlap")?;
             assert_eq!(hashes(&inputs(&app)?)?, original);

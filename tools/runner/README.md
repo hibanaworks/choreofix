@@ -111,8 +111,10 @@ the family for each supported task. A receipt contains
 `binary_sha256`, `source_manifest`, `source_manifest_sha256` and
 `source_unchanged: true`, plus `source_git` recording each repository's Git base
 and dirty patch. Resolve the input manifest relative to the receipt.
-The build must compare that source manifest before and after compilation.
-It includes the application and every selected local dependency. Manifest paths
+The build resolves the locked dependency graphs of the application and the
+experiment runner separately. Both must select the same adjacent Hibana checkout.
+It compares the source manifest before and after compilation, including the
+local dependencies selected by either graph. Manifest paths
 are relative to the evidence workspace: `source/` holds the application and
 `hibana/`, `hibana-epf/` and `hibana-wasip1-runtime/` hold the adjacent libraries.
 The relative Cargo dependencies survive moving the complete bundle. Missing,
