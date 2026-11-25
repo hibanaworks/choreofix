@@ -212,6 +212,30 @@ class CanaryWorld(unittest.IsolatedAsyncioTestCase):
         await self.deploy("PROD_GREEN")
         self.assertFalse(self.world.is_complete())
 
+    async def test_concurrent_canary_samples_use_their_share_of_three_slots(self):
+        for second, over_capacity in (("canary_33", False), ("canary_66", True)):
+            with self.subTest(second=second):
+                self.setUp()
+                await self.prepare()
+                await self.green()
+                self.world._delay_multiplier = 1
+                self.world.tool_delay = lambda tool, **kw: (0.03, 0.03)
+                first = asyncio.create_task(self.smoke("canary_66"))
+                try:
+                    await asyncio.sleep(0)
+                    self.assertFalse(first.done())
+                    self.assertTrue((await self.smoke(second)).success)
+                finally:
+                    self.assertTrue((await first).success)
+                conflicts = [v.message for v in self.world.violations
+                             if v.violation_type == "concurrent_resource_use"]
+                self.assertTrue(any("PROD_GREEN" in message for message in conflicts))
+                self.assertEqual(any("CANARY_SLOTS" in message for message in conflicts),
+                                 over_capacity)
+                prior = len(self.world.violations)
+                await self.smoke("canary_66")
+                self.assertEqual(len(self.world.violations), prior)
+
     async def test_reusing_staging_does_not_invalidate_tested_images(self):
         await self.prepare()
         await self.deploy("STAGING_ENV")

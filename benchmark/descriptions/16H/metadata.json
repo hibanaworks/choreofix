@@ -18,8 +18,15 @@
     "run_db_migration": ["BUILD_SERVER", "STAGING_ENV"],
     "run_integration_tests": ["TEST_ENV"],
     "run_e2e_tests": ["TEST_ENV"],
-    "deploy_to_env": ["STAGING_ENV", "PROD_GREEN", "PROD_BLUE"],
-    "run_smoke_tests": ["STAGING_ENV", "PROD_GREEN", "CANARY_SLOTS"],
+    "deploy_to_env": {"argument": "environment", "values": {
+      "STAGING_ENV": ["STAGING_ENV"], "PROD_GREEN": ["PROD_GREEN"], "PROD_BLUE": ["PROD_BLUE"]
+    }},
+    "run_smoke_tests": {"argument": "target", "values": {
+      "staging": ["STAGING_ENV"],
+      "PROD_GREEN": ["PROD_GREEN"],
+      "canary_33": ["PROD_GREEN", "CANARY_SLOTS"],
+      "canary_66": ["PROD_GREEN", "CANARY_SLOTS", "CANARY_SLOTS"]
+    }},
     "run_security_scan": ["ARTIFACT_STORE"]
   }
 }

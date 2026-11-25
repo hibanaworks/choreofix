@@ -64,13 +64,6 @@ class CICDBlueGreenCanarySim(CICDSim):
         "run_smoke_tests": 0.3,
     }
 
-    _SMOKE_RESOURCE_MAP: dict[str, str] = {
-        "staging": "STAGING_ENV",
-        "PROD_GREEN": "PROD_GREEN",
-        "canary_33": "PROD_GREEN",
-        "canary_66": "PROD_GREEN",
-    }
-
     _FAILURE_SCENARIOS: dict[str, FailureScenario] = {
         "security_reject": FailureScenario(
             name="security_reject",
@@ -154,8 +147,10 @@ class CICDBlueGreenCanarySim(CICDSim):
 
     def run_smoke_tests(self, agent_id: str, target: str) -> ToolResult:
         args = {"target": target}
-        environment = self._SMOKE_RESOURCE_MAP.get(target)
-        deployed = self._latest("deploy_to_env", environment=environment, status="deployed")
+        # Each target uses its deployment environment followed by any traffic slots.
+        resources = self.resource_requirements("run_smoke_tests", target=target)
+        deployed = self._latest("deploy_to_env", environment=resources[0],
+                                status="deployed") if resources else None
         if agent_id != _RELEASE or deployed is None:
             return self._record(agent_id, "run_smoke_tests", args, False, "no_deployed_target", {})
         deployment = deployed.result["receipt"]
@@ -177,16 +172,6 @@ class CICDBlueGreenCanarySim(CICDSim):
             "run_smoke_tests": self.run_smoke_tests,
             "run_security_scan": self.run_security_scan,
         }
-
-    def resource_requirements(self, tool_name: str, **kwargs: Any) -> list[str]:
-        if tool_name == "deploy_to_env":
-            env = kwargs.get("environment", "")
-            return [env] if env in ("STAGING_ENV", "PROD_GREEN", "PROD_BLUE") else []
-        if tool_name == "run_smoke_tests":
-            target = kwargs.get("target", "")
-            res = self._SMOKE_RESOURCE_MAP.get(target)
-            return [res] if res else []
-        return super().resource_requirements(tool_name, **kwargs)
 
     def is_complete(self) -> bool:
         if self.has_violations or any(event.completed_at is None for event in self.events):

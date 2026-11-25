@@ -434,7 +434,7 @@
     "qualification": "The Endpoint-bound path passes one production-receiver forgery test, three completed Wasm conditions at original depths 0/1/2, and one early-exit case with zero effects. Each completed record passes EPF, exact file/request/effect/result correspondence and common scoring; 3 x 16 record mutants are rejected. After retaining unsafe-deployment observations in the common scorer, unchanged Rust/SDK/runtime/runner evidence was carried forward, with one current-scorer ordinary Wasm case and its 16 mutants added. A fresh three-person Luna xhigh pilot on that final source passes independent run, EPF and effect/score audits: 32.079833 seconds, 386756 inclusive tokens, three effects, seven incoming messages and zero violations. The initial source-bound pilot remains separate. These are unscored finite qualifications, not all-family certification or matched comparisons. Evidence: output/experiments/cicd-direct-projection-20261113/qualification-summary.json."
   },
   "simulator": {
-    "contract": "common-environment-v39",
+    "contract": "common-environment-v40",
     "source": "benchmark",
     "manifest": "benchmark/simulator-manifest.json",
     "base_upstream_revision": "36b4bd108fcd74f7efb17613aebbe3fdf55499a9",
@@ -525,7 +525,8 @@
       "limits": "The simulator observes physical tool calls. Continuous joint Endpoint custody across separate calls, halt and clearance message delivery, and shell recovery require observations from the agents' actual protocol run. The controls do not qualify a 15H agent run or establish a difference from TraceFix."
     },
     "blue_green_deployment_world": {
-      "contract": "common-environment-v38",
+      "contract": "common-environment-v40",
+      "canary_capacity": "Each running 33% smoke sample occupies one of the three traffic slots. A 66% sample occupies two. Each also uses PROD_GREEN. The common tool registry records simultaneous physical conflicts and releases this per-call occupancy on completion or cancellation. Traffic routing and custody between tool calls remain unobserved. Earlier 16H runs retain their recorded world versions.",
       "task": "16H",
       "source": "benchmark/environments/16H/sim.py",
       "tests": "benchmark/tests/test_canary_deployment.py",
