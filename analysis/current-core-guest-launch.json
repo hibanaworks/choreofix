@@ -68,5 +68,35 @@
     },
     "model_calls": 0,
     "scored_runs": 0
+  },
+  "locked_graph_qualification": {
+    "directory": "output/verification/12m-both-locked-graphs-20261125",
+    "choreofix": "58b54fdbdc5f5073ac16a7b40d3320251d0e1aff",
+    "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "runtime_sha256": "3760cf16c31bb0a948dc225a8a1ed8e16f6a2b2caed7347c1abca44cbbc554f1",
+    "qualifier_sha256": "c483312141132d8f2638c1020e6eafaa6c49bb3c6f4076a9904eeea6e8c87313",
+    "source_manifest_sha256": "ec497caf1e3f8ced4d3573b7e9fd259e72fac1b7f7a17cd44536429f1a280cf0",
+    "receipt_sha256": "e33eee8707d82f2aa1f8394ead09645c7bec7f0c886a881f87666f7c070f050e",
+    "result_sha256": "76c571de7a3e44ebf99c6d42adc5b804f93d587be30233d7a31b50bf85162ed5",
+    "scope": "Both application and runner lockfiles resolved the canonical Hibana checkout. Rebuilding the 12M executable reproduced its original hash. These are three scripted closure controls on the rebuilt executable.",
+    "cases": [
+      {
+        "condition": "contended-stove",
+        "audit_sha256": "8df185763ebf5b72d7272e48d292b37a1c3817c9e82db22f21f3f8c7dfb1e5b5",
+        "events_sha256": "f7621420490dd7069a851da0790e9cb285bd59adc2c76c30efce208ec70f24d2"
+      },
+      {
+        "condition": "dessert-first",
+        "audit_sha256": "e7a5ac19be8b935e79061e66c759950c9fd5cf3033c58cb1e91edd338d4811e3",
+        "events_sha256": "a0b2b429063a16ecd27f8e1449778c131bf4ea65bde22c5f8b9c4b733d8c969c"
+      },
+      {
+        "condition": "no-orders",
+        "audit_sha256": "475812fcfe96eb29dc9e015e75c69ae85b1d4e91ec76e4184d0e5656e166991b",
+        "events_sha256": "fd06099bf71f69ef28258c26002aa059f97d1541824ba49a01959b874fd007e5"
+      }
+    ],
+    "model_calls": 0,
+    "task_qualified": false
   }
 }
