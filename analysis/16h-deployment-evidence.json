@@ -1,6 +1,17 @@
 {
   "task": "16H",
   "qualification": "16H is open. Native Endpoint trials, common simulator schedules and scripted Wasm runs cover separate parts of deployment. Seven-participant production Wasm and live AI qualification remain open.",
+  "staging_qa_receipt_controls": {
+    "directory": "output/verification/16h-qa-receipts-20261126",
+    "test": "benchmark.tests.test_canary_deployment.CanaryWorld.test_qa_before_and_after_migration_with_the_same_images",
+    "scope": "Four schedules used the same common simulator and images. Each scored complete with zero violations. QA receipts below identify the integration and end-to-end results actually recorded by the staging deploy. Times in the raw events establish the relation to the successful migration. Model calls and Wasm runs: zero.",
+    "cases": [
+      {"schedule":"upstream","effects":20,"migration":10,"qa":[12,13],"staging":15,"post_migration_qa_count":2,"sha256":"daaf2b9fa152ab21afcf6b3c5cdaa36f768af8611dac0911a171c756dd57f0cb"},
+      {"schedule":"qa_first","effects":20,"migration":13,"qa":[11,12],"staging":15,"post_migration_qa_count":0,"sha256":"39e64e448e324ba660c39a34e90a5e440bec8dc865aceacd4e43536e05e3347c"},
+      {"schedule":"split","effects":20,"migration":12,"qa":[11,13],"staging":15,"post_migration_qa_count":1,"sha256":"398ebb5df35ce6dd8cf08538d7659114920d6575e358d606b0c1bea045f9c3f3"},
+      {"schedule":"explore_then_retest","effects":23,"migration":13,"qa":[15,16],"staging":18,"post_migration_qa_count":2,"sha256":"686f9ffd1cdb64795e418ba0028311495c3752114925a7c8d2f73d2f6e044f60"}
+    ]
+  },
   "release_schedule_control": {
     "directory": "output/verification/16h-release-checkout-20261125/epf-prefixes/16h-published-images",
     "runtime_sha256": "7b27541343e9f1620c2c08fce621c01d2d48957ad03a2f1b5703059d34d00cc9",
@@ -639,6 +650,18 @@
       "error": "Endpoint(EndpointError { operation: \"recv\", kind: SessionFault(EndpointDropped) })"
     },
     "single_request_global": {
+      "late_checkout": {
+        "directory": "output/verification/16h-single-staging-request-20261126/trials/16h-late-release-checkout/frontend",
+        "events_sha256": "d8e9648dea14cf41906045621841822a82ef4be4809689f9d03f9bd501d5a6e9",
+        "result_sha256": "6e79433d8defadb40a4742fc6165e4490fd69ea27003fc581a147e8658fef3b7",
+        "protocol": "complete",
+        "seconds_to_score": 3.081764375,
+        "score_complete": false,
+        "violations": 0,
+        "effects": 16,
+        "deployments": 0,
+        "audit": "Stopped the live test process at 18 min 41 s elapsed while auditing the saved capture. No execution witness was obtained. The seven scripted shells and the simulator had already finished."
+      },
       "frontend": {
         "events_sha256": "8ed2310d5be4872dc554dd803cf30ef2178a12eb7cebfd3ca70cc35001922bbf",
         "protocol": "complete",

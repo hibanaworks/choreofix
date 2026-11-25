@@ -688,6 +688,20 @@ task score records the three completed dishes. The appliance timing exposes
 an ordering constraint in the application global. See
 \path{analysis/12m-appliance-crossover.json}.
 
+In 16H the instructions call for a successful test migration before the QA
+request. The QA tools take an image pair as input and do not record a
+database revision. We held the images fixed and inspected the two QA receipts
+used at staging. When QA ran after migration, before it, or with one suite
+on each side, the common simulator completed all three 20-operation schedules
+with zero violations. Respectively two, zero, and one of the receipts came
+from tests started after migration. In a fourth schedule both suites ran
+before migration and both ran again afterward. Staging used the two later
+receipts and the 23-operation schedule also passed. Thus a score alone does
+not establish the specified order. Checking the results used at staging
+allows exploratory tests without treating them as the formal QA report.
+These controls called the common simulator directly. See
+\path{analysis/16h-deployment-evidence.json}.
+
 \subsection{Separate shell experiment}
 The shell changes the original tool interface. Its integration results are
 therefore separate from the 2,160-run comparison. TraceFix keeps the original

@@ -58,7 +58,13 @@ class CanaryWorld(unittest.IsolatedAsyncioTestCase):
             ("QA_ENGINEER", "run_integration_tests", {"suite": "api_integration"}),
             ("QA_ENGINEER", "run_e2e_tests", {"suite": "user_flows"}),
         ]
-        for name, schedule in (("upstream", [migrate, *qa]), ("qa_first", [*qa, migrate])):
+        both = {"run_integration_tests", "run_e2e_tests"}
+        for name, schedule, expected_after in (
+            ("upstream", [migrate, *qa], both),
+            ("qa_first", [*qa, migrate], set()),
+            ("split", [qa[0], qa[1], migrate, qa[2]], {"run_e2e_tests"}),
+            ("explore_then_retest", [*qa, migrate, *qa], both),
+        ):
             with self.subTest(schedule=name):
                 self.setUp()
                 images = {}
@@ -74,18 +80,23 @@ class CanaryWorld(unittest.IsolatedAsyncioTestCase):
                     if agent == "QA_ENGINEER":
                         self.assertEqual(result.data["artifacts"], images)
                 await self.call("RELEASE_ENGINEER", "pull_artifacts", target="production_deploy")
-                self.assertTrue((await self.green()).success)
+                staged = await self.deploy("STAGING_ENV")
+                self.assertTrue(staged.success)
+                self.assertTrue((await self.smoke("staging")).success)
+                self.assertTrue((await self.deploy("PROD_GREEN")).success)
                 for target in ("PROD_GREEN", "canary_33", "canary_66"):
                     self.assertTrue((await self.smoke(target)).success)
                 migration, = [event for event in self.world.events if event.tool == "run_db_migration"]
-                suites = [event for event in self.world.events
-                          if event.tool in ("run_integration_tests", "run_e2e_tests")]
-                self.assertEqual(len(self.world.events), 20)
-                self.assertEqual(len(suites), 2)
-                if name == "upstream":
-                    self.assertTrue(all(migration.completed_at <= suite.timestamp for suite in suites))
-                else:
-                    self.assertTrue(all(suite.completed_at <= migration.timestamp for suite in suites))
+                # Inspect the two actual receipts used at staging, including when
+                # the same suite ran twice against identical image IDs.
+                checks = staged.data["checks"]
+                self.assertEqual(checks["migration"], migration.result["receipt"])
+                selected = [event for event in self.world.events if event.tool in both
+                            and event.result["receipt"] == checks[event.tool]]
+                self.assertCountEqual([event.tool for event in selected], both)
+                self.assertEqual({event.tool for event in selected
+                                  if event.timestamp >= migration.completed_at}, expected_after)
+                self.assertEqual(len(self.world.events), 16 + len(schedule))
                 self.assertEqual(self.world.violations, [])
                 self.assertTrue(self.world.is_complete())
 
