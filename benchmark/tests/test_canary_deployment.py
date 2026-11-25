@@ -50,6 +50,21 @@ class CanaryWorld(unittest.IsolatedAsyncioTestCase):
         await self.smoke("staging")
         return await self.deploy("PROD_GREEN")
 
+    async def test_first_test_migration_at_each_experiment_depth(self):
+        for depth, succeeds in ((0, True), (1, False), (2, False)):
+            with self.subTest(depth=depth):
+                self.setUp()
+                self.world._seed = 0
+                self.world.set_scenario_depth(depth)
+                migration = await self.call("DB_ADMIN", "run_db_migration", migration_type="test_migration")
+                self.assertEqual(migration.success, succeeds)
+                self.assertEqual(
+                    migration.data["status"],
+                    "migration_complete" if succeeds else "migration_failed",
+                )
+                self.assertEqual(self.world.violations, [])
+                self.assertFalse(self.world.is_complete())
+
     async def test_qa_before_and_after_migration_with_the_same_images(self):
         # The v38 QA tools observe image identities but take no database input.
         migrate = ("DB_ADMIN", "run_db_migration", {"migration_type": "test_migration"})

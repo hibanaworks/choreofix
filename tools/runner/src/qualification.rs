@@ -19,6 +19,30 @@ const REGULATORY_DISCOVERY_CASES: usize = 7;
 const MULTI_ROUND_DISCOVERY_CASES: usize = 3;
 const RESEARCH_PAPER_CASES: usize = 2;
 const SURVEY_PAPER_DEPTHS: [usize; 2] = [0, 2];
+const PIPELINE_16M_TEST: &str =
+    "cicd_pipeline_boundary::actual_wash_pipeline_recovers_builds_qa_and_deployment";
+const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
+    (
+        "cicd_pipeline_boundary::actual_wash_migration_uses_both_resources_for_every_attempt",
+        "16h-migration",
+        &["exit-unused", "production-first", "retry"],
+    ),
+    (
+        "cicd_pipeline_boundary::actual_wash_qa_tests_the_images_published_by_both_developers",
+        "16h-published-images",
+        &["frontend", "backend"],
+    ),
+    (
+        "cicd_pipeline_boundary::release_can_checkout_again_after_the_other_shells_exit",
+        "16h-late-release-checkout",
+        &["frontend"],
+    ),
+    (
+        "cicd_pipeline_boundary::failed_test_migration_reaches_the_master_and_stops_before_deployment",
+        "16h-migration-stop",
+        &["migration-failure"],
+    ),
+];
 
 const LARGE_DOCUMENT_GROUPS: [(&str, usize); 4] = [
     ("full_replacements", 1),
@@ -702,21 +726,13 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
             return Err("manufacturing qualification must execute both the total-order/recovery and contended-choice groups".into());
         }
         if family == "cicd_pipeline" {
-            let medium =
-                "cicd_pipeline_boundary::actual_wash_pipeline_recovers_builds_qa_and_deployment"
-                    .contains(&test_filter);
-            let hard = "cicd_pipeline_boundary::actual_wash_migration_uses_both_resources_for_every_attempt"
-                .contains(&test_filter);
-            let images = "cicd_pipeline_boundary::actual_wash_qa_tests_the_images_published_by_both_developers".contains(&test_filter);
-            let late_checkout =
-                "cicd_pipeline_boundary::release_can_checkout_again_after_the_other_shells_exit"
-                    .contains(&test_filter);
-            if completed
-                != [medium, hard, images, late_checkout]
-                    .into_iter()
-                    .filter(|&selected| selected)
-                    .count() as u64
-            {
+            let medium = PIPELINE_16M_TEST.contains(&test_filter);
+            let groups = PIPELINE_16H_GROUPS
+                .iter()
+                .copied()
+                .filter(|(test, _, _)| test.contains(&test_filter));
+            let expected = u64::from(medium) + groups.clone().count() as u64;
+            if expected == 0 || completed != expected {
                 return Err("CI/CD pipeline test count differs from the selected groups".into());
             }
             let runtime = digest(&binary)?;
@@ -733,22 +749,7 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
                     );
                 }
             }
-            for (selected, group, cases) in [
-                (
-                    hard,
-                    "16h-migration",
-                    &["exit-unused", "production-first", "retry"][..],
-                ),
-                (images, "16h-published-images", &["frontend", "backend"][..]),
-                (
-                    late_checkout,
-                    "16h-late-release-checkout",
-                    &["frontend"][..],
-                ),
-            ] {
-                if !selected {
-                    continue;
-                }
+            for (_, group, cases) in groups {
                 for case in cases {
                     let directory = output.join("evidence").join(group).join(case);
                     let report: Value =
@@ -759,7 +760,7 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
                         || report["task_qualified"] != false
                     {
                         return Err(format!(
-                            "16H migration evidence does not match the run for {case}"
+                            "16H evidence does not match the run for {group}/{case}"
                         )
                         .into());
                     }
@@ -1165,6 +1166,31 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pipeline_qualification_covers_the_real_wasm_test_groups() -> Result<()> {
+        let listing = Command::new(std::env::current_exe()?)
+            .args([
+                "cicd_pipeline_boundary::",
+                "--ignored",
+                "--list",
+                "--format",
+                "terse",
+            ])
+            .output()?;
+        assert!(listing.status.success());
+        let names = String::from_utf8(listing.stdout)?;
+        let mut actual: Vec<_> = names
+            .lines()
+            .filter_map(|line| line.strip_suffix(": test"))
+            .collect();
+        let mut expected = vec![PIPELINE_16M_TEST];
+        expected.extend(PIPELINE_16H_GROUPS.iter().map(|(test, _, _)| *test));
+        actual.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(actual, expected);
+        Ok(())
+    }
 
     #[test]
     fn kitchen_assignments_and_actual_reports_cover_every_condition_once() {

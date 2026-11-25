@@ -1,5 +1,16 @@
 {
   "task": "16H",
+  "first_test_migration": {
+    "common_environment_control": "test_first_test_migration_at_each_experiment_depth issues DB_ADMIN's first test_migration in a fresh public simulator at each matrix depth with seed 0 and no overrides. It succeeds at depth 0 and returns migration_failed at depths 1 and 2.",
+    "wash_control": "A separate seven-shell run at depth 0 explicitly injected only the first migration failure. The master read the actual result and all six other shells read its failure notice. The protocol ended with zero deployments and zero scorer violations. No model was called.",
+    "directory": "output/verification/16h-task-setting-20261126/migration-failure",
+    "runtime_sha256": "03d205a1acb8e4cf3a92e1efd7ec32fe083ba5d8726b22e0ebe9e9539dab5412",
+    "events_sha256": "56093391528946aa8d3347ddf8fb8bb4ea486a6d30cafd9635e42f85b6e76e7c",
+    "checked_sha256": "2dcb39a7a69a9fb633082bbb9a765202d3f6cebde81cccc97d6585d1ac745efc",
+    "effects": 11,
+    "epf_records": 4721,
+    "deployment_score_complete": false
+  },
   "qualification": "16H is open. Seven scripted wash participants reached release checkout. The application still needs to run the staging and production deployments, canary checks and failure paths before live AI qualification.",
   "file_publications_after_shell_exit": {
     "directory": "output/verification/16h-file-publications-20261126",
