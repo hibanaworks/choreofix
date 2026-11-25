@@ -524,8 +524,10 @@ See [Codex authentication](https://developers.openai.com/codex/auth) and
 participant connection.
 
 `--qualify-wasi NEW_OUTPUT` builds and checks every declared WASI family.
-The 16M assignment runs all twelve build, QA and deployment cases. To select
-this family alone, use `--qualify-wasi NEW_OUTPUT cicd_pipeline_boundary::`.
+Use `--qualify-wasi NEW_OUTPUT cicd_pipeline_boundary::` to run both pipeline
+groups on the same build. The 16M group checks twelve build, QA and deployment
+cases. The 16H group checks three scripted migration, security and QA cases
+with four participants. Full seven-participant 16H qualification remains open.
 
 The feature-delivery reconsideration test normally executes all three declared
 conditions. To execute only its remaining input during diagnosis, use

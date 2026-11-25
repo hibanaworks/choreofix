@@ -702,15 +702,44 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
             return Err("manufacturing qualification must execute both the total-order/recovery and contended-choice groups".into());
         }
         if family == "cicd_pipeline" {
-            let report: Value = serde_json::from_slice(&fs::read(
-                output.join("evidence/cicd-pipeline-wasi/boundary.json"),
-            )?)?;
-            if completed != 1
-                || report["task"] != "16M"
-                || report["status"] != "passed"
-                || report["runtime_binary_sha256"] != digest(&binary)?
-            {
-                return Err("16M qualification requires its audited actual-Wasm boundary".into());
+            let medium =
+                "cicd_pipeline_boundary::actual_wash_pipeline_recovers_builds_qa_and_deployment"
+                    .contains(&test_filter);
+            let hard = "cicd_pipeline_boundary::actual_wash_migration_uses_both_resources_for_every_attempt"
+                .contains(&test_filter);
+            if completed != u64::from(medium) + u64::from(hard) {
+                return Err("CI/CD pipeline test count differs from the selected groups".into());
+            }
+            let runtime = digest(&binary)?;
+            if medium {
+                let report: Value = serde_json::from_slice(&fs::read(
+                    output.join("evidence/cicd-pipeline-wasi/boundary.json"),
+                )?)?;
+                if report["task"] != "16M"
+                    || report["status"] != "passed"
+                    || report["runtime_binary_sha256"] != runtime
+                {
+                    return Err(
+                        "16M qualification requires its audited actual-Wasm boundary".into(),
+                    );
+                }
+            }
+            if hard {
+                for case in ["exit-unused", "production-first", "retry"] {
+                    let directory = output.join("evidence/16h-migration").join(case);
+                    let report: Value =
+                        serde_json::from_slice(&fs::read(directory.join("checked.json"))?)?;
+                    if report["task"] != "16H"
+                        || report["runtime_sha256"] != runtime
+                        || report["events_sha256"] != digest(&directory.join("events.jsonl"))?
+                        || report["task_qualified"] != false
+                    {
+                        return Err(format!(
+                            "16H migration evidence does not match the run for {case}"
+                        )
+                        .into());
+                    }
+                }
             }
         }
         if family == "large_document" && test_filter == "large_document_boundary::" {

@@ -46,5 +46,27 @@
   "ordinary_runner_tests": 75,
   "child_io_integration_tests": 2,
   "clippy_all_targets": "passed",
-  "mutation": "Kept the executable and source manifest bytes and changed only the recorded Hibana Git base. Five Wasm entry points rejected this input before spawning the guest."
+  "mutation": "Kept the executable and source manifest bytes and changed only the recorded Hibana Git base. Five Wasm entry points rejected this input before spawning the guest.",
+  "pipeline_rerun": {
+    "directory": "output/verification/current-core-pipeline-20261125",
+    "qualifier_sha256": "0ecf127f903c189ed555dd84b6aa24d9130ba3a47fb3dec9dcbb61c7af0cda5c",
+    "source_manifest_sha256": "f1a28a77e8deb79feaeccd281c68a6603b993ef83c242ee25cf1334b9f304b85",
+    "runtime_sha256": "9107c81690e67d62492dbb74524a468214e25ca8ba8f18adb7e8481396e198e6",
+    "result_sha256": "c3cc04c2af68628cba6c144c0b9f903c1624a70f56d787b024dca32c39e44238",
+    "16M": {
+      "cases": 12,
+      "boundary_sha256": "4e3b5e6a6852b49d2525dd7a25f481e60fdc5352d8e3b31d2e0d01bf436ee0c4"
+    },
+    "16H": {
+      "scripted_wash_cases": {
+        "exit-unused": "17298c0bdf2cdaab14ed9d815dcf1af4b2210a96f2a4636df90a7b0b344bf2c6",
+        "production-first": "4e2334232e0182b59bbb6ab70fdbc9f5e03ed916e670abbf6ef59e489b8a7cc4",
+        "retry": "d9d0f69e4ebc8bc17c7cfc96bb67797804fb31f54ed048f593ba3e43b61b1c01"
+      },
+      "participants": 4,
+      "task_qualified": false
+    },
+    "model_calls": 0,
+    "scored_runs": 0
+  }
 }
