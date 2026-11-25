@@ -881,7 +881,7 @@ While a shell command waits, that same guest cannot run another command.
 `dd if=PATH iflag=nonblock` requests a nonblocking read: if no message has arrived
 it returns a nonzero status without consuming a message, so you may choose
 another file or retry. It grants no operation rights.
-Private /work files have names you choose, with eight slots bounded by the configured guest memory profile.
+{terminal_interrupt}Private /work files have names you choose, with eight slots bounded by the configured guest memory profile.
 A script has at most 4096 UTF-8 bytes. Each participant has its own persistent
 guest and private files.
 
@@ -907,6 +907,11 @@ collect their saved replies with empty shell calls ({{}}) until the response is
 no_interrupted_command. Collection also works after exit. Leaving before doing
 the work fails the run.
 "#,
+        terminal_interrupt = if task == "10H" {
+            "If your shell tool call was interrupted while waiting for another message, you can send Ctrl-C (a command containing only the single U+0003 character, JSON escape \\u0003). It signals a currently blocked incoming file read in your terminal. Collect the original command's output with {}. A signal delivered after the read finished does not affect later reads.\n"
+        } else {
+            ""
+        },
         files_heading = if large_document || matches!(task, "4H" | "8H" | "10H" | "11M" | "11H") {
             "Your role has these service files."
         } else {

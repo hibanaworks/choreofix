@@ -42,20 +42,26 @@ pub struct Bus {
 type Commands = (VecDeque<(u64, String)>, Option<Waker>);
 type Response = (Option<Value>, Option<Waker>);
 
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+enum Receipt {
+    Rpc(u64),
+    TerminalRead(&'static str),
+}
+
 /// Bytes and correlations of the external connection, not task permissions.
 #[derive(Default)]
 struct Connection {
     sequence: u64,
     outgoing: VecDeque<(Vec<u8>, Option<u64>)>,
     output_waiter: Option<Waker>,
-    responses: BTreeMap<u64, Response>,
+    responses: BTreeMap<Receipt, Response>,
     terminals: BTreeMap<&'static str, Option<Commands>>,
 }
 
 /// Own one outstanding RPC or output-flush receipt, including its cancellation.
 pub struct Reply<'a> {
     bus: &'a Bus,
-    id: u64,
+    key: Receipt,
 }
 
 pub struct ExternalIo {
@@ -128,16 +134,51 @@ impl Bus {
         result
     }
 
-    fn reply(&self) -> ShellResult<Reply<'_>> {
+    fn reply(&self) -> ShellResult<(u64, Reply<'_>)> {
         let id = self
             .connection(|connection| {
                 let id = connection.sequence.checked_add(1)?;
                 connection.sequence = id;
-                assert!(connection.responses.insert(id, (None, None)).is_none());
+                assert!(
+                    connection
+                        .responses
+                        .insert(Receipt::Rpc(id), (None, None))
+                        .is_none()
+                );
                 Some(id)
             })
             .ok_or_else(|| ShellError::message("RPC id overflow"))?;
-        Ok(Reply { bus: self, id })
+        Ok((
+            id,
+            Reply {
+                bus: self,
+                key: Receipt::Rpc(id),
+            },
+        ))
+    }
+
+    fn interrupt_read(&self, agent: &str) -> ShellResult<bool> {
+        let wake = self.connection(|connection| {
+            let (&name, _) = connection
+                .terminals
+                .get_key_value(agent)
+                .ok_or_else(|| ShellError::message("unknown terminal"))?;
+            let Some((result, waker)) = connection.responses.get_mut(&Receipt::TerminalRead(name))
+            else {
+                return Ok(None);
+            };
+            // A polled waiting read owns this waker until signalled or dropped.
+            let wake = waker.take();
+            if wake.is_some() {
+                *result = Some(Value::Null);
+            }
+            Ok::<_, ShellError>(wake)
+        })?;
+        if let Some(wake) = wake {
+            wake.wake();
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     fn enqueue(&self, values: impl IntoIterator<Item = Value>, flushed: Option<u64>) {
@@ -181,7 +222,7 @@ impl Bus {
         let wake = self.connection(|connection| {
             let (result, wake) = connection
                 .responses
-                .get_mut(&id)
+                .get_mut(&Receipt::Rpc(id))
                 .ok_or_else(|| ShellError::message("unexpected or cancelled RPC result"))?;
             if result.is_some() {
                 return Err(ShellError::message("duplicate RPC result"));
@@ -197,28 +238,28 @@ impl Bus {
 
     async fn emit(&self, value: Value) -> ShellResult<()> {
         let values = self.transport.take_observations().chain([value]);
-        let reply = self.reply()?;
-        self.enqueue(values, Some(reply.id));
+        let (id, reply) = self.reply()?;
+        self.enqueue(values, Some(id));
         self.wake_output();
-        reply.await?;
+        reply.await;
         Ok(())
     }
 }
 
 impl Future for Reply<'_> {
-    type Output = ShellResult<Value>;
+    type Output = Value;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         self.bus.connection(|connection| {
             let std::collections::btree_map::Entry::Occupied(mut response) =
-                connection.responses.entry(self.id)
+                connection.responses.entry(self.key)
             else {
                 panic!("completed RPC receipt polled again");
             };
             let (result, wake) = response.get_mut();
             if let Some(value) = result.take() {
                 response.remove();
-                Poll::Ready(Ok(value))
+                Poll::Ready(value)
             } else {
                 *wake = Some(cx.waker().clone());
                 Poll::Pending
@@ -230,7 +271,7 @@ impl Future for Reply<'_> {
 impl Drop for Reply<'_> {
     fn drop(&mut self) {
         self.bus.connection(|connection| {
-            connection.responses.remove(&self.id);
+            connection.responses.remove(&self.key);
         });
     }
 }
@@ -264,7 +305,7 @@ impl ExternalIo {
             // Cancelling the local flush waiter cannot retract queued bytes.
             // Complete only a live waiter; external RPC replies remain strict.
             if let Some(id) = self.output_receipt.take()
-                && bus.connection(|connection| connection.responses.contains_key(&id))
+                && bus.connection(|connection| connection.responses.contains_key(&Receipt::Rpc(id)))
             {
                 bus.respond(id, Value::Null)?;
             }
@@ -341,6 +382,11 @@ impl ExternalIo {
                             let command = value["command"]
                                 .as_str()
                                 .ok_or_else(|| ShellError::message("RPC command missing"))?;
+                            if command == "\u{3}" {
+                                let delivered = bus.interrupt_read(agent)?;
+                                bus.emit(json!({"type":"terminal_interrupt","id":id,"agent":agent,"delivered":delivered})).await?;
+                                continue;
+                            }
                             let delivery = bus.connection(|connection| {
                                 let terminal = connection
                                     .terminals
@@ -393,6 +439,15 @@ impl ExternalIo {
 mod tests;
 
 impl Terminal {
+    /// Borrow the terminal's interrupt direction independently of its command input.
+    pub fn read_interrupt<'bus>(&self, bus: &'bus Bus) -> impl AsyncFnMut() + use<'bus> {
+        let key = Receipt::TerminalRead(self.agent);
+        async move || {
+            bus.connection(|c| assert!(c.responses.insert(key, (None, None)).is_none()));
+            let _ = Reply { bus, key }.await;
+        }
+    }
+
     pub async fn read_command(&mut self, bus: &Bus, output: Vec<u8>) -> ShellResult<String> {
         let stdout =
             String::from_utf8(output).map_err(|error| ShellError::message(error.to_string()))?;
@@ -531,9 +586,9 @@ impl Bus {
         tool: &'static str,
         arguments: Value,
     ) -> ShellResult<Reply<'_>> {
-        let reply = self.reply()?;
+        let (id, reply) = self.reply()?;
         let request =
-            json!({"type":"execute","id":reply.id,"agent":agent,"tool":tool,"arguments":arguments});
+            json!({"type":"execute","id":id,"agent":agent,"tool":tool,"arguments":arguments});
         self.enqueue(self.transport.take_observations().chain([request]), None);
         self.wake_output();
         Ok(reply)
@@ -560,7 +615,7 @@ impl Bus {
             if result.is_ready() {
                 receipt.take();
             }
-            result.map(|value| value.map_err(|error| error.to_string()))
+            result.map(Ok)
         })
     }
 }

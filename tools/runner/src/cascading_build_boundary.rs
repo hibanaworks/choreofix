@@ -909,6 +909,40 @@ async fn four_builder_trials(
                 );
                 assert!(output.ends_with("status=2\nwash> "), "{early}");
                 let order = "echo '{\"modules\":\"module_d,module_c,module_b,module_a\"}' > /service/link_modules && cat /service/link_modules";
+                if replacement == ReplacementRead::BeforePeerUpdatesAndTests {
+                    let idle = guest.command("INTEGRATOR", "\u{3}".into()).await?;
+                    assert_eq!(idle, json!({"read_interrupt_delivered":false}));
+                    async {
+                        async {
+                            let read = guest
+                                .command(
+                                    "INTEGRATOR",
+                                    "cat /service/assessment_d; echo status=$?".into(),
+                                )
+                                .await?;
+                            let text = read["stdout"].as_str().ok_or("interrupt output")?;
+                            assert!(
+                                text.contains("os error 11") && text.ends_with("status=2\nwash> "),
+                                "{text}"
+                            );
+                        };
+                        async {
+                            let other = guest.command("BUILDER_D", "\u{3}".into()).await?;
+                            assert_eq!(other, json!({"read_interrupt_delivered":false}));
+                            loop {
+                                let reply = guest.command("INTEGRATOR", "\u{3}".into()).await?;
+                                if reply["read_interrupt_delivered"]
+                                    .as_bool()
+                                    .ok_or("interrupt receipt")?
+                                {
+                                    break;
+                                }
+                            }
+                        };
+                        Ok::<_, Box<dyn std::error::Error + Send + Sync>>(())
+                    }
+                    .await?;
+                }
                 let early_link = response(&guest.command("INTEGRATOR", order.into()).await?)?;
                 assert_eq!(early_link["success"], false, "{early_link}");
                 assert_eq!(

@@ -366,7 +366,7 @@ fn participant(root: &Path, agent: &str, runtime: &[Value]) -> Result<Value> {
                 Value::Null,
             ));
         } else if row["direction"] == "runtime"
-            && ["terminal", "exit", "terminal_closed"]
+            && ["terminal", "exit", "terminal_closed", "terminal_interrupt"]
                 .contains(&message["type"].as_str().unwrap_or(""))
             && !message["id"].is_null()
         {
@@ -374,6 +374,14 @@ fn participant(root: &Path, agent: &str, runtime: &[Value]) -> Result<Value> {
                 .remove(&message["id"].to_string())
                 .ok_or("terminal reply without command")?;
             let reply = match message["type"].as_str() {
+                Some("terminal_interrupt") => {
+                    if delivered[position].0 != "\u{3}" {
+                        return Err(
+                            "read interrupt reply does not belong to a terminal interrupt".into(),
+                        );
+                    }
+                    json!({"read_interrupt_delivered":message["delivered"].as_bool().ok_or("invalid terminal interrupt receipt")?})
+                }
                 Some("terminal") => json!({"stdout":message["stdout"]}),
                 Some("exit") => {
                     exited = true;

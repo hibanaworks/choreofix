@@ -191,11 +191,12 @@ async fn runtime_loop(
                             simulator.send(message, (effects.clone(), notify.try_clone()?))?;
                             admitted.insert(id);
                         }
-                        Some("terminal" | "exit" | "terminal_closed") => {
+                        Some("terminal" | "exit" | "terminal_closed" | "terminal_interrupt") => {
                             if message["id"].is_null() { continue; }
                             let id = message["id"].as_u64().ok_or("terminal reply id")?;
                             let response = match message["type"].as_str() {
                                 Some("terminal") => json!({"stdout":message["stdout"]}),
+                                Some("terminal_interrupt") => json!({"read_interrupt_delivered":message["delivered"].as_bool().ok_or("invalid terminal interrupt receipt")?}),
                                 Some("exit") => json!({"stdout":message["stdout"],"exit_status":message["status"]}),
                                 _ => json!({"status":"guest_closed"}),
                             };

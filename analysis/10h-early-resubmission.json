@@ -2279,5 +2279,204 @@
       "endpoint_replay_log_sha256": "73c63d884e2d46bcee23e98c04ef38fb42f0032148312cf180021acaff21d522"
     },
     "task_qualified": false
+  },
+  "terminal_read_interrupt_and_unread_material_notices": {
+    "raw_directory": "output/verification/10h-terminal-read-20261125",
+    "source_base": "e27a9d3ffeb4ae303e17903f47795f12a97ffc2b",
+    "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "wasi_base": "94ed8a88026f3f1c58e8b35e3766d8b9a83cb334",
+    "runtime_sha256": "ff37e3a01ca0a91e0619af47aff769e28e3ab945165b508cb0914e9de293af7b",
+    "runtime_source_manifest_sha256": "4b4febab051dcabfd3eeb71878a12e948e931c4106508bedcf1bb17f3b502b53",
+    "projection_sha256": "ac042dd308c34ecaffb85cad4854b2f082273ac6cfe131f85411878e72f4681b",
+    "read_interrupt": {
+      "scope": "A terminal can interrupt its own pending typed ChoreoFS read. A ready incoming receive takes precedence. The original blocked cat returns WASI ECANCELED (11), shell status 2, and keeps the subsequent message available.",
+      "original_blocking_replay": {
+        "source_events": "output/verification/10h-current-receipts-20261125/live-0/events.jsonl",
+        "command": "cat /service/assessment_d",
+        "matching_terminal_outputs": 95,
+        "matching_physical_requests": 19,
+        "continuation": "The real link receiver requested link_modules. The replay stops at that request.",
+        "log_sha256": "2e5ff644792c2a12b9220d340eb9d7fa4cb123f28a959171316a8f865ed24a2b"
+      }
+    },
+    "scripted": {
+      "cases": [
+        {
+          "condition": "control/10h-build-tests-1795567334247565000/first-B",
+          "events_sha256": "c1f04b583d3e85e4c131ce4c99a7085ec1677d734e2be25009baf7ca6b3a43e5",
+          "audit_sha256": "0dda98abe0540097402a4d909df31721ad8c5d55cfff7e0d9a4e6e46cb1a5c50",
+          "effects": 20,
+          "matched_receipts": 168,
+          "epf_records": 20432
+        },
+        {
+          "condition": "original/10h-build-tests-1795567964035409000/first-A",
+          "events_sha256": "97e1d41e1016e435f7bf8b38fb7db44f03a624475b9801eaf98bedb3b7a79896",
+          "audit_sha256": "24f49a19118eb2c924c97b2e96e758185ffa9250984c4263c57b2cab0c68c364",
+          "effects": 20,
+          "matched_receipts": 150,
+          "epf_records": 15174
+        },
+        {
+          "condition": "original/10h-build-tests-1795567964035409000/first-B",
+          "events_sha256": "199b59c9f9cfe70f1d85099cbb060aa0da43c3135d814d2e09caf0ae8b651754",
+          "audit_sha256": "3b34a561bce7b1384360e4625ae1db53e7a4f4b3deebd31aa8d6fe0463df5af4",
+          "effects": 20,
+          "matched_receipts": 150,
+          "epf_records": 15174
+        },
+        {
+          "condition": "original/10h-build-tests-1795567964035409000/first-C",
+          "events_sha256": "6b803807cc713a1e0656bdecf98b4b7fb0b6d736ffb4e0b2590fa65a54f7ee7e",
+          "audit_sha256": "ae4ed9f1da99f84374c8695d903d898a03d9c2687843bc8b27f4b7a03af268e0",
+          "effects": 20,
+          "matched_receipts": 150,
+          "epf_records": 15174
+        },
+        {
+          "condition": "original/10h-build-tests-1795567964035409000/first-D",
+          "events_sha256": "27b1e2dff9ed1a2596c04386274a445396af55f5d5cbf539b40fff1c1c06c50e",
+          "audit_sha256": "8f3e86d57940b22e40447476541c593eb30878dd80059a95e0ec697ad577179a",
+          "effects": 20,
+          "matched_receipts": 150,
+          "epf_records": 15174
+        },
+        {
+          "condition": "after-d/10h-build-tests-1795568065299833000/first-B",
+          "events_sha256": "0cb107c28934b5cac9dbe646aa91cfd511aadf97f042963236640b6a85bfb689",
+          "audit_sha256": "48b04499dba920589df5c2a02167b70c76bf4c897b9889e8459b764baeb4894f",
+          "effects": 20,
+          "matched_receipts": 150,
+          "epf_records": 15196
+        },
+        {
+          "condition": "before-d/10h-build-tests-1795568091075780000/first-B",
+          "events_sha256": "c188a6395747a14e43e09f87e84c4e493c5f48fe16d27f33080f846b793f39ac",
+          "audit_sha256": "b0249afc0110b9395a8535c7dd4bc7fcd7f26cb5459e0a0c659e7bd53ee2c8e1",
+          "effects": 20,
+          "matched_receipts": 150,
+          "epf_records": 15196
+        },
+        {
+          "condition": "peer/10h-build-tests-1795568116898397000/first-B",
+          "events_sha256": "359befdbf1c87707fc89044ea6c9212064292c6985391764d078c96ebceceeb3",
+          "audit_sha256": "bd7e1fb03a34514d3f22c16233a4a5c851541dd969995ba2d0423f9a1c2b646c",
+          "effects": 20,
+          "matched_receipts": 150,
+          "epf_records": 15196
+        },
+        {
+          "condition": "fault/10h-build-tests-1795568142774175000/recovery-A",
+          "events_sha256": "ab5fbeeb410de1ca5ed838d1fa5bc38b721b618cd9040b2cc3c85994da75d9e5",
+          "audit_sha256": "b01511cf7ef6f0a971b37548a80d7241400034971e1e9f4b0a13bec932f18f4b",
+          "effects": 23,
+          "matched_receipts": 183,
+          "epf_records": 17277
+        },
+        {
+          "condition": "fault/10h-build-tests-1795568142774175000/recovery-D",
+          "events_sha256": "e44446b62465abfa101f122fe41001905621d2d60a70e9316132f11a87e0413d",
+          "audit_sha256": "179e2196dcd8a06aedd36fc9ed95898ebeaea4e8c95c40846ea5b1bc765eda27",
+          "effects": 25,
+          "matched_receipts": 209,
+          "epf_records": 19048
+        }
+      ],
+      "count": 10,
+      "effects": 208,
+      "matched_receipts": 1610,
+      "epf_records": 163041,
+      "model_calls": 0
+    },
+    "live": {
+      "participants": 7,
+      "model": "gpt-6-luna",
+      "effort": "xhigh",
+      "depth": 0,
+      "events_sha256": "f63f7294c31e68c8a1f3514376f728d1bc23ddd3d89d876aabdf7b38f3d55b0f",
+      "elapsed_seconds": 104.506707625,
+      "effects": {
+        "compile_module": 6,
+        "validate_artifact": 5,
+        "run_build_tests": 3
+      },
+      "completed_link_effects": 0,
+      "simulator_complete": false,
+      "violations": [],
+      "error": "guest runtime failed: exit=null, protocol={\"error\":\"EndpointError { operation: \\\"send\\\", kind: SessionFault(EndpointDropped) }\",\"status\":\"failed\",\"type\":\"run_result\"}, error=null, backend_errors=[]",
+      "epf_status": "passed_protocol_audit",
+      "epf_records": 11562,
+      "wire_frames": 2141,
+      "end_to_end_audit": "rejected",
+      "sequence": "Validator exited at 71.08 s. A rebuilt at 94.15 s. B received its passing test for object:5, then issued exit 0 at 104.45 s. No participant issued Ctrl-C."
+    },
+    "unread_materials_at_shell_exit": {
+      "actor": "BUILDER_B",
+      "file_view": 4,
+      "frames": [
+        {
+          "id": 418,
+          "material": "CORE_LIB",
+          "publisher": "BUILDER_A",
+          "object": "object:1"
+        },
+        {
+          "id": 571,
+          "material": "DATA_MODELS",
+          "publisher": "BUILDER_C",
+          "object": "object:2"
+        }
+      ],
+      "included_in_passing_build": "object:5",
+      "matched_physical_requests_before_exit": 14,
+      "matched_terminal_outputs_before_exit": 63,
+      "matched_prior_exits": 1,
+      "replays": [
+        {
+          "read": [],
+          "shell_exit": "EndpointDropped",
+          "log_sha256": "6f21411d7ed30bbfbb94c8e549e9d0c858ae8c34acf6bd2d7edd3688b1c3d637"
+        },
+        {
+          "read": [
+            "CORE_LIB"
+          ],
+          "shell_exit": "EndpointDropped",
+          "log_sha256": "4f8af99ceb3cd976af5bb2e21264676f3327c991aab0f2e86cf8e26125f6b15b"
+        },
+        {
+          "read": [
+            "DATA_MODELS"
+          ],
+          "shell_exit": "EndpointDropped",
+          "log_sha256": "f96775868361d81aa4773a0f84b1e7435871e2c45a6b89f9dad163f9fceb3fa2"
+        },
+        {
+          "read": [
+            "CORE_LIB",
+            "DATA_MODELS"
+          ],
+          "shell_exit": "ok",
+          "log_sha256": "52cf06a16fb3ace595431ce00288cf6bae5ddf3342414395a0efab2855cf5a40"
+        }
+      ],
+      "after_positive_link": {
+        "source_scripted_condition": "original/first-A",
+        "matched_domain_requests": 20,
+        "shared_adjustment": "Both replays replace the same eight post-link empty-channel probes with true. The input difference is the two earlier reads by B. Both receive the archived positive physical link reply from the simulator replay.",
+        "both_read": {
+          "B_exit": 0,
+          "log_sha256": "8f91a9dbe2e473f33e80ac5090d78e1007e7111c82be088cdf59bb3ed36263be"
+        },
+        "both_unread": {
+          "B_exit": "EndpointDropped",
+          "log_sha256": "ad456092ad259ca228868414144e1cf5592597cfae2a128b6301248c271ef9e5"
+        }
+      },
+      "finding": "The global sends actual changes to the shell-owned compile-file Endpoint. Its unfinished receives are dropped when the shell exits, even when B compiled with both changes and the link already succeeded. The original task requires delivery and rebuilds for stale inputs, with no requirement to read superseded notices in the shell. Existing positive scripts consumed all notices before exit.",
+      "remaining": "Represent receipt by the material inbox and optional shell reads separately in the global. Preserve actual FIFO change values, refusal of stale links and interruption of an empty blocking read."
+    },
+    "task_qualified": false,
+    "scored_benchmark": false
   }
 }
