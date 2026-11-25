@@ -531,7 +531,9 @@
       "tests": "benchmark/tests/test_canary_deployment.py",
       "evidence": "analysis/16h-deployment-evidence.json",
       "observations": "The deployment records the actual images, scans, QA suites and migration available at effect time. Green readiness and both canary smoke samples name the deployed occurrence. Either developer may publish first and security can inspect a published component while the other is still being built.",
-      "limits": "The upstream tools expose canary smoke samples, but do not measure production traffic, slot returns or blue connection draining. These common-world controls do not qualify a ChoreoFix or TraceFix task run."
+      "limits": "The upstream tools expose canary smoke samples, but do not measure production traffic, slot returns or blue connection draining. These common-world controls do not qualify a ChoreoFix or TraceFix task run.",
+      "qa_order_control": "With the same 20 tool calls, the same two published images and no injected failures, v38 scores completion both when migration finishes before the QA suites and when both suites finish before migration starts. QA records the images and has no database revision input. The original checklist item ord_qa_after_migration distinguishes these executions.",
+      "qualification_evidence": "Exercise the original successful path with all seven wash participants, then check the corresponding real-agent run from its own capture, effect receipts and business score. Report the observed stage order alongside that score. The four-participant empty-registry overlap and the order control are separate measurements. Neither measures successful QA against a migrated database. Apply the same interpretation to each experimental method."
     },
     "flexible_manufacturing_world": {
       "contract": "common-environment-v37",
