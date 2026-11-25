@@ -16,7 +16,6 @@ pub(super) type Returned<'r, const DEVICE: u8> = g::Msg<DEVICE, Endpoint<'r, DEV
 pub(super) type Submission<const OP: u8> = g::Msg<OP, Arguments<OP, true>>;
 pub(super) type FileResult<'r, const OP: u8> = g::Msg<OP, &'r [u8]>;
 
-#[cfg(test)]
 pub(super) fn preparation<
     const FILE: u8,
     const CHEF: u8,
@@ -30,7 +29,6 @@ pub(super) fn preparation<
     )
 }
 
-#[cfg(test)]
 pub(super) fn paired_work<const CHEF: u8, const OP: u8, const O: u8, const S: u8>()
 -> impl Projectable + Copy {
     let grants = g::par(

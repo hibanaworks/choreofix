@@ -263,7 +263,7 @@ pub(crate) mod medium {
                 .filter(|(_, f)| {
                     f.payload.endpoint_role().map(u64::from) == Some(device)
                         && f.logical_label != stock
-                        && (f.source == rack || f.target == rack)
+                        && (f.direction(rack, cook) || f.direction(cook, rack))
                 })
                 .collect::<Vec<_>>();
             transfers.sort_by_key(|(_, f)| f.sent);
@@ -272,8 +272,8 @@ pub(crate) mod medium {
                 let [(grant_id, grant), (return_id, returned)] = pair else {
                     return Err("unreturned kitchen appliance".into());
                 };
-                if grant.source != rack
-                    || !returned.direction(grant.target, rack)
+                if !grant.direction(rack, cook)
+                    || !returned.direction(cook, rack)
                     || grant.received >= returned.sent
                     || previous.is_some_and(|at| at >= grant.sent)
                 {
@@ -283,7 +283,6 @@ pub(crate) mod medium {
                     device,
                     **grant_id,
                     grant.received,
-                    grant.target,
                     **return_id,
                     returned.sent,
                 ));
@@ -347,7 +346,7 @@ pub(crate) mod medium {
                 continue;
             }
             let order = ReceivedBefore(call.emitted).check_remaining(
-                journal.edge(file, rack, label(&format!("{prefix}Intent{letter}"))?),
+                journal.edge(file, cook, label(&format!("{prefix}Intent{letter}"))?),
                 &mut used,
                 &args,
             )?;
@@ -361,48 +360,42 @@ pub(crate) mod medium {
                     .iter()
                     .filter(|(_, name_on_rack, _)| name == *name_on_rack))?;
                 let work_label = label(&format!("{prefix}{edge}Request{letter}"))?;
+                let (sender, effect_owner) = one([(device, data), (cook, device)]
+                    .into_iter()
+                    .filter(|&(from, to)| edges.contains(&(from, to, work_label))))?;
                 let work = ReceivedBefore(call.emitted).check_remaining(
-                    journal.edge(rack, device, work_label),
+                    journal.edge(sender, effect_owner, work_label),
                     &mut used,
                     &args,
                 )?;
                 if order.received >= work.sent {
                     return Err("appliance work precedes its file order".into());
                 }
-                let station = if required.len() == 1 {
-                    journal.role(&format!("{}_COOK", edge.to_uppercase()))?
-                } else {
-                    cook
-                };
-                let &(_, grant_id, _, _, return_id, end) =
-                    one(loans.iter().filter(|&&(role, _, start, holder, _, end)| {
-                        role == device
-                            && holder == station
-                            && start < work.received
-                            && call.result.0 < end
+                let reply = SentAfter(call.result.0).check_remaining(
+                    journal.edge(effect_owner, cook, label(&format!("{edge}Reply"))?),
+                    &mut used,
+                    call.result.1,
+                )?;
+                let &(_, grant_id, _, return_id, _) =
+                    one(loans.iter().filter(|&&(role, _, start, _, end)| {
+                        role == device && start < work.sent && reply.received < end
                     }))?;
                 if !used_loans.insert(grant_id) || !used_loans.insert(return_id) {
                     return Err("appliance loan reused across kitchen orders".into());
                 }
-                if required.len() == 1 {
-                    let reply = SentAfter(call.result.0).check_remaining(
-                        journal.edge(device, data, label(&format!("{edge}Reply"))?),
-                        &mut used,
-                        call.result.1,
-                    )?;
-                    if reply.sent >= end {
-                        return Err("appliance returned before sending its result".into());
-                    }
-                    stored_at = Some(reply.received);
+                if effect_owner == data && stored_at.replace(reply.sent).is_some() {
+                    return Err("multiple publications of the same kitchen result".into());
                 }
             }
-            if required.len() == 2 {
+            if edges.contains(&(cook, data, result_label)) {
                 let result = SentAfter(call.result.0).check_remaining(
                     journal.edge(cook, data, result_label),
                     &mut used,
                     call.result.1,
                 )?;
-                stored_at = Some(result.received);
+                if stored_at.replace(result.received).is_some() {
+                    return Err("multiple publications of the same kitchen result".into());
+                }
             }
             let at = stored_at.ok_or("missing kitchen material result")?;
             stored(data, file, result_label, at, &mut used)?;

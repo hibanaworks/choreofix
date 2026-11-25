@@ -5,6 +5,41 @@
   "scripted_cases_model_calls": 0,
   "scored_comparisons": 0,
   "task_qualified": false,
+  "separate_appliance_workers": {
+    "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "candidate_source": "0cada77ff44ce30f5c6de792eddc92551c7a7146",
+    "candidate_runtime_sha256": "632730479e0620f39600f46dcde09537dae38e3e3d68aa75ecd53d0dac8461b8",
+    "build_source_manifest_sha256": "50d5d379789b29e2068412952eee447bd676557c377f018643cbf9302c596d6f",
+    "evidence_directory": "output/verification/12m-custody-20261125",
+    "model_calls": 0,
+    "scored_runs": 0,
+    "passing_shell_cases": { "base_and_ingredient_orders": 25, "closing": 3, "paired_orders": 4 },
+    "crossover": {
+      "oven_first": {
+        "adjacent_effect_overlap_seconds": [1.135927542, -0.041552791, 1.886747250],
+        "audit_sha256": "0fa47d5aea7f11a4cf459703dae30d1826e8978dfb3dfb693b441ecbdc780358"
+      },
+      "stove_first": {
+        "adjacent_effect_overlap_seconds": [1.139038084, -0.046698916, 1.902670],
+        "audit_sha256": "ea5285d9be9503b862770e05041933ce97f5639e4b5d8154f017e02f95eb2350"
+      },
+      "trace": "In both runs the first appliance returned to the rack before the third shell order was issued. That shell write started during the second effect. Its file-to-rack submission was sent only after the other appliance returned."
+    },
+    "repeated_orders_on_one_appliance": {
+      "short_effects_finished_during_peer_effect": { "oven": 1, "stove": 1, "required_per_case": 3 },
+      "candidate_audit_sha256": {
+        "oven": "7d7b58bddfa462dc3d9312659a55699bdbf165ba61383e90d3ca47fda265254f",
+        "stove": "510c4da5eb384fdd7698132f3e9620237ce18cf1329eeea6e92d0c7955c2cc9e"
+      },
+      "restored_runtime_sha256": "3760cf16c31bb0a948dc225a8a1ed8e16f6a2b2caed7347c1abca44cbbc554f1",
+      "restored_short_effects_finished_during_peer_effect": { "oven": 3, "stove": 3 },
+      "restored_audit_sha256": {
+        "oven": "f0fc27d9a575ea825da262ed2231828232beae92ff97e75cdfe732eb1ca56c2c",
+        "stove": "eec134a0ba5716fb0745bcbf293e6e1e7c8e3e459bbed6630ccc9f896006cd58"
+      }
+    },
+    "decision": "Withdrew the application change after it lost independently repeatable appliance work. Both application versions used the same clean Hibana source. The alternating orders remain open."
+  },
   "current_core_pilots_and_controls": {
     "revisions": {
       "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
