@@ -406,6 +406,8 @@ async fn either_appliance_can_finish_and_restart_during_its_peers_next_order() -
     check_medium_orders(&[
         ("crossover-oven-first", &[2, 3, 2, 3]),
         ("crossover-stove-first", &[3, 2, 3, 2]),
+        ("crossover-oven-first-new-dishes", &[2, 3, 5, 4]),
+        ("crossover-stove-first-new-dishes", &[3, 2, 4, 5]),
     ])
     .await
 }
@@ -568,8 +570,6 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
                             let completed = async {
                                 for participant in [0usize, 1] {
                                     async move {
-                                        let recipe = order[participant];
-                                        let chef = recipe % CHEFS.len();
                                         if participant == 1 {
                                             crate::evidence::wait_for_record(events, |row| {
                                                 row["direction"] == "domain_start"
@@ -582,6 +582,7 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
                                         }
                                         let mut receipts = Vec::new();
                                         for &op in order.iter().skip(participant).step_by(2) {
+                                            let chef = op % CHEFS.len();
                                             write(guest, chef, tool(op), "").await?;
                                             receipts.push((op, read(guest, chef, tool(op)).await?));
                                         }

@@ -5,6 +5,395 @@
   "scripted_cases_model_calls": 0,
   "scored_comparisons": 0,
   "task_qualified": false,
+  "current_core_order_and_chef_controls": {
+    "runtime_git": {
+      "hibana": {
+        "dirty_patch": "",
+        "git_base": "075d41902d05250cdc1c19bfb05a23a19f32a297"
+      },
+      "hibana-epf": {
+        "dirty_patch": "",
+        "git_base": "a75502133c5b67a2bba6546de3338b6a4c8980eb"
+      },
+      "hibana-runtime": {
+        "dirty_patch": "",
+        "git_base": "4e29a837eaf72247a6803ffbbff0c257519df0a5"
+      },
+      "hibana-wasip1-runtime": {
+        "dirty_patch": "",
+        "git_base": "18099fdb23c095fb4bbc6c45372bd4bd180e01c0"
+      },
+      "source": {
+        "dirty_patch": "",
+        "git_base": "74fd5ea4728c65a4db84a14686cdff2aa6f8473d"
+      }
+    },
+    "runtime_sha256": "3760cf16c31bb0a948dc225a8a1ed8e16f6a2b2caed7347c1abca44cbbc554f1",
+    "runtime_build_source_manifest_sha256": "f8acce95b54b8d399eb87c16457a9d3d36143ea990bdb6f22cbed2914de80ed5",
+    "driver_git_base": "fcf7d924d7b30fbcdf167ffbed6dd7870d01e105",
+    "driver_modified_file": "tools/runner/src/kitchen_boundary.rs",
+    "driver_modified_file_sha256": "0f7f96f1348c535d3c333a5b27fb3f82c69a2196995be02231a28c0376a233f0",
+    "driver_sha256": "8ee852ae5e25cef4d79300ae8b1b6d32ec71f6bacdcf3a8f34bf006f60d5b7c3",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "model_calls": 0,
+    "scored_trials": 0,
+    "task_qualified": false,
+    "scope": "All 32 conditions used the same application executable with the source-qualified kitchen global. The 25 base and ingredient orders and the three closure controls passed. Both patterns of alternating appliances missed the third-to-fourth overlap in both directions, including when the last order changes recipe and chef. The individual partial orders do not require the complete three-dish business score.",
+    "alternation_group_log_sha256": "56ca7b342cec1ab4ad057b15ace4617b719913b0cd5a87a5967d4ebdc85c9a27",
+    "base_group_log_sha256": "ab559a241af2e69ab10d76e085132d5f4c165218069b9d6d5501f5799755265a",
+    "groups": {
+      "alternating_appliances": {
+        "directory": "output/verification/12m-appliance-handover-20261125/12m-bases-1795601694569714000",
+        "passed": 0,
+        "cases": [
+          {
+            "case": "crossover-oven-first",
+            "audit_sha256": "020907ede401159d07a7fe4af8df876c22ea50f0750160b1446eeb432c8a06d9",
+            "case_sha256": "a4f8884e17fa174374e121822c29cef507e5820245f2fae4d1f36c41a57575bd",
+            "events_sha256": "734bd58b6bb928edf4d66088b1a2c0aef8a5f36446d438f42fb2a415093bb8a0",
+            "effects": 4,
+            "matched_frames": 22,
+            "epf_records": 1586,
+            "effect_actor_order": [
+              "CHEF_C",
+              "CHEF_A",
+              "CHEF_C",
+              "CHEF_A"
+            ],
+            "consecutive_overlap_seconds": [
+              1.131492167,
+              0.681036875,
+              -0.053057417
+            ]
+          },
+          {
+            "case": "crossover-oven-first-new-dishes",
+            "audit_sha256": "dcb5e84dc59a96c88731e044db9256358777d48cfd879cbc03e72a2736cc7d35",
+            "case_sha256": "a61ec66db9ce29f7015148183b259085e3d59d3f523ab83176cc43b6c1037d82",
+            "events_sha256": "c61e5b22cf8c1aedf7aa68b572f7774ab829448c19cb0d21a074ae8235ebef97",
+            "effects": 4,
+            "matched_frames": 22,
+            "epf_records": 1780,
+            "effect_actor_order": [
+              "CHEF_C",
+              "CHEF_A",
+              "CHEF_C",
+              "CHEF_B"
+            ],
+            "consecutive_overlap_seconds": [
+              1.132851417,
+              0.674229666,
+              -0.058702
+            ]
+          },
+          {
+            "case": "crossover-stove-first",
+            "audit_sha256": "023857c24cfbbf0fae4d696fa6caf2f6268b484fd5b1690ea73251bc1570a28e",
+            "case_sha256": "211491650f3044638684c5067f2035cb1d77fd7d473cbf82a9dc19c3cea47427",
+            "events_sha256": "2408d7737158486c4a0b5a6f85af026122efe4865cb91818ac4f442f253ccff0",
+            "effects": 4,
+            "matched_frames": 22,
+            "epf_records": 1586,
+            "effect_actor_order": [
+              "CHEF_A",
+              "CHEF_C",
+              "CHEF_A",
+              "CHEF_C"
+            ],
+            "consecutive_overlap_seconds": [
+              1.13251125,
+              0.666980333,
+              -0.052289542
+            ]
+          },
+          {
+            "case": "crossover-stove-first-new-dishes",
+            "audit_sha256": "cf72ed3d8027902a4ca1d3bb5baf82049a6eeb135993b425c785f1f393c3c36b",
+            "case_sha256": "9f804ca9d4f226f63590185a1722c3427e7ecf84f894c3255cca0e23e5d2f956",
+            "events_sha256": "c2b4a15176a49c9c99bffbbf99d7d1d99a5856dcce6284f50f9ed8fa767a5ae9",
+            "effects": 4,
+            "matched_frames": 22,
+            "epf_records": 1780,
+            "effect_actor_order": [
+              "CHEF_A",
+              "CHEF_C",
+              "CHEF_B",
+              "CHEF_C"
+            ],
+            "consecutive_overlap_seconds": [
+              1.124211375,
+              0.680086667,
+              -0.055428375
+            ]
+          }
+        ]
+      },
+      "closing": {
+        "directory": "output/verification/12m-appliance-handover-20261125/12m-bases-1795602040782369000",
+        "passed": 3,
+        "cases": [
+          {
+            "case": "contended-stove",
+            "audit_sha256": "3f49a467865fa41a246dda24eb66b12772d9993da71a355c3fee08e6346e5c93",
+            "case_sha256": "42698c07331ae2112e852d5259c1961694f6b728325a70da53f04be6ece353b6",
+            "events_sha256": "d1e77435a4b994dc1166d288a0909d5ba1bfbcf83d06f0e945e663b470ec7b81",
+            "effects": 2,
+            "matched_frames": 14,
+            "epf_records": 1237
+          },
+          {
+            "case": "dessert-first",
+            "audit_sha256": "014c6be894926f830d609189af64c74470df72c9d11ba8fbdb3eab594fa1adbc",
+            "case_sha256": "c2395a5f5d9726b9b523ff1bf95efe5b674628ff915cb5ad4703829ef607a00e",
+            "events_sha256": "083edac88984250f6c32607477873a597af607d53417401fb0893a981e1154d0",
+            "effects": 2,
+            "matched_frames": 14,
+            "epf_records": 1331
+          },
+          {
+            "case": "no-orders",
+            "audit_sha256": "62f3a75b229e9213fde33b9ed918e5a36691e3c341a6866b4154f3abfa3feb13",
+            "case_sha256": "dbf395e9f02c20fb5a04c4f22bb54da56632ed55effda9c3d339595484a89c19",
+            "events_sha256": "21b14a6320940a95ec0c95cbb1785c6941dc71e8f83a600eba53ac3e27155b24",
+            "effects": 0,
+            "matched_frames": 6,
+            "epf_records": 899
+          }
+        ]
+      },
+      "base_and_ingredient_orders": {
+        "directory": "output/verification/12m-appliance-handover-20261125/12m-bases-1795602079156959000",
+        "passed": 25,
+        "cases": [
+          {
+            "case": "ABC",
+            "audit_sha256": "ba866f41a83d345359ad70acbc52a07e466b506b89f7f625f59b9fb8344a63be",
+            "case_sha256": "14a5a59b67bd5a09fcfd3e0240f18eeeca823d43d4d28dbda2cec77de438e498",
+            "events_sha256": "1990ee0d55824528f9cadd733f61e461256d4922cc844be18830d474cfc2bd51",
+            "effects": 3,
+            "matched_frames": 24,
+            "epf_records": 1552
+          },
+          {
+            "case": "ACB",
+            "audit_sha256": "192214dc392243cb4612705d0f493e547c8adc25944e4c4707099b4c510ed049",
+            "case_sha256": "8034f18e6f37523007109d8b7138a16949594ee4afbe87afe3f198bf8af6d9af",
+            "events_sha256": "0af1329d94d0139c9418cb3fcaf028b64fe5c0c591ade417b557e17072340dab",
+            "effects": 3,
+            "matched_frames": 24,
+            "epf_records": 1552
+          },
+          {
+            "case": "BAC",
+            "audit_sha256": "0a807ce7d4d2eaeb1dc6f6e765e815e74ad10b42a49cdb271bfc8c09b31b155b",
+            "case_sha256": "a33ef2a9669bcc1b1c5a7a2f34207d9a5cc859b546cf8e455d48306383c73341",
+            "events_sha256": "2ef35527afec39dd1b55d99c9fee5a1ac90d60b4ee2acd6434566f7f54e71413",
+            "effects": 3,
+            "matched_frames": 24,
+            "epf_records": 1552
+          },
+          {
+            "case": "BCA",
+            "audit_sha256": "25731700cda21506330f7a5c186fd50e9ebce9282e3d48b8a355986b539a6bc6",
+            "case_sha256": "6f7224dfb6dcd6e25f99421aa5b9511ecd23c29913706b145eb24aed09d8ac2b",
+            "events_sha256": "39877f1b7b68c69819d2a6f49c1b996ec42c6608d63d0a3b8466c0bd5f7cef26",
+            "effects": 3,
+            "matched_frames": 24,
+            "epf_records": 1552
+          },
+          {
+            "case": "CAB",
+            "audit_sha256": "cc33b190c27e17850db07aad11350569c18d35514ac4e3b5c9599868a2ec1cbe",
+            "case_sha256": "e4115824e7a56bbc09cd17e5f11af9ee38553a90da1037cf6d6d1f42941e42e0",
+            "events_sha256": "b7009e40505dcb2c9e530255be131a190221327f1124f4ee6a354fe4aa01f12b",
+            "effects": 3,
+            "matched_frames": 24,
+            "epf_records": 1552
+          },
+          {
+            "case": "CBA",
+            "audit_sha256": "549aac37c7b09929fa13aa174fd6b68efd2e84287353bcc391216c72d65434fb",
+            "case_sha256": "94ca2823df2e8bd4a59eab609b963c4849097119f91e68452441c230273d0bb7",
+            "events_sha256": "aca25f3a14d96cf37635fdc264ba198767da1628576b6a1453b99cb1a9c5c613",
+            "effects": 3,
+            "matched_frames": 24,
+            "epf_records": 1552
+          },
+          {
+            "case": "appetizer-alone-plate",
+            "audit_sha256": "06b0f201dbba676621fe598e777a8339d686444f0e09300cfcb68db8e3394982",
+            "case_sha256": "71f187ad130f67f55bf12fbbedcc2e8cc1629cea90e05c07732211215897bb9d",
+            "events_sha256": "19ef32182f05fb68757554fa375288c8cb82110336516fc001220175baa5deab",
+            "effects": 9,
+            "matched_frames": 71,
+            "epf_records": 3674
+          },
+          {
+            "case": "appetizer-twice",
+            "audit_sha256": "9a6dcee42b62bd84745b180076e5aad457eea0ca668fdfc80dad90f6bb2b6320",
+            "case_sha256": "48824cde14662c6792624ac7581326bde8493b31731dadc816422c41f8e92f15",
+            "events_sha256": "9d1dd675d08003e73a9de10c612af925193b4cb751df5e39696ab39a18a3983e",
+            "effects": 2,
+            "matched_frames": 20,
+            "epf_records": 1179
+          },
+          {
+            "case": "contended-oven",
+            "audit_sha256": "d3dbdb06cd7255260dad7845cd0e0ec08b5ce909653c537ce1231c1c15aa40bd",
+            "case_sha256": "19250bd9ee36d93bf1fa0f989174a8c78f7a92ca02578a8d8ecb7924ccf63f81",
+            "events_sha256": "6cc7d1e26edf5f08317ccd6c1dd64b519139fb9e6112ead674dd05345d7417a1",
+            "effects": 2,
+            "matched_frames": 17,
+            "epf_records": 1258
+          },
+          {
+            "case": "contended-pair",
+            "audit_sha256": "4a0139d7d1fc86b152c555d3747c9ab432c05a8d446a99680ff761770c8b317e",
+            "case_sha256": "720c6a9b48953468aa0207654cefe5aa771ce4ed90b2a903f6974538e788a24f",
+            "events_sha256": "aba0b5b493bf9bd5be641941979877a0b29bcb73efc1189a91572696a24f71ff",
+            "effects": 2,
+            "matched_frames": 20,
+            "epf_records": 1277
+          },
+          {
+            "case": "dessert-alone-plate",
+            "audit_sha256": "53f7a74aa55d7d1ec5f5c014569508dd18c2352c9610def305b27466951faf8b",
+            "case_sha256": "99a7fe54ed1455d69408aecaeabd5071fa6844c96fab56e1708f9f5561300bf2",
+            "events_sha256": "870247e5895cb31e25182885a6353556e5a48f5966422a56265e3c5742cd427b",
+            "effects": 9,
+            "matched_frames": 71,
+            "epf_records": 3674
+          },
+          {
+            "case": "disjoint-garnish-dessert",
+            "audit_sha256": "c7a70e4666257a24f3372058fc4d11ecb1974050397af3a02bc9266ee29714e9",
+            "case_sha256": "d3732875bdc34aa251314a468d241c86d639653cfebcfe3d60da5212e43a3ea6",
+            "events_sha256": "47fdb6e8565077162813f5ac0dbbc2272412722d82a3270234389c77e2e16166",
+            "effects": 2,
+            "matched_frames": 14,
+            "epf_records": 1236
+          },
+          {
+            "case": "disjoint-garnish-glaze",
+            "audit_sha256": "9034e727a97a1c84d23cddb48e4ee68636350c06028221ca27d46448c410b18b",
+            "case_sha256": "a782fb6728f6a3d0c458b7df173ae5565349f6d84a3eaef34b1ac3596cb9ddf9",
+            "events_sha256": "8f6cfbc9ecb4fe6a58cf6031138818de2f308bbcd5f9015806dbfbd4f64cdd80",
+            "effects": 2,
+            "matched_frames": 14,
+            "epf_records": 1235
+          },
+          {
+            "case": "disjoint-sauce-dessert",
+            "audit_sha256": "af82d58bd3014186f07766046d9549da186cdd4b54dd196ac5eca6c2a285c87b",
+            "case_sha256": "f363d5ba47f39df3f9b5b4923c07e39031bea1953498e493dfb4a407f120eab7",
+            "events_sha256": "76704482e2f99e73be5030977d902b91dfe9ee480108ab89037b8726dc9323f4",
+            "effects": 2,
+            "matched_frames": 14,
+            "epf_records": 1236
+          },
+          {
+            "case": "disjoint-sauce-glaze",
+            "audit_sha256": "cea9bf17bab6d5fb0d2030ee3a005d607e5ce1eccb1850ed2795c64254787138",
+            "case_sha256": "5d5df3f8c4ab2dc71e488aaa40b36d57b12f7cb80aefc9e026f094c50699935b",
+            "events_sha256": "9f635dfc0fa93ca931e7760ada1e888965a8bdfcdd583dbe644c996abfbc215c",
+            "effects": 2,
+            "matched_frames": 14,
+            "epf_records": 1235
+          },
+          {
+            "case": "garnish-first",
+            "audit_sha256": "18941f8d0efc9e0519d308ddd591c95182dee55da10502c2bfdeef8a1338c73c",
+            "case_sha256": "4a03cdf51acb076ad244416ef5ac25b66b506a18765a52786a1e300cc8bd90ba",
+            "events_sha256": "65b313bf73bc6bd916496bf7538be41e9b012bb79a4d1a1febac3cdfee3b90c7",
+            "effects": 4,
+            "matched_frames": 22,
+            "epf_records": 1781
+          },
+          {
+            "case": "glaze-after-main",
+            "audit_sha256": "dd7f368c567de36b03fe38c25525d4acc022874ca9fc587fb91dcca57477010d",
+            "case_sha256": "92a5b47bbc54ee6900bf46f722601d6e51289899f1d15d199bb025e0f8f2a569",
+            "events_sha256": "686a908b9505ddc8803ce76b9dcd9b0ed0413068c375fd3e8833fda6d2669893",
+            "effects": 3,
+            "matched_frames": 21,
+            "epf_records": 1527
+          },
+          {
+            "case": "glaze-first",
+            "audit_sha256": "fe8c5b583c946851198ca393c8a30287c8af43e053264500da2c7957980fae60",
+            "case_sha256": "519eb848b06eaa2a345dc00477ebee60234af80186b562273b8a30a3f8074b9b",
+            "events_sha256": "5b7f922cf5e8c74ac4bb4cbbddf78a849b693cef2e3dc0e3a237a9c8f3f0e2f4",
+            "effects": 2,
+            "matched_frames": 14,
+            "epf_records": 1331
+          },
+          {
+            "case": "glaze-first-plate",
+            "audit_sha256": "0fc23faaeb35a12a0f7dfbc4963bd2fe4f75920f3bc6d50aa6c9ec90c1ea0179",
+            "case_sha256": "45a762dd7c33467b7646b2e09a404b3dfa650217d50fc7a7a8eb058914e74d13",
+            "events_sha256": "63fe1922d00118aaf70d8e1bb51a37975178b3cd966a12ec22d8e33a664ff306",
+            "effects": 5,
+            "matched_frames": 52,
+            "epf_records": 2324
+          },
+          {
+            "case": "main-alone-plate",
+            "audit_sha256": "e1f0623cf3fc9b71c3a7e59d3fbd9c9e8eff77dce1af13cbe53a1c94f7705b63",
+            "case_sha256": "1ca2d99ed80a41698598cc655244c6058896d06c9ba61ea2c378b092548a6ff7",
+            "events_sha256": "3982d07828a1e2829c94726101a55ce1296321cb0b50022ea9bed1b5301a6711",
+            "effects": 9,
+            "matched_frames": 71,
+            "epf_records": 3674
+          },
+          {
+            "case": "main-first-plate",
+            "audit_sha256": "17c9c6de42fd1f122651ac165ed541264217957099f5a640602193c8d37f3457",
+            "case_sha256": "4d84074f2c0f5a3b494c8d5b79917c98fb9483dde7bcdf88b04706cf1dee2aea",
+            "events_sha256": "b5de8e0c0315503f88110ba7792e56afe94658dcd9241821fa7bbdc9ffd8dcc5",
+            "effects": 3,
+            "matched_frames": 38,
+            "epf_records": 1929
+          },
+          {
+            "case": "sauce-first",
+            "audit_sha256": "303501b81b0166c3f15627e8f685ae515e950939912004bc078c47350ea9e4b2",
+            "case_sha256": "52a85313a7e86748a65447b4ac9c92adbf983978bb9d17e0220082c5e8143c2e",
+            "events_sha256": "04b8a2bdc273c10e4a432ac43fc372a6af0aca0ee4e61b75e7b78d7d5139d45c",
+            "effects": 4,
+            "matched_frames": 22,
+            "epf_records": 1782
+          },
+          {
+            "case": "serve-while-cooking",
+            "audit_sha256": "be92367430a3df296ba0768e4159ab9038153749a5ae0fc888c301f5798e4519",
+            "case_sha256": "781f34ad70378e7b6bb59c75d3378c1b163d36abe61fe0657f29ca1b3611912b",
+            "events_sha256": "9ed74dede832a13b9384d145063a3431d75e35f95c7196ba750cfb2f83d79e14",
+            "effects": 4,
+            "matched_frames": 31,
+            "epf_records": 1865
+          },
+          {
+            "case": "simultaneous",
+            "audit_sha256": "733a0483360acd54df887651aee7586a764f6db1ee596ea9e6cc2bd4134a3309",
+            "case_sha256": "be9c8a802d8fc70c4a000ee542006c44955aecae2d5cabef9a45b4ee3f2e4fbf",
+            "events_sha256": "6f87d29c9d832f4c91addd9f533c7ca12da668b3d0876e4d5bc6276bc129bb2c",
+            "effects": 3,
+            "matched_frames": 24,
+            "epf_records": 1552
+          },
+          {
+            "case": "unread-main",
+            "audit_sha256": "9c1f017ee6235e8fd04e44082c0cae06958f5adbc6bf243d6ca5c0565e13f223",
+            "case_sha256": "eeefcb593c99ddbcaa8a8c199427851b38aa6aad1c4759b2fa994c573a056274",
+            "events_sha256": "94d1f71c2f898d52b89926111e2633e0680ae4a788ac0b839b635700f01e1b6b",
+            "effects": 3,
+            "matched_frames": 21,
+            "epf_records": 1435
+          }
+        ]
+      }
+    }
+  },
   "separate_appliance_workers": {
     "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
     "candidate_source": "0cada77ff44ce30f5c6de792eddc92551c7a7146",
