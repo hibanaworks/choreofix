@@ -552,6 +552,15 @@
       "fixture_sha256_after_jq_cS_del_depth": "5729c77bf064be9f5b6c63fd9b25ee4429aea43bd58c6aeb54371c384e7615bb",
       "scope": "12M has no decision tools for set_scenario_depth. All three saved simulator-fixture.json files have the same seed, no failure overrides and identical contents after removing depth (jq -cS 'del(.depth)', including its final newline). These are three live executions of the ordinary meal. None exercises injected recovery."
     },
+    "live_timing": {
+      "source": "The three live_pilots event streams below. Pair each domain_start with its domain_end by RPC id within the same run. Use elapsed_seconds for intervals and result.delay_seconds for simulated processing time.",
+      "trials_in_depth_order": [
+        {"depth": 0, "successful_effects": 9, "simulated_delay_seconds_each": 0, "overlapping_effect_pairs": 0, "sum_of_effect_durations_ms": 2.503},
+        {"depth": 1, "successful_effects": 9, "simulated_delay_seconds_each": 0, "overlapping_effect_pairs": 0, "sum_of_effect_durations_ms": 2.105},
+        {"depth": 2, "successful_effects": 9, "simulated_delay_seconds_each": 0, "overlapping_effect_pairs": 0, "sum_of_effect_durations_ms": 2.170}
+      ],
+      "scope": "Each run completed three dishes at the default timing. Time outside the domain calls includes model, shell and runtime activity. The two-second cooks in complete_meal_turnover measure the opportunity to reuse an appliance under contention."
+    },
     "revisions": {
       "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
       "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",

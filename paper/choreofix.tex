@@ -691,8 +691,13 @@ outside the scored denominators. A rejected effect is not a completed task.
 The nominal depth can have the same effect on a task at all three settings.
 In 12M the simulator has no operation configured for failure injection. Three
 unscored live runs at depths 0, 1 and 2 used identical simulator inputs apart
-from that label. All three completed the meal with zero violations. Separate
-scripted trials on the same application executable found that a chef who had
+from that label. All three completed the meal with zero violations in 32--35
+seconds each. Across their 27 domain calls the simulator assigned zero cooking
+or plating delay. The recorded call intervals within each run were disjoint.
+These pilots measure meal completion under ordinary timing. To measure the
+opportunity to reuse an appliance during another cook, we set cooking time
+to two seconds in both the common simulator control and the scripted wash
+trials. On the same application executable used for the pilots, a chef who had
 requested the free stove waited for another chef's oven job to finish. The
 task score records the three completed dishes. The appliance timing exposes
 an ordering constraint in the application global. See
