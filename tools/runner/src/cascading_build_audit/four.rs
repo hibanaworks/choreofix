@@ -113,7 +113,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                         .iter()
                         .position(|r| *r == role)
                         .ok_or("changed material outside builder inputs")?;
-                    let peer = journal.role(&format!("FILE_{}", peers[i]))?;
+                    let peer = journal.role(&format!("FEEDBACK_DATA_{}", peers[i]))?;
                     let notice =
                         json!({"artifact":name,"module":module,"value":value,"object_id":id});
                     SentAfter(at).check(

@@ -737,8 +737,20 @@ async fn four_builders_validate_replacements_before_neighbors_read_the_changes()
     .await
 }
 
+#[hibana_runtime::main]
+#[test]
+#[ignore = "uses seven real shells, unread material publications and the original 10H simulator"]
+async fn four_builders_close_with_unread_materials_after_a_successful_link() -> Result<()> {
+    four_builder_trials(
+        &[([['A', 'C'], ['D', 'B']], &[])],
+        ReplacementRead::UnreadMaterialsAtExit,
+    )
+    .await
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum ReplacementRead {
+    UnreadMaterialsAtExit,
     BeforePeerUpdates,
     BeforePeerUpdatesAndTests,
     AfterInspection,
@@ -811,6 +823,7 @@ async fn four_builder_trials(
                 "task":"10H","scope":"four builders, repairs, same-byte rebuild and physical link","submitted_pairs":pairs,"failure_overrides":faults,"model_calls":0,"scored_benchmark":false,
                 "replacement_read":match replacement {
                     ReplacementRead::AfterInspection => "ordinary",
+                    ReplacementRead::UnreadMaterialsAtExit => "B exits after the successful link with both original material notices unread",
                     ReplacementRead::BeforeD => "B before D's rebuild",
                     ReplacementRead::BeforePeerUpdates => "B before A and C read the changed materials",
                     ReplacementRead::BeforePeerUpdatesAndTests => "B before A and C read the changed materials; notices after functional tests",
@@ -981,7 +994,10 @@ async fn four_builder_trials(
                     replies.extend(objects);
                 }
                 // A builder may submit its replacement while its first object still awaits inspection.
-                let early_b = replacement != ReplacementRead::AfterInspection;
+                let early_b = !matches!(
+                    replacement,
+                    ReplacementRead::AfterInspection | ReplacementRead::UnreadMaterialsAtExit
+                );
                 if early_b {
                     let write = r#"echo '{"module_name":"module_b"}' > /service/compile_module"#;
                     let closed = guest.command("BUILDER_B", write.into()).await?;
@@ -1020,6 +1036,11 @@ async fn four_builder_trials(
                 let read_changes = async || {
                     let mut notifications = Vec::new();
                     for (reader, resources) in dependencies.iter().rev() {
+                        if replacement == ReplacementRead::UnreadMaterialsAtExit
+                            && reader == "BUILDER_B"
+                        {
+                            continue;
+                        }
                         for material in resources
                             .as_array()
                             .ok_or("builder inputs")?
@@ -1042,7 +1063,12 @@ async fn four_builder_trials(
                             notifications.push((reader.clone(), update));
                         }
                     }
-                    assert_eq!(notifications.len(), 8);
+                    let expected_reads = if replacement == ReplacementRead::UnreadMaterialsAtExit {
+                        6
+                    } else {
+                        8
+                    };
+                    assert_eq!(notifications.len(), expected_reads);
                     Ok::<_, Box<dyn std::error::Error + Send + Sync>>(notifications)
                 };
                 let mut initial_notices = if matches!(
@@ -1419,7 +1445,15 @@ async fn four_builder_trials(
             assert_eq!(journal.calls.len(), expected_effects);
             assert_eq!(report["overlapping_compile_pairs"], 2);
             assert_eq!(report["peak_simultaneous_compiles"], 2);
-            assert_eq!(report["material_notifications"], notifications.len());
+            let unread = if replacement == ReplacementRead::UnreadMaterialsAtExit {
+                2
+            } else {
+                0
+            };
+            assert_eq!(
+                report["material_notifications"],
+                notifications.len() + unread
+            );
             assert_eq!(report["link_attempts"], link_replies.len());
             for letter in ['A', 'B', 'C', 'D'] {
                 let agent = format!("BUILDER_{letter}");
@@ -1449,7 +1483,7 @@ async fn four_builder_trials(
             report["initial_inspections"] = json!(inspections);
             report["tests"] = json!(tests);
             report["link_attempts"] = json!(link_replies);
-            report["material_notifications"] = json!(notifications);
+            report["shell_material_reads"] = json!(notifications);
             report["task_qualified"] = json!(false);
             save(&output.join("audit.json"), &report)?;
             let first = journal

@@ -160,7 +160,7 @@
       98
     ]
   ],
-  "outstanding_condition": "B has rebuilt and returned its three resources; its result frame was sent and not yet received by FILE_B. A later D shell request waited to the fixture deadline. The last observation alone does not identify the cause.",
+  "outstanding_condition": "A seven-agent depth-two run on this version did not complete. Two replacement objects were sent to the validator before it exited, but were neither revalidated nor tested. No final link effect or complete producer capture exists.",
   "older_binary_sha256": "bc7211029a0db7df3c47ee861b61311bd5a40768d7c5aef7bd43f1a84c53b0b8",
   "common_simulator_probe": {
     "scope": "Replayed the physical effect prefix without model or Wasm delays, then submitted D for a new build. Shell reads do not exist in the common simulator.",
@@ -2478,5 +2478,414 @@
     },
     "task_qualified": false,
     "scored_benchmark": false
+  },
+  "outstanding_condition_on_early_submission_binary": "B has rebuilt and returned its three resources; its result frame was sent and not yet received by FILE_B. A later D shell request waited to the fixture deadline. The last observation alone does not identify the cause.",
+  "durable_material_publications": {
+    "raw_directory": "output/verification/10h-material-receivers-20261125",
+    "runtime_sha256": "ca0023677f5cb8882fbfdb036409157e02a0babe0e94b763f169385fc8b38821",
+    "runtime_source_manifest_sha256": "c6ab9a1145b3bdb785f65da173726c7e37290518544d18c29da7f81e8e62defd",
+    "source_revisions": {
+      "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+      "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "18099fdb23c095fb4bbc6c45372bd4bd180e01c0",
+      "source": "663bc85ab502ae3504c2e13c11ff310296fab595"
+    },
+    "global_change": "Material publishers send to enduring ChoreoFS data endpoints mounted on the compilation rack. A shell may leave material notifications unread. Each open reads one published value in chunks.",
+    "scripted_wasm": [
+      {
+        "record": "owner-unread/10h-build-tests-1795569788098314000/first-A",
+        "events_sha256": "925c9412318a9bf130af4de059e5a38c6d82affbb5055071cacec3bb11804c32",
+        "shell_reads": 6,
+        "publications": 8,
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 15282
+      },
+      {
+        "record": "regression/10h-build-tests-1795570030504087000/first-B",
+        "events_sha256": "9d46a043ad444e12009d3d58ee130b0e7bf82abcd8d3ff2a17426f81833fc448",
+        "shell_reads": 8,
+        "publications": 8,
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 15744
+      },
+      {
+        "record": "regression/10h-build-tests-1795570058168765000/first-B",
+        "events_sha256": "a0b25327024b92b3b4d946bf8fdda6b2bb3b6cdb616948a2ad8dc5b648f54c34",
+        "shell_reads": 8,
+        "publications": 8,
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 15744
+      },
+      {
+        "record": "regression/10h-build-tests-1795570086031252000/first-A",
+        "events_sha256": "d040f8aeee7a89b1281cefb483d0899933c5ba2127e30c1e7bc85d27d48ccba1",
+        "shell_reads": 8,
+        "publications": 8,
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 15722
+      },
+      {
+        "record": "regression/10h-build-tests-1795570086031252000/first-B",
+        "events_sha256": "acc45d44a1edd3cf345e3d2901bcc0a0044520e46fd3fad4b3a2b31ba719bff5",
+        "shell_reads": 8,
+        "publications": 8,
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 15722
+      },
+      {
+        "record": "regression/10h-build-tests-1795570086031252000/first-C",
+        "events_sha256": "f9cca722c86f98c3c3f2fffa3ca7414961669a950d59a93032df0cc44f5004dd",
+        "shell_reads": 8,
+        "publications": 8,
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 15722
+      },
+      {
+        "record": "regression/10h-build-tests-1795570086031252000/first-D",
+        "events_sha256": "19b3acc3452b2c7d3a7677d5af1b3de3a2cf4f8b61dee4d8249807d6657d3b4c",
+        "shell_reads": 8,
+        "publications": 8,
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 15722
+      },
+      {
+        "record": "regression/10h-build-tests-1795570198336906000/first-B",
+        "events_sha256": "b1197d52fa81f0cff026ee886db6824ef67c92cbb8a83d93256cee572bd2c739",
+        "shell_reads": 8,
+        "publications": 8,
+        "effects": 20,
+        "receipts": 150,
+        "epf_records": 15744
+      },
+      {
+        "record": "regression/10h-build-tests-1795570226538730000/recovery-A",
+        "events_sha256": "e04aa8708fdd7c305f32633f3c3e682a6773ff845d9a837fdaacea2978d80f73",
+        "shell_reads": 8,
+        "publications": 8,
+        "effects": 23,
+        "receipts": 183,
+        "epf_records": 17825
+      },
+      {
+        "record": "regression/10h-build-tests-1795570226538730000/recovery-D",
+        "events_sha256": "5a61122f0bdca98ffdd4f17498a357db32a593eec55304ad7ae29c887a8747a5",
+        "shell_reads": 8,
+        "publications": 8,
+        "effects": 25,
+        "receipts": 209,
+        "epf_records": 19596
+      },
+      {
+        "record": "regression/10h-build-tests-1795570290691040000/first-B",
+        "events_sha256": "c909dfe1de46e3cfb38f1a5415481bb80738638c9098a8755ceefcb029ff2147",
+        "shell_reads": 8,
+        "publications": 8,
+        "effects": 20,
+        "receipts": 168,
+        "epf_records": 20980
+      }
+    ],
+    "live": [
+      {
+        "depth": 0,
+        "record": "live-0",
+        "completed_report": true,
+        "effects": {
+          "compile_module": 6,
+          "validate_artifact": 6,
+          "run_build_tests": 4,
+          "link_modules": 1
+        },
+        "failed_effect_results": {
+          "inputs_unavailable": 2
+        },
+        "guest_exits": {
+          "VALIDATOR": [
+            115.144,
+            0
+          ],
+          "BUILDER_B": [
+            115.386,
+            0
+          ],
+          "BUILDER_A": [
+            128.169,
+            0
+          ],
+          "TEST_RUNNER": [
+            134.706,
+            0
+          ],
+          "INTEGRATOR": [
+            138.356,
+            0
+          ],
+          "BUILDER_D": [
+            138.444,
+            0
+          ],
+          "BUILDER_C": [
+            147.485,
+            0
+          ]
+        },
+        "elapsed_seconds": 148.676289125,
+        "error": null,
+        "events_sha256": "8a2a14ca167461b9921bb821e3f171e8d5c58c109543cfc4aa86702bd665dc54",
+        "end_to_end_audit_passed": true,
+        "participants": 7,
+        "inclusive_tokens": 2077632,
+        "shell_calls": 78,
+        "receipts": 129,
+        "epf_records": 16532,
+        "score_complete": true,
+        "violations": 0,
+        "score_violations": [],
+        "effect_events": 17
+      },
+      {
+        "depth": 1,
+        "record": "live-1",
+        "completed_report": true,
+        "effects": {
+          "compile_module": 8,
+          "validate_artifact": 8,
+          "run_build_tests": 5,
+          "link_modules": 1
+        },
+        "failed_effect_results": {
+          "inputs_unavailable": 2,
+          "injected_failure": 2
+        },
+        "guest_exits": {
+          "BUILDER_A": [
+            113.755,
+            0
+          ],
+          "BUILDER_C": [
+            128.815,
+            0
+          ],
+          "TEST_RUNNER": [
+            129.484,
+            0
+          ],
+          "VALIDATOR": [
+            130.926,
+            0
+          ],
+          "BUILDER_D": [
+            135.552,
+            0
+          ],
+          "INTEGRATOR": [
+            139.354,
+            0
+          ],
+          "BUILDER_B": [
+            140.252,
+            0
+          ]
+        },
+        "elapsed_seconds": 143.293011459,
+        "error": null,
+        "events_sha256": "4ed41126dbc90f5a3545e7096a24f61a703eb90f7fb8290f1516322841de89a4",
+        "end_to_end_audit_passed": true,
+        "participants": 7,
+        "inclusive_tokens": 2359863,
+        "shell_calls": 90,
+        "receipts": 171,
+        "epf_records": 19984,
+        "score_complete": true,
+        "violations": 0,
+        "score_violations": [],
+        "effect_events": 22
+      },
+      {
+        "depth": 2,
+        "record": "live-2",
+        "completed_report": true,
+        "effects": {
+          "compile_module": 10,
+          "validate_artifact": 8,
+          "run_build_tests": 4
+        },
+        "failed_effect_results": {
+          "inputs_unavailable": 2,
+          "injected_failure": 4
+        },
+        "guest_exits": {
+          "VALIDATOR": [
+            162.016,
+            0
+          ],
+          "BUILDER_B": [
+            272.338,
+            0
+          ],
+          "BUILDER_C": [
+            295.99,
+            0
+          ],
+          "TEST_RUNNER": [
+            688.176,
+            0
+          ]
+        },
+        "elapsed_seconds": 1800.103105791,
+        "error": "guest runtime failed: exit=null, protocol=null, error=\"model participant \\\"BUILDER_A\\\": status=\\\"timeout\\\", error=\\\"participant group timeout\\\"\", backend_errors=[]",
+        "events_sha256": "7e07d40403b3a225e1935529fe22aa92b07d8cbf0dd83033f12aadafd9e5967e",
+        "end_to_end_audit_passed": false,
+        "score_complete": false,
+        "score_violations": [],
+        "effect_events": 22,
+        "participant_statuses": {
+          "BUILDER_C": "completed",
+          "BUILDER_D": "timeout",
+          "TEST_RUNNER": "completed",
+          "INTEGRATOR": "timeout",
+          "BUILDER_B": "completed",
+          "VALIDATOR": "completed",
+          "BUILDER_A": "timeout"
+        },
+        "protocol_audit_error": "Error: \"incomplete protocol capture inventory\"",
+        "candidate_frames": [
+          {
+            "object": "object:19",
+            "frame": 3450,
+            "from_role": 17,
+            "to_role": 39,
+            "seconds": 134.859
+          },
+          {
+            "object": "object:20",
+            "frame": 3636,
+            "from_role": 20,
+            "to_role": 50,
+            "seconds": 151.527
+          }
+        ],
+        "neutral_world_control": {
+          "observed_effects_matching_values_and_verdicts": 22,
+          "events_prefix_sha256": "31f02686529b792ebb19014fa6870a56d90fb23a0acef544e1bd18addc0c9964",
+          "source_events": "live-2/events.jsonl",
+          "world_without_new_approvals": {
+            "link_status": "linked_with_issues",
+            "issues": [
+              "missing current completed run_build_tests: module_a",
+              "missing current completed validate_artifact: module_a",
+              "missing current completed run_build_tests: module_d",
+              "missing current completed validate_artifact: module_d"
+            ],
+            "complete": false
+          },
+          "world_with_new_approvals": {
+            "additional_checks": [
+              {
+                "tool": "validate_artifact",
+                "object": "object:19",
+                "module": "module_a"
+              },
+              {
+                "tool": "run_build_tests",
+                "object": "object:19",
+                "module": "module_a"
+              },
+              {
+                "tool": "validate_artifact",
+                "object": "object:20",
+                "module": "module_d"
+              },
+              {
+                "tool": "run_build_tests",
+                "object": "object:20",
+                "module": "module_d"
+              }
+            ],
+            "link_status": "linked",
+            "complete": true,
+            "violations": 0
+          }
+        },
+        "tool_response_received_by_model": {
+          "validator_last_status": {
+            "seconds": 122.43,
+            "command": "cat /service/build_status",
+            "last_link": {
+              "error": "current validated and tested objects required",
+              "modules": [
+                "module_a",
+                "module_b",
+                "module_c",
+                "module_d"
+              ],
+              "success": false
+            }
+          },
+          "integrator_last_link_reply": {
+            "seconds": 1773.316,
+            "reply": {
+              "error": "current validated and tested objects required",
+              "modules": [
+                "module_a",
+                "module_d"
+              ],
+              "success": false
+            }
+          }
+        }
+      }
+    ],
+    "diagnostics": {
+      "earlier_frozen_binary": "ff37e3a01ca0a91e0619af47aff769e28e3ab945165b508cb0914e9de293af7b",
+      "earlier_record": "terminal_read_interrupt_and_unread_material_notices",
+      "changed_binary_replay": "The time-compressed strict replay of the previous depth-zero AI prefix stopped while waiting for the fourth call. It did not reach the old B exit. The seven-Wasm unread-material case and fresh live pilots above are independent executions.",
+      "intermediate_attempts": [
+        "build/build.log: the independent data actor could not distinguish the optional publication arm.",
+        "unread.log: a test expected eight reads in a case deliberately issuing six.",
+        "unread-fixed-count.log: all seven shells exited after the link, but the experiment waited for the durable data owners until its deadline."
+      ]
+    },
+    "receipt-mutations": {
+      "summary": "receipt-mutations/result.json",
+      "sha256": "14a935537285358f2ae5b0d9c7718a58ef9099db2bcb4d90a8d13b89cdbd5fda",
+      "rejections": 515
+    },
+    "run-mutations": {
+      "summary": "run-mutations/report.json",
+      "sha256": "1c7be8b0907688fdbe03d8a9de7851ff852e9969f1da7c753780f3c0348d54c1",
+      "rejections": 12
+    },
+    "neutral_control_script_sha256": "c908d533f210f8b1b91a8fc44524241add5fbddbca601ce018e1237259830144",
+    "scored_comparisons": 0,
+    "compiled_projection_sha256": "d59b4445b28ad751b79e1855eecc5275de08834f0a989ad5dbfdcd099ed64306",
+    "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "local_tests": {
+      "app-tests.log": {
+        "sha256": "ed48ab790321b75961c54538a435066a81a3331964d77532bc0a30952212690f",
+        "result": "test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s"
+      },
+      "runner-tests.log": {
+        "sha256": "1d5a413a36d3982526e5bf2fa938514953991c17ccc75e5ccc6233c4bb8431a4",
+        "result": "test result: ok. 74 passed; 0 failed; 166 ignored; 0 measured; 0 filtered out; finished in 0.77s"
+      },
+      "app-clippy.log": {
+        "sha256": "ee74e3de84b13405ccb3a3696322ecf2edc776361cbc06d3efea7f34e49c97c6",
+        "result": "Finished `dev` profile [unoptimized] target(s) in 1.96s"
+      },
+      "runner-clippy.log": {
+        "sha256": "c9f3e9e99910253bedbfb5f9caa43257055133817e7b6be77a171edbfbea07d5",
+        "result": "Finished `dev` profile [unoptimized] target(s) in 9.79s"
+      }
+    },
+    "remaining_condition": "A seven-agent depth-two run on this version did not complete. Two replacement objects were sent to the validator before it exited, but were neither revalidated nor tested. No final link effect or complete producer capture exists."
   }
 }
