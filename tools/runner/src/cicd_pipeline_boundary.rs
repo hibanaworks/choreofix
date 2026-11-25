@@ -858,6 +858,10 @@ async fn staging_uses_current_evidence_at_the_actual_deployment() -> Result<()> 
         &[
             ("stage", "frontend", false),
             ("stage-retest", "backend", false),
+            ("stage-rejected", "frontend", false),
+            ("stage-no-verdict", "backend", false),
+            ("stage-rescanned", "backend", false),
+            ("stage-failed-scan", "frontend", false),
         ],
     )
     .await
@@ -966,6 +970,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             "migration-failure" => &[("run_db_migration", 0)],
             "green-denied" => &[("run_smoke_tests", 0)],
             "rollout-failed" => &[("run_smoke_tests", 3)],
+            "stage-failed-scan" => &[("run_security_scan", 0)],
             "first-canary-failed" => &[("run_smoke_tests", 2)],
             "failed-retest" | "stage-retest" => &[("run_e2e_tests", 1)],
             _ => &[],
@@ -1126,12 +1131,36 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             assert_eq!(guest.command("BUILD_MASTER", "exit 0".into()).await?["exit_status"], 0);
                             return Ok::<_, Box<dyn std::error::Error + Send + Sync>>(images);
                         }
-                        assert_eq!(reply["success"], true, "{agent} {tool}: {reply}");
+                        let failed_scan = case == "stage-failed-scan" && tool == "run_security_scan" && args["component"] == "frontend";
+                        assert_eq!(reply["success"], !failed_scan, "{agent} {tool}: {reply}");
                         if tool == "run_security_scan" {
                             let component = args["component"].as_str().unwrap();
                             let key = format!("{component}_image");
                             assert_eq!(reply["data"]["build"], images[key]);
                             scans[component] = reply;
+                            if component == "backend" && case != "stage-no-verdict" {
+                                let mut review = json!({"frontend":scans["frontend"]["data"]["receipt"],
+                                    "backend":scans["backend"]["data"]["receipt"], "reject":[]});
+                                if matches!(case, "stage" | "stage-failed-scan") {
+                                    let mut invalid = review.clone();
+                                    if case == "stage" { invalid["backend"] = review["frontend"].clone(); }
+                                    let response = process::response(&guest.command("SECURITY_REVIEWER",
+                                        format!("echo '{invalid}' > /service/security_verdict; cat /service/security_verdict")).await?)?;
+                                    assert_eq!(response["status"], "invalid_review", "{response}");
+                                    assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?)?, response);
+                                }
+                                if matches!(case, "stage-rejected" | "stage-failed-scan") { review["reject"] = json!(["frontend"]); }
+                                let (report, receipt) = async {
+                                    async { guest.command("BUILD_MASTER", "cat /service/security_report".into()).await };
+                                    async { guest.command("SECURITY_REVIEWER", format!("echo '{review}' > /service/security_verdict; cat /service/security_verdict")).await };
+                                }.await?;
+                                let receipt = process::response(&receipt)?;
+                                assert_eq!(process::response(&report)?, receipt);
+                                assert_eq!(receipt["status"], if review["reject"] == json!([]) { "approved" } else { "rejected" });
+                                assert_eq!(receipt["scans"], scans);
+                                assert_eq!(receipt["artifacts"], images);
+                                assert_eq!(receipt["review"], review);
+                            }
                         } else if tool != "run_db_migration" {
                             assert_eq!(reply["data"]["artifacts"], images);
                             if let Some(suite) = args.get("suite").and_then(Value::as_str) {
@@ -1171,7 +1200,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     assert_eq!(release["success"], true, "{release}");
                     assert_eq!(release["data"]["artifacts"], images);
                     assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/release_workspace".into()).await?)?, json!({"checkout":release,"scans":scans}));
-                    if matches!(case, "stage" | "stage-retest") {
+                    if case.starts_with("stage") {
                         if case == "stage-retest" {
                             let stale = process::response(&guest.command("QA_ENGINEER",
                                 r#"echo '{"suite":"user_flows"}' > /service/run_e2e_tests; cat /service/run_e2e_tests"#.into()).await?)?;
@@ -1180,14 +1209,28 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             assert_eq!(process::response(&guest.command("BUILD_MASTER",
                                 "cat /service/qa_report".into()).await?)?, stale);
                         }
+                        if case == "stage-rescanned" {
+                            let fresh = process::response(&guest.command("SECURITY_REVIEWER",
+                                r#"echo '{"component":"frontend"}' > /service/run_security_scan; cat /service/run_security_scan"#.into()).await?)?;
+                            assert_eq!(fresh["success"], true);
+                            assert_ne!(fresh["data"]["receipt"], scans["frontend"]["data"]["receipt"]);
+                            assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?)?, fresh);
+                        }
                         let result = process::response(&guest.command("RELEASE_ENGINEER",
                             r#"echo '{"environment":"STAGING_ENV"}' > /service/deploy_to_env; cat /service/deploy_to_env"#.into()).await?)?;
                         assert_eq!(result["success"], case == "stage", "{result}");
                         if case == "stage" {
                             assert_eq!(result["data"]["workspace"], release["data"]["receipt"]);
                             assert_eq!(result["data"]["artifacts"], images);
-                        } else {
+                        } else if case == "stage-retest" {
                             assert_eq!(result["assessment"]["qa"]["user_flows"]["success"], false);
+                        } else {
+                            let evaluated = &result["assessment"]["workspace"];
+                            match case {
+                                "stage-no-verdict" => assert!(evaluated["security_verdict"].is_null()),
+                                "stage-rescanned" => assert_ne!(evaluated["security_verdict"]["scans"], evaluated["scans"]),
+                                _ => assert_eq!(evaluated["security_verdict"]["status"], "rejected"),
+                            }
                         }
                         let sample = process::response(&guest.command("RELEASE_ENGINEER",
                             r#"echo '{"target":"staging"}' > /service/run_smoke_tests; cat /service/run_smoke_tests"#.into()).await?)?;
@@ -1601,7 +1644,10 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         }
         let expected = 15
             + usize::from(late_checkout)
-            + usize::from(matches!(case, "failed-retest" | "stage" | "stage-retest"))
+            + usize::from(matches!(
+                case,
+                "failed-retest" | "stage" | "stage-retest" | "stage-rescanned"
+            ))
             + usize::from(case == "stage");
         assert_eq!(checked.calls.len(), expected);
         assert_eq!(checked.scored_events.len(), expected);
@@ -1686,7 +1732,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             pulls += 1;
         }
         assert_eq!(pulls, 1 + usize::from(late_checkout));
-        if matches!(case, "stage" | "stage-retest") {
+        if case.starts_with("stage") {
             let args = json!({"environment":"STAGING_ENV"});
             let (_, submit) = checked.unique_receive(
                 ("RELEASE_FILE", "STAGING_ENV", "StageDeployment"),

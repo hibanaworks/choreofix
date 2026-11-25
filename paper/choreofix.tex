@@ -334,6 +334,16 @@ Topology-monitored, Mediator-enforced, Prompt-only, Chat-only, and Hibana.
 All participants use \texttt{gpt-6-luna} with xhigh reasoning. The episode limit
 in the current matrix is 1,800 seconds and each participant has a 200-tool-call budget.
 
+We instantiated the common simulator for all 432 task, depth and seed
+combinations and compared the configured failure rules before the first
+tool call. In 22 tasks the rule list was empty at every depth. Each of the
+other 26 tasks had three distinct schedules, giving 100 distinct
+task--schedule pairs across the 144 nominal task--depth pairs. Repeated
+trials at an identical setting contribute to run variability. We restrict
+comparisons of fault depth to the 26 tasks where the intervention changes
+and report which failures participants actually encounter.
+The inventory is reproducible with \texttt{python3 -m analysis.failure\_depths}.
+
 The four TraceFix runtimes remain at public revision
 \href{https://github.com/Sensing-And-Reasoning/TraceFix/tree/87b01a2c0ae53c5045c9ce3d43cd0235b1831275}{\texttt{87b01a2}}. Their coordination logic is
 unchanged. Benchmark descriptions and tool metadata at recorded revision
@@ -741,6 +751,12 @@ ended after 1,394.16 seconds with zero deployments and an incomplete EPF
 capture. Replaying the 13 calls reproduced every result value. Appending
 seven release calls from the scripted control reached the common deployment
 score with zero violations. This trial is recorded as a failed pilot.
+We subsequently exposed a reviewer decision tied to both scan receipts.
+Six seven-shell trials on the revised executable exercised staging with
+matching approval, a later failed QA test, reviewer rejection, no decision,
+a superseded scan and a failed scan. Only the matching approval case deployed.
+Each trial passed its EPF and effect checks. The shells used scripted input.
+Two other boundary tests on that executable failed during participant shutdown.
 See \path{analysis/16h-deployment-evidence.json}.
 
 \subsection{Separate shell experiment}

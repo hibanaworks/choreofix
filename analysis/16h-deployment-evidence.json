@@ -1,5 +1,61 @@
 {
   "task": "16H",
+  "reviewer_verdict_wash": {
+    "directory": "output/verification/16h-reviewer-verdict-20261126",
+    "runtime_sha256": "1b4be98fa9e4f504bcf7033aa8beab66074f61b2a7fbdee48a4e40aa2d7b3e42",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "source_manifest_sha256": "a091c12e1e723d1bea82e96442e0ba898df96dc7e97cfba15fe39e137cf5ef93",
+    "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "model_calls": 0,
+    "task_qualified": false,
+    "cases": {
+      "stage": {
+        "deployments": 1,
+        "effects": 17,
+        "epf_records": 6312,
+        "events_sha256": "86341da8a5cb3fba14ef10d62d5c9f8d5a5120e883a3ba08ce226575da183376"
+      },
+      "stage-failed-scan": {
+        "deployments": 0,
+        "effects": 15,
+        "epf_records": 6631,
+        "events_sha256": "3e2f3e1532113115bfca44c990a07ff12dcd1163dde07005a0d377a3328444ea"
+      },
+      "stage-no-verdict": {
+        "deployments": 0,
+        "effects": 15,
+        "epf_records": 6005,
+        "events_sha256": "0d0089a716cbe227c7942148325ae2ef8dd013914ea54aed619caee9b04ef4cc"
+      },
+      "stage-rejected": {
+        "deployments": 0,
+        "effects": 15,
+        "epf_records": 6373,
+        "events_sha256": "60aacea7c1c58526a228fdc1571cbcdad32072bd11ca5541b5c1701a989f4472"
+      },
+      "stage-rescanned": {
+        "deployments": 0,
+        "effects": 16,
+        "epf_records": 6587,
+        "events_sha256": "737bf3c05fce3cf3baf8bd781ee93e1a049fa19b7fedc8e87f32d1a9c18fa5f8"
+      },
+      "stage-retest": {
+        "deployments": 0,
+        "effects": 16,
+        "epf_records": 6621,
+        "events_sha256": "07dd135439a21362674b1cb22dd5efaee1f9f315470b6d52a48be85128d3264a"
+      }
+    },
+    "checks": "Seven actual wash guests. For each case the result and requests are audited against its own trace and compiled global. A reviewer submits the two scan receipts with a list of rejected components while both shells are live. Staging requires current scans and an explicit approval of the same image pair.",
+    "same_binary": {
+      "passed_16m_cases": 12,
+      "passed_16h_cases": 16,
+      "incomplete_groups": {
+        "16h-migration/exit-unused": "With no developer input, the master read security_report after the reviewer exited and received Permission denied where the four-participant script expected EOF. The following two cases in this group did not run. This expectation also failed on an earlier six-shell source.",
+        "16h-late-release-checkout/frontend": "After reviewer, QA and database shell exit, the last release checkout did not reply before the 60-second scripted-run deadline. The old successful checkout is tied to its old binary."
+      }
+    }
+  },
   "live_security_verdict": {
     "directory": "output/verification/16h-live-two-slot-20261126/depth-0",
     "depth": 0,
@@ -695,7 +751,7 @@
     "epf_records": 4721,
     "deployment_score_complete": false
   },
-  "qualification": "16H remains open. Scripted wash reached the observable 66% score. In the seven-model depth-zero run, both scans and both QA suites succeeded but the master waited for a reviewer verdict the port did not expose. The original 100% cutover, blue drain, full terminal report path, and live qualification remain open.",
+  "qualification": "16H remains open. Seven real wash guests exercised explicit reviewer approval and rejection on the current image pair. Two boundary groups remain unresolved; the new port has no live-model verdict qualification. Full cutover, blue drain, release outcome and final notifications still need end-to-end evidence.",
   "file_publications_after_shell_exit": {
     "directory": "output/verification/16h-file-publications-20261126",
     "runtime_sha256": "03d205a1acb8e4cf3a92e1efd7ec32fe083ba5d8726b22e0ebe9e9539dab5412",

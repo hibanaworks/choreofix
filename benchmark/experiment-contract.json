@@ -482,6 +482,13 @@
       "9H"
     ],
     "policy": "One method-neutral environment and identical outcome criteria for every condition. Never grade a preferred choreography or pool results across changed task/environment versions.",
+    "failure_depth_analysis": {
+      "reproduce": "python3 -m analysis.failure_depths",
+      "scope": "Both fixed matrices, 48 tasks, three depth labels and three seeds per task. Compare the actual simulator rule tuples configured before participants act.",
+      "tasks_with_no_injected_failures_at_any_depth": 22,
+      "tasks_with_three_distinct_schedules": 26,
+      "interpretation": "Keep the primary matrix, episode identifiers and common scoring for every method. Estimate sensitivity to injected faults only in the tasks where the setting changes. Repeated nominal depths at the same seed and configuration are repeated trials of that setting. Record which failures the participants actually encounter."
+    },
     "changes": [
       "Record actual completed tool occurrences and necessary input causality, without imposing one total invocation order.",
       "Model actual 4M repository source bytes, published bytes and content-bound review/test results.",

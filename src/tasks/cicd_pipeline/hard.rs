@@ -78,6 +78,8 @@ type Pull = g::Msg<116, Arguments<SECURITY_WORKSPACE>>;
 type Scan = g::Msg<117, Arguments<SECURITY_COMPONENT>>;
 type Pulled<'a> = g::Msg<118, &'a [u8]>;
 type Scanned<'a> = g::Msg<119, &'a [u8]>;
+type SubmitSecurityVerdict = g::Msg<170, Arguments<{ super::arguments::REVIEW_RECEIPTS }>>;
+type SecurityVerdictReceipt<'a> = g::Msg<171, &'a [u8]>;
 type RegistryReport<'a> = g::Msg<120, &'a [u8]>;
 type MigrationReport<'a> = g::Msg<121, &'a [u8]>;
 
@@ -132,9 +134,15 @@ fn registry_inspection() -> impl Projectable + Copy {
                 g::send::<REVIEW_FILE, ARTIFACT_STORE, Pull>(),
                 g::send::<ARTIFACT_STORE, REVIEW_FILE, Pulled>(),
             ),
-            g::seq(
-                g::send::<REVIEW_FILE, ARTIFACT_STORE, Scan>(),
-                g::send::<ARTIFACT_STORE, REVIEW_FILE, Scanned>(),
+            g::route(
+                g::seq(
+                    g::send::<REVIEW_FILE, ARTIFACT_STORE, Scan>(),
+                    g::send::<ARTIFACT_STORE, REVIEW_FILE, Scanned>(),
+                ),
+                g::seq(
+                    g::send::<REVIEW_FILE, ARTIFACT_STORE, SubmitSecurityVerdict>(),
+                    g::send::<ARTIFACT_STORE, REVIEW_FILE, SecurityVerdictReceipt>(),
+                ),
             ),
         ),
         g::send::<ARTIFACT_STORE, MASTER_FILE, RegistryReport>(),
@@ -220,15 +228,16 @@ async fn registry_store(
     effects: &impl ReceivedEffects,
 ) -> ShellResult<()> {
     let mut scans = std::collections::BTreeMap::new();
+    let mut security_checkout = serde_json::Value::Null;
+    let mut verdict = serde_json::Value::Null;
     let mut checkout = serde_json::Value::Null;
     for _ in 0..4 {
         loop {
             let next = store.offer().await?;
             match next.label() {
                 label if label == <Pull as g::Message>::LOGICAL_LABEL => {
-                    let bytes = crate::imp::json::encode(
-                        &effects.apply(next.recv::<Pull>().await?).await?,
-                    )?;
+                    security_checkout = effects.apply(next.recv::<Pull>().await?).await?;
+                    let bytes = crate::imp::json::encode(&security_checkout)?;
                     store.send::<Pulled>(&bytes.as_slice()).await?;
                     store.send::<RegistryReport>(&bytes.as_slice()).await?;
                 }
@@ -239,6 +248,37 @@ async fn registry_store(
                         scans.insert(build, result);
                     }
                     store.send::<Scanned>(&bytes.as_slice()).await?;
+                    store.send::<RegistryReport>(&bytes.as_slice()).await?;
+                }
+                SubmitSecurityVerdict::LOGICAL_LABEL => {
+                    let request = crate::imp::json::decode(
+                        next.recv::<SubmitSecurityVerdict>().await?.as_bytes(),
+                    )?;
+                    let observed = release_workspace_report(security_checkout.clone(), &scans);
+                    let rejected = request["reject"].as_array().ok_or_else(|| {
+                        ShellError::message("invalid security verdict components")
+                    })?;
+                    let current = security_checkout["success"] == true
+                        && ["frontend", "backend"].into_iter().all(|c| {
+                            let scan = &observed["scans"][c];
+                            scan["data"]["receipt"] == request[c]
+                                && (scan["success"] == true || rejected.iter().any(|v| v == c))
+                        });
+                    let report = if current {
+                        verdict = json!({
+                            "status": if rejected.is_empty() { "approved" } else { "rejected" },
+                            "success": rejected.is_empty(), "review": request, "scans": observed["scans"],
+                            "artifacts": security_checkout["data"]["artifacts"]
+                        });
+                        &verdict
+                    } else {
+                        &json!({"status":"invalid_review", "success":false,
+                                "error":"Use the current scan receipts for both checked-out images and include every failed component in reject."})
+                    };
+                    let bytes = crate::imp::json::encode(report)?;
+                    store
+                        .send::<SecurityVerdictReceipt>(&bytes.as_slice())
+                        .await?;
                     store.send::<RegistryReport>(&bytes.as_slice()).await?;
                 }
                 label if label == <PullForQa as g::Message>::LOGICAL_LABEL => {
@@ -270,10 +310,9 @@ async fn registry_store(
                 }
                 StageImages::LOGICAL_LABEL => {
                     next.recv::<StageImages>().await?;
-                    let report = crate::imp::json::encode(&release_workspace_report(
-                        checkout.clone(),
-                        &scans,
-                    ))?;
+                    let mut report = release_workspace_report(checkout.clone(), &scans);
+                    report["security_verdict"] = verdict.clone();
+                    let report = crate::imp::json::encode(&report)?;
                     store.send::<StageWorkspace>(&report.as_slice()).await?;
                     let result = store.recv::<StageResult>().await?.to_vec();
                     store.send::<StageResult>(&result.as_slice()).await?;
@@ -1043,6 +1082,14 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("Pulled", 118),
         ("Scanned", 119),
         ("RegistryReport", 120),
+        (
+            "SubmitSecurityVerdict",
+            SubmitSecurityVerdict::LOGICAL_LABEL,
+        ),
+        (
+            "SecurityVerdictReceipt",
+            SecurityVerdictReceipt::LOGICAL_LABEL,
+        ),
         ("MigrationReport", 121),
         ("PullForQa", <PullForQa as g::Message>::LOGICAL_LABEL),
         (
@@ -1220,6 +1267,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                 assessment["qa"] = json!(tests.get(&(front, back)));
                             }
                             let approved = order["success"] == true
+                                && workspace["security_verdict"]["status"] == "approved"
+                                && workspace["security_verdict"]["artifacts"]
+                                    == checkout["artifacts"]
+                                && workspace["security_verdict"]["scans"] == workspace["scans"]
                                 && workspace["checkout"]["success"] == true
                                 && [("frontend", "frontend_image"), ("backend", "backend_image")]
                                     .iter()
@@ -1848,13 +1899,18 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut pulled = vec![0; GUEST_MEMORY_BYTES];
             let mut scan = vec![0; GUEST_MEMORY_BYTES];
             let mut scanned = vec![0; GUEST_MEMORY_BYTES];
+            let mut verdict_request = vec![0; GUEST_MEMORY_BYTES];
+            let mut verdict_reply = vec![0; GUEST_MEMORY_BYTES];
             let file = ChoreoFsFile::new(files::SECURITY[0], review_inlet)
                 .write_as::<Pull>(&mut pull)
                 .read_as::<Pulled>(&mut pulled)
                 .file(files::SECURITY[1])?
                 .write_as::<Scan>(&mut scan)
                 .read_as::<Scanned>(&mut scanned)
-                .file(files::SECURITY[2])?;
+                .file(files::SECURITY[2])?
+                .file(files::SECURITY[3])?
+                .write_as::<SubmitSecurityVerdict>(&mut verdict_request)
+                .read_as::<SecurityVerdictReceipt>(&mut verdict_reply);
             let mounts = ChoreoFsFiles::new(review_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());

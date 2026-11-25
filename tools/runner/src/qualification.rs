@@ -25,7 +25,29 @@ const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
     (
         "cicd_pipeline_boundary::release_deploys_tested_images_and_checks_both_canary_shares",
         "16h-rollout",
-        &["rollout"],
+        &["rollout", "rollout-failed"],
+    ),
+    (
+        "cicd_pipeline_boundary::first_canary_uses_and_returns_one_traffic_slot",
+        "16h-first-canary",
+        &["first-canary", "first-canary-failed"],
+    ),
+    (
+        "cicd_pipeline_boundary::production_deployment_uses_the_tested_staging_images",
+        "16h-green",
+        &["green", "green-denied"],
+    ),
+    (
+        "cicd_pipeline_boundary::staging_uses_current_evidence_at_the_actual_deployment",
+        "16h-staging",
+        &[
+            "stage",
+            "stage-retest",
+            "stage-rejected",
+            "stage-no-verdict",
+            "stage-rescanned",
+            "stage-failed-scan",
+        ],
     ),
     (
         "cicd_pipeline_boundary::actual_wash_migration_uses_both_resources_for_every_attempt",
@@ -35,7 +57,7 @@ const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
     (
         "cicd_pipeline_boundary::actual_wash_qa_tests_the_images_published_by_both_developers",
         "16h-published-images",
-        &["frontend", "backend"],
+        &["frontend", "backend", "failed-retest"],
     ),
     (
         "cicd_pipeline_boundary::release_can_checkout_again_after_the_other_shells_exit",

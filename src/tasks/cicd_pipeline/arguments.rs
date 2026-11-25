@@ -24,6 +24,7 @@ pub const GREEN_ENVIRONMENT: u8 = 31;
 pub const GREEN_TARGET: u8 = 32;
 pub const CANARY_33: u8 = 33;
 pub const CANARY_66: u8 = 34;
+pub const REVIEW_RECEIPTS: u8 = 35;
 
 // Distinguish operations that accept identical JSON on different projected edges.
 pub const COMPILE: u8 = 91;
@@ -36,33 +37,6 @@ pub const DEPLOY: u8 = 107;
 pub struct Arguments<const INPUT: u8, const OP: u8 = 0x20>(Vec<u8>);
 
 impl<const INPUT: u8, const OP: u8> Arguments<INPUT, OP> {
-    const FIELD: (&'static str, &'static str) = match INPUT {
-        FRONTEND_COMPONENT => ("component", "frontend"),
-        BACKEND_COMPONENT => ("component", "backend"),
-        FRONTEND_DEV => ("artifact", "frontend_image"),
-        BACKEND_DEV => ("artifact", "backend_image"),
-        QA_WORKSPACE => ("target", "test_harness"),
-        RELEASE_WORKSPACE => ("target", "staging_deploy"),
-        PRODUCTION_WORKSPACE => ("target", "production_deploy"),
-        STAGING_ENVIRONMENT => ("environment", "STAGING_ENV"),
-        GREEN_ENVIRONMENT => ("environment", "PROD_GREEN"),
-        GREEN_TARGET => ("target", "PROD_GREEN"),
-        CANARY_33 => ("target", "canary_33"),
-        CANARY_66 => ("target", "canary_66"),
-        INTEGRATION_SUITE => ("suite", "api_integration"),
-        E2E_SUITE => ("suite", "user_flows"),
-        FULL_STACK => ("component", "full_stack"),
-        STAGING => ("target", "staging"),
-        PRODUCTION => ("target", "production"),
-        FRONTEND_FIRST => ("first", "frontend"),
-        BACKEND_FIRST => ("first", "backend"),
-        REPAIR_SELECTION => ("component", "frontend"),
-        MIGRATION => ("migration_type", "test_migration"),
-        SECURITY_WORKSPACE => ("target", "security_scan"),
-        SECURITY_COMPONENT => ("component", "frontend"),
-        _ => panic!("unknown pipeline input"),
-    };
-
     pub fn from_bytes(bytes: &[u8]) -> ShellResult<Self> {
         Self::validate_payload(Payload::new(bytes)).map_err(ShellError::from)?;
         Ok(Self(bytes.to_vec()))
@@ -91,7 +65,46 @@ impl<const INPUT: u8, const OP: u8> WirePayload for Arguments<INPUT, OP> {
         let value: Value =
             serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
         let object = value.as_object().ok_or(CodecError::Malformed)?;
-        let (key, argument) = Self::FIELD;
+        let (key, argument) = match INPUT {
+            REVIEW_RECEIPTS => {
+                let valid = object.len() == 3
+                    && ["frontend", "backend"]
+                        .into_iter()
+                        .all(|name| value[name].as_u64().is_some_and(|r| r > 0))
+                    && value["reject"].as_array().is_some_and(|list| {
+                        list.len() <= 2
+                            && list
+                                .iter()
+                                .all(|c| matches!(c.as_str(), Some("frontend" | "backend")))
+                            && (list.len() != 2 || list[0] != list[1])
+                    });
+                return valid.then_some(()).ok_or(CodecError::Malformed);
+            }
+            FRONTEND_COMPONENT => ("component", "frontend"),
+            BACKEND_COMPONENT => ("component", "backend"),
+            FRONTEND_DEV => ("artifact", "frontend_image"),
+            BACKEND_DEV => ("artifact", "backend_image"),
+            QA_WORKSPACE => ("target", "test_harness"),
+            RELEASE_WORKSPACE => ("target", "staging_deploy"),
+            PRODUCTION_WORKSPACE => ("target", "production_deploy"),
+            STAGING_ENVIRONMENT => ("environment", "STAGING_ENV"),
+            GREEN_ENVIRONMENT => ("environment", "PROD_GREEN"),
+            GREEN_TARGET => ("target", "PROD_GREEN"),
+            CANARY_33 => ("target", "canary_33"),
+            CANARY_66 => ("target", "canary_66"),
+            INTEGRATION_SUITE => ("suite", "api_integration"),
+            E2E_SUITE => ("suite", "user_flows"),
+            FULL_STACK => ("component", "full_stack"),
+            STAGING => ("target", "staging"),
+            PRODUCTION => ("target", "production"),
+            FRONTEND_FIRST => ("first", "frontend"),
+            BACKEND_FIRST => ("first", "backend"),
+            REPAIR_SELECTION => ("component", "frontend"),
+            MIGRATION => ("migration_type", "test_migration"),
+            SECURITY_WORKSPACE => ("target", "security_scan"),
+            SECURITY_COMPONENT => ("component", "frontend"),
+            _ => panic!("unknown pipeline input"),
+        };
         let selected = object.get(key).and_then(Value::as_str);
         let valid = selected == Some(argument)
             || INPUT == REPAIR_SELECTION && matches!(selected, Some("backend" | "both"))

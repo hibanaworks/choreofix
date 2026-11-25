@@ -35,10 +35,11 @@ pub(super) const PIPELINE_STOPPED: ChoreoFsObject<'static> = read(b"service/pipe
 
 pub const DB: [ChoreoFsObject<'static>; 2] =
     [write(b"service/run_db_migration", 4), PIPELINE_STOPPED];
-pub const SECURITY: [ChoreoFsObject<'static>; 3] = [
+pub const SECURITY: [ChoreoFsObject<'static>; 4] = [
     write(b"service/pull_artifacts", 4),
     write(b"service/run_security_scan", 5),
     PIPELINE_STOPPED,
+    write(b"service/security_verdict", 6),
 ];
 pub const HARD_RELEASE: [ChoreoFsObject<'static>; 5] = [
     write(b"service/pull_artifacts", 4),
