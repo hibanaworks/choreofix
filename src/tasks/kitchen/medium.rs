@@ -6,7 +6,7 @@ use crate::shell::{
     imp::{
         bus::Bus,
         private_fs::PrivateFs,
-        service::{PairedEffects, ReceivedEffects},
+        service::{ReceivedEffects, ResourceEffects},
     },
     localside::private_io,
 };
@@ -1146,7 +1146,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                             "appliance request differs from the submitted recipe",
                                         ));
                                     }
-                                    effects.apply_pair(left, right).await?
+                                    effects.apply_resources([left.into(), right.into()]).await?
                                 };
                                 imp::completed(
                                     "prepare_base_dish",
@@ -1233,7 +1233,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                             "appliance request differs from the submitted recipe",
                                         ));
                                     }
-                                    effects.apply_pair(left, right).await?
+                                    effects.apply_resources([left.into(), right.into()]).await?
                                 };
                                 imp::completed(
                                     "prepare_base_dish",

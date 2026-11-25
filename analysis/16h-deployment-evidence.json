@@ -1,5 +1,218 @@
 {
   "task": "16H",
+  "two_canary_slots": {
+    "directory": "output/verification/16h-two-canary-slots-20261126",
+    "runtime_sha256": "f881dd4d9fcccef3dbeedb46f01bb82cb8e0a1903a6b4271fc754c5e7efac2ab",
+    "source_manifest_sha256": "86f06b6a327d67046916de48647b3adfd72f58c36ad8729509384e5a1786d829",
+    "sources": {
+      "hibana": {
+        "base": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+        "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "hibana-epf": {
+        "base": "b6e14b421bf491a5159b03bb5ab2a79d4ba918b0",
+        "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "hibana-runtime": {
+        "base": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+        "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "hibana-wasip1-runtime": {
+        "base": "786fba5d7b2e9a5e9300f34a04c1c7d5fb501f1d",
+        "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "source": {
+        "base": "44d6ef95222f17eb37abddbc93b9ce4eacc51f3b",
+        "patch_sha256": "1d6f8a2f844b665154f7d52cf7c808dcda776dffa24f75f5763f2131c63764ed"
+      }
+    },
+    "runs": {
+      "rollout": {
+        "captured_records": 6107,
+        "effects": 20,
+        "events_sha256": "acc632668118fcf4b13586a9f00c26a35c366fb4f3138d75f3e1146ca12a6bc0",
+        "images": {
+          "backend_image": 4,
+          "frontend_image": 1
+        },
+        "model_calls": 0,
+        "runtime_sha256": "f881dd4d9fcccef3dbeedb46f01bb82cb8e0a1903a6b4271fc754c5e7efac2ab",
+        "task": "16H",
+        "task_qualified": false,
+        "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+        "common_score_complete": true,
+        "violations": 0,
+        "result_sha256": "4d057c6375f856806c93f8933c87edeab3af726896f6f1b15642759601190e9b",
+        "checked_sha256": "c6cd4fb07aa910995c68e21c97d98865998e3b131d7a796fc410edff25f20985",
+        "canary_samples": [
+          {
+            "target": "canary_33",
+            "success": true,
+            "deployment": 17,
+            "receipt": 19
+          },
+          {
+            "target": "canary_66",
+            "success": true,
+            "deployment": 17,
+            "receipt": 20
+          }
+        ]
+      },
+      "rollout-failed": {
+        "captured_records": 6107,
+        "effects": 20,
+        "events_sha256": "9f3498cb1b6bc238e20d23a68ab25a727fa967cd1a0f54bd56ecbe1799060988",
+        "images": {
+          "backend_image": 1,
+          "frontend_image": 4
+        },
+        "model_calls": 0,
+        "runtime_sha256": "f881dd4d9fcccef3dbeedb46f01bb82cb8e0a1903a6b4271fc754c5e7efac2ab",
+        "task": "16H",
+        "task_qualified": false,
+        "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+        "common_score_complete": false,
+        "violations": 0,
+        "result_sha256": "cc4ff72651674ac951df17364f854cd06212bb273b1c0685a5fd0a7241317756",
+        "checked_sha256": "ef2bb295dffebe2b9ce0d5b013b077f69bb25a16aede9acbcee469f3f94ed80d",
+        "canary_samples": [
+          {
+            "target": "canary_33",
+            "success": true,
+            "deployment": 17,
+            "receipt": 19
+          },
+          {
+            "target": "canary_66",
+            "success": false,
+            "deployment": 17,
+            "receipt": 20
+          }
+        ]
+      }
+    },
+    "scope": "Seven scripted production wash participants. Both received slot requests and the current green deployment were required at the 66% sample. The pool issued the second slot while the first remained at green. Failed sampling returned both rights before the shell reply. The successful run reached the observable common deployment score. Traffic switching, blue drain, final reports and the full live task remain open.",
+    "same_binary_scripted_checks": {
+      "16h-first-canary": {
+        "cases": 2,
+        "effects": 38,
+        "epf_observations": 11849
+      },
+      "16h-green": {
+        "cases": 2,
+        "effects": 34,
+        "epf_observations": 11602
+      },
+      "16h-migration-stop": {
+        "cases": 1,
+        "effects": 11,
+        "epf_observations": 4757
+      },
+      "16h-published-images": {
+        "cases": 3,
+        "effects": 46,
+        "epf_observations": 16622
+      },
+      "16h-rollout": {
+        "cases": 2,
+        "effects": 40,
+        "epf_observations": 12214
+      },
+      "16h-staging": {
+        "cases": 2,
+        "effects": 33,
+        "epf_observations": 12016
+      },
+      "cicd-pipeline-wasi": {
+        "cases": 12,
+        "effects": 207,
+        "epf_observations": 65852
+      }
+    }
+  },
+  "first_canary_slot": {
+    "directory": "output/verification/16h-first-canary-20261126",
+    "runtime_sha256": "adc80b26bc05c28da70a950ac8011d408ef58775260977ddf6e6a225697a4cf0",
+    "source_manifest_sha256": "ec895276bee5e8c5224998e86d5efcaa43e47cb52781b368a117259d2e80dabc",
+    "sources": {
+      "hibana": {
+        "base": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+        "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "hibana-epf": {
+        "base": "b6e14b421bf491a5159b03bb5ab2a79d4ba918b0",
+        "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "hibana-runtime": {
+        "base": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+        "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "hibana-wasip1-runtime": {
+        "base": "786fba5d7b2e9a5e9300f34a04c1c7d5fb501f1d",
+        "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "source": {
+        "base": "367d9e48ac6de49532b970094ee9f6b95739c9fa",
+        "patch_sha256": "295892057f0886ad0ebfd71743950e67fcada68ddd49c72178ba0c178831fbd4"
+      }
+    },
+    "runs": {
+      "first-canary": {
+        "captured_records": 5923,
+        "effects": 19,
+        "events_sha256": "17d9ab13b0b106a5a85217abf227ef95b909913c28d259c1f52b575785a85f95",
+        "images": {
+          "backend_image": 4,
+          "frontend_image": 1
+        },
+        "model_calls": 0,
+        "runtime_sha256": "adc80b26bc05c28da70a950ac8011d408ef58775260977ddf6e6a225697a4cf0",
+        "task": "16H",
+        "task_qualified": false,
+        "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+        "common_score_complete": false,
+        "violations": 0,
+        "result_sha256": "2c9665686d4aac8e25948b5e270266ae110357a47ea4c7704e18ff7f03dc8ef4",
+        "checked_sha256": "473dfaf41e26c0acea958079965c4d982e43d4a385e627caa5bf7507c83062f2",
+        "canary_samples": [
+          {
+            "target": "canary_33",
+            "success": true,
+            "deployment": 17,
+            "receipt": 19
+          }
+        ]
+      },
+      "first-canary-failed": {
+        "captured_records": 5923,
+        "effects": 19,
+        "events_sha256": "f8629049d8a869a317c3719362ebfa9be4ffdd2bb21386fbe2821242b5aa808f",
+        "images": {
+          "backend_image": 1,
+          "frontend_image": 4
+        },
+        "model_calls": 0,
+        "runtime_sha256": "adc80b26bc05c28da70a950ac8011d408ef58775260977ddf6e6a225697a4cf0",
+        "task": "16H",
+        "task_qualified": false,
+        "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+        "common_score_complete": false,
+        "violations": 0,
+        "result_sha256": "d489d1c105f8448253abbe968a0aca64b4d746c487afb531c5a907e94c247646",
+        "checked_sha256": "297e2e01a11b7b13222f5711c669a41f038f8b99c0c0b5b6c788c273795802ad",
+        "canary_samples": [
+          {
+            "target": "canary_33",
+            "success": false,
+            "deployment": 17,
+            "receipt": 19
+          }
+        ]
+      }
+    },
+    "scope": "Seven scripted production wash participants used the first traffic slot at 33%. The pool received the returned slot before the failure reply; on success the release shell received the reply while green still held the slot. The two trials stop before the second sample."
+  },
   "green_deployment_and_smoke": {
     "directory": "output/verification/16h-green-deployment-20261126",
     "runtime_sha256": "84db3c8f7707a86f83e27825689b1d31aa74ca41f517ec4bdc6583560e965343",
@@ -407,7 +620,7 @@
     "epf_records": 4721,
     "deployment_score_complete": false
   },
-  "qualification": "16H is open. Seven scripted wash participants deployed and tested the checked images in staging and PROD_GREEN. Failed staging smoke prevented production deployment. The original rollout stopped at the first canary sample. Canary success and rollback and live end-to-end qualification remain open.",
+  "qualification": "16H remains open. The seven-shell 66% success case completed the observable deployment score and the injected failure case stopped with an incomplete deployment and returned both slots. Neither case used a model. The original 100% cutover, blue drain, full terminal report path and live qualification are still open.",
   "file_publications_after_shell_exit": {
     "directory": "output/verification/16h-file-publications-20261126",
     "runtime_sha256": "03d205a1acb8e4cf3a92e1efd7ec32fe083ba5d8726b22e0ebe9e9539dab5412",

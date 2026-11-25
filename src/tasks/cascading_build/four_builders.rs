@@ -3,7 +3,7 @@ use crate::shell::imp::review_reply::ReviewReply;
 use crate::shell::{
     ShellError, ShellResult,
     global::{Exit, FileExit, file_metadata, private_io},
-    imp::service::{PairedEffects, ReceivedEffects, SimulatorOperation},
+    imp::service::{ReceivedEffects, ResourceEffects, SimulatorOperation},
 };
 use core::cell::Cell;
 use hibana::runtime::resolver::{DecisionArm, ResolverError, ResolverRef};
@@ -815,7 +815,7 @@ async fn compiler<
     const TF: u8,
 >(
     mut receiver: Endpoint<'_, EFFECT>,
-    effects: &impl PairedEffects,
+    effects: &impl ResourceEffects<2>,
     published: &Cell<Option<Value>>,
 ) -> ShellResult<()> {
     use crate::shell::imp::service::ResourceReceipt;
@@ -950,7 +950,7 @@ async fn compiler<
             };
         }
         .await?;
-        let result = effects.apply_pair(first, second).await?;
+        let result = effects.apply_resources([first, second]).await?;
         let object = &result["data"]["object"];
         if result["success"] != true || object["module"] != MODULES[usize::from(WHO - A)] {
             return Err(ShellError::message(
@@ -1001,7 +1001,7 @@ async fn integrate(mut linker: Endpoint<'_, LINKER>) -> ShellResult<()> {
 
 async fn link_service(
     mut service: Endpoint<'_, LINK_SERVICE>,
-    effects: &impl PairedEffects,
+    effects: &impl ResourceEffects<2>,
 ) -> ShellResult<()> {
     use crate::shell::imp::service::ResourceReceipt;
     let mut last_link = Value::Null;
@@ -1055,7 +1055,7 @@ async fn link_service(
                 }
             }
             let result = if missing.is_empty() {
-                let result = effects.apply_pair(left, right).await?;
+                let result = effects.apply_resources([left, right.into()]).await?;
                 for (index, name) in MODULES.iter().enumerate() {
                     if result["success"] != true
                         || result["data"]["status"] != "linked"

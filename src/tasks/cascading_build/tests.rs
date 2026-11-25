@@ -6,7 +6,7 @@ use crate::shell::{
     ShellError, ShellResult,
     imp::{
         bus::Bus,
-        service::{PairedEffects, ReceivedEffects, ResourceReceipt, SimulatorOperation},
+        service::{ReceivedEffects, ResourceEffects, ResourceReceipt, SimulatorOperation},
     },
 };
 use hibana::runtime::{SessionKitStorage, ids::SessionId};
@@ -161,11 +161,10 @@ async fn actual_compiler_rejects_changed_resource_arguments_before_any_effect() 
             }
         }
     }
-    impl PairedEffects for Effects {
-        async fn apply_pair<'a, 'b, P: SimulatorOperation<2>>(
+    impl ResourceEffects<2> for Effects {
+        async fn apply_resources<P: SimulatorOperation<2>>(
             &self,
-            _: impl Into<ResourceReceipt<'a, P>>,
-            _: impl Into<ResourceReceipt<'b, P>>,
+            _: [ResourceReceipt<'_, P>; 2],
         ) -> ShellResult<Value> {
             self.0.set(self.0.get() + 1);
             Err(ShellError::message("unexpected compile effect"))

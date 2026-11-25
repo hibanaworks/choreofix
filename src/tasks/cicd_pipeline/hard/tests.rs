@@ -185,7 +185,7 @@ where
     assert_eq!(build_request.as_bytes(), artifact);
     assert_eq!(publication_request.as_bytes(), artifact);
     let reply = effects
-        .apply_pair(build_request, publication_request)
+        .apply_resources([build_request, publication_request])
         .await?;
     assert_eq!(reply["tool"], "publish_artifact");
     let bytes = crate::imp::json::encode(&reply)?;

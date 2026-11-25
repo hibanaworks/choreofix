@@ -1,11 +1,11 @@
 //! Direct file admission, actual resource requests, effect and object handoff.
 use super::super::{global::*, imp, wire::Arguments};
-use crate::shell::{ShellError, ShellResult, imp::service::PairedEffects};
+use crate::shell::{ShellError, ShellResult, imp::service::ResourceEffects};
 use hibana::{Endpoint, g::Message};
 #[hibana_runtime::scope]
 pub async fn run<const ROLE: u8>(
     endpoint: &mut Endpoint<ROLE>,
-    effects: &impl PairedEffects,
+    effects: &impl ResourceEffects<2>,
 ) -> ShellResult<()> {
     let (agent, module) = match ROLE {
         BUILDER_A => ("BUILDER_A", "module_a"),
@@ -55,7 +55,9 @@ pub async fn run<const ROLE: u8>(
                     "compile resources differ from admitted arguments",
                 ));
             }
-            effects.apply_pair(library, definitions).await?
+            effects
+                .apply_resources([library.into(), definitions.into()])
+                .await?
         };
         imp::compiled(&result, agent, module)?;
         let bytes = imp::encode(&result)?;

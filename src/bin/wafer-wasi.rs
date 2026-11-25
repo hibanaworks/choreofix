@@ -8,7 +8,7 @@ use choreofix::{
             bus::Bus,
             private_fs::PrivateFs,
             review_reply::ReviewReply,
-            service::{PairedEffects, ReceivedEffects, SimulatorOperation},
+            service::{ReceivedEffects, ResourceEffects, SimulatorOperation},
         },
         localside,
     },
@@ -1555,7 +1555,9 @@ async fn main() -> ShellResult<()> {
                             InstrumentRequest::<REACTIVE_ION_ETCH>::try_from(sample.as_bytes())?;
                         chamber.send::<ReactiveEtch>(&args).await?;
                         let permit = chamber.recv::<ChamberPermit<REACTIVE_ION_ETCH>>().await?;
-                        let result = effects.apply_pair(sample, permit).await?;
+                        let result = effects
+                            .apply_resources([sample.into(), permit.into()])
+                            .await?;
                         let bytes = encode(&result)?;
                         if result["success"] == true {
                             chamber
@@ -1584,7 +1586,9 @@ async fn main() -> ShellResult<()> {
                         let args = InstrumentRequest::<PATTERN_ETCH>::try_from(sample.as_bytes())?;
                         chamber.send::<PatternEtch>(&args).await?;
                         let permit = chamber.recv::<ChamberPermit<PATTERN_ETCH>>().await?;
-                        let result = effects.apply_pair(sample, permit).await?;
+                        let result = effects
+                            .apply_resources([sample.into(), permit.into()])
+                            .await?;
                         let bytes = encode(&result)?;
                         if result["success"] == true {
                             chamber
@@ -1613,7 +1617,11 @@ async fn main() -> ShellResult<()> {
                         let args = InstrumentRequest::<ETCH_CHAMBER>::try_from(sample.as_bytes())?;
                         chamber.send::<Uniformity>(&args).await?;
                         let permit = chamber.recv::<ChamberPermit<ETCH_CHAMBER>>().await?;
-                        let result = encode(&effects.apply_pair(sample, permit).await?)?;
+                        let result = encode(
+                            &effects
+                                .apply_resources([sample.into(), permit.into()])
+                                .await?,
+                        )?;
                         chamber.send::<UniformityResult>(&result.as_slice()).await?;
                         station.send::<UniformityResult>(&result.as_slice()).await?;
                     }
@@ -1691,7 +1699,9 @@ async fn main() -> ShellResult<()> {
                             InstrumentRequest::<DEPOSITION_RATE>::try_from(sample.as_bytes())?;
                         meter.send::<MonitorRequest<DEPOSITION_RATE>>(&args).await?;
                         let permit = meter.recv::<SensorPermit<DEPOSITION_RATE>>().await?;
-                        let result = effects.apply_pair(sample, permit).await?;
+                        let result = effects
+                            .apply_resources([sample.into(), permit.into()])
+                            .await?;
                         let bytes = encode(&result)?;
                         meter.send::<SampleResult>(&bytes.as_slice()).await?;
                         input
@@ -1709,7 +1719,9 @@ async fn main() -> ShellResult<()> {
                         let args = InstrumentRequest::<EXPOSURE_DOSE>::try_from(sample.as_bytes())?;
                         meter.send::<MonitorRequest<EXPOSURE_DOSE>>(&args).await?;
                         let permit = meter.recv::<SensorPermit<EXPOSURE_DOSE>>().await?;
-                        let result = effects.apply_pair(sample, permit).await?;
+                        let result = effects
+                            .apply_resources([sample.into(), permit.into()])
+                            .await?;
                         let bytes = encode(&result)?;
                         meter.send::<SampleResult>(&bytes.as_slice()).await?;
                         input
@@ -1729,7 +1741,9 @@ async fn main() -> ShellResult<()> {
                         let args = InstrumentRequest::<ETCH_RATE>::try_from(sample.as_bytes())?;
                         meter.send::<MonitorRequest<ETCH_RATE>>(&args).await?;
                         let permit = meter.recv::<SensorPermit<ETCH_RATE>>().await?;
-                        let result = effects.apply_pair(sample, permit).await?;
+                        let result = effects
+                            .apply_resources([sample.into(), permit.into()])
+                            .await?;
                         let bytes = encode(&result)?;
                         meter.send::<SampleResult>(&bytes.as_slice()).await?;
                         input
@@ -1749,7 +1763,9 @@ async fn main() -> ShellResult<()> {
                         let args = InstrumentRequest::<ETCH_ENDPOINT>::try_from(sample.as_bytes())?;
                         meter.send::<MonitorRequest<ETCH_ENDPOINT>>(&args).await?;
                         let permit = meter.recv::<SensorPermit<ETCH_ENDPOINT>>().await?;
-                        let result = effects.apply_pair(sample, permit).await?;
+                        let result = effects
+                            .apply_resources([sample.into(), permit.into()])
+                            .await?;
                         let bytes = encode(&result)?;
                         meter.send::<SampleResult>(&bytes.as_slice()).await?;
                         input
@@ -1769,7 +1785,9 @@ async fn main() -> ShellResult<()> {
                         let args = InstrumentRequest::<MONITOR>::try_from(sample.as_bytes())?;
                         meter.send::<CrossReference>(&args).await?;
                         let permit = meter.recv::<SensorPermit<MONITOR>>().await?;
-                        let result = effects.apply_pair(sample, permit).await?;
+                        let result = effects
+                            .apply_resources([sample.into(), permit.into()])
+                            .await?;
                         let bytes = encode(&result)?;
                         meter.send::<SampleResult>(&bytes.as_slice()).await?;
                         input

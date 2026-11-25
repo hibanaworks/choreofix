@@ -1,6 +1,6 @@
 //! Resource owners apply only the exact request received from the operation file.
 use super::super::{global::*, imp};
-use crate::shell::{ShellError, ShellResult, imp::service::PairedEffects};
+use crate::shell::{ShellError, ShellResult, imp::service::ResourceEffects};
 use hibana::Endpoint;
 
 #[hibana_runtime::scope]
@@ -17,7 +17,7 @@ pub async fn repository<'run>(
             Endpoint<'run, TESTER_CLOSE>,
         ),
     ),
-    effects: &impl PairedEffects,
+    effects: &impl ResourceEffects<2>,
 ) -> ShellResult<()> {
     let (define, backend, frontend, agreement, tester) = controls;
     async {
@@ -200,7 +200,9 @@ pub async fn repository<'run>(
                             "test resource request differs from the admitted file",
                         ));
                     }
-                    effects.apply_pair(repository, environment).await?
+                    effects
+                        .apply_resources([repository.into(), environment.into()])
+                        .await?
                 };
                 let bytes =
                     serde_json::to_vec(&result).map_err(|e| ShellError::message(e.to_string()))?;

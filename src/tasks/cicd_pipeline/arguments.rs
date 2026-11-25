@@ -23,6 +23,7 @@ pub const STAGING_ENVIRONMENT: u8 = 30;
 pub const GREEN_ENVIRONMENT: u8 = 31;
 pub const GREEN_TARGET: u8 = 32;
 pub const CANARY_33: u8 = 33;
+pub const CANARY_66: u8 = 34;
 
 // Distinguish operations that accept identical JSON on different projected edges.
 pub const COMPILE: u8 = 91;
@@ -47,6 +48,7 @@ impl<const INPUT: u8, const OP: u8> Arguments<INPUT, OP> {
         GREEN_ENVIRONMENT => ("environment", "PROD_GREEN"),
         GREEN_TARGET => ("target", "PROD_GREEN"),
         CANARY_33 => ("target", "canary_33"),
+        CANARY_66 => ("target", "canary_66"),
         INTEGRATION_SUITE => ("suite", "api_integration"),
         E2E_SUITE => ("suite", "user_flows"),
         FULL_STACK => ("component", "full_stack"),
@@ -156,6 +158,9 @@ impl SimulatorOperation for Arguments<STAGING_ENVIRONMENT, STAGE> {
 }
 impl SimulatorOperation for Arguments<GREEN_ENVIRONMENT, DEPLOY> {
     const RPC: (&'static str, &'static str) = ("RELEASE_ENGINEER", "deploy_to_env");
+}
+impl SimulatorOperation<3> for Arguments<CANARY_66> {
+    const RPC: (&'static str, &'static str) = ("RELEASE_ENGINEER", "run_smoke_tests");
 }
 impl SimulatorOperation<2> for Arguments<CANARY_33> {
     const RPC: (&'static str, &'static str) = ("RELEASE_ENGINEER", "run_smoke_tests");

@@ -71,14 +71,13 @@ impl ReceivedEffects for World {
         async move { self.effect(P::RPC, args?) }
     }
 }
-impl crate::shell::imp::service::PairedEffects for World {
-    async fn apply_pair<'a, 'b, P: SimulatorOperation<2>>(
+impl crate::shell::imp::service::ResourceEffects<2> for World {
+    async fn apply_resources<P: SimulatorOperation<2>>(
         &self,
-        first: impl Into<crate::shell::imp::service::ResourceReceipt<'a, P>>,
-        second: impl Into<crate::shell::imp::service::ResourceReceipt<'b, P>>,
+        [first, second]: [crate::shell::imp::service::ResourceReceipt<'_, P>; 2],
     ) -> ShellResult<Value> {
-        let args = decode(first.into().as_bytes())?;
-        crate::imp::json::same(&args, &decode(second.into().as_bytes())?)?;
+        let args = decode(first.as_bytes())?;
+        crate::imp::json::same(&args, &decode(second.as_bytes())?)?;
         self.effect(P::RPC, args)
     }
 }

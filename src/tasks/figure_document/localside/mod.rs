@@ -4,7 +4,7 @@ use crate::{
     shell::{
         GUEST_MEMORY_BYTES, ShellError, ShellResult,
         global::{Exit, FileExit, Loan},
-        imp::service::{PairedEffects, ReceivedEffects, ResourceReceipt, SimulatorOperation},
+        imp::service::{ReceivedEffects, ResourceEffects, ResourceReceipt, SimulatorOperation},
     },
 };
 use hibana::runtime::wire::ReceivedPayload;
@@ -68,7 +68,7 @@ where
 
 pub async fn document<'r, const OPERATIONS: usize>(
     endpoint: &mut Endpoint<'r, DRAFTING>,
-    effects: &impl PairedEffects,
+    effects: &impl ResourceEffects<2>,
 ) -> ShellResult<(serde_json::Value, serde_json::Value)> {
     let mut document = endpoint.recv::<Loan<DOCUMENT>>().await?;
     let mut drafts = serde_json::Map::new();
@@ -105,7 +105,7 @@ pub async fn document<'r, const OPERATIONS: usize>(
                     .send::<Insert<INSERT_1>>(&Arguments(admitted.as_bytes().to_vec()))
                     .await?;
                 let store = document.recv::<Insert<INSERT_1>>().await?;
-                let actual = effects.apply_pair(admitted, store).await?;
+                let actual = effects.apply_resources([admitted, store.into()]).await?;
                 (actual, CHAPTERS[0], Some(arguments["figure_id"].clone()))
             }
             INSERT_3 => {
@@ -115,7 +115,7 @@ pub async fn document<'r, const OPERATIONS: usize>(
                     .send::<Insert<INSERT_3>>(&Arguments(admitted.as_bytes().to_vec()))
                     .await?;
                 let store = document.recv::<Insert<INSERT_3>>().await?;
-                let actual = effects.apply_pair(admitted, store).await?;
+                let actual = effects.apply_resources([admitted, store.into()]).await?;
                 (actual, CHAPTERS[2], Some(arguments["figure_id"].clone()))
             }
             label => {

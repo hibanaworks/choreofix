@@ -64,28 +64,27 @@ impl<P> ResourceReceipt<'_, P> {
     }
 }
 
-/// An operation on two resources consumes two actual receives of the same request.
+/// An effect consumes one actual receive per required resource.
 ///
 /// ```compile_fail
-/// use choreofix::shell::imp::service::{PairedEffects, SimulatorOperation};
+/// use choreofix::shell::imp::service::{ResourceEffects, SimulatorOperation};
 /// use hibana::runtime::wire::ReceivedPayload;
-/// fn only_one<P: SimulatorOperation<2>>(io: &impl PairedEffects, one: ReceivedPayload<'_, P>) {
-///     let _ = io.apply(one);
+/// fn missing<P: SimulatorOperation<3>>(io: &impl ResourceEffects<3>, a: ReceivedPayload<'_, P>, b: ReceivedPayload<'_, P>) {
+///     let _ = io.apply_resources([a.into(), b.into()]);
 /// }
 /// ```
 ///
 /// ```compile_fail
-/// use choreofix::shell::imp::service::{PairedEffects, SimulatorOperation};
+/// use choreofix::shell::imp::service::{ResourceEffects, SimulatorOperation};
 /// use hibana::runtime::wire::ReceivedPayload;
-/// fn reuse<P: SimulatorOperation<2>>(io: &impl PairedEffects, one: ReceivedPayload<'_, P>) {
-///     let _ = io.apply_pair(one, one);
+/// fn reuse<P: SimulatorOperation<2>>(io: &impl ResourceEffects<2>, one: ReceivedPayload<'_, P>) {
+///     let _ = io.apply_resources([one.into(), one.into()]);
 /// }
 /// ```
-pub trait PairedEffects: ReceivedEffects {
-    fn apply_pair<'a, 'b, P: SimulatorOperation<2>>(
+pub trait ResourceEffects<const N: usize>: ReceivedEffects {
+    fn apply_resources<P: SimulatorOperation<N>>(
         &self,
-        first: impl Into<ResourceReceipt<'a, P>>,
-        second: impl Into<ResourceReceipt<'b, P>>,
+        receipts: [ResourceReceipt<'_, P>; N],
     ) -> impl Future<Output = ShellResult<Value>>;
 }
 

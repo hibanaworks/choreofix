@@ -1,7 +1,7 @@
 //! The external connection owns terminal output and simulator RPC correlation.
 use crate::shell::imp::service::ResourceReceipt;
 use crate::{
-    shell::imp::service::{Domain, PairedEffects, ReceivedEffects, SimulatorOperation},
+    shell::imp::service::{Domain, ReceivedEffects, ResourceEffects, SimulatorOperation},
     shell::{ShellError, ShellResult},
 };
 use hibana::runtime::{ids::SessionId, transport::EndpointBinding};
@@ -552,28 +552,28 @@ impl<'bus> ReceivedEffects for Simulator<'bus> {
     }
 }
 
-impl PairedEffects for Simulator<'_> {
-    async fn apply_pair<'a, 'b, P: SimulatorOperation<2>>(
+impl<const N: usize> ResourceEffects<N> for Simulator<'_> {
+    async fn apply_resources<P: SimulatorOperation<N>>(
         &self,
-        first: impl Into<ResourceReceipt<'a, P>>,
-        second: impl Into<ResourceReceipt<'b, P>>,
+        receipts: [ResourceReceipt<'_, P>; N],
     ) -> ShellResult<Value> {
-        let first = first.into();
-        let second = second.into();
-
+        let (first, others) = receipts
+            .split_first()
+            .ok_or_else(|| ShellError::message("effect has no resource receipt"))?;
         let decode = |bytes: &[u8]| {
-            serde_json::from_slice::<Value>(bytes)
-                .map_err(|error| ShellError::message(error.to_string()))
+            serde_json::from_slice::<Value>(bytes).map_err(|e| ShellError::message(e.to_string()))
         };
         let arguments = decode(first.as_bytes())?;
-        if first.as_bytes() != second.as_bytes() && decode(second.as_bytes())? != arguments {
-            return Err(ShellError::message(
-                "resource requests have different arguments",
-            ));
+        for receipt in others {
+            if receipt.as_bytes() != first.as_bytes() && decode(receipt.as_bytes())? != arguments {
+                return Err(ShellError::message(
+                    "resource requests have different arguments",
+                ));
+            }
         }
         let (agent, tool) = P::RPC;
         self.0
-            .rpc(agent, tool, rpc_arguments::<2, P>(arguments)?)
+            .rpc(agent, tool, rpc_arguments::<N, P>(arguments)?)
             .await
             .map_err(ShellError::message)
     }

@@ -1,9 +1,9 @@
 //! Actual base request, equipment ownership and incoming completed ingredient.
 use super::super::{global::*, imp};
-use crate::shell::{ShellError, ShellResult, imp::service::PairedEffects};
+use crate::shell::{ShellError, ShellResult, imp::service::ResourceEffects};
 use hibana::Endpoint;
 #[hibana_runtime::scope]
-pub async fn run(endpoint: &mut Endpoint<B>, effects: &impl PairedEffects) -> ShellResult<()> {
+pub async fn run(endpoint: &mut Endpoint<B>, effects: &impl ResourceEffects<2>) -> ShellResult<()> {
     let [mut base, mut incoming] = endpoint.par()?;
     async {
         let admitted = base.recv::<BaseIntentB>().await?;
@@ -38,7 +38,7 @@ pub async fn run(endpoint: &mut Endpoint<B>, effects: &impl PairedEffects) -> Sh
                     "equipment request differs from admitted base input",
                 ));
             }
-            effects.apply_pair(left, right).await?
+            effects.apply_resources([left.into(), right.into()]).await?
         };
         imp::completed("prepare_base_dish", "CHEF_B", &arguments, &result)?;
         let bytes = imp::encode(&result)?;

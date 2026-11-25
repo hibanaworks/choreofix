@@ -1,11 +1,11 @@
 //! Actual test results drive source branches and repairs.
 use super::super::{global::*, input, wire};
-use crate::shell::{ShellError, ShellResult, imp::service::PairedEffects};
+use crate::shell::{ShellError, ShellResult, imp::service::ResourceEffects};
 use hibana::Endpoint;
 #[hibana_runtime::scope]
 pub(crate) async fn run<'run, const ROLE: u8, const FIRST: u8, const SECOND: u8>(
     endpoint: &mut Endpoint<'run, ROLE>,
-    effects: &impl PairedEffects,
+    effects: &impl ResourceEffects<2>,
     test_result: &input::TestResult,
 ) -> ShellResult<()> {
     let [mut primary, mut secondary, mut file] = endpoint.par()?;
@@ -73,7 +73,9 @@ pub(crate) async fn run<'run, const ROLE: u8, const FIRST: u8, const SECOND: u8>
                     "module requests differ from the actual file request",
                 ));
             }
-            let committed = effects.apply_pair(request_a, request_b).await?;
+            let committed = effects
+                .apply_resources([request_a.into(), request_b.into()])
+                .await?;
             wire::result(&committed, "commit_changes", input.agent)?;
             if committed["success"] != true
                 || committed["data"]["artifact"]["source"] != implemented["data"]["artifact"]

@@ -2,7 +2,7 @@
 use super::super::{global::*, imp};
 use crate::shell::{
     ShellError, ShellResult,
-    imp::service::{PairedEffects, ReceivedEffects},
+    imp::service::{ReceivedEffects, ResourceEffects},
 };
 use hibana::Endpoint;
 
@@ -123,7 +123,7 @@ pub async fn surgery<'r, D: ReceivedEffects>(
 }
 
 #[hibana_runtime::scope]
-pub async fn icu<'r, D: PairedEffects>(
+pub async fn icu<'r, D: ResourceEffects<2>>(
     endpoint: &mut Endpoint<'r, ICU_SERVICE>,
     (bed, ventilator): (Endpoint<'r, ICU_BEDS>, Endpoint<'r, VENTILATOR>),
     effects: &D,
@@ -156,7 +156,9 @@ pub async fn icu<'r, D: PairedEffects>(
         .await?;
         imp::same(&imp::decode(bed_request.as_bytes())?, &admitted)?;
         imp::same(&imp::decode(vent_request.as_bytes())?, &admitted)?;
-        effects.apply_pair(bed_request, vent_request).await
+        effects
+            .apply_resources([bed_request.into(), vent_request.into()])
+            .await
     }
     .await?;
     imp::actual_result(&result, "patient_b")?;

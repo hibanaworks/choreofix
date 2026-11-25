@@ -6,7 +6,7 @@ use super::{
 use crate::shell::{
     ShellError, ShellResult,
     global::{FileExit, Loan},
-    imp::service::{PairedEffects, ReceivedEffects, ResourceReceipt},
+    imp::service::{ReceivedEffects, ResourceEffects, ResourceReceipt},
 };
 use hibana::{Endpoint, g::Message};
 
@@ -51,7 +51,7 @@ pub async fn drive<
     const SECOND: u8,
 >(
     mut drive: Endpoint<'run, DRIVE>,
-    effects: &impl PairedEffects,
+    effects: &impl ResourceEffects<2>,
 ) -> ShellResult<i32> {
     let [mut machine, mut first, mut second, mut close] = drive.par()?;
     loop {
@@ -95,7 +95,7 @@ pub async fn drive<
                     Tool::First(mut tool) => {
                         tool.send::<ToolWork<TOOL_0, PRIMARY>>(&arguments).await?;
                         let received = first.recv::<ToolWork<TOOL_0, PRIMARY>>().await?;
-                        let result = effects.apply_pair(station, received).await?;
+                        let result = effects.apply_resources([station, received.into()]).await?;
                         first
                             .send::<ToolReply<TOOL_0>>(&imp::encode(&result)?.as_slice())
                             .await?;
@@ -106,7 +106,7 @@ pub async fn drive<
                     Tool::Second(mut tool) => {
                         tool.send::<ToolWork<TOOL_1, PRIMARY>>(&arguments).await?;
                         let received = second.recv::<ToolWork<TOOL_1, PRIMARY>>().await?;
-                        let result = effects.apply_pair(station, received).await?;
+                        let result = effects.apply_resources([station, received.into()]).await?;
                         second
                             .send::<ToolReply<TOOL_1>>(&imp::encode(&result)?.as_slice())
                             .await?;

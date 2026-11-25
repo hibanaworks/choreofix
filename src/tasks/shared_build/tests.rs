@@ -4,7 +4,7 @@ use crate::shell::{
     ShellError, ShellResult,
     imp::{
         bus::Bus,
-        service::{PairedEffects, ReceivedEffects, SimulatorOperation},
+        service::{ReceivedEffects, ResourceEffects, SimulatorOperation},
     },
 };
 use hibana::runtime::wire::ReceivedPayload;
@@ -73,15 +73,11 @@ impl ReceivedEffects for BuildData {
         }
     }
 }
-impl PairedEffects for BuildData {
-    async fn apply_pair<'a, 'b, P: SimulatorOperation<2>>(
+impl ResourceEffects<2> for BuildData {
+    async fn apply_resources<P: SimulatorOperation<2>>(
         &self,
-        first: impl Into<ResourceReceipt<'a, P>>,
-        second: impl Into<ResourceReceipt<'b, P>>,
+        [first, second]: [ResourceReceipt<'_, P>; 2],
     ) -> ShellResult<Value> {
-        let first = first.into();
-        let second = second.into();
-
         let value = imp::decode(first.as_bytes())?;
         if value != imp::decode(second.as_bytes())? {
             return Err(ShellError::message("compile inputs disagree"));

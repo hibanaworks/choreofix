@@ -4,7 +4,7 @@ use crate::{
     imp::json::{decode, encode},
     shell::{
         ShellError, ShellResult,
-        imp::service::{PairedEffects, ReceivedEffects},
+        imp::service::{ReceivedEffects, ResourceEffects},
     },
 };
 use hibana::Endpoint;
@@ -113,7 +113,7 @@ pub async fn developer<const DEVELOPER: u8, const COMPONENT: u8>(
 pub async fn registry_owner<'run>(
     endpoint: &mut Endpoint<'run, REGISTRY_OWNER>,
     mut registry: Endpoint<'run, ARTIFACT_STORE>,
-    effects: &impl PairedEffects,
+    effects: &impl ResourceEffects<2>,
 ) -> ShellResult<Endpoint<'run, ARTIFACT_STORE>> {
     loop {
         let next = endpoint.offer().await?;
@@ -142,7 +142,9 @@ pub async fn registry_owner<'run>(
                         "publish requirements differ from the admitted artifact",
                     ));
                 }
-                effects.apply_pair(build, store).await?
+                effects
+                    .apply_resources([build.into(), store.into()])
+                    .await?
             }
             RegistryAccepted::<BACKEND_DEV>::LOGICAL_LABEL => {
                 let tested =
@@ -168,7 +170,9 @@ pub async fn registry_owner<'run>(
                         "publish requirements differ from the admitted artifact",
                     ));
                 }
-                effects.apply_pair(build, store).await?
+                effects
+                    .apply_resources([build.into(), store.into()])
+                    .await?
             }
             RegistryRejected::LOGICAL_LABEL => {
                 next.recv::<RegistryRejected>().await?;

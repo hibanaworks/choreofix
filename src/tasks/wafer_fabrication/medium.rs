@@ -20,7 +20,7 @@ use choreofix::{
             bus::Bus,
             private_fs::PrivateFs,
             review_reply::ReviewReply,
-            service::{PairedEffects, ReceivedEffects, ResourceReceipt},
+            service::{ReceivedEffects, ResourceEffects, ResourceReceipt},
         },
         localside,
     },
@@ -629,7 +629,9 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                             .send::<MonitorRequest<EXPOSURE_DOSE>>(&args)
                             .await?;
                         let permit = instrument.recv::<SensorPermit<EXPOSURE_DOSE>>().await?;
-                        let result = effects.apply_pair(mounted, permit).await?;
+                        let result = effects
+                            .apply_resources([mounted.into(), permit.into()])
+                            .await?;
                         let bytes = encode(&result)?;
                         instrument.send::<SampleResult>(&bytes.as_slice()).await?;
                         meter
@@ -652,7 +654,9 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                             .send::<MonitorRequest<ETCH_ENDPOINT>>(&args)
                             .await?;
                         let permit = instrument.recv::<SensorPermit<ETCH_ENDPOINT>>().await?;
-                        let result = effects.apply_pair(mounted, permit).await?;
+                        let result = effects
+                            .apply_resources([mounted.into(), permit.into()])
+                            .await?;
                         let bytes = encode(&result)?;
                         instrument.send::<SampleResult>(&bytes.as_slice()).await?;
                         meter
@@ -712,7 +716,11 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     let args = InstrumentRequest::<DEPOSITION_RATE>::try_from(sample.as_bytes())?;
                     meter.send::<Rate>(&args).await?;
                     let permit = meter.recv::<SensorPermit<DEPOSITION_RATE>>().await?;
-                    let result = encode(&effects.apply_pair(sample, permit).await?)?;
+                    let result = encode(
+                        &effects
+                            .apply_resources([sample.into(), permit.into()])
+                            .await?,
+                    )?;
                     meter.send::<SampleResult>(&result.as_slice()).await?;
                     stage.send::<RateResult>(&result.as_slice()).await?;
                 }
@@ -851,7 +859,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 )?;
                 chamber.send::<PatternEtch>(&arguments).await?;
                 let second = plasma.recv::<PatternEtch>().await?;
-                let result = effects.apply_pair(first, second).await?;
+                let result = effects.apply_resources([first, second.into()]).await?;
                 let bytes = encode(&result)?;
                 if result["success"] == true {
                     plasma
@@ -876,7 +884,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 let arguments = InstrumentRequest::<ETCH_PROFILE>::try_from(first.as_bytes())?;
                 stage.send::<Profile>(&arguments).await?;
                 let second = chamber.recv::<Profile>().await?;
-                let result = effects.apply_pair(first, second).await?;
+                let result = effects.apply_resources([first, second.into()]).await?;
                 let bytes = encode(&result)?;
                 if result["success"] == true {
                     chamber

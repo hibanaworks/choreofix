@@ -895,7 +895,14 @@ async fn first_canary_uses_and_returns_one_traffic_slot() -> Result<()> {
 #[test]
 #[ignore = "requires the built 16H runtime, wash guest and build receipt"]
 async fn release_deploys_tested_images_and_checks_both_canary_shares() -> Result<()> {
-    published_images("16h-rollout", &[("rollout", "frontend", false)]).await
+    published_images(
+        "16h-rollout",
+        &[
+            ("rollout", "frontend", false),
+            ("rollout-failed", "backend", false),
+        ],
+    )
+    .await
 }
 
 #[hibana_runtime::main]
@@ -932,7 +939,12 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
     for &(case, first, late_checkout) in cases {
         let rollout = matches!(
             case,
-            "rollout" | "green" | "green-denied" | "first-canary" | "first-canary-failed"
+            "rollout"
+                | "rollout-failed"
+                | "green"
+                | "green-denied"
+                | "first-canary"
+                | "first-canary-failed"
         );
         let directory = root.join(case);
         fs::create_dir(&directory)?;
@@ -953,6 +965,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         let failures: &[(&str, u32)] = match case {
             "migration-failure" => &[("run_db_migration", 0)],
             "green-denied" => &[("run_smoke_tests", 0)],
+            "rollout-failed" => &[("run_smoke_tests", 3)],
             "first-canary-failed" => &[("run_smoke_tests", 2)],
             "failed-retest" | "stage-retest" => &[("run_e2e_tests", 1)],
             _ => &[],
@@ -1214,7 +1227,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 assert_eq!(result["staging_smoke"]["data"]["deployment"].as_u64(), staging);
                                 break;
                             }
-                            assert_eq!(result["success"], !matches!((case,target), ("green-denied","staging") | ("first-canary-failed","canary_33")), "{result}");
+                            assert_eq!(result["success"], !matches!((case,target), ("green-denied","staging") | ("first-canary-failed","canary_33") | ("rollout-failed","canary_66")), "{result}");
                             assert_eq!(result["data"]["artifacts"], images, "{result}");
                             if tool == "deploy_to_env" {
                                 assert_eq!(result["data"]["workspace"], release["data"]["receipt"]);
@@ -1295,13 +1308,18 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             journal::from_receipts(&rows, (&artifact, contracts), participants, &execution)?;
         if matches!(
             case,
-            "rollout" | "green" | "green-denied" | "first-canary" | "first-canary-failed"
+            "rollout"
+                | "rollout-failed"
+                | "green"
+                | "green-denied"
+                | "first-canary"
+                | "first-canary-failed"
         ) {
             let calls = checked.issued_calls();
             assert_eq!(
                 calls.len(),
                 match case {
-                    "rollout" => 20,
+                    "rollout" | "rollout-failed" => 20,
                     "first-canary" | "first-canary-failed" => 19,
                     "green" => 18,
                     _ => 16,
@@ -1404,7 +1422,10 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     green.result.1["data"]["receipt"]
                 );
             }
-            if case.starts_with("first-canary") || case == "rollout" {
+            if case.starts_with("first-canary") || case.starts_with("rollout") {
+                let green_actor = checked.role("PROD_GREEN")?;
+                let pool = checked.role("CANARY_SLOTS")?;
+                let first_slot = checked.role("FIRST_SLOT")? as u8;
                 let call = calls
                     .iter()
                     .find(|c| c.tool == "run_smoke_tests" && c.arguments["target"] == "canary_33")
@@ -1419,19 +1440,21 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     ("CANARY_SLOTS", "PROD_GREEN", "SlotLoan"),
                     request.received + 1..call.emitted,
                     &mut used,
-                    |_| true,
+                    |f| f.payload.endpoint_role() == Some(first_slot),
                 )?;
                 checked.unique_receive(
                     ("CANARY_SLOTS", "FIRST_SLOT", "FirstSlotSample"),
                     loan.received + 1..call.emitted,
                     &mut used,
-                    |f| f.value().is_ok_and(|v| &v == call.arguments),
+                    |f| {
+                        f.actors(pool, green_actor) && f.value().is_ok_and(|v| &v == call.arguments)
+                    },
                 )?;
                 let (_, returned) = checked.unique_receive(
                     ("PROD_GREEN", "CANARY_SLOTS", "SlotLoan"),
                     call.result.0 + 1..rows.len(),
                     &mut used,
-                    |_| true,
+                    |f| f.payload.endpoint_role() == Some(first_slot),
                 )?;
                 let (_, delivered) = checked.unique_receive(
                     ("PROD_GREEN", "RELEASE_FILE", "StagingSample"),
@@ -1445,6 +1468,63 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                 } else {
                     assert_eq!(call.result.1["success"], true);
                     assert!(delivered.received < returned.sent);
+                }
+                if case.starts_with("rollout") {
+                    let second = calls
+                        .iter()
+                        .find(|c| {
+                            c.tool == "run_smoke_tests" && c.arguments["target"] == "canary_66"
+                        })
+                        .ok_or("missing second canary sample")?;
+                    let second_slot = checked.role("SECOND_SLOT")? as u8;
+                    let (_, requested) = checked.unique_receive(
+                        ("RELEASE_FILE", "PROD_GREEN", "Canary66"),
+                        delivered.received + 1..second.emitted,
+                        &mut used,
+                        |f| f.value().is_ok_and(|v| &v == second.arguments),
+                    )?;
+                    let (_, borrowed) = checked.unique_receive(
+                        ("CANARY_SLOTS", "PROD_GREEN", "SlotLoan"),
+                        requested.received + 1..second.emitted,
+                        &mut used,
+                        |f| f.payload.endpoint_role() == Some(second_slot),
+                    )?;
+                    for (role, label) in [
+                        ("FIRST_SLOT", "FirstShare66"),
+                        ("SECOND_SLOT", "SecondShare66"),
+                    ] {
+                        checked.unique_receive(
+                            ("CANARY_SLOTS", role, label),
+                            borrowed.received + 1..second.emitted,
+                            &mut used,
+                            |f| {
+                                f.actors(pool, green_actor)
+                                    && f.value().is_ok_and(|v| &v == second.arguments)
+                            },
+                        )?;
+                    }
+                    let (_, second_return) = checked.unique_receive(
+                        ("PROD_GREEN", "CANARY_SLOTS", "SlotLoan"),
+                        second.result.0 + 1..rows.len(),
+                        &mut used,
+                        |f| f.payload.endpoint_role() == Some(second_slot),
+                    )?;
+                    let (_, reply) = checked.unique_receive(
+                        ("PROD_GREEN", "RELEASE_FILE", "StagingSample"),
+                        second.result.0 + 1..rows.len(),
+                        &mut used,
+                        |f| f.value().is_ok_and(|v| &v == second.result.1),
+                    )?;
+                    assert!(second.result.0 < returned.sent);
+                    if case == "rollout-failed" {
+                        assert_eq!(second.result.1["success"], false);
+                        assert!(returned.sent < reply.sent && second_return.sent < reply.sent);
+                    } else {
+                        assert_eq!(second.result.1["success"], true);
+                        assert!(
+                            reply.received < returned.sent && reply.received < second_return.sent
+                        );
+                    }
                 }
             }
             save(

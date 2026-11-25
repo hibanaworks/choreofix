@@ -174,7 +174,7 @@ pub(super) fn retire_drives() -> impl Projectable {
 }
 use crate::shell::{
     ShellError, ShellResult,
-    imp::service::{PairedEffects, ResourceReceipt},
+    imp::service::{ResourceEffects, ResourceReceipt},
 };
 use hibana::g::Message;
 
@@ -370,7 +370,7 @@ pub(super) async fn drive<
 >(
     mut drive: Endpoint<'r, DRIVE>,
     mut port: Endpoint<'r, PORT>,
-    effects: &impl PairedEffects,
+    effects: &impl ResourceEffects<2>,
 ) -> ShellResult<()> {
     // This receiver owns the actual current specimens for its worker. A new cut
     // replaces the specimen and its measurement together.
@@ -620,7 +620,9 @@ pub(super) async fn drive<
                 let mut tool = next.recv::<Grant<TOOL_1, T1>>().await?;
                 tool.send::<Run<TOOL_1, WORKER>>(&Job(&arguments)).await?;
                 let tool_request = port.recv::<Run<TOOL_1, WORKER>>().await?;
-                let result = effects.apply_pair(machine, tool_request).await?;
+                let result = effects
+                    .apply_resources([machine, tool_request.into()])
+                    .await?;
                 let bytes = result.to_string().into_bytes();
                 port.send::<Part<TOOL_1>>(&bytes.as_slice()).await?;
                 let part = tool.recv::<Part<TOOL_1>>().await?.to_vec();
@@ -631,7 +633,9 @@ pub(super) async fn drive<
                 let mut tool = next.recv::<Grant<TOOL_2, T2>>().await?;
                 tool.send::<Run<TOOL_2, WORKER>>(&Job(&arguments)).await?;
                 let tool_request = port.recv::<Run<TOOL_2, WORKER>>().await?;
-                let result = effects.apply_pair(machine, tool_request).await?;
+                let result = effects
+                    .apply_resources([machine, tool_request.into()])
+                    .await?;
                 let bytes = result.to_string().into_bytes();
                 port.send::<Part<TOOL_2>>(&bytes.as_slice()).await?;
                 let part = tool.recv::<Part<TOOL_2>>().await?.to_vec();
@@ -642,7 +646,9 @@ pub(super) async fn drive<
                 let mut tool = next.recv::<Grant<TOOL_3, T3>>().await?;
                 tool.send::<Run<TOOL_3, WORKER>>(&Job(&arguments)).await?;
                 let tool_request = port.recv::<Run<TOOL_3, WORKER>>().await?;
-                let result = effects.apply_pair(machine, tool_request).await?;
+                let result = effects
+                    .apply_resources([machine, tool_request.into()])
+                    .await?;
                 let bytes = result.to_string().into_bytes();
                 port.send::<Part<TOOL_3>>(&bytes.as_slice()).await?;
                 let part = tool.recv::<Part<TOOL_3>>().await?.to_vec();

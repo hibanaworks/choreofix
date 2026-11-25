@@ -21,7 +21,7 @@ use hibana_wasip1_runtime::{
 #[hibana_runtime::scope]
 pub(crate) async fn run(
     module: &[u8],
-    (bus, simulator): (&Bus, &impl crate::shell::imp::service::PairedEffects),
+    (bus, simulator): (&Bus, &impl crate::shell::imp::service::ResourceEffects<2>),
     terminals: [Terminal; 3],
 ) -> ShellResult<()> {
     use global::*;
@@ -375,7 +375,7 @@ pub(crate) async fn run(
                                     "resource requests differ from the received file arguments",
                                 ));
                             }
-                            let result = simulator.apply_pair(left, right).await?;
+                            let result = simulator.apply_resources([left, right]).await?;
                             data.replace(result)?;
                             let response = data.bytes.as_slice();
                             async {
@@ -720,7 +720,7 @@ pub(crate) async fn run(
                                     "resource requests differ from the received file arguments",
                                 ));
                             }
-                            let result = simulator.apply_pair(left, right).await?;
+                            let result = simulator.apply_resources([left, right]).await?;
                             data.replace(result)?;
                             let response = data.bytes.as_slice();
                             async {
@@ -1065,7 +1065,7 @@ pub(crate) async fn run(
                                     "resource requests differ from the received file arguments",
                                 ));
                             }
-                            let result = simulator.apply_pair(left, right).await?;
+                            let result = simulator.apply_resources([left, right]).await?;
                             data.replace(result)?;
                             let response = data.bytes.as_slice();
                             async {

@@ -1,12 +1,12 @@
 //! Actual requests, both owned section views, effects and original results.
 use super::super::{global::*, imp};
-use crate::shell::{ShellError, ShellResult, imp::service::PairedEffects};
+use crate::shell::{ShellError, ShellResult, imp::service::ResourceEffects};
 use hibana::Endpoint;
 
 #[hibana_runtime::scope]
 pub async fn run<'run, const ROLE: u8, const FIRST: u8, const SECOND: u8>(
     endpoint: &mut Endpoint<'run, ROLE>,
-    effects: &impl PairedEffects,
+    effects: &impl ResourceEffects<2>,
 ) -> ShellResult<()> {
     let input = imp::assignment(ROLE);
     let arguments = endpoint.recv::<ReadRequest<ROLE>>().await?;
@@ -68,7 +68,9 @@ pub async fn run<'run, const ROLE: u8, const FIRST: u8, const SECOND: u8>(
                 "section requests differ from the actual file request",
             ));
         }
-        effects.apply_pair(request_a, request_b).await?
+        effects
+            .apply_resources([request_a.into(), request_b.into()])
+            .await?
     };
     imp::result(&written, "write_to_document", input.agent)?;
     if written["success"] != true

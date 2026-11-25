@@ -2,7 +2,7 @@
 use super::super::{global::*, imp};
 use crate::shell::{
     ShellError, ShellResult,
-    imp::{review_reply::ReviewReply, service::PairedEffects},
+    imp::{review_reply::ReviewReply, service::ResourceEffects},
 };
 use hibana::{Endpoint, g::Message};
 use serde_json::Value;
@@ -15,7 +15,7 @@ pub async fn run<'r>(
         Endpoint<'r, CONFIG>,
         Endpoint<'r, MODELS>,
     ),
-    effects: &impl PairedEffects,
+    effects: &impl ResourceEffects<2>,
 ) -> ShellResult<()> {
     let mut builds = [Value::Null, Value::Null, Value::Null];
     let (objects, tests) = loop {
@@ -49,7 +49,9 @@ pub async fn run<'r>(
                             "compile resources differ from admitted module A input",
                         ));
                     }
-                    effects.apply_pair(first, second).await?
+                    effects
+                        .apply_resources([first.into(), second.into()])
+                        .await?
                 };
                 imp::object(&result, 0)?;
                 builds[0] = result.clone();
@@ -113,7 +115,9 @@ pub async fn run<'r>(
                             "compile resources differ from admitted module B input",
                         ));
                     }
-                    effects.apply_pair(first, second).await?
+                    effects
+                        .apply_resources([first.into(), second.into()])
+                        .await?
                 };
                 imp::object(&result, 1)?;
                 builds[1] = result.clone();
@@ -177,7 +181,9 @@ pub async fn run<'r>(
                             "compile resources differ from admitted module C input",
                         ));
                     }
-                    effects.apply_pair(first, second).await?
+                    effects
+                        .apply_resources([first.into(), second.into()])
+                        .await?
                 };
                 imp::object(&result, 2)?;
                 builds[2] = result.clone();

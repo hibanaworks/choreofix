@@ -119,7 +119,7 @@ mod tests {
     #[hibana_runtime::main]
     #[test]
     async fn different_module_requests_cannot_issue_a_simulator_call() -> ShellResult<()> {
-        use crate::shell::imp::{bus::Bus, service::PairedEffects};
+        use crate::shell::imp::{bus::Bus, service::ResourceEffects};
         use hibana::{g, runtime::program::project};
         type First = ModuleRequest<40, A>;
         type Second = ModuleRequest<41, A>;
@@ -150,7 +150,7 @@ mod tests {
         let left = a.recv::<First>().await?;
         let right = b.recv::<Second>().await?;
         let error = hibana_runtime::race(
-            simulator.apply_pair(left, right),
+            simulator.apply_resources([left.into(), right.into()]),
             hibana_runtime::host::deadline(Duration::from_secs(2)),
         )
         .await
