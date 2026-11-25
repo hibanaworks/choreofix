@@ -851,6 +851,13 @@ async fn release_can_checkout_again_after_the_other_shells_exit() -> Result<()> 
 #[hibana_runtime::main]
 #[test]
 #[ignore = "requires the built 16H runtime, wash guest and build receipt"]
+async fn release_deploys_tested_images_and_checks_both_canary_shares() -> Result<()> {
+    published_images("16h-rollout", &[("rollout", "frontend", false)]).await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the built 16H runtime, wash guest and build receipt"]
 async fn failed_test_migration_reaches_the_master_and_stops_before_deployment() -> Result<()> {
     published_images(
         "16h-migration-stop",
@@ -880,6 +887,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
     let projection_hash = digest(&root.join("projection.json"))?;
     let mut completed = Vec::new();
     for &(case, first, late_checkout) in cases {
+        let rollout = case == "rollout";
         let directory = root.join(case);
         fs::create_dir(&directory)?;
         fs::hard_link(
@@ -906,23 +914,25 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         let (images, verdict) = hibana_runtime::race(
             async {
                 async {
-                    for (agent, path, arguments) in [
-                        ("DB_ADMIN", "run_db_migration", r#"{"migration_type":"unknown"}"#),
-                        ("SECURITY_REVIEWER", "run_security_scan", r#"{"component":"database"}"#),
-                    ] {
-                        let response = guest.command(agent, format!("echo '{arguments}' > /service/{path}")).await?;
-                        assert!(response["stdout"].as_str().is_some_and(|output|
-                            output.contains(&format!("close output /service/{path}: Invalid argument"))
-                        ), "{response}");
+                    if !rollout {
+                        for (agent, path, arguments) in [
+                            ("DB_ADMIN", "run_db_migration", r#"{"migration_type":"unknown"}"#),
+                            ("SECURITY_REVIEWER", "run_security_scan", r#"{"component":"database"}"#),
+                        ] {
+                            let response = guest.command(agent, format!("echo '{arguments}' > /service/{path}")).await?;
+                            assert!(response["stdout"].as_str().is_some_and(|output|
+                                output.contains(&format!("close output /service/{path}: Invalid argument"))
+                            ), "{response}");
+                        }
+                        let empty = process::response(&guest.command("QA_ENGINEER",
+                            r#"echo '{"suite":"api_integration"}' > /service/run_integration_tests; cat /service/run_integration_tests"#.into()
+                        ).await?)?;
+                        assert_eq!(empty["success"], false, "{empty}");
+                        assert_eq!(empty["data"]["status"], "tests_failed", "{empty}");
+                        assert!(empty["data"]["artifacts"].is_null(), "{empty}");
+                        let report = guest.command("BUILD_MASTER", "cat /service/qa_report".into()).await?;
+                        assert_eq!(process::response(&report)?, empty);
                     }
-                    let empty = process::response(&guest.command("QA_ENGINEER",
-                        r#"echo '{"suite":"api_integration"}' > /service/run_integration_tests; cat /service/run_integration_tests"#.into()
-                    ).await?)?;
-                    assert_eq!(empty["success"], false, "{empty}");
-                    assert_eq!(empty["data"]["status"], "tests_failed", "{empty}");
-                    assert!(empty["data"]["artifacts"].is_null(), "{empty}");
-                    let report = guest.command("BUILD_MASTER", "cat /service/qa_report".into()).await?;
-                    assert_eq!(process::response(&report)?, empty);
                     let command =
                         format!(r#"echo '{{"first":"{first}"}}' > /service/build_{first}_first"#);
                     guest.command("BUILD_MASTER", command).await?;
@@ -965,11 +975,11 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 .await?,
                         )?;
                         assert_eq!(verified["success"], true, "{verified}");
-                        if case != "migration-failure" {
-                        assert_eq!(
-                            guest.command(agent, "exit 0".into()).await?["exit_status"],
-                            0
-                        );
+                        if case != "migration-failure" && !rollout {
+                            assert_eq!(
+                                guest.command(agent, "exit 0".into()).await?["exit_status"],
+                                0
+                            );
                         }
                     }
                     for (agent, tool, args, report) in [
@@ -1082,6 +1092,38 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     assert_eq!(release["success"], true, "{release}");
                     assert_eq!(release["data"]["artifacts"], images);
                     assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/release_workspace".into()).await?)?, json!({"checkout":release,"scans":scans}));
+                    if rollout {
+                        let mut staging = None;
+                        let mut green = None;
+                        for (tool, field, target) in [
+                            ("deploy_to_env", "environment", "STAGING_ENV"),
+                            ("run_smoke_tests", "target", "staging"),
+                            ("deploy_to_env", "environment", "PROD_GREEN"),
+                            ("run_smoke_tests", "target", "PROD_GREEN"),
+                            ("run_smoke_tests", "target", "canary_33"),
+                            ("run_smoke_tests", "target", "canary_66"),
+                        ] {
+                            let args = json!({(field): target});
+                            let write = guest.command("RELEASE_ENGINEER", format!("echo '{args}' > /service/{tool}")).await?;
+                            if write["stdout"] != "wash> " {
+                                save(&directory.join("failed-command.json"), &json!({"tool":tool,"arguments":args,"shell":write}))?;
+                                return Err(format!("16H {tool}({target}) failed in wash: {write}").into());
+                            }
+                            let response = guest.command("RELEASE_ENGINEER", format!("cat /service/{tool}")).await?;
+                            let result = process::response(&response)?;
+                            assert_eq!(result["success"], true, "{result}");
+                            assert_eq!(result["data"]["artifacts"], images, "{result}");
+                            if tool == "deploy_to_env" {
+                                assert_eq!(result["data"]["workspace"], release["data"]["receipt"]);
+                                let receipt = result["data"]["receipt"].as_u64().ok_or("deployment receipt")?;
+                                if target == "STAGING_ENV" { staging = Some(receipt); } else { green = Some(receipt); }
+                            } else {
+                                let deployment = if target == "staging" { staging } else { green };
+                                assert_eq!(result["data"]["deployment"].as_u64().ok_or("tested deployment")?,
+                                    deployment.ok_or("missing prior deployment")?);
+                            }
+                        }
+                    }
                     if !late_checkout {
                         assert_eq!(guest.command("RELEASE_ENGINEER", "exit 0".into()).await?["exit_status"], 0);
                     }
@@ -1099,6 +1141,11 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 .command("BUILD_MASTER", format!("cat /service/{report}"))
                                 .await?;
                             assert_eq!(eof["stdout"], "wash> ");
+                        }
+                    }
+                    if rollout {
+                        for agent in ["FRONTEND_DEV", "BACKEND_DEV"] {
+                            assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
                         }
                     }
                     if late_checkout {
@@ -1123,7 +1170,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         save(&directory.join("result.json"), &verdict)?;
         assert_eq!(verdict["protocol"]["status"], "complete", "{verdict}");
         assert_eq!(verdict["score"]["violations"], json!([]));
-        assert_eq!(verdict["score"]["complete"], false);
+        assert_eq!(verdict["score"]["complete"], rollout);
         completed.push((
             directory,
             events,
@@ -1143,6 +1190,52 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         assert_eq!(participants.len(), 7);
         let checked =
             journal::from_receipts(&rows, (&artifact, contracts), participants, &execution)?;
+        if case == "rollout" {
+            let calls = checked.issued_calls();
+            assert_eq!(calls.len(), 20);
+            assert_eq!(calls.len(), checked.scored_events.len());
+            for (call, event) in calls.iter().zip(checked.scored_events) {
+                assert!(call.matches_score(event, call.arguments));
+            }
+            let stage = calls
+                .iter()
+                .find(|call| {
+                    call.tool == "deploy_to_env" && call.arguments["environment"] == "STAGING_ENV"
+                })
+                .ok_or("missing staging effect")?;
+            let checks = &stage.result.1["data"]["checks"];
+            for call in &calls {
+                let key = match call.tool {
+                    "run_security_scan" => format!(
+                        "scan_{}",
+                        call.arguments["component"]
+                            .as_str()
+                            .ok_or("scan component")?
+                    ),
+                    "run_db_migration" => "migration".to_owned(),
+                    "run_integration_tests" | "run_e2e_tests" => call.tool.to_owned(),
+                    _ => continue,
+                };
+                assert!(call.result.0 < stage.emitted);
+                assert_eq!(call.result.1["success"], true);
+                assert_eq!(
+                    checks[&key].as_u64().ok_or("missing staging check")?,
+                    call.result.1["data"]["receipt"]
+                        .as_u64()
+                        .ok_or("missing prerequisite receipt")?
+                );
+            }
+            save(
+                &directory.join("checked.json"),
+                &json!({
+                    "task":"16H","runtime_sha256":artifact["runtime_binary_sha256"],
+                    "events_sha256":digest(&events)?,"wash_sha256":digest(module)?,
+                    "captured_records":execution["captured_records"],"effects":calls.len(),
+                    "images":images,"model_calls":0,"task_qualified":false
+                }),
+            )?;
+            continue;
+        }
         if case == "migration-failure" {
             let calls = checked.issued_calls();
             assert_eq!(calls.len(), 11);

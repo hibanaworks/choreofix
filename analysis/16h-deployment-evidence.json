@@ -1,5 +1,37 @@
 {
   "task": "16H",
+  "original_rollout": {
+    "directory": "output/verification/16h-original-rollout-20261126",
+    "core": "075d41902",
+    "runtime_sha256": "03d205a1acb8e4cf3a92e1efd7ec32fe083ba5d8726b22e0ebe9e9539dab5412",
+    "events_sha256": "d2370920ce012dfeefb45faa0fa8783bceb158e3b30703c834c2be7f072d5e83",
+    "failed_command_sha256": "734afc2752a1bdf02aa86c9d14f525c0357936f4ad84afdeaa620df6dd423e0e",
+    "neutral_replay_sha256": "681a9109dfdc138188cdd207789b725d4a8e835b62cf26666301466d921f28f1",
+    "wasm": {
+      "shells": 7,
+      "model_calls": 0,
+      "depth": 0,
+      "successful_effects": 14,
+      "deployments": 0,
+      "test_seconds": 3.56,
+      "failed_operation": {
+        "agent": "RELEASE_ENGINEER",
+        "tool": "deploy_to_env",
+        "arguments": {
+          "environment": "STAGING_ENV"
+        },
+        "wasi_errno": 44
+      },
+      "result": "wash could not open /service/deploy_to_env. The release mount exposes checkout and two notifications. The trace ends at this failure."
+    },
+    "common_simulator": {
+      "matching_prefix_receipts": 14,
+      "completed_effects": 20,
+      "violations": 0,
+      "completed": true,
+      "scope": "Replay the recorded tool calls from domain_start in order, then the failed staging request and its five remaining original deployment checks. The receipt data of each prefix call agreed exactly. This separate world-only control used zero simulated delay."
+    }
+  },
   "first_test_migration": {
     "common_environment_control": "test_first_test_migration_at_each_experiment_depth issues DB_ADMIN's first test_migration in a fresh public simulator at each matrix depth with seed 0 and no overrides. It succeeds at depth 0 and returns migration_failed at depths 1 and 2.",
     "wash_control": "A separate seven-shell run at depth 0 explicitly injected only the first migration failure. The master read the actual result and all six other shells read its failure notice. The protocol ended with zero deployments and zero scorer violations. No model was called.",

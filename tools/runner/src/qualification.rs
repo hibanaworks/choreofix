@@ -23,6 +23,11 @@ const PIPELINE_16M_TEST: &str =
     "cicd_pipeline_boundary::actual_wash_pipeline_recovers_builds_qa_and_deployment";
 const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
     (
+        "cicd_pipeline_boundary::release_deploys_tested_images_and_checks_both_canary_shares",
+        "16h-rollout",
+        &["rollout"],
+    ),
+    (
         "cicd_pipeline_boundary::actual_wash_migration_uses_both_resources_for_every_attempt",
         "16h-migration",
         &["exit-unused", "production-first", "retry"],
