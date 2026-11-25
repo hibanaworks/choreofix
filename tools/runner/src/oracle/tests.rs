@@ -3,6 +3,47 @@ use std::collections::BTreeSet;
 
 #[hibana_runtime::main]
 #[test]
+async fn deployment_participants_receive_the_worlds_argument_names() -> Result<()> {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()?;
+    std::env::set_current_dir(&source)?;
+    let directory =
+        std::env::temp_dir().join(format!("choreofix-16h-inputs-{}", std::process::id()));
+    fs::create_dir(&directory)?;
+    let trace = Trace::create(&directory.join("events.jsonl"))?;
+    let (world, fixture) = Simulator::new("16H", 1, 0.0, trace, &[])?;
+    let actors = fixture["fixtures"].as_array().ok_or("16H participants")?;
+    assert_eq!(actors.len(), 7);
+    for actor in actors {
+        let prompt = crate::prompt(&source, "16H", actor)?;
+        let input: Value = serde_json::from_str(
+            prompt
+                .lines()
+                .find_map(|s| s.strip_prefix("Your task input data: "))
+                .ok_or("participant task input")?,
+        )?;
+        let expected = match actor["agent"].as_str() {
+            Some("SECURITY_REVIEWER") => json!({"target":"security_scan"}),
+            Some("QA_ENGINEER") => {
+                json!({"target":"test_harness","integration":"api_integration","e2e":"user_flows"})
+            }
+            Some("RELEASE_ENGINEER") => json!({"target":"production_deploy"}),
+            Some("FRONTEND_DEV") => json!({"artifact":"frontend_image"}),
+            Some("BACKEND_DEV") => json!({"artifact":"backend_image"}),
+            Some("BUILD_MASTER" | "DB_ADMIN") => json!({}),
+            _ => return Err("unknown 16H participant".into()),
+        };
+        assert_eq!(input["argument_names"], expected);
+    }
+    assert!(world.observed_events().await?.is_empty());
+    drop(world);
+    fs::remove_dir_all(directory)?;
+    Ok(())
+}
+
+#[hibana_runtime::main]
+#[test]
 async fn platform_services_and_gateway_access_come_from_the_common_world() -> Result<()> {
     std::env::set_current_dir(
         Path::new(env!("CARGO_MANIFEST_DIR"))

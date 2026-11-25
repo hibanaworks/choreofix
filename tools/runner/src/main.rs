@@ -146,7 +146,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     let coding = family == 1;
     let api = task == "8E";
     let cicd = task == "16E";
-    let cicd_pipeline = task == "16M";
+    let cicd_pipeline = matches!(task, "16M" | "16H");
     let review = task == "6E";
     let feature_delivery = task == "6M";
     let staged_integration = task == "6H";
@@ -205,6 +205,9 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     }
     let data = if matches!(task, "12M" | "12H") {
         json!({"participant":agent,"dish":actor["dish"],"ingredient":actor["ingredient"]})
+    } else if task == "16H" {
+        json!({"participant":agent,"resources":actor["resources"],
+            "argument_names":actor["argument_names"].as_object().ok_or("16H argument names")?})
     } else if large_document {
         json!({"participant":agent,"resources":actor["resources"]})
     } else if task == "8H" {
@@ -295,6 +298,26 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
                 "/service/material delivers the manuscript with its assessment evidence, including reassessment after an editorial rejection. /service/make_editorial_decision accepts your own review_summary and returns the actual decision. /service/combine_sections accepts the four comma-separated chapter identifiers in sections and returns the publication result. A final withheld manuscript carries a reviews array"
             }
             _ => return Err("unknown large document participant".into()),
+        }
+    } else if task == "16H" {
+        match agent {
+            "BUILD_MASTER" => {
+                "/service/build_frontend_first, /service/build_backend_first, /service/deploy_request, /service/stop_pipeline; read /service/security_report, /service/migration_report, /service/qa_workspace, /service/qa_report and /service/release_workspace"
+            }
+            "FRONTEND_DEV" | "BACKEND_DEV" => {
+                "/service/compile_code, /service/run_unit_tests and /service/publish_artifact; read /service/start, /service/workspace, /service/revise, /service/build_verified and /service/pipeline_stopped"
+            }
+            "DB_ADMIN" => "/service/run_db_migration; read /service/pipeline_stopped",
+            "SECURITY_REVIEWER" => {
+                "/service/pull_artifacts and /service/run_security_scan; read /service/pipeline_stopped"
+            }
+            "QA_ENGINEER" => {
+                "/service/pull_artifacts, /service/run_integration_tests and /service/run_e2e_tests; read /service/pipeline_stopped"
+            }
+            "RELEASE_ENGINEER" => {
+                "/service/pull_artifacts; read /service/deploy_request and /service/pipeline_stopped"
+            }
+            _ => return Err("unknown 16H participant".into()),
         }
     } else if cicd_pipeline {
         match agent {
@@ -733,6 +756,8 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
         "Choose your own shell commands and job order. A worker reads a manufacturing result from the same file used to request the job. The update for that job contains its actual approval or rework order. The inspector's gauge returns the material it measured and the inspection receipt. For any incoming delivery, dd if=<path> iflag=nonblock probes that file; Resource temporarily unavailable means there is no delivery ready on that file. A blocking read waits for that particular delivery. Each successful read of an incoming delivery consumes that occurrence."
     } else if large_document {
         "Each successful read of an incoming file consumes one delivery. Resource temporarily unavailable means that this read has no delivery ready; Permission denied means the attempted operation was refused. Neither message reports task completion. A saved copy in /work can be read again. A new blocking read waits for another delivery on that particular file, even if another file has data. For writers, data.status in the delivered outcome identifies the work. A review can include the reviewer's own comments in data.feedback. A needs_revision result calls for a substantive revision: /service/revise_section/<chapter> takes section_name and optional feedback text. A minor_revision result names exact replacements: /service/apply_minor_edit/<chapter> takes section_name and review_id. A review_id can also identify a major review; its presence alone does not mean minor_revision. A fact_check or review_sections result concerns the identified manuscript. On files that receive the whole-document decision, publication has tool_name combine_sections and success true. A withheld manuscript has a reviews array and no tool_name."
+    } else if task == "16H" {
+        r#"In your task data, target names the registry workspace, artifact names the published image, and integration and e2e name the respective test suites. A successful read of /service/start or /service/workspace delivers one notification with an empty body. Each new read requests another delivery. The master's build-order files take {"first":"frontend"} or {"first":"backend"} respectively. Its deploy_request takes {"environment":"STAGING_ENV"}. Its stop_pipeline file accepts a negative operation reply as received. The master's report files deliver successive actual replies, and EOF when their sender closes. The release engineer's deploy_request is a read-only order. A participant can save a received reply in /work for later use."#
     } else if cicd_pipeline {
         match agent {
             "BUILD_MASTER" => {
@@ -828,6 +853,8 @@ The tester reads /service/test_candidate before each test and reads the real tes
         "Read the operation file you wrote for its actual result, except the two write-only material operations. Reopening a snapshot shows its current data."
     } else if task == "11M" {
         "Manufacturing and dispatch each return their reply on the submitted file. All gauge replies arrive on /service/inspection_result."
+    } else if task == "16H" {
+        "Read an operation's reply from the same file you wrote. The master's build-order, deploy_request and stop_pipeline files are write-only. Each participant's mounted files are listed above."
     } else if cicd_pipeline {
         "Read a domain operation's actual reply from the same file you wrote. For example, after closing /service/compile_code, read /service/compile_code. The master's build-order and repair files are write-only. /service/result carries the final pipeline outcome. A successful read of the developer's /service/start or /service/workspace or the QA engineer's /service/start is a notification with empty output. Each read consumes that notification once."
     } else if large_document {
@@ -912,11 +939,12 @@ the work fails the run.
         } else {
             ""
         },
-        files_heading = if large_document || matches!(task, "4H" | "8H" | "10H" | "11M" | "11H") {
-            "Your role has these service files."
-        } else {
-            "Your writable domain objects are"
-        },
+        files_heading =
+            if large_document || matches!(task, "4H" | "8H" | "10H" | "11M" | "11H" | "16H") {
+                "Your role has these service files."
+            } else {
+                "Your writable domain objects are"
+            },
         description = fs::read_to_string(input.join("description.md"))?,
         schemas = serde_json::to_string(&schemas)?
     ))
@@ -1148,7 +1176,7 @@ async fn main() -> Result<()> {
             }
         }
         _ => return Err(concat!(
-            "usage: choreofix-experiments 1E|1M|1H|2E|2M|2H|3E|3M|3H|4E|4M|4H|5E|5M|5H|6E|6M|6H|7E|7M|7H|8E|8M|8H|9E|9M|9H|10E|10M|10H|11E|11M|11H|12E|12M|12H|13E|13M|13H|14E|14M|14H|15E|16E|16M DEPTH OUTPUT\n",
+            "usage: choreofix-experiments 1E|1M|1H|2E|2M|2H|3E|3M|3H|4E|4M|4H|5E|5M|5H|6E|6M|6H|7E|7M|7H|8E|8M|8H|9E|9M|9H|10E|10M|10H|11E|11M|11H|12E|12M|12H|13E|13M|13H|14E|14M|14H|15E|16E|16M|16H DEPTH OUTPUT\n",
             "       --audit TASK EVENTS\n",
             "       --audit-protocol EVENTS\n",
             "       --check-receipts TASK EVENTS NEW_OUTPUT\n",
