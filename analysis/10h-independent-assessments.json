@@ -370,5 +370,62 @@
         "has_final_runtime_result": false
       }
     ]
+  },
+  "current_core_blocking_write": {
+    "evidence_directory": "output/verification/10h-rejected-validation-20261125",
+    "core": {
+      "dirty_patch": "",
+      "git_base": "075d41902d05250cdc1c19bfb05a23a19f32a297"
+    },
+    "wasip1_runtime": {
+      "dirty_patch": "",
+      "git_base": "18099fdb23c095fb4bbc6c45372bd4bd180e01c0"
+    },
+    "current_core_inputs_verified_in_each_of_three_live_receipts": 1269,
+    "rebuilt_runtime_sha256": "fc68f7f04677ea4881ba89294d8b8d2714ed77b4f26e5c82697b47fa54fe7a04",
+    "rebuilt_source_manifest_sha256": "f8acce95b54b8d399eb87c16457a9d3d36143ea990bdb6f22cbed2914de80ed5",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "prior_timeout_journals_with_negative_validation_received_and_forwarded_before_write": 9,
+    "prior_timeout_observations_sha256": "ff21a988c1ed51389894b1f1736d88981fc3008f87aa64531f4657cb64ba813b",
+    "single_submission": {
+      "rpc_id": 39,
+      "module": "module_c",
+      "failed_object": "object:2",
+      "tested_after_rebuild": "object:11",
+      "matched_prefix_effects": 10,
+      "matched_prefix_terminal_replies": 45,
+      "events_sha256": "d1ca065e69fd69918132206463bdd5746128f289891cbaa1d8b078c69ae3cca5",
+      "result_sha256": "16a3eada8c8646ebe2c90972ffcdc542579d6188036e56e64d2d4f0b9771fafe"
+    },
+    "same_guest_write_modes": {
+      "driver_sha256": "6ee8b422cb6a98c0269816c38297d5b35c0fdd88ee508f1f117aabb49c8bae8f",
+      "events_sha256": "6b0d4e5231a997e79da958c5e0f3763eaee1855a62b4ec1d80621f2b02739980",
+      "result_sha256": "2cf16144b873178233f2aea0980300ba78b3c9b63d2d6dc252f9d1522f15f79f",
+      "nonblocking_reply": "wash: nonblocking output /service/run_build_tests_c: Resource temporarily unavailable (os error 6)\nstatus=2\nwash> ",
+      "next_command_pwd": "/\nwash> ",
+      "ordinary_write_reply": "wash> ",
+      "actual_tested_object": "object:11",
+      "guest_models": 0
+    },
+    "withdrawn_change": {
+      "patch_sha256": "8a2f5e9649f38cace8a8e7c20b75efe8c51e255200edf8dfd41f224757f2e14f",
+      "runtime_sha256": "79e724611b333670c96d1793ac08ee2a6de0af0c1d6766445538885aa7e394a1",
+      "matched_condition": "B after D's rebuild",
+      "same_compiled_projection": true,
+      "events_sha256": "53accf1eba8fdf21ca4fada4f263bc7ecd6ac28d96c6fe9d3d3790763af277df",
+      "audit_sha256": "4a5f90dd8ca4735cea0856cac5dde949e9504bdbfbd869331c152ac53744cf75",
+      "effect_audit": {
+        "status": "passed",
+        "peak_simultaneous_compiles": 2,
+        "domain_calls": 20,
+        "matched_request_and_result_receipts": 150,
+        "violations": 0
+      },
+      "completed_10m_audits_before_stop": 23,
+      "full_matrix_completed": false,
+      "reason": "Returning EAGAIN on every pre-admission wait would also change an ordinary shell write waiting for an occupied machine. 11E explicitly supports that wait. The diagnostic change was removed and the restored 10H executable reproduced the original binary hash."
+    },
+    "qualification": false,
+    "scored_runs": 0
   }
 }
