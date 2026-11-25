@@ -59,7 +59,14 @@ async fn independent_and_interleaved_modules_preserve_current_publications() -> 
         )?;
         let trace = Trace::create(&directory.join("events.jsonl"))?;
         let (simulator, _) = oracle::Simulator::new("4M", 0, 0.01, trace.clone(), &[])?;
-        let (guest, runtime) = process::guest(&binary, &module, &[], &directory, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            &module,
+            &[],
+            &directory,
+            trace,
+            simulator,
+        )?;
         let run = async {
             async {
                 if case < 8 {

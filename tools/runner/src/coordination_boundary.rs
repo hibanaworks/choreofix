@@ -213,7 +213,14 @@ async fn run(cases: Vec<(Vec<bool>, f64)>) -> Result<()> {
         )?;
         let trace = Trace::create(&output.join("events.jsonl"))?;
         let (simulator, _) = oracle::Simulator::new("4E", 0, delay, trace.clone(), &[])?;
-        let (guest, runtime) = process::guest(&binary, module, &["4E"], &output, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            module,
+            &["4E"],
+            &output,
+            trace,
+            simulator,
+        )?;
         let ((), (), (), result) = hibana_runtime::race(
             async {
                 async { frontend(&guest, &orders).await };

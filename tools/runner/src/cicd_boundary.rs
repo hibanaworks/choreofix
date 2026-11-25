@@ -200,8 +200,14 @@ async fn run(depth: u8, delay: f64, adversarial: bool) -> Result<()> {
  "oracle_source_sha256":digest(Path::new("tools/runner/src/oracle.rs"))?,
  "audit_source_sha256":digest(Path::new("tools/runner/src/cicd_audit.rs"))?}),
     )?;
-    let (guest, runtime_loop) =
-        process::guest(&runtime, wasm, &["16E"], &output, trace, simulator)?;
+    let (guest, runtime_loop) = process::guest(
+        (&runtime, &output),
+        wasm,
+        &["16E"],
+        &output,
+        trace,
+        simulator,
+    )?;
     let actors: [Value; 3] = fixture["fixtures"]
         .as_array()
         .ok_or("original participants")?
@@ -286,7 +292,7 @@ async fn real_wasi_cicd_early_exit_has_no_domain_effect() -> Result<()> {
         "oracle_source_sha256":digest(Path::new("tools/runner/src/oracle.rs"))?,"wasm_sha256":digest(module)?}),
     )?;
     let (guest, runtime_loop) = process::guest(
-        &runtime,
+        (&runtime, &output),
         module,
         &["16E"],
         &output,

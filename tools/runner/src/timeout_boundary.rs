@@ -25,11 +25,7 @@ const DOCUMENT_AGENTS: [&str; 7] = [
 #[ignore = "explicit diagnostic of the preserved 5E timeout; not qualification"]
 async fn captured_medical_summary_before_assessment() -> Result<()> {
     replay(
-        (
-            "5E",
-            "tools/runner/target/debug/medical-wasi",
-            ["ER_DOCTOR", "CARDIOLOGIST", "PHARMACIST"],
-        ),
+        ("5E", ["ER_DOCTOR", "CARDIOLOGIST", "PHARMACIST"]),
         ("result.json", "error", "timed out"),
         None,
         Duration::from_secs(15),
@@ -44,7 +40,6 @@ async fn captured_feature_peer_review_after_repair_approval() -> Result<()> {
     replay(
         (
             "6M",
-            "tools/runner/target/debug/feature-delivery-wasi",
             [
                 "DEVELOPER_A",
                 "DEVELOPER_B",
@@ -67,7 +62,6 @@ async fn captured_qc_batch_read_after_approval() -> Result<()> {
     replay(
         (
             "13H",
-            "target/debug/lab-cascading-wasi",
             [
                 "CHEMIST",
                 "BIOLOGIST",
@@ -91,9 +85,8 @@ async fn captured_qc_batch_read_after_approval() -> Result<()> {
 #[test]
 #[ignore = "diagnoses the recorded 7H wait after one of two required minor edits"]
 async fn captured_document_assessment_before_both_amendments() -> Result<()> {
-    let runtime = std::env::var("CHOREOFIX_LARGE_DOCUMENT_WASI_BINARY")?;
     replay(
-        ("7H", &runtime, DOCUMENT_AGENTS),
+        ("7H", DOCUMENT_AGENTS),
         (
             "../stopped-depth-0.json",
             "status",
@@ -109,9 +102,8 @@ async fn captured_document_assessment_before_both_amendments() -> Result<()> {
 #[test]
 #[ignore = "diagnoses the recorded 7H wait before a renewed review request"]
 async fn captured_document_outcome_before_renewed_review() -> Result<()> {
-    let runtime = std::env::var("CHOREOFIX_LARGE_DOCUMENT_WASI_BINARY")?;
     replay(
-        ("7H", &runtime, DOCUMENT_AGENTS),
+        ("7H", DOCUMENT_AGENTS),
         (
             "../interrupted-depth-0.json",
             "status",
@@ -125,7 +117,7 @@ async fn captured_document_outcome_before_renewed_review() -> Result<()> {
 
 #[hibana_runtime::scope]
 async fn replay<const N: usize>(
-    (task, executable, agents): (&str, &str, [&str; N]),
+    (task, agents): (&str, [&str; N]),
     (receipt, field, verdict): (&str, &str, &str),
     recorded_effects: Option<&str>,
     deadline: Duration,
@@ -154,7 +146,7 @@ async fn replay<const N: usize>(
         .as_u64()
         .ok_or("captured depth")?
         .try_into()?;
-    let runtime = root.join(executable);
+    let (runtime, build_receipt) = crate::snapshot::runtime_build(task)?;
     let module = root.join("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
     let runtime_sha = digest(&runtime)?;
     let captured_runtime_sha = digest(&captured.join("runtime"))?;
@@ -162,16 +154,7 @@ async fn replay<const N: usize>(
     if module_sha != digest(&captured.join("wash.wasm"))? {
         return Err("the shell module changed since the captured timeout".into());
     }
-    if runtime_sha != captured_runtime_sha {
-        if recorded_effects.is_none() {
-            return Err("expected the original executable for simulator replay".into());
-        }
-        let build_receipt = PathBuf::from(
-            std::env::var_os("CHOREOFIX_LARGE_DOCUMENT_BUILD_RECEIPT")
-                .ok_or("build receipt for the candidate runtime")?,
-        );
-        archive_build_receipt(&runtime, &build_receipt, &output)?;
-    }
+    archive_build_receipt(&runtime, &build_receipt, &output)?;
     let scale = 0.1;
     let mut plans = agents.map(|agent| (agent, Vec::<(f64, String)>::new()));
     for line in fs::read_to_string(events)?.lines() {
@@ -235,7 +218,7 @@ async fn replay<const N: usize>(
         "model_calls":0,"qualification":false,"scored_benchmark":false}),
     )?;
     let (guest, runtime) = process::guest(
-        &runtime,
+        (&runtime, &output),
         &module,
         &[task],
         &output,

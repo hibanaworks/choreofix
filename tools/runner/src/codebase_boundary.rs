@@ -408,7 +408,14 @@ async fn direct_files_keep_original_module_effects_and_retries() -> Result<()> {
             trace.clone(),
             case.failures,
         )?;
-        let (guest, run) = process::guest(&runtime, wasm, &[case.task], &output, trace, simulator)?;
+        let (guest, run) = process::guest(
+            (&runtime, &directory),
+            wasm,
+            &[case.task],
+            &output,
+            trace,
+            simulator,
+        )?;
         let actors = fixture["fixtures"].as_array().ok_or("actors")?.clone();
         let result = hibana_runtime::race(
             async {

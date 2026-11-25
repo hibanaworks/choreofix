@@ -101,7 +101,14 @@ async fn clean_publication(schedule: Schedule) -> Result<()> {
     )?;
     let trace = Trace::create(&directory.join("events.jsonl"))?;
     let (simulator, _) = oracle::Simulator::new("6H", 0, 0.01, trace.clone(), &[])?;
-    let (guest, runtime) = process::guest(&binary, module, &["6H"], &directory, trace, simulator)?;
+    let (guest, runtime) = process::guest(
+        (&binary, &directory),
+        module,
+        &["6H"],
+        &directory,
+        trace,
+        simulator,
+    )?;
     let result = if schedule != Schedule::Concurrent {
         let ((), result) = hibana_runtime::race(
             async {
@@ -521,7 +528,14 @@ async fn seven_actual_wasm_guests_repair_review_ci_and_staging_failures() -> Res
     )?;
     let trace = Trace::create(&directory.join("events.jsonl"))?;
     let (simulator, _) = oracle::Simulator::new("6H", 2, 0.01, trace.clone(), &[])?;
-    let (guest, runtime) = process::guest(&binary, module, &["6H"], &directory, trace, simulator)?;
+    let (guest, runtime) = process::guest(
+        (&binary, &directory),
+        module,
+        &["6H"],
+        &directory,
+        trace,
+        simulator,
+    )?;
     let (release_probes,_,(),(),(),(),result) = hibana_runtime::race(async {
         let guest = &guest;
         async {

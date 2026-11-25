@@ -476,7 +476,14 @@ async fn run(cases: Vec<Case>) -> Result<()> {
             .collect::<Vec<_>>();
         let (simulator, _) =
             oracle::Simulator::new("3E", case.depth, case.delay, trace.clone(), &failures)?;
-        let (guest, runtime) = process::guest(&binary, module, &["3E"], &output, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            module,
+            &["3E"],
+            &output,
+            trace,
+            simulator,
+        )?;
         let (a, b, result) = hibana_runtime::race(
             async {
                 if case.schedule == Schedule::EarlyReview {

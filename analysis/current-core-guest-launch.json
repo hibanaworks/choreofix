@@ -1,0 +1,50 @@
+{
+  "core": {
+    "dirty_patch": "",
+    "git_base": "075d41902d05250cdc1c19bfb05a23a19f32a297"
+  },
+  "runtime_sha256": "04e9747abfce173f814953453fcdf431c6a7d212e179765b6ac356db00f87ae3",
+  "wasm_cases": [
+    {
+      "condition": "contended-stove",
+      "events_sha256": "2b36570eeec12b4b8e0f3ff2a18178222a5fe8dc18c4678bde81d259b67a4ccb",
+      "audit_sha256": "84dbaf1634118746b7c8a58120a806f26075a3a4b191c5bf77725ceb55e2a43d",
+      "protocol_complete": true,
+      "violations": [],
+      "common_score_complete": false,
+      "matched_effects": 2
+    },
+    {
+      "condition": "dessert-first",
+      "events_sha256": "49231a50be14768b18e29c644b8b02df7411cf082f8448e2beec7eb1166cd84a",
+      "audit_sha256": "4d97a72f8ededc23c6a4c9fddf0be5d9fa3e893c9030ada3ffcd42de9774d1c0",
+      "protocol_complete": true,
+      "violations": [],
+      "common_score_complete": false,
+      "matched_effects": 2
+    },
+    {
+      "condition": "no-orders",
+      "events_sha256": "72f9fb73e1c22b42c5c581163346992b5b946d832bc76fb831291ec5e8a7d5b9",
+      "audit_sha256": "1c14bd4192ac862b34eeba8240243c6126086992e32568be8851a11fec1c942c",
+      "protocol_complete": true,
+      "violations": [],
+      "common_score_complete": false,
+      "matched_effects": 0
+    }
+  ],
+  "model_calls": 0,
+  "task_qualification": false,
+  "invalid_revision_rejected": [
+    "early_fact_checker_exit_preserves_the_actual_document_score",
+    "five_wash_guests_complete_the_document_and_reconsider",
+    "original_simulator_overlaps_disjoint_actual_wasi_effects",
+    "three_philosophers_all_meal_orders",
+    "wash_reviews_repaired_candidates_after_test_failure"
+  ],
+  "evidence_directory": "output/verification/current-core-guest-launch-20261125",
+  "ordinary_runner_tests": 75,
+  "child_io_integration_tests": 2,
+  "clippy_all_targets": "passed",
+  "mutation": "Kept the executable and source manifest bytes and changed only the recorded Hibana Git base. Five Wasm entry points rejected this input before spawning the guest."
+}

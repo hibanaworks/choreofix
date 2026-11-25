@@ -64,10 +64,7 @@ pub fn runtime_sources(source: &Path, manifest: &Path) -> Result<BTreeMap<PathBu
     Ok(entries)
 }
 
-/// Preserve the selected executable, its checked build receipt and experiment inputs.
-/// This selects artifacts before a run; it cannot authorize a guest operation.
-pub fn freeze(task: &str, output: &Path) -> Result<Value> {
-    choreofix_inputs::verify_benchmark(Path::new("."))?;
+pub(super) fn runtime_build(task: &str) -> Result<(PathBuf, PathBuf)> {
     let family = match task {
         "1E" | "1M" | "1H" => "CODEBASE",
         "2E" | "2M" | "2H" => "WRITING",
@@ -109,6 +106,14 @@ pub fn freeze(task: &str, output: &Path) -> Result<Value> {
     let receipt_key = format!("CHOREOFIX_{family}_BUILD_RECEIPT");
     let runtime = PathBuf::from(std::env::var_os(&runtime_key).ok_or(runtime_key)?);
     let input_receipt = PathBuf::from(std::env::var_os(&receipt_key).ok_or(receipt_key)?);
+    Ok((runtime, input_receipt))
+}
+
+/// Preserve the selected executable, its checked build receipt and experiment inputs.
+/// This selects artifacts before a run; it cannot authorize a guest operation.
+pub fn freeze(task: &str, output: &Path) -> Result<Value> {
+    choreofix_inputs::verify_benchmark(Path::new("."))?;
+    let (runtime, input_receipt) = runtime_build(task)?;
     let receipt = archive_build_receipt(&runtime, &input_receipt, output)?;
     let root = std::env::current_dir()?.canonicalize()?;
     let mut inputs = sources::inputs(&root)?;

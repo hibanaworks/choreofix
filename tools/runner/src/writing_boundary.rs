@@ -271,8 +271,14 @@ async fn all_writing_levels_use_actual_section_endpoints() -> Result<()> {
                 "harness_binary_sha256":digest(&std::env::current_exe()?)?,"harness_source_sha256":digest(Path::new("tools/runner/src/writing_boundary.rs"))?,
                 "oracle_source_sha256":digest(Path::new("tools/runner/src/oracle.rs"))?,"audit_source_sha256":digest(Path::new("tools/runner/src/writing_audit.rs"))?}),
             )?;
-            let (guest, runtime_loop) =
-                process::guest(&runtime, wasm, &[task], &output, trace, simulator)?;
+            let (guest, runtime_loop) = process::guest(
+                (&runtime, &directory),
+                wasm,
+                &[task],
+                &output,
+                trace,
+                simulator,
+            )?;
             let actors = fixture["fixtures"].as_array().ok_or("actors")?.clone();
             let result = hibana_runtime::race(
                 async {
@@ -418,7 +424,8 @@ async fn writers_can_finish_in_different_orders() -> Result<()> {
                 &case.join("case.json"),
                 &json!({"task":task,"depth":0,"order":order,"model_calls":0,"scored_benchmark":false,"build":receipt,"runtime_binary_sha256":projection["runtime_binary_sha256"],"compiled_projection_sha256":digest(&case.join("projection.json"))?,"guest_wasm_sha256":digest(wash)?,"simulator_manifest_sha256":digest(Path::new("benchmark/simulator-manifest.json"))?,"harness_binary_sha256":digest(&std::env::current_exe()?)?}),
             )?;
-            let (guest, trial) = process::guest(&executable, wash, &[task], &case, trace, world)?;
+            let (guest, trial) =
+                process::guest((&executable, &root), wash, &[task], &case, trace, world)?;
             let ((), result) = hibana_runtime::race(
                 async {
                     async {

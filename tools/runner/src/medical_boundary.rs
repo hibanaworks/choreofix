@@ -116,7 +116,14 @@ async fn actual_wasi_partial_panels_and_independent_ct_orders() -> Result<()> {
         )?;
         let trace = Trace::create(&output.join("events.jsonl"))?;
         let (simulator, _) = oracle::Simulator::new("5E", 0, delay, trace.clone(), &[])?;
-        let (guest, runtime) = process::guest(&binary, module, &["5E"], &output, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            module,
+            &["5E"],
+            &output,
+            trace,
+            simulator,
+        )?;
         let ((),(),(),result) = hibana_runtime::race(async {
             async {
                 if invalid {

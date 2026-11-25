@@ -213,7 +213,14 @@ async fn actual_wasi_initial_orders_and_integrated_ci() -> Result<()> {
         )?;
         let trace = Trace::create(&output.join("events.jsonl"))?;
         let (simulator, _) = oracle::Simulator::new("6M", 0, 0.01, trace.clone(), &[])?;
-        let (guest, runtime) = process::guest(&binary, module, &["6M"], &output, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            module,
+            &["6M"],
+            &output,
+            trace,
+            simulator,
+        )?;
         let result = if separate_preparations || review_b_first != merge_b_first {
             hibana_runtime::race(
                 async {
@@ -462,7 +469,14 @@ async fn actual_wasi_review_rejection_and_ci_repair() -> Result<()> {
         )?;
         let trace = Trace::create(&output.join("events.jsonl"))?;
         let (simulator, _) = oracle::Simulator::new("6M", depth, 0.01, trace.clone(), failures)?;
-        let (guest, runtime) = process::guest(&binary, module, &["6M"], &output, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            module,
+            &["6M"],
+            &output,
+            trace,
+            simulator,
+        )?;
         let (_,(),(),(),result)=hibana_runtime::race(async {
             async {
                 let guest=&guest;

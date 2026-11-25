@@ -500,8 +500,14 @@ async fn actual_five_wasm_build_test_repair_and_link() -> Result<()> {
             let (simulator, fixture) =
                 oracle::Simulator::new("10M", depth, delay, trace.clone(), failures)?;
             save(&output.join("simulator-fixture.json"), &fixture)?;
-            let (guest, runtime) =
-                process::guest(&binary, module, &["10M"], &output, trace, simulator)?;
+            let (guest, runtime) = process::guest(
+                (&binary, &directory),
+                module,
+                &["10M"],
+                &output,
+                trace,
+                simulator,
+            )?;
             let ((), result) = hibana_runtime::race(
                 async {
                     async {
@@ -850,7 +856,8 @@ async fn four_builder_trials(
         let trace = Trace::create(&events)?;
         let (world, fixture) = oracle::Simulator::new("10H", 0, 0.1, trace.clone(), faults)?;
         save(&output.join("simulator-fixture.json"), &fixture)?;
-        let (guest, runtime) = process::guest(&binary, module, &["10H"], &output, trace, world)?;
+        let (guest, runtime) =
+            process::guest((&binary, &output), module, &["10H"], &output, trace, world)?;
         let metadata: Value = serde_json::from_slice(include_bytes!(
             "../../../benchmark/descriptions/10H/metadata.json"
         ))?;

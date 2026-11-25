@@ -145,8 +145,14 @@ async fn all_equipment_and_recipe_input_orders_use_actual_wasm() -> Result<()> {
                 "prepare_ingredient":[0.1,0.1],"combine_dish":[0.0,0.0]}))
                 .await?;
         }
-        let (guest, runtime) =
-            process::guest(&binary, module, &["12E"], &output, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            module,
+            &["12E"],
+            &output,
+            trace,
+            simulator,
+        )?;
         let ((), result) = hibana_runtime::race(
             async {
                 async {
@@ -501,7 +507,14 @@ async fn check_medium_orders(cases: &[(&str, &[usize])]) -> Result<()> {
                 "prepare_ingredient":[0.25,0.25],"combine_dish":[0.25,0.25]}))
                 .await?;
         }
-        let (guest, runtime) = process::guest(&binary, module, &["12M"], &output, trace, world)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            module,
+            &["12M"],
+            &output,
+            trace,
+            world,
+        )?;
         let (answers, outcome) = hibana_runtime::race(
             async {
                 async {
@@ -978,7 +991,8 @@ async fn any_chef_can_prepare_first_then_compete_for_the_same_counter() -> Resul
         world
             .set_test_delays(json!({"prep_mise_en_place":[0.15,0.15],"cook_in_oven":[0.05,0.05],"cook_on_stovetop":[0.05,0.05],"prepare_ingredient":[0.05,0.05],"plate_dish":[0.05,0.05]}))
             .await?;
-        let (guest, runtime) = process::guest(&binary, module, &["12H"], &dir, trace, world)?;
+        let (guest, runtime) =
+            process::guest((&binary, &root), module, &["12H"], &dir, trace, world)?;
         let (answers, outcome) = hibana_runtime::race(
             async {
                 async {
@@ -1176,7 +1190,7 @@ async fn both_appliances_use_actual_material_and_release_it_after_each_cook() ->
         &dir.join("case.json"),
         &json!({"task":"12H","depth":0,"failure_overrides":failures,"model_calls":0,"scored_benchmark":false,"runtime_binary_sha256":projection["runtime_binary_sha256"],"compiled_projection_sha256":digest(&dir.join("projection.json"))?,"guest_wasm_sha256":digest(module)?,"harness_binary_sha256":digest(&std::env::current_exe()?)?}),
     )?;
-    let (guest, runtime) = process::guest(&binary, module, &["12H"], &dir, trace, world)?;
+    let (guest, runtime) = process::guest((&binary, &dir), module, &["12H"], &dir, trace, world)?;
     let submit = async |chef: usize, tool: &str, args: Value| -> Result<Value> {
         let answer = guest
             .command(CHEFS[chef], format!("echo '{args}' > /service/{tool}"))

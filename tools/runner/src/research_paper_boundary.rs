@@ -50,7 +50,14 @@ async fn actual_wasm_publishes_three_independent_chapters() -> Result<()> {
     let trace = Trace::create(&events)?;
     let (simulator, fixture) = oracle::Simulator::new("3M", 0, 0.10, trace.clone(), failures)?;
     save(&directory.join("fixture.json"), &fixture)?;
-    let (guest, runtime) = process::guest(&binary, &module, &[], &directory, trace, simulator)?;
+    let (guest, runtime) = process::guest(
+        (&binary, &directory),
+        &module,
+        &[],
+        &directory,
+        trace,
+        simulator,
+    )?;
     let ((), (), (), outcome) = hibana_runtime::race(async {
         async {
             let guest = &guest;

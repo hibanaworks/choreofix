@@ -44,7 +44,14 @@ async fn seven_wasm_guests_publish_the_current_survey() -> Result<()> {
     let trace = Trace::create(&events)?;
     let (simulator, fixture) = oracle::Simulator::new("3H", depth, 0.10, trace.clone(), &[])?;
     save(&directory.join("fixture.json"), &fixture)?;
-    let (guest, runtime) = process::guest(&binary, &module, &[], &directory, trace, simulator)?;
+    let (guest, runtime) = process::guest(
+        (&binary, &directory),
+        &module,
+        &[],
+        &directory,
+        trace,
+        simulator,
+    )?;
 
     let ((), (), (), (), outcome) = hibana_runtime::race(async {
         async {

@@ -97,17 +97,30 @@ impl Guest {
 }
 
 pub fn guest(
-    runtime: &Path,
+    (runtime, build_directory): (&Path, &Path),
     module: &Path,
     arguments: &[&str],
     output: &Path,
     trace: Trace,
     simulator: Simulator,
 ) -> Result<(Guest, impl Future<Output = Result<Value>> + use<>)> {
+    crate::evidence::read_build_receipt(runtime, &build_directory.join("build-receipt.json"))?;
+    connect(
+        Command::new(runtime).arg(module).args(arguments),
+        output,
+        trace,
+        simulator,
+    )
+}
+
+fn connect(
+    command: &mut Command,
+    output: &Path,
+    trace: Trace,
+    simulator: Simulator,
+) -> Result<(Guest, impl Future<Output = Result<Value>> + use<>)> {
     let mut child = Process::spawn(
-        Command::new(runtime)
-            .arg(module)
-            .args(arguments)
+        command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(File::create_new(output.join("runtime-stderr.log"))?),
@@ -305,8 +318,12 @@ mod tests {
             std::fs::write(&script, format!("IFS= read -r request\n{response}exit 1\n"))?;
             let trace = Trace::create(&directory.join("events.jsonl"))?;
             let (world, _) = Simulator::new("9E", 0, 0.0, trace.clone(), &[])?;
-            let (guest, runtime) =
-                guest(Path::new("/bin/sh"), &script, &[], &directory, trace, world)?;
+            let (guest, runtime) = connect(
+                Command::new("/bin/sh").arg(&script),
+                &directory,
+                trace,
+                world,
+            )?;
             let (send, receive) = mpsc::channel();
             let (notify, mut ready) = notification()?;
             // The model driver keeps a shared response producer alive. Merely
@@ -390,8 +407,12 @@ mod tests {
             )?;
             let trace = Trace::create(&directory.join("events.jsonl"))?;
             let (world, _) = Simulator::new("9E", 0, 0.1, trace.clone(), &[])?;
-            let (guest, runtime) =
-                guest(Path::new("/bin/sh"), &script, &[], &directory, trace, world)?;
+            let (guest, runtime) = connect(
+                Command::new("/bin/sh").arg(&script),
+                &directory,
+                trace,
+                world,
+            )?;
             race(
                 record_outcomes(&directory, (&guest, runtime), async |guest_failure| {
                     if failed_peer == "guest_while_model_idle" {
@@ -464,10 +485,12 @@ mod tests {
         let binary = PathBuf::from(
             std::env::var_os("CHOREOFIX_LARGE_DOCUMENT_WASI_BINARY").ok_or("7H executable")?,
         );
+        let receipt = PathBuf::from(std::env::var("CHOREOFIX_LARGE_DOCUMENT_BUILD_RECEIPT")?);
+        evidence::archive_build_receipt(&binary, &receipt, &output)?;
         let wash = root.join("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
         let trace = Trace::create(&output.join("events.jsonl"))?;
         let (world, _) = simulator("7H", 0, &output, trace.clone()).await?;
-        let (guest, runtime) = guest(&binary, &wash, &["7H"], &output, trace, world)?;
+        let (guest, runtime) = guest((&binary, &output), &wash, &["7H"], &output, trace, world)?;
         race(record_outcomes(&output, (&guest, runtime), async |guest_failure| {
             let args = json!({"section_name":"CHAPTER_1","content_notes":"Introduce the research question"});
             let written = guest.command("WRITER_A", format!("echo '{args}' > /service/write_section/CHAPTER_1; cat /service/write_section/CHAPTER_1")).await?;
@@ -531,9 +554,9 @@ mod tests {
         std::fs::create_dir(&output)?;
         let trace = Trace::create(&output.join("events.jsonl"))?;
         let (simulator, fixture) = simulator("2M", 2, &output, trace.clone()).await?;
-        let runtime = std::env::var_os("CHOREOFIX_WRITING_RUNTIME")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| "target/debug/writing-wasi".into());
+        let runtime = std::path::PathBuf::from(std::env::var("CHOREOFIX_WRITING_WASI_BINARY")?);
+        let receipt = std::path::PathBuf::from(std::env::var("CHOREOFIX_WRITING_BUILD_RECEIPT")?);
+        crate::evidence::archive_build_receipt(&runtime, &receipt, &output)?;
         crate::evidence::save(
             &output.join("case.json"),
             &json!({
@@ -541,11 +564,11 @@ mod tests {
                 "kind":"rust_upstream_api_and_existing_wasi_process_probe",
                 "runtime_binary_sha256":crate::evidence::digest(&runtime)?,
                 "guest_wasm_sha256":crate::evidence::digest(Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm"))?,
-                "runtime_source_scope":"existing binary; this bridge test does not establish its Hibana source pin"
+                "build_receipt_sha256":crate::evidence::digest(&output.join("build-receipt.json"))?
             }),
         )?;
         let (guest, guest_loop) = guest(
-            &runtime,
+            (&runtime, &output),
             Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm"),
             &["2M"],
             &output,

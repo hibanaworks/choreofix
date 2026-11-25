@@ -113,7 +113,7 @@ async fn platform_reviewer_reads_builds_and_api_edits_in_either_order() -> Resul
         let trace = Trace::create(&output.join("events.jsonl"))?;
         let scale = if order == "concurrent" { 0.2 } else { 0.01 };
         let (world, _) = oracle::Simulator::new("8H", 0, scale, trace.clone(), &[])?;
-        let (guest, exit) = process::guest(&runtime, &wasm, &[], &output, trace, world)?;
+        let (guest, exit) = process::guest((&runtime, &output), &wasm, &[], &output, trace, world)?;
         let (((edits, visible), submissions_seen), result) = hibana_runtime::race(async {
             async {
         for file in ["/service/candidates", "/service/api_edits"] {
@@ -422,7 +422,8 @@ async fn actual_wasm_delivers_repair_decisions_and_revalidates() -> Result<()> {
             ("run_integration_tests", 2),
         ],
     )?;
-    let (guest, finish) = process::guest(&runtime, wasm, &["8M"], &output, trace, world)?;
+    let (guest, finish) =
+        process::guest((&runtime, &output), wasm, &["8M"], &output, trace, world)?;
 
     let ((), result) = hibana_runtime::race(async {
         async {
@@ -623,7 +624,14 @@ async fn platform_reviews_the_observed_service_a_revision() -> Result<()> {
         let (world, _) = oracle::Simulator::new("8H", 0, 0.02, trace.clone(), failures)?;
         // This scripted case holds the first review open long enough to exercise a genuine overlapping edit.
         world.set_test_delays(delays).await?;
-        let (guest, exits) = process::guest(&runtime, &wasm, &[], &output, trace, world.clone())?;
+        let (guest, exits) = process::guest(
+            (&runtime, &output),
+            &wasm,
+            &[],
+            &output,
+            trace,
+            world.clone(),
+        )?;
         let ((first, second, conflict, stale, tested, deployments, rolled_back, registered, dependent_builds, b_reviews, b_tests, b_stages, b_registrations, b_rollback, ui_builds, ui_reviews, ui_tests, ui_stages, ui_rollback, ui_registration), result) = hibana_runtime::race(async {
             async {
                 let path = "/service/code_review/service_a";

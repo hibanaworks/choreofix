@@ -583,7 +583,14 @@ async fn run(cases: &[Case]) -> Result<()> {
             .collect::<Vec<_>>();
         let (simulator, _) =
             oracle::Simulator::new("7E", case.depth, 0.01, trace.clone(), &failures)?;
-        let (guest, runtime) = process::guest(&binary, module, &["7E"], &output, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            module,
+            &["7E"],
+            &output,
+            trace,
+            simulator,
+        )?;
         let ((),result)=hibana_runtime::race(async {
             async {
                 let guest=&guest;

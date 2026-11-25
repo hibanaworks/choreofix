@@ -99,7 +99,14 @@ async fn actual_wasm_discovers_and_records_either_decision() -> Result<()> {
         let trace = Trace::create(&events)?;
         let (simulator, fixture) = oracle::Simulator::new("14E", 0, 0.10, trace.clone(), &[])?;
         save(&output.join("fixture.json"), &fixture)?;
-        let (guest, runtime) = process::guest(&binary, &module, &[], &output, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            &module,
+            &[],
+            &output,
+            trace,
+            simulator,
+        )?;
         let ((), outcome) = hibana_runtime::race(async {
             async {
                 async {

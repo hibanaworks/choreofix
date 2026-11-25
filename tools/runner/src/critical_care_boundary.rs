@@ -108,7 +108,14 @@ async fn actual_wasi_two_patient_care_and_all_ct_orders() -> Result<()> {
         )?;
         let trace = Trace::create(&output.join("events.jsonl"))?;
         let (simulator, _) = oracle::Simulator::new("5H", 0, delay, trace.clone(), &[])?;
-        let (guest, runtime) = process::guest(&binary, module, &["5H"], &output, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            module,
+            &["5H"],
+            &output,
+            trace,
+            simulator,
+        )?;
         let guest = &guest;
         let ([(), ()], (), [(), (), (), ()], result) = hibana_runtime::race(async {
             for (actor, patient, panel, foreign) in [
@@ -267,7 +274,14 @@ async fn a_patient_finishes_before_the_other_is_assessed() -> Result<()> {
         )?;
         let trace = Trace::create(&output.join("events.jsonl"))?;
         let (simulator, _) = oracle::Simulator::new("5H", 0, 0.01, trace.clone(), &[])?;
-        let (guest, runtime) = process::guest(&binary, module, &["5H"], &output, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            module,
+            &["5H"],
+            &output,
+            trace,
+            simulator,
+        )?;
         let guest = &guest;
         let execution = async {
             async {

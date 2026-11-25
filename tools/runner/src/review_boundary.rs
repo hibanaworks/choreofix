@@ -421,8 +421,14 @@ async fn run_cases(cases: Vec<ReviewCase>) -> Result<()> {
         );
         let trace = Trace::create(&case.join("events.jsonl"))?;
         let (simulator, _) = oracle::Simulator::new("6E", depth, delay, trace.clone(), &failures)?;
-        let (guest, runtime_loop) =
-            process::guest(&runtime, module, &["6E"], &case, trace, simulator.clone())?;
+        let (guest, runtime_loop) = process::guest(
+            (&runtime, &directory),
+            module,
+            &["6E"],
+            &case,
+            trace,
+            simulator.clone(),
+        )?;
         let (result, (a, b)) = hibana_runtime::race(
             async {
                 async { runtime_loop.await };

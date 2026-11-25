@@ -343,7 +343,14 @@ async fn publication_case(
         )
         .collect();
     let (simulator, _) = oracle::Simulator::new("7H", depth, 0.05, trace.clone(), &failures)?;
-    let (guest, finish) = process::guest(&runtime, &wash, &["7H"], &output, trace, simulator)?;
+    let (guest, finish) = process::guest(
+        (&runtime, &output),
+        &wash,
+        &["7H"],
+        &output,
+        trace,
+        simulator,
+    )?;
     let (result, (), (), (), ()) = hibana_runtime::race(async {
         let response = |reply: Value| -> Result<Value> {
             let text = reply["stdout"].as_str().ok_or("wash output")?;

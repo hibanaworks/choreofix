@@ -210,7 +210,14 @@ async fn actual_wasm_scientists_reconsider_and_retire() -> Result<()> {
         let (simulator, fixture) =
             oracle::Simulator::new("13H", depth, 0.01, trace.clone(), failures)?;
         save(&output.join("fixture.json"), &fixture)?;
-        let (guest, runtime) = process::guest(&binary, &module, &[], &output, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            &module,
+            &[],
+            &output,
+            trace,
+            simulator,
+        )?;
         let ((), outcome) = hibana_runtime::race(async {
             async {
 

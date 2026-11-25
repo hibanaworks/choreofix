@@ -135,6 +135,10 @@ async fn run_wash_order(
     )
     .canonicalize()?;
     let wasm = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
+    let receipt = PathBuf::from(std::env::var(
+        "CHOREOFIX_MICROSERVICE_MIGRATION_BUILD_RECEIPT",
+    )?);
+    crate::evidence::archive_build_receipt(&runtime, &receipt, &output)?;
     let artifact = projection::archive(&runtime, &output, "4H")?;
     save(
         &output.join("case.json"),
@@ -157,7 +161,8 @@ async fn run_wash_order(
         failures.push(("deploy_service", u32::try_from(index)?));
     }
     let (world, _) = oracle::Simulator::new("4H", 0, 0.01, trace.clone(), failures.as_slice())?;
-    let (guest, runtime_exit) = process::guest(&runtime, wasm, &[], &output, trace, world)?;
+    let (guest, runtime_exit) =
+        process::guest((&runtime, &output), wasm, &[], &output, trace, world)?;
     let ((),(),(),(),result)=hibana_runtime::race(async {
         async {
             let early_result = guest.command("DEVOPS","dd if=/service/test_result/microservice_a iflag=nonblock".into()).await?;

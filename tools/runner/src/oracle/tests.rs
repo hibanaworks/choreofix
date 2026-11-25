@@ -1076,7 +1076,14 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             0.0
         };
         let (world, fixture) = Simulator::new("15M", 0, delay, trace.clone(), failure.as_slice())?;
-        let (guest, runtime) = process::guest(&binary, &wash, &["15M"], &directory, trace, world)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &output),
+            &wash,
+            &["15M"],
+            &directory,
+            trace,
+            world,
+        )?;
         let ((), outcome) = hibana_runtime::race(
             async {
                 async {
@@ -1682,8 +1689,14 @@ async fn wash_uses_the_same_reference_wafer_for_both_spot_checks() -> Result<()>
             "etch-dep-litho" => Some(false),
             _ => None,
         };
-        let (guest, runtime) =
-            process::guest(&binary, &wash, &[], &directory, trace, world.clone())?;
+        let (guest, runtime) = process::guest(
+            (&binary, &output),
+            &wash,
+            &[],
+            &directory,
+            trace,
+            world.clone(),
+        )?;
         let (rejected_confirmations, outcome) = hibana_runtime::race(
             async {
                 async {
@@ -3194,8 +3207,14 @@ async fn wash_manufactures_all_six_jobs_on_their_shared_workstations() -> Result
             world
                 .set_test_delays(json!({"do_job":[job_seconds,job_seconds],"inspect_quality":[0.05,0.05],"dispatch_rework":[0.05,0.05]}))
                 .await?;
-            let (guest, runtime) =
-                process::guest(&binary, &wash, &["11M"], &directory, trace, world)?;
+            let (guest, runtime) = process::guest(
+                (&binary, &output),
+                &wash,
+                &["11M"],
+                &directory,
+                trace,
+                world,
+            )?;
             let (orders, outcome) = hibana_runtime::race(
                 async {
                     async {
@@ -3769,7 +3788,8 @@ async fn flexible_work_orders_and_stock_deliveries_through_wash() -> Result<()> 
                 assert_eq!(data["batches"].as_object().unwrap().len(), 4);
             }
         }
-        let (guest, runtime) = process::guest(&binary, wash, &[], &dir, trace, world.clone())?;
+        let (guest, runtime) =
+            process::guest((&binary, &root), wash, &[], &dir, trace, world.clone())?;
         let (observed, outcome) = hibana_runtime::race(async {
             async {
 

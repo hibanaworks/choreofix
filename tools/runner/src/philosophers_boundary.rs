@@ -193,7 +193,7 @@ async fn actual_wasi_dining(task: &str, adversarial: bool) -> Result<()> {
     let trace = Trace::create(&case.join("events.jsonl"))?;
     let (simulator, fixture) = oracle::Simulator::new(task, 0, 1.0, trace.clone(), &[])?;
     let (guest, runtime) = process::guest(
-        &case.join("runtime").canonicalize()?,
+        (&case.join("runtime").canonicalize()?, &case),
         &case.join("wash.wasm").canonicalize()?,
         &[task],
         &case,
@@ -391,6 +391,8 @@ pub(super) async fn verify_action_words<'a>(
         _ => return Err(format!("unknown dining task {task}").into()),
     };
     let diners = &crate::philosopher_identity::AGENTS[..count];
+    let receipt = PathBuf::from(std::env::var("CHOREOFIX_PHILOSOPHERS_BUILD_RECEIPT")?);
+    crate::evidence::archive_build_receipt(&executable, &receipt, &output)?;
     crate::projection::archive(&executable, &output, task)?;
     let program = digest(&executable)?;
     let module = digest(wash)?;
@@ -421,7 +423,8 @@ pub(super) async fn verify_action_words<'a>(
         let events = case.join("events.jsonl");
         let trace = Trace::create(&events)?;
         let (world, _) = oracle::Simulator::new(task, 0, 0.01, trace.clone(), &[])?;
-        let (guest, trial) = process::guest(&executable, wash, &[task], &case, trace, world)?;
+        let (guest, trial) =
+            process::guest((&executable, &output), wash, &[task], &case, trace, world)?;
         let ((), result) = hibana_runtime::race(async {
             async {
                 for &(seat, tool) in &steps {

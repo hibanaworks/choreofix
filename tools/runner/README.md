@@ -104,13 +104,10 @@ observed before scoring, including after a guest error. Cancellation does not
 undo their effects. The runner and its tests have no Tokio dependency.
 
 Runs and boundary tests require a selected runtime and its build receipt.
-Set `CHOREOFIX_<FAMILY>_WASI_BINARY` and
-`CHOREOFIX_<FAMILY>_BUILD_RECEIPT`, where `FAMILY` is `CODEBASE`, `WRITING`, `API`,
-`CICD`, `REVIEW`, `FEATURE_DELIVERY`, `REPORT`, `DOCUMENT`, `LARGE_DOCUMENT`, `COORDINATION`, `REFACTOR`,
-`DISCOVERY`, `REGULATORY_DISCOVERY`, `MULTI_ROUND_DISCOVERY`, `LAB`, `LAB_QUALITY`,
-`MEDICAL`, `MULTI_SPECIALTY`, `CRITICAL_CARE`,
-`BUILD`, `CASCADING_BUILD`, `MANUFACTURING`, `KITCHEN` or `PHILOSOPHERS`, as applicable to
-the task. A receipt contains
+Set `CHOREOFIX_<FAMILY>_WASI_BINARY` and `CHOREOFIX_<FAMILY>_BUILD_RECEIPT`.
+For example, 4H uses `MICROSERVICE_MIGRATION`, 7M uses `DOCUMENT`, and 10H
+uses `CASCADING_BUILD`. The [experiment entry point](src/snapshot.rs) lists
+the family for each supported task. A receipt contains
 `binary_sha256`, `source_manifest`, `source_manifest_sha256` and
 `source_unchanged: true`, plus `source_git` recording each repository's Git base
 and dirty patch. Resolve the input manifest relative to the receipt.
@@ -122,8 +119,11 @@ The relative Cargo dependencies survive moving the complete bundle. Missing,
 changed or newly added inputs prevent reusing a build receipt.
 
 Each evidence bundle saves the checked manifest, original receipt and a receipt
-whose manifest path is relative to the bundle. Missing or mismatched files stop
-the qualification before starting a guest. Existing build archives cannot be
+whose manifest path is relative to the bundle. At guest launch the runner checks
+the executable's hash and compares its archived Hibana revision, worktree patch,
+and source file hashes with the canonical checkout. This also applies when a new
+guest receives commands from a saved trace. An offline audit can still read the
+original run's evidence. Existing build archives cannot be
 overwritten. These records identify the measured build; they do not establish
 that its implementation or task outcome is correct.
 

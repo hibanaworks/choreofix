@@ -1010,7 +1010,7 @@ async fn run(task: &str, depth: u8, output: &Path) -> Result<Value> {
     let started = Instant::now();
     let (simulator, fixture) = process::simulator(task, depth, output, trace.clone()).await?;
     let (guest, guest_loop) = process::guest(
-        &output.join("runtime").canonicalize()?,
+        (&output.join("runtime").canonicalize()?, output),
         &output.join("wash.wasm").canonicalize()?,
         &[task],
         output,

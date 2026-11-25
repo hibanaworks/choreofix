@@ -62,7 +62,14 @@ async fn all_causal_orders_and_parallel_instruments_use_actual_wasm() -> Result<
         )?;
         let trace = Trace::create(&directory.join("events.jsonl"))?;
         let (simulator, _) = oracle::Simulator::new("13E", 0, delay, trace.clone(), &[])?;
-        let (guest, runtime) = process::guest(&binary, &module, &[], &directory, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            &module,
+            &[],
+            &directory,
+            trace,
+            simulator,
+        )?;
         let ((),runtime)=hibana_runtime::race(async{
             async{
                 if case<24{

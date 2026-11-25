@@ -63,7 +63,14 @@ async fn actual_wasi_all_imaging_orders_and_partial_panels() -> Result<()> {
         )?;
         let trace = Trace::create(&output.join("events.jsonl"))?;
         let (simulator, _) = oracle::Simulator::new("5M", 0, delay, trace.clone(), &[])?;
-        let (guest, runtime) = process::guest(&binary, module, &["5M"], &output, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            module,
+            &["5M"],
+            &output,
+            trace,
+            simulator,
+        )?;
         let guest = &guest;
         let ((),[(),()],(),(),result)=hibana_runtime::race(async{
             async{

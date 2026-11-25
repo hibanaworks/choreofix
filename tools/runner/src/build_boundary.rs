@@ -205,8 +205,14 @@ async fn both_first_builders_rebuild_current_types_and_reject_invalid_or_duplica
         )?;
         let trace = Trace::create(&output.join("events.jsonl"))?;
         let (simulator, _) = oracle::Simulator::new("10E", depth, 0.01, trace.clone(), &[])?;
-        let (guest, runtime) =
-            process::guest(&binary, module, &["10E"], &output, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            module,
+            &["10E"],
+            &output,
+            trace,
+            simulator,
+        )?;
         let ((), result) = hibana_runtime::race(
             async {
                 async {

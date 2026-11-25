@@ -69,7 +69,14 @@ async fn actual_wasm_qc_retries_subject_choices_and_instrument_overlap() -> Resu
         )?;
         let trace = Trace::create(&directory.join("events.jsonl"))?;
         let (simulator, _) = oracle::Simulator::new("13M", depth, delay, trace.clone(), &[])?;
-        let (guest, runtime) = process::guest(&binary, &module, &[], &directory, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            &module,
+            &[],
+            &directory,
+            trace,
+            simulator,
+        )?;
         let ((),runtime)=hibana_runtime::race(async{
    async{
     async{

@@ -69,7 +69,8 @@ async fn actual_wasm_runs_multi_round_study() -> Result<()> {
     let trace = Trace::create(&events)?;
     let (simulator, fixture) = oracle::Simulator::new("14H", 0, 0.10, trace.clone(), failures)?;
     save(&output.join("fixture.json"), &fixture)?;
-    let (guest, runtime) = process::guest(&binary, &module, &[], &output, trace, simulator)?;
+    let (guest, runtime) =
+        process::guest((&binary, &output), &module, &[], &output, trace, simulator)?;
     let ((), outcome) = hibana_runtime::race(async {
         async {
             async {

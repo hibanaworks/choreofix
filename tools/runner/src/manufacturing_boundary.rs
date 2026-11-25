@@ -119,8 +119,14 @@ async fn all_twenty_four_orders_and_four_recovery_inputs_use_actual_wasm() -> Re
         let events = output.join("events.jsonl");
         let trace = Trace::create(&events)?;
         let (simulator, _) = oracle::Simulator::new("11E", 0, 0.01, trace.clone(), &[])?;
-        let (guest, runtime) =
-            process::guest(&binary, module, &["11E"], &output, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            module,
+            &["11E"],
+            &output,
+            trace,
+            simulator,
+        )?;
         let ((), result) = hibana_runtime::race(
             async {
                 async {
@@ -314,8 +320,14 @@ async fn all_eight_busy_choices_and_late_first_retries_use_the_free_machine() ->
         let events = output.join("events.jsonl");
         let trace = Trace::create(&events)?;
         let (simulator, _) = oracle::Simulator::new("11E", 0, 1.0, trace.clone(), &[])?;
-        let (guest, runtime) =
-            process::guest(&binary, module, &["11E"], &output, trace, simulator)?;
+        let (guest, runtime) = process::guest(
+            (&binary, &directory),
+            module,
+            &["11E"],
+            &output,
+            trace,
+            simulator,
+        )?;
         let ((), result) = hibana_runtime::race(
             async {
                 async {

@@ -80,9 +80,12 @@ pub fn save(path: &Path, value: &Value) -> Result<()> {
     Ok(())
 }
 
-pub fn archive_build_receipt(runtime: &Path, input: &Path, directory: &Path) -> Result<Value> {
+pub(super) fn read_build_receipt(
+    runtime: &Path,
+    input: &Path,
+) -> Result<(Value, Vec<u8>, Vec<u8>)> {
     let original = fs::read(input)?;
-    let mut receipt: Value = serde_json::from_slice(&original)?;
+    let receipt: Value = serde_json::from_slice(&original)?;
     if receipt["binary_sha256"] != digest(runtime)? || receipt["source_unchanged"] != true {
         return Err("runtime binary differs from its build receipt".into());
     }
@@ -96,6 +99,11 @@ pub fn archive_build_receipt(runtime: &Path, input: &Path, directory: &Path) -> 
         return Err("source manifest differs from its build receipt".into());
     }
     crate::sources::check_current_core(&receipt, &manifest)?;
+    Ok((receipt, original, manifest))
+}
+
+pub fn archive_build_receipt(runtime: &Path, input: &Path, directory: &Path) -> Result<Value> {
+    let (mut receipt, original, manifest) = read_build_receipt(runtime, input)?;
     receipt["input_receipt_sha256"] = format!("{:x}", Sha256::digest(&original)).into();
     receipt["source_manifest"] = "build-source.sha256".into();
     let mut normalized = serde_json::to_vec_pretty(&receipt)?;
@@ -208,6 +216,55 @@ mod tests {
             .collect::<String>();
         fs::write(path, rows).unwrap();
         json!({"hibana": git})
+    }
+
+    #[test]
+    fn guest_rejects_a_missing_or_stale_build_before_spawning() -> Result<()> {
+        use crate::{oracle::Simulator, process::guest};
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        std::env::set_current_dir(root)?;
+        let output =
+            std::env::temp_dir().join(format!("choreofix-guest-build-{}", std::process::id()));
+        fs::create_dir(&output)?;
+        let trace = Trace::create(&output.join("events.jsonl"))?;
+        let (world, _) = Simulator::new("9E", 0, 0.0, trace.clone(), &[])?;
+        let binary = Path::new("/bin/sh");
+        let script = output.join("fixture.sh");
+        fs::write(&script, "exit 0\n")?;
+        let launch = || {
+            guest(
+                (binary, &output),
+                &script,
+                &[],
+                &output,
+                trace.clone(),
+                world.clone(),
+            )
+        };
+        let absent = launch().err().expect("a receipt is required");
+        assert_eq!(
+            absent.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::NotFound
+        );
+        let manifest = output.join("build-source.sha256");
+        let mut source_git = valid_manifest(&manifest);
+        source_git["hibana"]["git_base"] = "old core".into();
+        save(
+            &output.join("build-receipt.json"),
+            &json!({
+                "binary_sha256": digest(binary)?, "source_unchanged": true,
+                "source_manifest": "build-source.sha256", "source_manifest_sha256": digest(&manifest)?,
+                "source_git": source_git
+            }),
+        )?;
+        let stale = launch()
+            .err()
+            .expect("the runtime must match the current core");
+        assert!(stale.to_string().contains("different Hibana revision"));
+        assert!(!output.join("runtime-stderr.log").exists());
+        fs::remove_dir_all(output)?;
+        Ok(())
     }
 
     #[test]

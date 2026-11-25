@@ -38,6 +38,7 @@ async fn five_wash_guests_complete_the_document_and_reconsider() -> Result<()> {
     let evidence =
         PathBuf::from(std::env::var_os("CHOREOFIX_EVIDENCE_ROOT").ok_or("evidence directory")?);
     fs::create_dir_all(&evidence)?;
+    let receipt = PathBuf::from(std::env::var("CHOREOFIX_DOCUMENT_BUILD_RECEIPT")?);
     // Each schedule is driven through the same compiled global. This covers
     // all six writer orders with early, late and reversed figure insertions.
     for (case, depth, preparation) in [
@@ -142,6 +143,7 @@ async fn five_wash_guests_complete_the_document_and_reconsider() -> Result<()> {
     ] {
         let output = evidence.join(case);
         fs::create_dir(&output)?;
+        crate::evidence::archive_build_receipt(&runtime, &receipt, &output)?;
         projection::archive(&runtime, &output, "7M")?;
         save(
             &output.join("case.json"),
@@ -168,8 +170,14 @@ async fn five_wash_guests_complete_the_document_and_reconsider() -> Result<()> {
                 crate::prompt(Path::new("."), "7M", actor)?,
             )?;
         }
-        let (guest, runtime_loop) =
-            process::guest(&runtime, &module, &["7M"], &output, trace, simulator)?;
+        let (guest, runtime_loop) = process::guest(
+            (&runtime, &output),
+            &module,
+            &["7M"],
+            &output,
+            trace,
+            simulator,
+        )?;
         let exercise = async {
             let agents = AGENTS;
             let output_json = |reply: &Value| -> Value {

@@ -77,7 +77,8 @@ async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result
                 "pull_artifacts":[0.5,0.5],"run_security_scan":[0.5,0.5]}))
                 .await?;
         }
-        let (guest, runtime) = process::guest(&binary, wasm, &["16H"], &directory, trace, world)?;
+        let (guest, runtime) =
+            process::guest((&binary, &root), wasm, &["16H"], &directory, trace, world)?;
         let (answers, (reviews, (reports, migrations)), verdict) = hibana_runtime::race(async {
             async {
                 let denied = guest.command(agent, r#"echo '{"migration_type":"unknown"}' > /service/run_db_migration"#.into()).await?;
@@ -454,7 +455,7 @@ async fn actual_wash_pipeline_recovers_builds_qa_and_deployment() -> Result<()> 
             }),
         )?;
         let (guest, runtime_loop) =
-            process::guest(&runtime, wasm, &[], &directory, trace, simulator)?;
+            process::guest((&runtime, &output), wasm, &[], &directory, trace, simulator)?;
         let verdict = hibana_runtime::race(
             async {
                 let guest = &guest;
