@@ -12,7 +12,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
     let physical = journal.role("LINK_SERVICE")?;
     let inspector = journal.role("INSPECTOR")?;
     let tester = journal.role("TESTER")?;
-    let integration = journal.role("INTEGRATION_FILE")?;
+    let integration = journal.role("INTEGRATION_DATA")?;
     let mut used = BTreeSet::new();
     let mut builds = Vec::new();
     let mut links = journal
@@ -50,7 +50,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
         let who = journal.role(letter)?;
         let file = journal.role(&format!("FILE_{letter}"))?;
         let effect = journal.role(&format!("EFFECT_{letter}"))?;
-        let feedback = journal.role(&format!("FEEDBACK_{letter}"))?;
+        let feedback = journal.role(&format!("FEEDBACK_DATA_{letter}"))?;
         let vf = journal.role(&format!("VERIFY_{letter}"))?;
         let tf = journal.role(&format!("TEST_{letter}"))?;
         match (call.tool, call.agent) {

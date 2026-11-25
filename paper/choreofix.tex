@@ -971,6 +971,26 @@ None of the 70 simulator calls in those three runs overlapped a call from
 another participant.
 \path{output/verification/paper-36-ports-20261119.CogEVn/16m-effect-intervals.json}.
 
+A seven-agent four-module build (10H) completed at fault depths zero
+and one. At depth two the validator exited after two replacement objects
+had been published. The run reached its 30-minute deadline after 22
+effects, with no final link. We replayed the first 85 shell commands on
+the same executable and Wasm module, matching all 86 terminal replies and
+the 20 physical calls before the validator's exit. Continuing through the
+shell to validate and test the replacements produced a successful link of
+all four current objects. Exiting with outstanding assessment notices
+then faulted the session. Reading those notices before the same exits
+yielded protocol completion and a complete common-world score with zero
+violations. The diagnostic sampled the score before shell exit, so its
+journal passed EPF and failed the combined auditor's ordering check.
+The two continuations used scripted commands and made no additional model calls.
+We then directed the assessment publications to the ChoreoFS file-data
+receiver. A new seven-shell test linked and exited with A's and D's
+assessments unread. It and eleven previous tests completed the combined
+audits and common-world scoring on one executable (248 effects and
+228,800 EPF observations). The paired journals and artifact hashes are indexed
+in \path{analysis/10h-early-resubmission.json}.
+
 \subsection{Limits of the integration evidence}
 Task 7H exposes a different outcome. In two seven-agent trials outside the
 qualified set, the reviewer issued \texttt{exit 0} while the manuscript

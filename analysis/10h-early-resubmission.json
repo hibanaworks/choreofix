@@ -2887,5 +2887,238 @@
       }
     },
     "remaining_condition": "A seven-agent depth-two run on this version did not complete. Two replacement objects were sent to the validator before it exited, but were neither revalidated nor tested. No final link effect or complete producer capture exists."
+  },
+  "depth_two_validator_continuation": {
+    "task": "10H",
+    "depth": 2,
+    "original_run": {
+      "directory": "output/verification/10h-material-receivers-20261125/live-2",
+      "events_sha256": "7e07d40403b3a225e1935529fe22aa92b07d8cbf0dd83033f12aadafd9e5967e",
+      "outcome": "30-minute model deadline; 22 effects and no link",
+      "validator_exit_command_id": 86
+    },
+    "runtime_sha256": "ca0023677f5cb8882fbfdb036409157e02a0babe0e94b763f169385fc8b38821",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "diagnostic_directory": "output/verification/10h-depth2-validator-choice-20261125",
+    "original_prefix": {
+      "model_commands": 85,
+      "matched_terminal_replies": 86,
+      "matched_physical_calls": 20
+    },
+    "continued_effects": [
+      {
+        "agent": "VALIDATOR",
+        "tool": "validate_artifact",
+        "arguments": {
+          "artifact": "module_a_artifact"
+        },
+        "status": "passed"
+      },
+      {
+        "agent": "TEST_RUNNER",
+        "tool": "run_build_tests",
+        "arguments": {
+          "module_name": "module_a"
+        },
+        "status": "passed"
+      },
+      {
+        "agent": "VALIDATOR",
+        "tool": "validate_artifact",
+        "arguments": {
+          "artifact": "module_d_artifact"
+        },
+        "status": "passed"
+      },
+      {
+        "agent": "TEST_RUNNER",
+        "tool": "run_build_tests",
+        "arguments": {
+          "module_name": "module_d"
+        },
+        "status": "passed"
+      },
+      {
+        "agent": "TEST_RUNNER",
+        "tool": "run_build_tests",
+        "arguments": {
+          "module_name": "module_b"
+        },
+        "status": "passed"
+      },
+      {
+        "agent": "TEST_RUNNER",
+        "tool": "run_build_tests",
+        "arguments": {
+          "module_name": "module_c"
+        },
+        "status": "passed"
+      },
+      {
+        "agent": "INTEGRATOR",
+        "tool": "link_modules",
+        "arguments": {
+          "modules": "module_a,module_b,module_c,module_d"
+        },
+        "status": "linked"
+      }
+    ],
+    "linked_objects": {
+      "module_a": "object:19",
+      "module_b": "object:8",
+      "module_c": "object:12",
+      "module_d": "object:20"
+    },
+    "paired_exit_controls": [
+      {
+        "directory": "with-verdicts",
+        "intervention": "After the successful link, exit the integrator with its outstanding assessments unread",
+        "events_sha256": "f3c7f0b79f9189cc2018e88031c22cc78ee83ee75da5d21fd7a9796df26da796",
+        "driver_sha256": "db5fd53d69426478239a1b29f71e745f2d21b5f8ec805397c5c63d9c014aa3d5",
+        "result_sha256": "81cb51ea4a8a99a108fabe20b0cec4263d5ccdb257f18adc5f22b29ada18d40b",
+        "protocol_completion": false,
+        "diagnostic": "SessionFault(EndpointDropped)"
+      },
+      {
+        "directory": "read-assessments",
+        "intervention": "Drain the remaining per-module assessments before the same seven exit commands",
+        "events_sha256": "f432afd53a84426d00e5966288f2e5d064c9769a39418184a163b84867ff6d5b",
+        "driver_sha256": "071d8c4a53721c9c1a30f163b8883bea3e9c84c90396bc268f7a51884362d4f3",
+        "result_sha256": "3847af9223361fc9e8b2a76e56195d939d1d9cfe84e69bb54b06315a173f0dc5",
+        "protocol_result": {
+          "scope": "10H four-builder compilation, artifact validation and testing",
+          "status": "complete",
+          "type": "run_result"
+        },
+        "neutral_score_complete": true,
+        "neutral_violations": [],
+        "epf_status": "passed_protocol_audit",
+        "protocol_audit_sha256": "b3020bfaf8e818eff95f9f4b6b0fdd3f90a9e376f6ae65ae61a4620f3fae4d95",
+        "combined_audit": "rejected: diagnostic sampled the common score just after link, before the final shell exits"
+      }
+    ],
+    "new_model_calls": 0,
+    "scored_benchmark": false,
+    "source_commit_recording_the_fix": "a63a783c369c8258f923fc3322cd62b5ecd6632d",
+    "original_build_base": "663bc85ab502ae3504c2e13c11ff310296fab595",
+    "original_build_source_manifest_sha256": "c6ab9a1145b3bdb785f65da173726c7e37290518544d18c29da7f81e8e62defd"
+  },
+  "assessment_publications": {
+    "directory": "output/verification/10h-depth2-validator-choice-20261125",
+    "runtime_sha256": "3b60b3c9126df0de1894dd8b7b808e6960e8440a21ad4783a298025657d7cc4d",
+    "source_manifest_sha256": "e167b63727824610e27544221c0978401bc87e27acb98cd20294982bb8186d0c",
+    "coverage": "seven real wash guests; all twelve completed the protocol and common-world score with zero violations",
+    "model_calls": 0,
+    "scored_benchmark": false,
+    "cases": [
+      {
+        "directory": "assessment-regression/10h-build-tests-1795574237272562000/first-A",
+        "events_sha256": "4eda93c26b74b83dac771437657728149c88b6487296206dab42acae41d92463",
+        "audit_sha256": "f5b2364b834d771a3513e26688c3ca6cda2db93383dc73af58153a49f7fc7f86",
+        "condition": "B exits after the successful link with both original material notices unread",
+        "physical_calls": 20,
+        "matched_request_and_result_receipts": 150,
+        "epf_records": 17756
+      },
+      {
+        "directory": "assessment-regression/10h-build-tests-1795574271595124000/first-B",
+        "events_sha256": "b5c06ba9cc733c832422070c53b2b9a8950a44dba8d9685986c4c2da9d23ac6d",
+        "audit_sha256": "9f0d2e3f8b4e7b42561101c955083e707b624af051a26335ceef6425c7a08a69",
+        "condition": "B after D's rebuild",
+        "physical_calls": 20,
+        "matched_request_and_result_receipts": 150,
+        "epf_records": 18218
+      },
+      {
+        "directory": "assessment-regression/10h-build-tests-1795574302644638000/first-B",
+        "events_sha256": "6079453ad3c8124eb465d40e5a3d44ebc7824ce5d065942ea7919143262a6865",
+        "audit_sha256": "ce32ad55b46a045c4ffc027add02c212414414125ed8a4b6cbcdf86b59d45fe9",
+        "condition": "B before D's rebuild",
+        "physical_calls": 20,
+        "matched_request_and_result_receipts": 150,
+        "epf_records": 18218
+      },
+      {
+        "directory": "assessment-regression/10h-build-tests-1795574333664459000/first-A",
+        "events_sha256": "0411ef83d496d855bd5dc1a02157b4c60d47f7a2bb8a5be866a2162f3d89a78b",
+        "audit_sha256": "cdc0bdd23fb585f628d13553e40ddcf75a46334ea669f6361bb4e30c5f5eaa5f",
+        "condition": "ordinary",
+        "physical_calls": 20,
+        "matched_request_and_result_receipts": 150,
+        "epf_records": 18196
+      },
+      {
+        "directory": "assessment-regression/10h-build-tests-1795574333664459000/first-B",
+        "events_sha256": "86d7b11b22232fed20b2b5d0cef4752cae0b0c86d244894270f350fb683b8924",
+        "audit_sha256": "1f6d2795569fcc646b5df2901c6eb76f5ef9149586a7209aa018011c91770072",
+        "condition": "ordinary",
+        "physical_calls": 20,
+        "matched_request_and_result_receipts": 150,
+        "epf_records": 18196
+      },
+      {
+        "directory": "assessment-regression/10h-build-tests-1795574333664459000/first-C",
+        "events_sha256": "2a9a3168091585de8d754130394b30dede59460bee26c170cd3e0a6a3790d05f",
+        "audit_sha256": "8c70b803f5007ba33c100aebd3fd18cc1076b380267c97dd544e3a8a413f1524",
+        "condition": "ordinary",
+        "physical_calls": 20,
+        "matched_request_and_result_receipts": 150,
+        "epf_records": 18196
+      },
+      {
+        "directory": "assessment-regression/10h-build-tests-1795574333664459000/first-D",
+        "events_sha256": "9b96fa71cea9abbbf0e1683b61f8f66846c4933c753e7bf6de899ae4926dc152",
+        "audit_sha256": "bbf0d41434c084a9f6799a05757ec1a93bac5f7509f87d038f9d49af0b349129",
+        "condition": "ordinary",
+        "physical_calls": 20,
+        "matched_request_and_result_receipts": 150,
+        "epf_records": 18196
+      },
+      {
+        "directory": "assessment-regression/10h-build-tests-1795574458058758000/first-B",
+        "events_sha256": "0f5b6d1be87100cd7d1eb5a40d28f8fa63d93c1807abce4d8c3519fc31a1ea4a",
+        "audit_sha256": "84311f3ec61dbff67b633d82f7aec3fca23a75d64ceb68d5ddb924de16a939eb",
+        "condition": "B before A and C read the changed materials",
+        "physical_calls": 20,
+        "matched_request_and_result_receipts": 150,
+        "epf_records": 18218
+      },
+      {
+        "directory": "assessment-regression/10h-build-tests-1795574489255089000/recovery-A",
+        "events_sha256": "3db5024385b3944043cb0521444f0487103eb7bd8d238b22ea3f6e7ed5130dcf",
+        "audit_sha256": "a2df1e56ecd4561a3c6f86920de5fad3aeb9d756e6f9c3a0555fd5b3f8e0beb3",
+        "condition": "ordinary",
+        "physical_calls": 23,
+        "matched_request_and_result_receipts": 183,
+        "epf_records": 20649
+      },
+      {
+        "directory": "assessment-regression/10h-build-tests-1795574489255089000/recovery-D",
+        "events_sha256": "069136c6ea5d0721b282622ef1c8dd777efe743db1342636d02c9862d4b87ad0",
+        "audit_sha256": "37e912f2644b46324983d44d8d0b3697aca430bbef432f1c1d5a05e1b27ca94c",
+        "condition": "ordinary",
+        "physical_calls": 25,
+        "matched_request_and_result_receipts": 209,
+        "epf_records": 22792
+      },
+      {
+        "directory": "assessment-regression/10h-build-tests-1795574562514110000/first-B",
+        "events_sha256": "ee5fe263a42170e205f9f9484aafcb374a94a192fafa92c2b4fee00882aaf0a0",
+        "audit_sha256": "a591c8cfba29937825305483935f20e46fa03daebb8f1d713236a80ed297d753",
+        "condition": "B before A and C read the changed materials; notices after functional tests",
+        "physical_calls": 20,
+        "matched_request_and_result_receipts": 168,
+        "epf_records": 23465
+      },
+      {
+        "directory": "assessment-unread/10h-build-tests-1795574183862036000/first-A",
+        "events_sha256": "e52ae69eff5f2886224a6553d9d5875da35185bd0baef26ffaeab3df4cbe71f1",
+        "audit_sha256": "0b0b51212e4e164fe88a664416ea490320cf0f58548db4e3858ad880413a8a0b",
+        "condition": "the integrator leaves A and D assessments unread through link and shell exit",
+        "physical_calls": 20,
+        "matched_request_and_result_receipts": 150,
+        "epf_records": 16700
+      }
+    ]
   }
 }

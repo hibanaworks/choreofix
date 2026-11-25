@@ -748,8 +748,20 @@ async fn four_builders_close_with_unread_materials_after_a_successful_link() -> 
     .await
 }
 
+#[hibana_runtime::main]
+#[test]
+#[ignore = "seven wash guests complete while the integrator leaves A and D assessments unread"]
+async fn four_builders_link_and_exit_with_unread_integration_assessments() -> Result<()> {
+    four_builder_trials(
+        &[([['A', 'C'], ['D', 'B']], &[])],
+        ReplacementRead::UnreadAssessmentsAtExit,
+    )
+    .await
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum ReplacementRead {
+    UnreadAssessmentsAtExit,
     UnreadMaterialsAtExit,
     BeforePeerUpdates,
     BeforePeerUpdatesAndTests,
@@ -823,6 +835,7 @@ async fn four_builder_trials(
                 "task":"10H","scope":"four builders, repairs, same-byte rebuild and physical link","submitted_pairs":pairs,"failure_overrides":faults,"model_calls":0,"scored_benchmark":false,
                 "replacement_read":match replacement {
                     ReplacementRead::AfterInspection => "ordinary",
+                    ReplacementRead::UnreadAssessmentsAtExit => "the integrator leaves A and D assessments unread through link and shell exit",
                     ReplacementRead::UnreadMaterialsAtExit => "B exits after the successful link with both original material notices unread",
                     ReplacementRead::BeforeD => "B before D's rebuild",
                     ReplacementRead::BeforePeerUpdates => "B before A and C read the changed materials",
@@ -996,7 +1009,9 @@ async fn four_builder_trials(
                 // A builder may submit its replacement while its first object still awaits inspection.
                 let early_b = !matches!(
                     replacement,
-                    ReplacementRead::AfterInspection | ReplacementRead::UnreadMaterialsAtExit
+                    ReplacementRead::AfterInspection
+                        | ReplacementRead::UnreadMaterialsAtExit
+                        | ReplacementRead::UnreadAssessmentsAtExit
                 );
                 if early_b {
                     let write = r#"echo '{"module_name":"module_b"}' > /service/compile_module"#;
@@ -1198,6 +1213,11 @@ async fn four_builder_trials(
                     let lower = module
                         .strip_prefix("module_")
                         .ok_or("invalid tested module")?;
+                    if replacement == ReplacementRead::UnreadAssessmentsAtExit
+                        && matches!(lower, "a" | "d")
+                    {
+                        continue;
+                    }
                     if let Some(failed) = inspections
                         .iter()
                         .find(|v| v["success"] == false && v["data"]["module"] == module)
@@ -1326,14 +1346,21 @@ async fn four_builder_trials(
                         )?,
                         assessed
                     );
-                    assert_eq!(
-                        response(
-                            &guest
-                                .command("INTEGRATOR", format!("cat /service/assessment_{lower}"))
-                                .await?
-                        )?,
-                        assessed
-                    );
+                    if replacement != ReplacementRead::UnreadAssessmentsAtExit
+                        || !matches!(letter, 'A' | 'D')
+                    {
+                        assert_eq!(
+                            response(
+                                &guest
+                                    .command(
+                                        "INTEGRATOR",
+                                        format!("cat /service/assessment_{lower}")
+                                    )
+                                    .await?
+                            )?,
+                            assessed
+                        );
+                    }
                     let link = response(&guest.command("INTEGRATOR", order.into()).await?)?;
                     link_replies.push(link.clone());
                     if replacement == ReplacementRead::BeforePeerUpdatesAndTests {

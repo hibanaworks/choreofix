@@ -4,7 +4,7 @@ pub mod four_builders;
 pub mod global;
 pub(crate) mod imp;
 pub mod localside;
-mod materials;
+mod publications;
 #[cfg(test)]
 mod tests;
 mod wire;

@@ -24,20 +24,20 @@ const FILE_A: u8 = 3;
 const FILE_B: u8 = 4;
 const FILE_C: u8 = 5;
 const FILE_D: u8 = 6;
-const CORE: u8 = 7;
-const CONFIG: u8 = 8;
-const MODELS: u8 = 9;
-const API: u8 = 10;
+pub(super) const CORE: u8 = 7;
+pub(super) const CONFIG: u8 = 8;
+pub(super) const MODELS: u8 = 9;
+pub(super) const API: u8 = 10;
 const SLOT_0: u8 = 11;
 const SLOT_1: u8 = 12;
 const A: u8 = 13;
 const B: u8 = 14;
 const C: u8 = 15;
 const D: u8 = 16;
-const EFFECT_A: u8 = 17;
-const EFFECT_B: u8 = 18;
-const EFFECT_C: u8 = 19;
-const EFFECT_D: u8 = 20;
+pub(super) const EFFECT_A: u8 = 17;
+pub(super) const EFFECT_B: u8 = 18;
+pub(super) const EFFECT_C: u8 = 19;
+pub(super) const EFFECT_D: u8 = 20;
 const CORE_STORE: u8 = 21;
 const CONFIG_STORE: u8 = 22;
 const MODELS_STORE: u8 = 23;
@@ -305,7 +305,7 @@ type LinkOrder<'a> = g::Msg<LINKER, Link<'a>>;
 type SlotOrder<'a, const SLOT: u8> = g::Msg<SLOT, Link<'a>>;
 type LinkReply<'a> = g::Msg<LINK_SERVICE, &'a [u8]>;
 type CompileReply<'a> = g::Msg<75, &'a [u8]>;
-type BuilderAssessment<'a> = g::Msg<70, &'a [u8]>;
+pub(super) type BuilderAssessment<'a> = g::Msg<70, &'a [u8]>;
 type Candidate<'a> = g::Msg<54, &'a [u8]>;
 pub(super) type ResultBytes<'a, const WHO: u8> = g::Msg<WHO, &'a [u8]>;
 
@@ -371,7 +371,7 @@ fn validate<
                                             g::send::<EFFECT, LINK_SERVICE, ResultBytes<EFFECT>>(),
                                             g::send::<
                                                 LINK_SERVICE,
-                                                INTEGRATION_FILE,
+                                                INTEGRATION_DATA,
                                                 ResultBytes<EFFECT>,
                                             >(),
                                         ),
@@ -394,7 +394,7 @@ fn validate<
                                 g::send::<EFFECT, FEEDBACK, BuilderAssessment>(),
                                 g::seq(
                                     g::send::<EFFECT, LINK_SERVICE, ResultBytes<EFFECT>>(),
-                                    g::send::<LINK_SERVICE, INTEGRATION_FILE, ResultBytes<EFFECT>>(
+                                    g::send::<LINK_SERVICE, INTEGRATION_DATA, ResultBytes<EFFECT>>(
                                     ),
                                 ),
                             ),
@@ -561,7 +561,10 @@ fn source() -> impl Projectable {
                     g::par(
                         mount::<LINKER, BUILDERS>(),
                         g::par(
-                            mount::<LINK_SERVICE, RACK>(),
+                            g::par(
+                                mount::<LINK_SERVICE, RACK>(),
+                                mount::<INTEGRATION_DATA, RACK>(),
+                            ),
                             g::par(
                                 g::par(
                                     mount::<VALIDATOR_LINK_DATA, RACK>(),
@@ -603,7 +606,7 @@ fn source() -> impl Projectable {
                             EFFECT_A,
                             VERIFY_A,
                             TEST_A,
-                            FEEDBACK_A,
+                            FEEDBACK_DATA_A,
                             OBJECT_A,
                             CORE,
                             CONFIG,
@@ -617,7 +620,7 @@ fn source() -> impl Projectable {
                             EFFECT_B,
                             VERIFY_B,
                             TEST_B,
-                            FEEDBACK_B,
+                            FEEDBACK_DATA_B,
                             OBJECT_B,
                             CORE,
                             MODELS,
@@ -633,7 +636,7 @@ fn source() -> impl Projectable {
                             EFFECT_C,
                             VERIFY_C,
                             TEST_C,
-                            FEEDBACK_C,
+                            FEEDBACK_DATA_C,
                             OBJECT_C,
                             API,
                             MODELS,
@@ -647,7 +650,7 @@ fn source() -> impl Projectable {
                             EFFECT_D,
                             VERIFY_D,
                             TEST_D,
-                            FEEDBACK_D,
+                            FEEDBACK_DATA_D,
                             OBJECT_D,
                             API,
                             CONFIG,
@@ -662,7 +665,12 @@ fn source() -> impl Projectable {
             g::par(
                 g::par(
                     g::par(
-                        access::<INTEGRATION_FILE, INTEGRATION_DATA, INTEGRATION_VM, INTEGRATION_IO>(
+                        g::par(
+                            g::seq(
+                                private_io::<INTEGRATION_VM, INTEGRATION_IO>(),
+                                g::send::<INTEGRATION_VM, INTEGRATION_IO, Exit>(),
+                            ),
+                            super::publications::file::<INTEGRATION_FILE, INTEGRATION_DATA>(),
                         ),
                         meta::<LINK_FILE, LINK_DATA>(),
                     ),
@@ -679,14 +687,14 @@ fn source() -> impl Projectable {
                         g::par(
                             access::<FILE_A, A_DATA, A_VM, A_IO>(),
                             g::par(
-                                super::materials::file::<FEEDBACK_A, FEEDBACK_DATA_A>(),
+                                super::publications::file::<FEEDBACK_A, FEEDBACK_DATA_A>(),
                                 meta::<OBJECT_A, OBJECT_DATA_A>(),
                             ),
                         ),
                         g::par(
                             access::<FILE_B, B_DATA, B_VM, B_IO>(),
                             g::par(
-                                super::materials::file::<FEEDBACK_B, FEEDBACK_DATA_B>(),
+                                super::publications::file::<FEEDBACK_B, FEEDBACK_DATA_B>(),
                                 meta::<OBJECT_B, OBJECT_DATA_B>(),
                             ),
                         ),
@@ -695,7 +703,7 @@ fn source() -> impl Projectable {
                         g::par(
                             access::<FILE_C, C_DATA, C_VM, C_IO>(),
                             g::par(
-                                super::materials::file::<FEEDBACK_C, FEEDBACK_DATA_C>(),
+                                super::publications::file::<FEEDBACK_C, FEEDBACK_DATA_C>(),
                                 meta::<OBJECT_C, OBJECT_DATA_C>(),
                             ),
                         ),
@@ -703,7 +711,7 @@ fn source() -> impl Projectable {
                             g::par(
                                 access::<FILE_D, D_DATA, D_VM, D_IO>(),
                                 g::par(
-                                    super::materials::file::<FEEDBACK_D, FEEDBACK_DATA_D>(),
+                                    super::publications::file::<FEEDBACK_D, FEEDBACK_DATA_D>(),
                                     meta::<OBJECT_D, OBJECT_DATA_D>(),
                                 ),
                             ),
@@ -1300,13 +1308,11 @@ async fn wash<
 ) -> ShellResult<()> {
     let mut input = vec![0; crate::shell::GUEST_MEMORY_BYTES];
     let mut output = vec![0; crate::shell::GUEST_MEMORY_BYTES];
-    let mut assessment = vec![0; crate::shell::GUEST_MEMORY_BYTES];
     let objects = BUILDER_FILES[usize::from(WHO - A)];
     let files = ChoreoFsFiles::new(vm)
         .file(ChoreoFsFile::new(objects[0], file).write_as::<Order<WHO>>(&mut input))?
         .file(
             ChoreoFsFile::new(objects[1], feedback)
-                .read_as::<BuilderAssessment>(&mut assessment)
                 .file(objects[2])?
                 .file(objects[3])?,
         )?
@@ -1633,6 +1639,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 FEEDBACK_DATA_D,
                 VALIDATOR_LINK_DATA,
                 TESTER_LINK_DATA,
+                INTEGRATION_DATA,
                 INTEGRATION_FILE,
                 TEST_A,
                 TEST_B,
@@ -1689,6 +1696,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         material_interrupt_c,
         material_interrupt_d,
     ] = [&term_a, &term_b, &term_c, &term_d].map(|terminal| terminal.read_interrupt(bus));
+    let assessment_interrupt = term_i.read_interrupt(bus);
     bus.projected(projection);
     let observe = |event| bus.capture(event);
     let mut memory = vec![0; 2 * 1024 * 1024];
@@ -1807,6 +1815,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .await?;
             let physical_link = rack.recv::<Loan<LINK_SERVICE>>().await?;
             mount
+                .send::<Loan<INTEGRATION_DATA>>(rv.enter(id, &p_integration_data)?)
+                .await?;
+            let assessment_data = rack.recv::<Loan<INTEGRATION_DATA>>().await?;
+            mount
                 .send::<Loan<VALIDATOR_LINK_DATA>>(rv.enter(id, &p_validator_link_data)?)
                 .await?;
             let validator_link_data = rack.recv::<Loan<VALIDATOR_LINK_DATA>>().await?;
@@ -1851,8 +1863,6 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 async {
                     async {
                         let mut memory = vec![0; crate::shell::GUEST_MEMORY_BYTES];
-                        let [mut a, mut b, mut c, mut d] =
-                            core::array::from_fn(|_| vec![0; crate::shell::GUEST_MEMORY_BYTES]);
                         let [mut order, mut reply] =
                             core::array::from_fn(|_| vec![0; crate::shell::GUEST_MEMORY_BYTES]);
                         let files = ChoreoFsFiles::new(rv.enter(id, &p_integration_vm)?)
@@ -1861,13 +1871,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                     INTEGRATION_FILES[0],
                                     rv.enter(id, &p_integration_file)?,
                                 )
-                                .read_as::<ResultBytes<EFFECT_A>>(&mut a)
                                 .file(INTEGRATION_FILES[1])?
-                                .read_as::<ResultBytes<EFFECT_B>>(&mut b)
                                 .file(INTEGRATION_FILES[2])?
-                                .read_as::<ResultBytes<EFFECT_C>>(&mut c)
-                                .file(INTEGRATION_FILES[3])?
-                                .read_as::<ResultBytes<EFFECT_D>>(&mut d),
+                                .file(INTEGRATION_FILES[3])?,
                             )?
                             .file(
                                 ChoreoFsFile::new(INTEGRATION_FILES[4], link_file)
@@ -1887,19 +1893,6 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         private_io::run(
                             &mut rv.enter(id, &p_integration_io)?,
                             PrivateFs::new(term_i, bus, &INTEGRATION_FILES),
-                        )
-                        .await?;
-                    };
-                    async {
-                        let mut ep = rv.enter(id, &p_integration_data)?;
-                        file_metadata::serve(
-                            &mut ep.borrow(&mut ()),
-                            [
-                                INTEGRATION_FILES[0],
-                                INTEGRATION_FILES[1],
-                                INTEGRATION_FILES[2],
-                                INTEGRATION_FILES[3],
-                            ],
                         )
                         .await?;
                     };
@@ -2225,37 +2218,62 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 },
                 async {
                     async {
+                        let [a, b, c, d, _] = INTEGRATION_FILES;
+                        super::publications::serve(
+                            assessment_data,
+                            [(a, EFFECT_A), (b, EFFECT_B), (c, EFFECT_C), (d, EFFECT_D)],
+                            assessment_interrupt,
+                        )
+                        .await?;
+                    };
+                    async {
                         let [_, assessment, first, second, _] = BUILDER_FILES[0];
-                        super::materials::serve::<FEEDBACK_DATA_A, CORE, CONFIG>(
+                        super::publications::serve(
                             material_data_a,
-                            [assessment, first, second],
+                            [
+                                (assessment, <BuilderAssessment as g::Message>::LOGICAL_LABEL),
+                                (first, CORE),
+                                (second, CONFIG),
+                            ],
                             material_interrupt_a,
                         )
                         .await?;
                     };
                     async {
                         let [_, assessment, first, second, _] = BUILDER_FILES[1];
-                        super::materials::serve::<FEEDBACK_DATA_B, CORE, MODELS>(
+                        super::publications::serve(
                             material_data_b,
-                            [assessment, first, second],
+                            [
+                                (assessment, <BuilderAssessment as g::Message>::LOGICAL_LABEL),
+                                (first, CORE),
+                                (second, MODELS),
+                            ],
                             material_interrupt_b,
                         )
                         .await?;
                     };
                     async {
                         let [_, assessment, first, second, _] = BUILDER_FILES[2];
-                        super::materials::serve::<FEEDBACK_DATA_C, API, MODELS>(
+                        super::publications::serve(
                             material_data_c,
-                            [assessment, first, second],
+                            [
+                                (assessment, <BuilderAssessment as g::Message>::LOGICAL_LABEL),
+                                (first, API),
+                                (second, MODELS),
+                            ],
                             material_interrupt_c,
                         )
                         .await?;
                     };
                     async {
                         let [_, assessment, first, second, _] = BUILDER_FILES[3];
-                        super::materials::serve::<FEEDBACK_DATA_D, API, CONFIG>(
+                        super::publications::serve(
                             material_data_d,
-                            [assessment, first, second],
+                            [
+                                (assessment, <BuilderAssessment as g::Message>::LOGICAL_LABEL),
+                                (first, API),
+                                (second, CONFIG),
+                            ],
                             material_interrupt_d,
                         )
                         .await?;
