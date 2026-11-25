@@ -427,5 +427,168 @@
     },
     "qualification": false,
     "scored_runs": 0
+  },
+  "nonblocking_repair_and_link": {
+    "directory": "output/verification/10h-nonblocking-link-20261125/10h-build-tests-1795600205758878000",
+    "hibana_revision": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "runtime_sha256": "fc68f7f04677ea4881ba89294d8b8d2714ed77b4f26e5c82697b47fa54fe7a04",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "runner_test_sha256": "5c8bf970824369169ca7a7ce17622ccc58fcb669a5d5d29bc448a884a9aa2b27",
+    "driver_source_sha256": "5490bea09bd3976dd8de7afab2ee56470e4b71f285017bd49c3130766f6eece6",
+    "cases": [
+      {
+        "case": "first-A",
+        "submitted_pairs": [
+          [
+            "A",
+            "C"
+          ],
+          [
+            "D",
+            "B"
+          ]
+        ],
+        "failure_overrides": [
+
+        ],
+        "rejected_writes": [
+          {
+            "rpc_id": 41,
+            "module": "c"
+          },
+          {
+            "rpc_id": 50,
+            "module": "a"
+          }
+        ],
+        "domain_effects": 20,
+        "matched_request_and_result_receipts": 150,
+        "epf_observations": 19482,
+        "peak_simultaneous_compiles": 2,
+        "events_sha256": "fe2a685cb8208adb9c10994f6d4d73fef15afa9d0346338348dba3b9f1b0cf36",
+        "audit_sha256": "09591a0d6fc2794070da9cd8ec3848a5dc6d60451fb6d0dbb212142592cc2d4c",
+        "result_sha256": "c54b02b7c93ec28ac9bba3609f19bcd26670bcc5f6cae079a942b56696d24174"
+      },
+      {
+        "case": "first-B",
+        "submitted_pairs": [
+          [
+            "B",
+            "D"
+          ],
+          [
+            "C",
+            "A"
+          ]
+        ],
+        "failure_overrides": [
+
+        ],
+        "rejected_writes": [
+          {
+            "rpc_id": 41,
+            "module": "d"
+          },
+          {
+            "rpc_id": 50,
+            "module": "b"
+          }
+        ],
+        "domain_effects": 20,
+        "matched_request_and_result_receipts": 150,
+        "epf_observations": 19493,
+        "peak_simultaneous_compiles": 2,
+        "events_sha256": "19c901b1cde26f7b9451b606e84698b41aabbb4af53f089703360a5d77e5ffa5",
+        "audit_sha256": "4db3073f4f7df90b70a076b1d2fe65f2e4f4f47544ca7df81daa4370c6f25963",
+        "result_sha256": "42d0dc1f382afb3f8558a49a00426024a1dc29d2efb20d644be29cc46e3578db"
+      },
+      {
+        "case": "recovery-C",
+        "submitted_pairs": [
+          [
+            "C",
+            "A"
+          ],
+          [
+            "B",
+            "D"
+          ]
+        ],
+        "failure_overrides": [
+          [
+            "run_build_tests",
+            4
+          ]
+        ],
+        "rejected_writes": [
+          {
+            "rpc_id": 41,
+            "module": "a"
+          },
+          {
+            "rpc_id": 50,
+            "module": "c"
+          }
+        ],
+        "domain_effects": 23,
+        "matched_request_and_result_receipts": 183,
+        "epf_observations": 22159,
+        "peak_simultaneous_compiles": 2,
+        "events_sha256": "ee5d5ff7a38eb4cba3e5874200413207ac0a8b003798073c34307e1f77d029e9",
+        "audit_sha256": "727c2a8e92a9a1b1c253b839e4a4dd9a2cf08b0a45a543e8d61b80714a8e4d13",
+        "result_sha256": "1de130c2674268963f2a8c971a2106ee1e17eb409f1af34a65126b26641990a2"
+      },
+      {
+        "case": "recovery-D",
+        "submitted_pairs": [
+          [
+            "D",
+            "B"
+          ],
+          [
+            "A",
+            "C"
+          ]
+        ],
+        "failure_overrides": [
+          [
+            "validate_artifact",
+            4
+          ],
+          [
+            "run_build_tests",
+            4
+          ]
+        ],
+        "rejected_writes": [
+          {
+            "rpc_id": 41,
+            "module": "b"
+          },
+          {
+            "rpc_id": 50,
+            "module": "d"
+          },
+          {
+            "rpc_id": 69,
+            "module": "d"
+          }
+        ],
+        "domain_effects": 25,
+        "matched_request_and_result_receipts": 209,
+        "epf_observations": 24449,
+        "peak_simultaneous_compiles": 2,
+        "events_sha256": "f030af3dae59e9f7e668b3f601809ad959f93d1d17b7aae76ca4e3419a5207df",
+        "audit_sha256": "35f23c7d7acb6312d5a56982a19f96d79961f7f3bd0d47b2ec3d42d58a4f6584",
+        "result_sha256": "f2683b02911a22d2a5ea2391591025f4b7864a79c77cd7c9b9109293266bcd12"
+      }
+    ],
+    "model_calls": 0,
+    "scored_runs": 0,
+    "ordinary_write_regression": "open",
+    "earlier_attempts": [
+      "First run submitted an unintended extra B rebuild in the test driver. The saved final link request was refused.",
+      "Second run ended with an I/O error (No space left on device) before the first case completed."
+    ]
   }
 }

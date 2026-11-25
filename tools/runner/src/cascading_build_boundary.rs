@@ -702,7 +702,7 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
             ([['B', 'D'], ['C', 'A']], &[]),
             ([['C', 'A'], ['B', 'D']], &[]),
         ],
-        ReplacementRead::AfterInspection,
+        FourBuilderSchedule::AfterInspection,
     )
     .await
 }
@@ -711,14 +711,22 @@ async fn four_builders_read_their_actual_compiled_objects() -> Result<()> {
 #[test]
 #[ignore = "B submits a replacement before inspection and reads it after D rebuilds"]
 async fn four_builders_leave_a_replacement_unread() -> Result<()> {
-    four_builder_trials(&[([['B', 'D'], ['C', 'A']], &[])], ReplacementRead::AfterD).await
+    four_builder_trials(
+        &[([['B', 'D'], ['C', 'A']], &[])],
+        FourBuilderSchedule::AfterD,
+    )
+    .await
 }
 
 #[hibana_runtime::main]
 #[test]
 #[ignore = "matched early submission with B reading its object before D rebuilds"]
 async fn four_builders_read_b_before_d_rebuilds() -> Result<()> {
-    four_builder_trials(&[([['B', 'D'], ['C', 'A']], &[])], ReplacementRead::BeforeD).await
+    four_builder_trials(
+        &[([['B', 'D'], ['C', 'A']], &[])],
+        FourBuilderSchedule::BeforeD,
+    )
+    .await
 }
 
 #[hibana_runtime::main]
@@ -727,7 +735,7 @@ async fn four_builders_read_b_before_d_rebuilds() -> Result<()> {
 async fn four_builders_receive_the_rebuild_before_neighbors_read_the_change() -> Result<()> {
     four_builder_trials(
         &[([['B', 'D'], ['C', 'A']], &[])],
-        ReplacementRead::BeforePeerUpdates,
+        FourBuilderSchedule::BeforePeerUpdates,
     )
     .await
 }
@@ -738,7 +746,7 @@ async fn four_builders_receive_the_rebuild_before_neighbors_read_the_change() ->
 async fn four_builders_validate_replacements_before_neighbors_read_the_changes() -> Result<()> {
     four_builder_trials(
         &[([['B', 'D'], ['C', 'A']], &[])],
-        ReplacementRead::BeforePeerUpdatesAndTests,
+        FourBuilderSchedule::BeforePeerUpdatesAndTests,
     )
     .await
 }
@@ -749,7 +757,7 @@ async fn four_builders_validate_replacements_before_neighbors_read_the_changes()
 async fn four_builders_close_with_unread_materials_after_a_successful_link() -> Result<()> {
     four_builder_trials(
         &[([['A', 'C'], ['D', 'B']], &[])],
-        ReplacementRead::UnreadMaterialsAtExit,
+        FourBuilderSchedule::UnreadMaterialsAtExit,
     )
     .await
 }
@@ -760,7 +768,7 @@ async fn four_builders_close_with_unread_materials_after_a_successful_link() -> 
 async fn four_builders_link_and_exit_with_unread_integration_assessments() -> Result<()> {
     four_builder_trials(
         &[([['A', 'C'], ['D', 'B']], &[])],
-        ReplacementRead::UnreadAssessmentsAtExit,
+        FourBuilderSchedule::UnreadAssessmentsAtExit,
     )
     .await
 }
@@ -771,7 +779,7 @@ async fn four_builders_link_and_exit_with_unread_integration_assessments() -> Re
 async fn four_builders_test_current_objects_without_reading_validation_notices() -> Result<()> {
     four_builder_trials(
         &[([['A', 'C'], ['D', 'B']], &[])],
-        ReplacementRead::UnreadValidationsAtExit,
+        FourBuilderSchedule::UnreadValidationsAtExit,
     )
     .await
 }
@@ -865,7 +873,8 @@ async fn waiting_for_d_does_not_block_a_repair() -> Result<()> {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum ReplacementRead {
+enum FourBuilderSchedule {
+    NonblockingRejectedTest,
     UnreadValidationsAtExit,
     UnreadAssessmentsAtExit,
     UnreadMaterialsAtExit,
@@ -890,17 +899,36 @@ async fn four_builders_recover_from_actual_validation_and_test_failures() -> Res
                 &[("validate_artifact", 4), ("run_build_tests", 4)],
             ),
         ],
-        ReplacementRead::AfterInspection,
+        FourBuilderSchedule::AfterInspection,
     )
     .await
 }
 
 type FourBuilderTrial<'a> = ([[char; 2]; 2], &'a [(&'a str, u32)]);
 
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires seven wash guests, current 10H runtime and common simulator"]
+async fn four_builders_retry_a_nonblocking_test_after_repair_and_link() -> Result<()> {
+    four_builder_trials(
+        &[
+            ([['A', 'C'], ['D', 'B']], &[]),
+            ([['B', 'D'], ['C', 'A']], &[]),
+            ([['C', 'A'], ['B', 'D']], &[("run_build_tests", 4)]),
+            (
+                [['D', 'B'], ['A', 'C']],
+                &[("validate_artifact", 4), ("run_build_tests", 4)],
+            ),
+        ],
+        FourBuilderSchedule::NonblockingRejectedTest,
+    )
+    .await
+}
+
 #[hibana_runtime::scope]
 async fn four_builder_trials(
     schedules: &[FourBuilderTrial],
-    replacement: ReplacementRead,
+    replacement: FourBuilderSchedule,
 ) -> Result<()> {
     std::env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
     let root = PathBuf::from(
@@ -940,14 +968,15 @@ async fn four_builder_trials(
             &json!({
                 "task":"10H","scope":"four builders, repairs, same-byte rebuild and physical link","submitted_pairs":pairs,"failure_overrides":faults,"model_calls":0,"scored_benchmark":false,
                 "replacement_read":match replacement {
-                    ReplacementRead::AfterInspection => "ordinary",
-                    ReplacementRead::UnreadValidationsAtExit => "tester leaves all validation publications unread and uses only actual passing checks",
-                    ReplacementRead::UnreadAssessmentsAtExit => "the integrator leaves A and D assessments unread through link and shell exit",
-                    ReplacementRead::UnreadMaterialsAtExit => "B exits after the successful link with both original material notices unread",
-                    ReplacementRead::BeforeD => "B before D's rebuild",
-                    ReplacementRead::BeforePeerUpdates => "B before A and C read the changed materials",
-                    ReplacementRead::BeforePeerUpdatesAndTests => "B before A and C read the changed materials; notices after functional tests",
-                    ReplacementRead::AfterD => "B after D's rebuild",
+                    FourBuilderSchedule::NonblockingRejectedTest => "nonblocking test after negative validation, ordinary test after repair",
+                    FourBuilderSchedule::AfterInspection => "ordinary",
+                    FourBuilderSchedule::UnreadValidationsAtExit => "tester leaves all validation publications unread and uses only actual passing checks",
+                    FourBuilderSchedule::UnreadAssessmentsAtExit => "the integrator leaves A and D assessments unread through link and shell exit",
+                    FourBuilderSchedule::UnreadMaterialsAtExit => "B exits after the successful link with both original material notices unread",
+                    FourBuilderSchedule::BeforeD => "B before D's rebuild",
+                    FourBuilderSchedule::BeforePeerUpdates => "B before A and C read the changed materials",
+                    FourBuilderSchedule::BeforePeerUpdatesAndTests => "B before A and C read the changed materials; notices after functional tests",
+                    FourBuilderSchedule::AfterD => "B after D's rebuild",
                 },
                 "runtime_binary_sha256":artifact["runtime_binary_sha256"],"guest_wasm_sha256":digest(module)?,
                 "compiled_projection_sha256":projection_hash
@@ -959,6 +988,29 @@ async fn four_builder_trials(
         save(&output.join("simulator-fixture.json"), &fixture)?;
         let (guest, runtime) =
             process::guest((&binary, &output), module, &["10H"], &output, trace, world)?;
+        let rejected_test = async |lower: &str, args: &Value, redirect: &str| -> Result<()> {
+            if replacement == FourBuilderSchedule::NonblockingRejectedTest {
+                let path = format!("/service/run_build_tests_{lower}");
+                let command =
+                    format!("printf '%s' '{args}' | dd of={path} oflag=nonblock; echo status=$?");
+                let reply = guest.command("TEST_RUNNER", command).await?;
+                assert_eq!(
+                    reply["stdout"],
+                    format!(
+                        "wash: nonblocking output {path}: Resource temporarily unavailable (os error 6)\nstatus=2\nwash> "
+                    )
+                );
+            } else {
+                let reply = guest.command("TEST_RUNNER", redirect.to_owned()).await?;
+                assert!(
+                    reply["stdout"]
+                        .as_str()
+                        .is_some_and(|s| s.contains("wash:")),
+                    "{reply}"
+                );
+            }
+            Ok(())
+        };
         let metadata: Value = serde_json::from_slice(include_bytes!(
             "../../../benchmark/descriptions/10H/metadata.json"
         ))?;
@@ -967,7 +1019,7 @@ async fn four_builder_trials(
             .ok_or("missing builder dependencies")?;
         let trial = async {
             async {
-                if replacement == ReplacementRead::BeforePeerUpdatesAndTests {
+                if replacement == FourBuilderSchedule::BeforePeerUpdatesAndTests {
                     for role in ["VALIDATOR", "TEST_RUNNER"] {
                         let initial = response(
                             &guest
@@ -1043,7 +1095,7 @@ async fn four_builder_trials(
                 );
                 assert!(output.ends_with("status=2\nwash> "), "{early}");
                 let order = "echo '{\"modules\":\"module_d,module_c,module_b,module_a\"}' > /service/link_modules && cat /service/link_modules";
-                if replacement == ReplacementRead::BeforePeerUpdatesAndTests {
+                if replacement == FourBuilderSchedule::BeforePeerUpdatesAndTests {
                     let idle = guest.command("INTEGRATOR", "\u{3}".into()).await?;
                     assert_eq!(idle, json!({"read_interrupt_delivered":false}));
                     async {
@@ -1115,12 +1167,12 @@ async fn four_builder_trials(
                     replies.extend(objects);
                 }
                 // A builder may submit its replacement while its first object still awaits inspection.
-                let early_b = !matches!(
+                let early_b = matches!(
                     replacement,
-                    ReplacementRead::AfterInspection
-                        | ReplacementRead::UnreadMaterialsAtExit
-                        | ReplacementRead::UnreadAssessmentsAtExit
-                        | ReplacementRead::UnreadValidationsAtExit
+                    FourBuilderSchedule::BeforeD
+                        | FourBuilderSchedule::AfterD
+                        | FourBuilderSchedule::BeforePeerUpdates
+                        | FourBuilderSchedule::BeforePeerUpdatesAndTests
                 );
                 if early_b {
                     let write = r#"echo '{"module_name":"module_b"}' > /service/compile_module"#;
@@ -1160,7 +1212,7 @@ async fn four_builder_trials(
                 let read_changes = async || {
                     let mut notifications = Vec::new();
                     for (reader, resources) in dependencies.iter().rev() {
-                        if replacement == ReplacementRead::UnreadMaterialsAtExit
+                        if replacement == FourBuilderSchedule::UnreadMaterialsAtExit
                             && reader == "BUILDER_B"
                         {
                             continue;
@@ -1187,17 +1239,19 @@ async fn four_builder_trials(
                             notifications.push((reader.clone(), update));
                         }
                     }
-                    let expected_reads = if replacement == ReplacementRead::UnreadMaterialsAtExit {
-                        6
-                    } else {
-                        8
-                    };
+                    let expected_reads =
+                        if replacement == FourBuilderSchedule::UnreadMaterialsAtExit {
+                            6
+                        } else {
+                            8
+                        };
                     assert_eq!(notifications.len(), expected_reads);
                     Ok::<_, Box<dyn std::error::Error + Send + Sync>>(notifications)
                 };
                 let mut initial_notices = if matches!(
                     replacement,
-                    ReplacementRead::BeforePeerUpdates | ReplacementRead::BeforePeerUpdatesAndTests
+                    FourBuilderSchedule::BeforePeerUpdates
+                        | FourBuilderSchedule::BeforePeerUpdatesAndTests
                 ) {
                     None
                 } else {
@@ -1212,7 +1266,7 @@ async fn four_builder_trials(
                     let lower = module.strip_prefix("module_").ok_or("invalid module")?;
                     let object = &assessment["data"]["input_object"];
                     let letter = lower.to_ascii_uppercase();
-                    if replacement != ReplacementRead::UnreadValidationsAtExit {
+                    if replacement != FourBuilderSchedule::UnreadValidationsAtExit {
                         let notice = response(
                             &guest
                                 .command("TEST_RUNNER", format!("cat /service/validation_{lower}"))
@@ -1224,13 +1278,7 @@ async fn four_builder_trials(
                     let submit = format!("printf '%s' '{args}' > /service/run_build_tests_{lower}");
                     let mut current = object.clone();
                     if assessment["success"] == false {
-                        let denied = guest.command("TEST_RUNNER", submit.clone()).await?;
-                        assert!(
-                            denied["stdout"]
-                                .as_str()
-                                .is_some_and(|text| text.contains("wash:")),
-                            "{denied}"
-                        );
+                        rejected_test(lower, &args, &submit).await?;
                         let builder = format!("BUILDER_{letter}");
                         let failed = response(
                             &guest
@@ -1240,9 +1288,9 @@ async fn four_builder_trials(
                         assert_eq!(&failed, assessment);
                         if matches!(
                             replacement,
-                            ReplacementRead::BeforeD
-                                | ReplacementRead::BeforePeerUpdates
-                                | ReplacementRead::BeforePeerUpdatesAndTests
+                            FourBuilderSchedule::BeforeD
+                                | FourBuilderSchedule::BeforePeerUpdates
+                                | FourBuilderSchedule::BeforePeerUpdatesAndTests
                         ) && letter == "D"
                         {
                             b_object = Some(response(
@@ -1250,7 +1298,7 @@ async fn four_builder_trials(
                                     .command("BUILDER_B", "cat /service/compiled_object".into())
                                     .await?,
                             )?);
-                            if replacement == ReplacementRead::BeforePeerUpdates {
+                            if replacement == FourBuilderSchedule::BeforePeerUpdates {
                                 initial_notices = Some(read_changes().await?);
                             }
                         }
@@ -1283,7 +1331,7 @@ async fn four_builder_trials(
                         let reply=response(&guest.command("VALIDATOR",format!("printf '%s' '{verify}' > /service/validate_{lower} && cat /service/validate_{lower}")).await?)?;
                         assert_eq!(reply["data"]["input_object"], current);
                         assert_eq!(reply["success"], true, "{reply}");
-                        if replacement != ReplacementRead::UnreadValidationsAtExit {
+                        if replacement != FourBuilderSchedule::UnreadValidationsAtExit {
                             let delivered = response(
                                 &guest
                                     .command(
@@ -1329,7 +1377,7 @@ async fn four_builder_trials(
                     let lower = module
                         .strip_prefix("module_")
                         .ok_or("invalid tested module")?;
-                    if replacement == ReplacementRead::UnreadAssessmentsAtExit
+                    if replacement == FourBuilderSchedule::UnreadAssessmentsAtExit
                         && matches!(lower, "a" | "d")
                     {
                         continue;
@@ -1380,7 +1428,7 @@ async fn four_builder_trials(
                     let object = rebuilt["data"]["object"].clone();
                     assert_eq!(object["bytes"], previous_object["bytes"]);
                     assert_ne!(object["id"], previous_object["id"]);
-                    if replacement == ReplacementRead::BeforePeerUpdatesAndTests {
+                    if replacement == FourBuilderSchedule::BeforePeerUpdatesAndTests {
                         let status = response(
                             &guest
                                 .command("TEST_RUNNER", "cat /service/build_status".into())
@@ -1403,7 +1451,7 @@ async fn four_builder_trials(
                     assert_eq!(stale["modules"], json!([name]));
                     assert_eq!(stale["success"], false);
                     link_replies.push(stale.clone());
-                    if replacement == ReplacementRead::BeforePeerUpdatesAndTests {
+                    if replacement == FourBuilderSchedule::BeforePeerUpdatesAndTests {
                         for role in ["TEST_RUNNER", "VALIDATOR"] {
                             let observed = response(
                                 &guest
@@ -1422,7 +1470,7 @@ async fn four_builder_trials(
                     let validated=response(&guest.command("VALIDATOR",format!(
                         "echo '{validation_args}' > /service/validate_{lower} && cat /service/validate_{lower}")).await?)?;
                     assert_eq!(validated["data"]["input_object"], object);
-                    if replacement != ReplacementRead::UnreadValidationsAtExit {
+                    if replacement != FourBuilderSchedule::UnreadValidationsAtExit {
                         let delivered = response(
                             &guest
                                 .command("TEST_RUNNER", format!("cat /service/validation_{lower}"))
@@ -1447,13 +1495,7 @@ async fn four_builder_trials(
                         tests.push(test.clone());
                         test
                     } else {
-                        let refused = guest.command("TEST_RUNNER", submit).await?;
-                        assert!(
-                            refused["stdout"]
-                                .as_str()
-                                .is_some_and(|s| s.contains("wash:")),
-                            "{refused}"
-                        );
+                        rejected_test(&lower.to_string(), &args, &submit).await?;
                         validated.clone()
                     };
                     assert_eq!(
@@ -1464,7 +1506,7 @@ async fn four_builder_trials(
                         )?,
                         assessed
                     );
-                    if replacement != ReplacementRead::UnreadAssessmentsAtExit
+                    if replacement != FourBuilderSchedule::UnreadAssessmentsAtExit
                         || !matches!(letter, 'A' | 'D')
                     {
                         assert_eq!(
@@ -1481,7 +1523,7 @@ async fn four_builder_trials(
                     }
                     let link = response(&guest.command("INTEGRATOR", order.into()).await?)?;
                     link_replies.push(link.clone());
-                    if replacement == ReplacementRead::BeforePeerUpdatesAndTests {
+                    if replacement == FourBuilderSchedule::BeforePeerUpdatesAndTests {
                         for role in ["VALIDATOR", "TEST_RUNNER"] {
                             let observed = response(
                                 &guest
@@ -1590,7 +1632,7 @@ async fn four_builder_trials(
             assert_eq!(journal.calls.len(), expected_effects);
             assert_eq!(report["overlapping_compile_pairs"], 2);
             assert_eq!(report["peak_simultaneous_compiles"], 2);
-            let unread = if replacement == ReplacementRead::UnreadMaterialsAtExit {
+            let unread = if replacement == FourBuilderSchedule::UnreadMaterialsAtExit {
                 2
             } else {
                 0
