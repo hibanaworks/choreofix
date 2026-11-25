@@ -879,6 +879,20 @@ async fn production_deployment_uses_the_tested_staging_images() -> Result<()> {
 
 #[hibana_runtime::main]
 #[test]
+#[ignore = "requires seven wash guests and the source-bound 16H runtime"]
+async fn first_canary_uses_and_returns_one_traffic_slot() -> Result<()> {
+    published_images(
+        "16h-first-canary",
+        &[
+            ("first-canary", "frontend", false),
+            ("first-canary-failed", "backend", false),
+        ],
+    )
+    .await
+}
+
+#[hibana_runtime::main]
+#[test]
 #[ignore = "requires the built 16H runtime, wash guest and build receipt"]
 async fn release_deploys_tested_images_and_checks_both_canary_shares() -> Result<()> {
     published_images("16h-rollout", &[("rollout", "frontend", false)]).await
@@ -916,7 +930,10 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
     let projection_hash = digest(&root.join("projection.json"))?;
     let mut completed = Vec::new();
     for &(case, first, late_checkout) in cases {
-        let rollout = matches!(case, "rollout" | "green" | "green-denied");
+        let rollout = matches!(
+            case,
+            "rollout" | "green" | "green-denied" | "first-canary" | "first-canary-failed"
+        );
         let directory = root.join(case);
         fs::create_dir(&directory)?;
         fs::hard_link(
@@ -936,6 +953,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         let failures: &[(&str, u32)] = match case {
             "migration-failure" => &[("run_db_migration", 0)],
             "green-denied" => &[("run_smoke_tests", 0)],
+            "first-canary-failed" => &[("run_smoke_tests", 2)],
             "failed-retest" | "stage-retest" => &[("run_e2e_tests", 1)],
             _ => &[],
         };
@@ -1179,7 +1197,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             ("run_smoke_tests", "target", "canary_33"),
                             ("run_smoke_tests", "target", "canary_66"),
                         ] {
-                            if case != "rollout" && target.starts_with("canary_") {
+                            if (case.starts_with("green") && target.starts_with("canary_")) || (case.starts_with("first-canary") && target == "canary_66") {
                                 break;
                             }
                             let args = json!({(field): target});
@@ -1196,7 +1214,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 assert_eq!(result["staging_smoke"]["data"]["deployment"].as_u64(), staging);
                                 break;
                             }
-                            assert_eq!(result["success"], !(case=="green-denied" && target=="staging"), "{result}");
+                            assert_eq!(result["success"], !matches!((case,target), ("green-denied","staging") | ("first-canary-failed","canary_33")), "{result}");
                             assert_eq!(result["data"]["artifacts"], images, "{result}");
                             if tool == "deploy_to_env" {
                                 assert_eq!(result["data"]["workspace"], release["data"]["receipt"]);
@@ -1275,12 +1293,16 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         assert_eq!(participants.len(), 7);
         let checked =
             journal::from_receipts(&rows, (&artifact, contracts), participants, &execution)?;
-        if matches!(case, "rollout" | "green" | "green-denied") {
+        if matches!(
+            case,
+            "rollout" | "green" | "green-denied" | "first-canary" | "first-canary-failed"
+        ) {
             let calls = checked.issued_calls();
             assert_eq!(
                 calls.len(),
                 match case {
                     "rollout" => 20,
+                    "first-canary" | "first-canary-failed" => 19,
                     "green" => 18,
                     _ => 16,
                 }
@@ -1381,6 +1403,49 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     sample.result.1["data"]["deployment"],
                     green.result.1["data"]["receipt"]
                 );
+            }
+            if case.starts_with("first-canary") || case == "rollout" {
+                let call = calls
+                    .iter()
+                    .find(|c| c.tool == "run_smoke_tests" && c.arguments["target"] == "canary_33")
+                    .ok_or("missing first canary sample")?;
+                let (_, request) = checked.unique_receive(
+                    ("RELEASE_FILE", "PROD_GREEN", "Canary33"),
+                    0..call.emitted,
+                    &mut used,
+                    |f| f.value().is_ok_and(|v| &v == call.arguments),
+                )?;
+                let (_, loan) = checked.unique_receive(
+                    ("CANARY_SLOTS", "PROD_GREEN", "SlotLoan"),
+                    request.received + 1..call.emitted,
+                    &mut used,
+                    |_| true,
+                )?;
+                checked.unique_receive(
+                    ("CANARY_SLOTS", "FIRST_SLOT", "FirstSlotSample"),
+                    loan.received + 1..call.emitted,
+                    &mut used,
+                    |f| f.value().is_ok_and(|v| &v == call.arguments),
+                )?;
+                let (_, returned) = checked.unique_receive(
+                    ("PROD_GREEN", "CANARY_SLOTS", "SlotLoan"),
+                    call.result.0 + 1..rows.len(),
+                    &mut used,
+                    |_| true,
+                )?;
+                let (_, delivered) = checked.unique_receive(
+                    ("PROD_GREEN", "RELEASE_FILE", "StagingSample"),
+                    call.result.0 + 1..rows.len(),
+                    &mut used,
+                    |f| f.value().is_ok_and(|v| &v == call.result.1),
+                )?;
+                if case == "first-canary-failed" {
+                    assert_eq!(call.result.1["success"], false);
+                    assert!(returned.sent < delivered.sent);
+                } else {
+                    assert_eq!(call.result.1["success"], true);
+                    assert!(delivered.received < returned.sent);
+                }
             }
             save(
                 &directory.join("checked.json"),

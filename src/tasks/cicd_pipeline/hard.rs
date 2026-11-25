@@ -63,6 +63,8 @@ const TEST_OWNER: u8 = 45;
 const QA_REGISTRY_FILE: u8 = 46;
 const QA_REGISTRY_DATA: u8 = 47;
 const PROD_GREEN: u8 = 48;
+const TRAFFIC_POOL: u8 = 49;
+const FIRST_SLOT: u8 = 50;
 const SESSION: u32 = 163;
 
 type Submit = g::Msg<110, Arguments<MIGRATION>>;
@@ -109,6 +111,11 @@ type GreenAssessment<'a> = g::Msg<158, &'a [u8]>;
 type GreenResult<'a> = g::Msg<159, &'a [u8]>;
 type GreenClosed = g::Msg<160, i32>;
 type GreenSmoke = g::Msg<161, Arguments<{ super::arguments::GREEN_TARGET }>>;
+
+type Canary33 = g::Msg<162, Arguments<{ super::arguments::CANARY_33 }>>;
+type FirstSlotRequest = g::Msg<163, Arguments<{ super::arguments::CANARY_33 }>>;
+type FirstSlotSample = g::Msg<164, Arguments<{ super::arguments::CANARY_33 }>>;
+type TrafficClosed = g::Msg<165, ()>;
 
 type StopPipeline<'a> = g::Msg<143, ReviewReply<'a, false>>;
 type PipelineStopped<'a, const RECIPIENT: u8> = g::Msg<RECIPIENT, &'a [u8]>;
@@ -697,7 +704,7 @@ fn source() -> impl Projectable {
             ),
         ),
     );
-    let close_stage = g::seq(
+    let close_resources = g::seq(
         g::send::<RELEASE_FILE, STAGING_ENV, StageClosed>(),
         g::par(
             g::send::<RELEASE_FILE, PROD_GREEN, GreenClosed>(),
@@ -707,6 +714,8 @@ fn source() -> impl Projectable {
             ),
         ),
     );
+    let traffic_closed = g::send::<PROD_GREEN, TRAFFIC_POOL, TrafficClosed>();
+    let close_stage = g::seq(close_resources, traffic_closed);
     let smoke = g::seq(
         g::send::<RELEASE_FILE, STAGING_ENV, StagingSmoke>(),
         g::send::<STAGING_ENV, RELEASE_FILE, StagingSample>(),
@@ -715,9 +724,33 @@ fn source() -> impl Projectable {
         g::send::<RELEASE_FILE, PROD_GREEN, GreenSmoke>(),
         g::send::<PROD_GREEN, RELEASE_FILE, StagingSample>(),
     );
+    let first_return = g::send::<PROD_GREEN, TRAFFIC_POOL, Loan<FIRST_SLOT>>();
+    let sample_result = g::send::<PROD_GREEN, RELEASE_FILE, StagingSample>();
+    let first_sample = g::seq(
+        g::send::<RELEASE_FILE, PROD_GREEN, Canary33>(),
+        g::seq(
+            g::send::<PROD_GREEN, TRAFFIC_POOL, FirstSlotRequest>(),
+            g::seq(
+                g::send::<TRAFFIC_POOL, PROD_GREEN, Loan<FIRST_SLOT>>(),
+                g::seq(
+                    g::send::<TRAFFIC_POOL, FIRST_SLOT, FirstSlotSample>(),
+                    g::route(
+                        g::seq(first_return, g::seq(sample_result, close_stage)),
+                        g::seq(
+                            sample_result,
+                            g::seq(close_resources, g::seq(first_return, traffic_closed)),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    );
     let production = g::seq(
         green_deploy.roll(),
-        g::route(g::seq(green_smoke.roll(), close_stage), close_stage),
+        g::route(
+            g::seq(green_smoke.roll(), g::route(first_sample, close_stage)),
+            close_stage,
+        ),
     );
     let deployment = g::route(
         g::seq(
@@ -820,6 +853,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let build_p = project::<BUILD_SERVER>(&source);
     let stage_p = project::<STAGING_ENV>(&source);
     let green_p = project::<PROD_GREEN>(&source);
+    let traffic_p = project::<TRAFFIC_POOL>(&source);
+    let first_slot_p = project::<FIRST_SLOT>(&source);
     let file_p = project::<FILE>(&source);
     let data_p = project::<DATA>(&source);
     let vm_p = project::<VM>(&source);
@@ -853,6 +888,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
         rows(&build_p),
         rows(&stage_p),
         rows(&green_p),
+        rows(&traffic_p),
+        rows(&first_slot_p),
         rows(&file_p),
         rows(&data_p),
         rows(&vm_p),
@@ -895,6 +932,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("BUILD_SERVER", BUILD_SERVER),
         ("STAGING_ENV", STAGING_ENV),
         ("PROD_GREEN", PROD_GREEN),
+        ("CANARY_SLOTS", TRAFFIC_POOL),
+        ("FIRST_SLOT", FIRST_SLOT),
         ("DB_FILE", FILE),
         ("DB_DATA", DATA),
         ("DB_VM", VM),
@@ -926,6 +965,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("GreenDeployment", GreenDeployment::LOGICAL_LABEL),
         ("GreenAssessment", GreenAssessment::LOGICAL_LABEL),
         ("GreenSmoke", GreenSmoke::LOGICAL_LABEL),
+        ("Canary33", Canary33::LOGICAL_LABEL),
+        ("FirstSlotRequest", FirstSlotRequest::LOGICAL_LABEL),
+        ("FirstSlotSample", FirstSlotSample::LOGICAL_LABEL),
+        ("SlotLoan", <Loan<FIRST_SLOT>>::LOGICAL_LABEL),
         ("GreenResult", GreenResult::LOGICAL_LABEL),
         ("StagingSmoke", StagingSmoke::LOGICAL_LABEL),
         ("StagingSample", StagingSample::LOGICAL_LABEL),
@@ -1022,6 +1065,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             BUILD_SERVER,
             STAGING_ENV,
             PROD_GREEN,
+            FIRST_SLOT,
             FILE,
             ARTIFACT_STORE,
             REVIEW_FILE,
@@ -1077,6 +1121,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
         let build = rv.enter(session, &build_p)?;
         let stage = rv.enter(session, &stage_p)?;
         let mut green = rv.enter(session, &green_p)?;
+        let mut traffic = rv.enter(session, &traffic_p)?;
+        let first_slot = rv.enter(session, &first_slot_p)?;
         let mut data = rv.enter(session, &data_p)?;
         let file = rv.enter(session, &file_p)?;
         let vm = rv.enter(session, &vm_p)?;
@@ -1702,7 +1748,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .write_as::<(StageDeployment, GreenDeployment)>(&mut deploy)
                 .read_as::<StageResult>(&mut deployed)
                 .file(files::HARD_RELEASE[4])?
-                .write_as::<(StagingSmoke, GreenSmoke)>(&mut smoke)
+                .write_as::<(StagingSmoke, (GreenSmoke, Canary33))>(&mut smoke)
                 .read_as::<StagingSample>(&mut sample);
             let mounts = ChoreoFsFiles::new(release_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
@@ -1851,6 +1897,29 @@ pub async fn run(path: &str) -> ShellResult<()> {
             Ok::<(), ShellError>(())
         };
         async {
+            let next = traffic.offer().await?;
+            match next.label() {
+                FirstSlotRequest::LOGICAL_LABEL => {
+                    let args =
+                        Arguments::from_bytes(next.recv::<FirstSlotRequest>().await?.as_bytes())?;
+                    traffic.send::<Loan<FIRST_SLOT>>(first_slot).await?;
+                    traffic.send::<FirstSlotSample>(&args).await?;
+                    let _returned = traffic.recv::<Loan<FIRST_SLOT>>().await?;
+                    traffic.recv::<TrafficClosed>().await?;
+                }
+                TrafficClosed::LOGICAL_LABEL => {
+                    next.recv::<TrafficClosed>().await?;
+                }
+                label => {
+                    return Err(ShellError::message(format!(
+                        "unexpected traffic pool operation {label}"
+                    )));
+                }
+            }
+            Ok::<(), ShellError>(())
+        };
+        async {
+            let mut green_sample = serde_json::Value::Null;
             let mut green_deployment = serde_json::Value::Null;
             loop {
                 let next = green.offer().await?;
@@ -1889,8 +1958,44 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             } else {
                                 json!({"success":false, "error":"no green deployment to test"})
                             };
-                        let bytes = crate::imp::json::encode(&result)?;
+                        green_sample = result;
+                        let bytes = crate::imp::json::encode(&green_sample)?;
                         green.send::<StagingSample>(&bytes.as_slice()).await?;
+                    }
+                    Canary33::LOGICAL_LABEL => {
+                        let admitted = ResourceReceipt::retain(next.recv::<Canary33>().await?);
+                        let args = Arguments::from_bytes(admitted.as_bytes())?;
+                        green.send::<FirstSlotRequest>(&args).await?;
+                        let mut slot = green.recv::<Loan<FIRST_SLOT>>().await?;
+                        let request = slot.recv::<FirstSlotSample>().await?;
+                        let result = if green_sample["success"] == true
+                            && green_sample["data"]["deployment"]
+                                == green_deployment["data"]["receipt"]
+                        {
+                            let sample = effects.apply_pair(admitted, request).await?;
+                            if sample["data"]["deployment"] != green_deployment["data"]["receipt"]
+                                || sample["data"]["artifacts"]
+                                    != green_deployment["data"]["artifacts"]
+                            {
+                                return Err(ShellError::message(
+                                    "canary sample refers to another deployment",
+                                ));
+                            }
+                            sample
+                        } else {
+                            json!({"success":false,"error":"current green deployment has no passing smoke sample"})
+                        };
+                        let bytes = crate::imp::json::encode(&result)?;
+                        if result["success"] == true {
+                            green.send::<StagingSample>(&bytes.as_slice()).await?;
+                            green.recv::<GreenClosed>().await?;
+                            green.send::<Loan<FIRST_SLOT>>(slot).await?;
+                        } else {
+                            green.send::<Loan<FIRST_SLOT>>(slot).await?;
+                            green.send::<StagingSample>(&bytes.as_slice()).await?;
+                            green.recv::<GreenClosed>().await?;
+                        }
+                        break;
                     }
                     GreenClosed::LOGICAL_LABEL => {
                         next.recv::<GreenClosed>().await?;
@@ -1903,6 +2008,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     }
                 }
             }
+            green.send::<TrafficClosed>(&()).await?;
             Ok::<(), ShellError>(())
         };
         async {
