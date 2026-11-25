@@ -848,6 +848,17 @@ async fn release_can_checkout_again_after_the_other_shells_exit() -> Result<()> 
     .await
 }
 
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the built 16H runtime, wash guest and build receipt"]
+async fn failed_test_migration_reaches_the_master_and_stops_before_deployment() -> Result<()> {
+    published_images(
+        "16h-migration-stop",
+        &[("migration-failure", "backend", false)],
+    )
+    .await
+}
+
 #[hibana_runtime::scope]
 async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()> {
     use crate::journal;
@@ -885,7 +896,11 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         )?;
         let events = directory.join("events.jsonl");
         let trace = Trace::create(&events)?;
-        let (world, fixture) = oracle::Simulator::new("16H", 0, 0.01, trace.clone(), &[])?;
+        let failures: &[(&str, u32)] = match case {
+            "migration-failure" => &[("run_db_migration", 0)],
+            _ => &[],
+        };
+        let (world, fixture) = oracle::Simulator::new("16H", 0, 0.01, trace.clone(), failures)?;
         let (guest, runtime) =
             process::guest((&binary, &root), module, &["16H"], &directory, trace, world)?;
         let (images, verdict) = hibana_runtime::race(
@@ -1001,13 +1016,39 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     ] {
                         let cmd = format!("echo '{args}' > /service/{tool}; cat /service/{tool}");
                         let reply = process::response(&guest.command(agent, cmd).await?)?;
-                        assert_eq!(reply["success"], true, "{agent} {tool}: {reply}");
                         let received = process::response(
                             &guest
                                 .command("BUILD_MASTER", format!("cat /service/{report}"))
                                 .await?,
                         )?;
                         assert_eq!(received, reply);
+                        if case == "migration-failure" && tool == "run_db_migration" {
+                            assert_eq!(received["success"], false);
+                            assert_eq!(received["data"]["status"], "migration_failed");
+                            for (peer, streams) in [
+                                ("SECURITY_REVIEWER", &["security_report"][..]),
+                                ("QA_ENGINEER", &["qa_workspace", "qa_report"][..]),
+                                ("DB_ADMIN", &["migration_report"][..]),
+                            ] {
+                                assert_eq!(guest.command(peer, "exit 0".into()).await?["exit_status"], 0);
+                                for stream in streams {
+                                    let eof = guest.command("BUILD_MASTER", format!("cat /service/{stream}")).await?;
+                                    assert_eq!(eof["stdout"], "wash> ");
+                                }
+                            }
+                            let (master_exit, release_exit) = async {
+                                async { guest.command("BUILD_MASTER", "exit 0".into()).await };
+                                async {
+                                    let notice = guest.command("RELEASE_ENGINEER", "cat /service/deploy_request".into()).await?;
+                                    assert_eq!(notice["stdout"], "wash> ");
+                                    guest.command("RELEASE_ENGINEER", "exit 0".into()).await
+                                };
+                            }.await?;
+                            assert_eq!(master_exit["exit_status"], 0);
+                            assert_eq!(release_exit["exit_status"], 0);
+                            return Ok::<_, Box<dyn std::error::Error + Send + Sync>>(images);
+                        }
+                        assert_eq!(reply["success"], true, "{agent} {tool}: {reply}");
                         if tool == "run_security_scan" {
                             let component = args["component"].as_str().unwrap();
                             let key = format!("{component}_image");
@@ -1078,9 +1119,17 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         assert_eq!(verdict["protocol"]["status"], "complete", "{verdict}");
         assert_eq!(verdict["score"]["violations"], json!([]));
         assert_eq!(verdict["score"]["complete"], false);
-        completed.push((directory, events, images, fixture, first, late_checkout));
+        completed.push((
+            directory,
+            events,
+            images,
+            fixture,
+            first,
+            late_checkout,
+            case,
+        ));
     }
-    for (directory, events, images, fixture, first, late_checkout) in completed {
+    for (directory, events, images, fixture, first, late_checkout, case) in completed {
         let rows = journal::records(&events)?;
         let (execution, contracts) = projection::audit(&artifact, &rows)?;
         let participants = fixture["fixtures"]
@@ -1089,6 +1138,38 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         assert_eq!(participants.len(), 7);
         let checked =
             journal::from_receipts(&rows, (&artifact, contracts), participants, &execution)?;
+        if case == "migration-failure" {
+            let calls = checked.issued_calls();
+            assert_eq!(calls.len(), 11);
+            assert_eq!(calls.len(), checked.scored_events.len());
+            for (call, event) in calls.iter().zip(checked.scored_events) {
+                assert!(call.matches_score(event, call.arguments));
+            }
+            let failed = calls.last().ok_or("missing migration")?;
+            assert_eq!(
+                (failed.agent, failed.tool),
+                ("DB_ADMIN", "run_db_migration")
+            );
+            assert_eq!(failed.result.1["success"], false);
+            assert!(calls.iter().all(|call| call.tool != "deploy_to_env"));
+            let mut used = std::collections::BTreeSet::new();
+            checked.unique_receive(
+                ("DB_ADMIN", "MASTER_FILE", "MigrationReport"),
+                failed.result.0..rows.len(),
+                &mut used,
+                |frame| frame.value().is_ok_and(|v| &v == failed.result.1),
+            )?;
+            save(
+                &directory.join("checked.json"),
+                &json!({
+                    "task":"16H", "failed_migration":failed.result.1,
+                    "effects":calls.len(), "deployments":0, "captured_records":execution["captured_records"],
+                    "events_sha256":digest(&events)?, "runtime_sha256":artifact["runtime_binary_sha256"],
+                    "wash_sha256":digest(module)?, "model_calls":0, "task_qualified":false
+                }),
+            )?;
+            continue;
+        }
         let expected = 15 + usize::from(late_checkout);
         assert_eq!(checked.calls.len(), expected);
         assert_eq!(checked.scored_events.len(), expected);

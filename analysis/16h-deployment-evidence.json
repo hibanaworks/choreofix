@@ -1,6 +1,15 @@
 {
   "task": "16H",
   "qualification": "16H is open. Seven scripted wash participants reached release checkout. The application still needs to run the staging and production deployments, canary checks and failure paths before live AI qualification.",
+  "migration_failure_shutdown_probe": {
+    "record": "output/verification/16h-migration-stop-20261126/trials/16h-migration-stop/migration-failure/events.jsonl",
+    "test": "cicd_pipeline_boundary::failed_test_migration_reaches_the_master_and_stops_before_deployment",
+    "runtime_sha256": "542a3dd56f8a9ad8c811d074689e1d43296edc0fe6c960bb64a6d4e0f4faac15",
+    "source_manifest_sha256": "49186e1b6b1384f654c4c9e68c990cfea272a7ecfc4e2872b515e16410be4a6c",
+    "events_sha256": "151226e1b522404d75222c961bbc5581daa5d1930ee9d616082b29c06e51d4b5",
+    "observed": "The master shell read the actual failed test-migration reply (receipt 11). Five peers exited. The master issued exit while the release engineer read deploy_request. The runtime reported SessionFault(EndpointDropped) during offer. The simulator recorded 11 effects, zero deployments, complete=false and zero violations.",
+    "scope": "Failed seven-wash scripted trial, zero model calls. The script exercised master exit without a completion notification to the six peers. The upstream procedure requires that notification. This trial does not establish orderly shutdown, EPF acceptance, or a Hibana core defect."
+  },
   "canary_failure_outcome_control": {
     "directory": "output/verification/16h-canary-stop-control-20261126",
     "simulator": "common-environment-v40",
