@@ -543,10 +543,7 @@ fn source() -> impl Projectable {
                     g::par(
                         mount::<LINKER, BUILDERS>(),
                         g::par(
-                            g::par(
-                                mount::<LINK_SERVICE, RACK>(),
-                                mount::<INTEGRATION_DATA, RACK>(),
-                            ),
+                            mount::<LINK_SERVICE, RACK>(),
                             g::par(
                                 g::par(
                                     mount::<VALIDATOR_LINK_DATA, RACK>(),
@@ -1825,10 +1822,6 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .await?;
             let physical_link = rack.recv::<Loan<LINK_SERVICE>>().await?;
             mount
-                .send::<Loan<INTEGRATION_DATA>>(rv.enter(id, &p_integration_data)?)
-                .await?;
-            let assessment_data = rack.recv::<Loan<INTEGRATION_DATA>>().await?;
-            mount
                 .send::<Loan<VALIDATOR_LINK_DATA>>(rv.enter(id, &p_validator_link_data)?)
                 .await?;
             let validator_link_data = rack.recv::<Loan<VALIDATOR_LINK_DATA>>().await?;
@@ -2222,7 +2215,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     async {
                         let [a, b, c, d, _] = INTEGRATION_FILES;
                         super::publications::serve(
-                            assessment_data,
+                            rv.enter(id, &p_integration_data)?,
                             [
                                 (a, Some(EFFECT_A)),
                                 (b, Some(EFFECT_B)),

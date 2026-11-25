@@ -776,6 +776,94 @@ async fn four_builders_test_current_objects_without_reading_validation_notices()
     .await
 }
 
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the current 10H executable and seven real wash shells"]
+async fn waiting_for_d_does_not_block_a_repair() -> Result<()> {
+    std::env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
+    let root = PathBuf::from(std::env::var("CHOREOFIX_EVIDENCE_ROOT")?);
+    let output = root.join(format!(
+        "10h-waiting-for-d-{}",
+        SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+    ));
+    fs::create_dir_all(&output)?;
+    let binary = PathBuf::from(std::env::var("CHOREOFIX_CASCADING_BUILD_WASI_BINARY")?);
+    let receipt = PathBuf::from(std::env::var("CHOREOFIX_CASCADING_BUILD_BUILD_RECEIPT")?);
+    archive_build_receipt(&binary, &receipt, &output)?;
+    projection::archive(&binary, &output, "10H")?;
+    let trace = Trace::create(&output.join("events.jsonl"))?;
+    let (world, fixture) =
+        oracle::Simulator::new("10H", 0, 0.1, trace.clone(), &[("run_build_tests", 0)])?;
+    save(&output.join("simulator-fixture.json"), &fixture)?;
+    let module = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
+    let (guest, runtime) =
+        process::guest((&binary, &output), module, &["10H"], &output, trace, world)?;
+    let operations = async {
+        async {
+            let read = guest
+                .command("INTEGRATOR", "cat /service/assessment_d".into())
+                .await?;
+            assert!(
+                read["stdout"]
+                    .as_str()
+                    .is_some_and(|s| s.contains("Operation canceled")),
+                "{read}"
+            );
+        };
+        async {
+            let build = r#"echo '{"module_name":"module_a"}' > /service/compile_module && cat /service/compiled_object"#;
+            let validate = r#"echo '{"artifact":"module_a_artifact"}' > /service/validate_a && cat /service/validate_a"#;
+            let test = r#"echo '{"module_name":"module_a"}' > /service/run_build_tests_a && cat /service/run_build_tests_a"#;
+            let first = response(&guest.command("BUILDER_A", build.into()).await?)?;
+            let original = &first["data"]["object"];
+            let object = response(
+                &guest
+                    .command("VALIDATOR", "cat /service/object_a".into())
+                    .await?,
+            )?;
+            assert_eq!(&object, original);
+            let checked = response(&guest.command("VALIDATOR", validate.into()).await?)?;
+            assert_eq!(checked["success"], true);
+            let failed = response(&guest.command("TEST_RUNNER", test.into()).await?)?;
+            assert_eq!(failed["data"]["status"], "injected_failure");
+            assert_eq!(&failed["data"]["input_object"], original);
+            assert_eq!(
+                response(
+                    &guest
+                        .command("BUILDER_A", "cat /service/assessment".into())
+                        .await?
+                )?,
+                failed
+            );
+            let rebuilt = response(&guest.command("BUILDER_A", build.into()).await?)?;
+            let replacement = &rebuilt["data"]["object"];
+            assert_ne!(replacement["id"], original["id"]);
+            assert_eq!(replacement["bytes"], original["bytes"]);
+            let object = response(
+                &guest
+                    .command("VALIDATOR", "cat /service/object_a".into())
+                    .await?,
+            )?;
+            assert_eq!(&object, replacement);
+            let checked = response(&guest.command("VALIDATOR", validate.into()).await?)?;
+            assert_eq!(checked["success"], true);
+            assert_eq!(&checked["data"]["input_object"], replacement);
+            let interrupt = guest.command("INTEGRATOR", "\u{3}".into()).await?;
+            assert_eq!(interrupt, json!({"read_interrupt_delivered":true}));
+        };
+        Ok(())
+    };
+    let exited = async {
+        let result = runtime.await?;
+        Err(format!("10H exited before the replacement was checked: {result}").into())
+    };
+    hibana_runtime::race(
+        hibana_runtime::race(operations, exited),
+        hibana_runtime::host::deadline(Duration::from_secs(40)),
+    )
+    .await
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum ReplacementRead {
     UnreadValidationsAtExit,
