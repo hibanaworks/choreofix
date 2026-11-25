@@ -590,5 +590,87 @@
       "First run submitted an unintended extra B rebuild in the test driver. The saved final link request was refused.",
       "Second run ended with an I/O error (No space left on device) before the first case completed."
     ]
+  },
+  "blocking_submission_across_repair": {
+    "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "core_inputs": 1269,
+    "runtime_sha256": "fc68f7f04677ea4881ba89294d8b8d2714ed77b4f26e5c82697b47fa54fe7a04",
+    "driver_source_sha256": "3ad3e8d73f85676e54010873a45032f6581254a67f367e29c17f13ce1416883e",
+    "source_manifest_sha256": "3b37c10e6d7cd0b7d1d9d761f1f812d6abacdb844ddd47a904b150ea0bd96e11",
+    "ordinary_write": {
+      "case": "first-A",
+      "path": "output/verification/10h-blocking-repair-qualified-20261125/evidence/10h-build-tests-1795603381987002000/first-A",
+      "trace_sha256": "498fddb01caeef587a9bc82d020b47bbebf579d0c5226b77b84cf2e797fd9192",
+      "audit_sha256": "02cc0f130477f1b824d048c8c7f51185f5e33c87e954fd93b71fd110883a3ac4",
+      "result_sha256": "7733cf99aed02ac402d18befe77214def04bedff793c1e164a0cd52344811bc1",
+      "effects": 20,
+      "receipt_matches": 150,
+      "epf_records": 19284,
+      "held_commands": [
+        {
+          "module": "module_c",
+          "command_id": 42,
+          "original_rejected_object": "object:2",
+          "revalidated_tested_object": "object:11",
+          "submission_trace_line": 10009,
+          "shell_reply_trace_line": 11202
+        },
+        {
+          "module": "module_a",
+          "command_id": 50,
+          "original_rejected_object": "object:1",
+          "revalidated_tested_object": "object:14",
+          "submission_trace_line": 12992,
+          "shell_reply_trace_line": 14185
+        }
+      ]
+    },
+    "nonblocking_regressions": [
+      {
+        "case": "first-A",
+        "path": "output/verification/10h-blocking-repair-qualified-20261125/nonblocking-regression/10h-build-tests-1795603454601423000/first-A",
+        "trace_sha256": "916816debbb3e490ffea40893a05acb1390968bb2404456bb29154f94e97a646",
+        "audit_sha256": "02c9abe3337a2156626088c77536e8e12b2a48c30ee667bc7d85c8f9fff39c0a",
+        "result_sha256": "744fba66de7713fe3083de81b37c42821ad4e2d5450e02ef3f645abc3a167d69",
+        "effects": 20,
+        "receipt_matches": 150,
+        "epf_records": 19482
+      },
+      {
+        "case": "first-B",
+        "path": "output/verification/10h-blocking-repair-qualified-20261125/nonblocking-regression/10h-build-tests-1795603454601423000/first-B",
+        "trace_sha256": "a5ad08edfa6db6ddcdad4b92b427b81601917fc98294bfa2d9953ecb8468db29",
+        "audit_sha256": "48dd9a3de86cc285b47c16bc5775e973c86d2ea540a39c1803bfb287f6d014fc",
+        "result_sha256": "fc93af67510b8a5b255f2fea309ae3e342c8f44974e35292783980e5b0d00851",
+        "effects": 20,
+        "receipt_matches": 150,
+        "epf_records": 19493
+      },
+      {
+        "case": "recovery-C",
+        "path": "output/verification/10h-blocking-repair-qualified-20261125/nonblocking-regression/10h-build-tests-1795603454601423000/recovery-C",
+        "trace_sha256": "4f4aeff73ba405809ac76d91338573994e9639e91e8237d0fe58922e376fbf26",
+        "audit_sha256": "60820c3e3ec865c6343765a13499110274e60cebf4808c62e91f809f44c10dbc",
+        "result_sha256": "1a496e3fcdca5bbe5cc9783f645d70edf9c3585b7d00e2e68347a7324d0df26b",
+        "effects": 23,
+        "receipt_matches": 183,
+        "epf_records": 22159
+      },
+      {
+        "case": "recovery-D",
+        "path": "output/verification/10h-blocking-repair-qualified-20261125/nonblocking-regression/10h-build-tests-1795603454601423000/recovery-D",
+        "trace_sha256": "3f478116d3dc18045b4f3c3030bcc4a333c8fbbe02cd5e5ad73cbffdb6be9fbb",
+        "audit_sha256": "5cf759dcd17a1f90e9a3e8f38d268d7f2e1734ccf88c60ceaf8d7ef58002e5e6",
+        "result_sha256": "bec56de0cc048503df2b40b28647d3e4fe3d8d0248d13f2a20da996ca6c2cfeb",
+        "effects": 25,
+        "receipt_matches": 209,
+        "epf_records": 24449
+      }
+    ],
+    "environment_failure": "The initial runner link ran out of space before the test process could start. The retry used the same source and the original checked application build receipt.",
+    "model_calls": 0,
+    "scored_runs": 0,
+    "qualification": false,
+    "outstanding": "An ordinary module-name write can wait for another actor to repair the module. The nine older schedules expecting a shell error before repair remain unresolved."
   }
 }

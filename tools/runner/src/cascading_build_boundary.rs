@@ -874,6 +874,7 @@ async fn waiting_for_d_does_not_block_a_repair() -> Result<()> {
 
 #[derive(Clone, Copy, PartialEq)]
 enum FourBuilderSchedule {
+    BlockingTestAcrossRepair,
     NonblockingRejectedTest,
     UnreadValidationsAtExit,
     UnreadAssessmentsAtExit,
@@ -925,6 +926,17 @@ async fn four_builders_retry_a_nonblocking_test_after_repair_and_link() -> Resul
     .await
 }
 
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires seven wash guests, current 10H runtime and common simulator"]
+async fn a_blocking_test_submitted_before_repair_uses_only_the_revalidated_object() -> Result<()> {
+    four_builder_trials(
+        &[([['A', 'C'], ['D', 'B']], &[])],
+        FourBuilderSchedule::BlockingTestAcrossRepair,
+    )
+    .await
+}
+
 #[hibana_runtime::scope]
 async fn four_builder_trials(
     schedules: &[FourBuilderTrial],
@@ -968,6 +980,7 @@ async fn four_builder_trials(
             &json!({
                 "task":"10H","scope":"four builders, repairs, same-byte rebuild and physical link","submitted_pairs":pairs,"failure_overrides":faults,"model_calls":0,"scored_benchmark":false,
                 "replacement_read":match replacement {
+                    FourBuilderSchedule::BlockingTestAcrossRepair => "one ordinary test write before repair; its result names the revalidated object",
                     FourBuilderSchedule::NonblockingRejectedTest => "nonblocking test after negative validation, ordinary test after repair",
                     FourBuilderSchedule::AfterInspection => "ordinary",
                     FourBuilderSchedule::UnreadValidationsAtExit => "tester leaves all validation publications unread and uses only actual passing checks",
@@ -1277,8 +1290,12 @@ async fn four_builder_trials(
                     let args = json!({"module_name":module});
                     let submit = format!("printf '%s' '{args}' > /service/run_build_tests_{lower}");
                     let mut current = object.clone();
-                    if assessment["success"] == false {
-                        rejected_test(lower, &args, &submit).await?;
+                    let early_test = if assessment["success"] == false {
+                        let queue_test =
+                            replacement == FourBuilderSchedule::BlockingTestAcrossRepair;
+                        if !queue_test {
+                            rejected_test(lower, &args, &submit).await?;
+                        }
                         let builder = format!("BUILDER_{letter}");
                         let failed = response(
                             &guest
@@ -1302,35 +1319,56 @@ async fn four_builder_trials(
                                 initial_notices = Some(read_changes().await?);
                             }
                         }
-                        let rebuilt = if early_b && letter == "B" {
-                            if let Some(object) = b_object.take() {
-                                object
+                        let repair = async {
+                            let rebuilt = if early_b && letter == "B" {
+                                if let Some(object) = b_object.take() {
+                                    object
+                                } else {
+                                    response(
+                                        &guest
+                                            .command(
+                                                &builder,
+                                                "cat /service/compiled_object".into(),
+                                            )
+                                            .await?,
+                                    )?
+                                }
                             } else {
-                                response(
-                                    &guest
-                                        .command(&builder, "cat /service/compiled_object".into())
-                                        .await?,
-                                )?
-                            }
-                        } else {
-                            let read = format!(
-                                "printf '%s' '{args}' > /service/compile_module && cat /service/compiled_object"
-                            );
-                            response(&guest.command(&builder, read).await?)?
+                                let read = format!(
+                                    "printf '%s' '{args}' > /service/compile_module && cat /service/compiled_object"
+                                );
+                                response(&guest.command(&builder, read).await?)?
+                            };
+                            assert_eq!(rebuilt["success"], true);
+                            let current = &rebuilt["data"]["object"];
+                            assert_ne!(current["id"], object["id"]);
+                            let read = response(
+                                &guest
+                                    .command("VALIDATOR", format!("cat /service/object_{lower}"))
+                                    .await?,
+                            )?;
+                            assert_eq!(&read, current);
+                            let verify = json!({"artifact":format!("{module}_artifact")});
+                            let reply=response(&guest.command("VALIDATOR",format!("printf '%s' '{verify}' > /service/validate_{lower} && cat /service/validate_{lower}")).await?)?;
+                            assert_eq!(&reply["data"]["input_object"], current);
+                            assert_eq!(reply["success"], true, "{reply}");
+                            Ok::<_, Box<dyn std::error::Error + Send + Sync>>((rebuilt, reply))
                         };
-                        assert_eq!(rebuilt["success"], true);
+                        let (early_test, (rebuilt, reply)) = if queue_test {
+                            let (test, repaired) = async {
+                                async {
+                                    let command =
+                                        format!("{submit} && cat /service/run_build_tests_{lower}");
+                                    response(&guest.command("TEST_RUNNER", command).await?)
+                                };
+                                async { repair.await };
+                            }
+                            .await?;
+                            (Some(test), repaired)
+                        } else {
+                            (None, repair.await?)
+                        };
                         current = rebuilt["data"]["object"].clone();
-                        assert_ne!(current["id"], object["id"]);
-                        let read = response(
-                            &guest
-                                .command("VALIDATOR", format!("cat /service/object_{lower}"))
-                                .await?,
-                        )?;
-                        assert_eq!(read, current);
-                        let verify = json!({"artifact":format!("{module}_artifact")});
-                        let reply=response(&guest.command("VALIDATOR",format!("printf '%s' '{verify}' > /service/validate_{lower} && cat /service/validate_{lower}")).await?)?;
-                        assert_eq!(reply["data"]["input_object"], current);
-                        assert_eq!(reply["success"], true, "{reply}");
                         if replacement != FourBuilderSchedule::UnreadValidationsAtExit {
                             let delivered = response(
                                 &guest
@@ -1343,15 +1381,21 @@ async fn four_builder_trials(
                             assert_eq!(delivered, reply);
                         }
                         replies.push(rebuilt);
-                    }
-                    let test = response(
-                        &guest
-                            .command(
-                                "TEST_RUNNER",
-                                format!("{submit} && cat /service/run_build_tests_{lower}"),
-                            )
-                            .await?,
-                    )?;
+                        early_test
+                    } else {
+                        None
+                    };
+                    let test = match early_test {
+                        Some(test) => test,
+                        None => response(
+                            &guest
+                                .command(
+                                    "TEST_RUNNER",
+                                    format!("{submit} && cat /service/run_build_tests_{lower}"),
+                                )
+                                .await?,
+                        )?,
+                    };
                     assert_eq!(test["data"]["input_object"], current);
                     assert_eq!(test["success"], true, "{test}");
                     let outcome = response(
@@ -1664,6 +1708,59 @@ async fn four_builder_trials(
                             .values()
                             .filter(|c| c.tool == tool && c.result.1 == reply),
                     )?;
+                }
+            }
+            if replacement == FourBuilderSchedule::BlockingTestAcrossRepair {
+                for failed in inspections.iter().filter(|v| v["success"] == false) {
+                    let module = failed["data"]["module"].as_str().ok_or("failed module")?;
+                    let lower = module.strip_prefix("module_").ok_or("module prefix")?;
+                    let path = format!("/service/run_build_tests_{lower}");
+                    let args = json!({"module_name":module});
+                    let command = format!("printf '%s' '{args}' > {path} && cat {path}");
+                    let (sent, row) = crate::journal::one(
+                        evidence.rows.iter().enumerate().filter(|(_, row)| {
+                            row["direction"] == "to_runtime"
+                                && row["message"]["agent"] == "TEST_RUNNER"
+                                && row["message"]["command"] == command
+                        }),
+                    )?;
+                    let validation = crate::journal::one(
+                        journal.calls.values().filter(|c| c.result.1 == failed),
+                    )?;
+                    let repair = journal
+                        .calls
+                        .values()
+                        .filter(|c| {
+                            c.tool == "compile_module"
+                                && c.arguments == &args
+                                && c.emitted > validation.result.0
+                        })
+                        .min_by_key(|c| c.emitted)
+                        .ok_or("missing repair")?;
+                    let renewed = crate::journal::one(journal.calls.values().filter(|c| {
+                        c.tool == "validate_artifact"
+                            && c.result.1["success"] == true
+                            && c.result.1["data"]["input_object"]
+                                == repair.result.1["data"]["object"]
+                    }))?;
+                    let test = crate::journal::one(journal.calls.values().filter(|c| {
+                        c.tool == "run_build_tests"
+                            && c.result.1["data"]["input_object"]
+                                == repair.result.1["data"]["object"]
+                    }))?;
+                    let (answered, _) = crate::journal::one(
+                        evidence.rows.iter().enumerate().filter(|(_, reply)| {
+                            reply["direction"] == "runtime"
+                                && reply["message"]["type"] == "terminal"
+                                && reply["message"]["id"] == row["message"]["id"]
+                        }),
+                    )?;
+                    assert!(validation.result.0 < sent && sent < repair.emitted);
+                    assert!(
+                        repair.result.0 < renewed.emitted
+                            && renewed.result.0 < test.emitted
+                            && test.result.0 < answered
+                    );
                 }
             }
             report["compile_replies"] = json!(replies);
