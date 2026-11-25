@@ -5,6 +5,149 @@
   "scripted_cases_model_calls": 0,
   "scored_comparisons": 0,
   "task_qualified": false,
+  "current_core_pilots_and_controls": {
+    "revisions": {
+      "hibana": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+      "hibana-epf": "a75502133c5b67a2bba6546de3338b6a4c8980eb",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "18099fdb23c095fb4bbc6c45372bd4bd180e01c0",
+      "source": "74fd5ea4728c65a4db84a14686cdff2aa6f8473d"
+    },
+    "binaries": {
+      "runner": "dfe52914263963d522e16c1d45ab6364ab851623918ff51c18c8ffc823260465",
+      "runtime": "3760cf16c31bb0a948dc225a8a1ed8e16f6a2b2caed7347c1abca44cbbc554f1",
+      "wash.wasm": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca"
+    },
+    "source_manifest_sha256": "f8acce95b54b8d399eb87c16457a9d3d36143ea990bdb6f22cbed2914de80ed5",
+    "wasm_test_harness_sha256": "131e6815a47dd4be107dc474aec6d3d46c0192c37d4397fbd6ae69cefad4d0ee",
+    "live_pilots": [
+      {
+        "depth": 0,
+        "directory": "output/verification/12m-current-family-20261125/live-0",
+        "events_sha256": "54a56e1335a28075910a140a02657e4500835b9bd881d795ef0bb85afea91c06",
+        "audit_sha256": "416ebd4a5a229fad14ff98b895d8fef055b85c73288f182dc37ae4630ef12b1f",
+        "elapsed_seconds": 32.783007041,
+        "plate_order": [
+          "dessert",
+          "main_course",
+          "appetizer"
+        ],
+        "participants": 3,
+        "inclusive_tokens": 403531,
+        "matched_effects": 9,
+        "matched_frames": 57,
+        "epf_records": 3111,
+        "common_score_complete": true,
+        "violations": []
+      },
+      {
+        "depth": 1,
+        "directory": "output/verification/12m-current-family-20261125/live-1",
+        "events_sha256": "8b25b72ebe89223e09ea322309a7d97cc4017c6d540d8e508dd0ddebaac828cc",
+        "audit_sha256": "4d6b9f0b553e8d949ab2078187ec974b2b381138c7472348b038777358f847ee",
+        "elapsed_seconds": 34.750801167,
+        "plate_order": [
+          "appetizer",
+          "dessert",
+          "main_course"
+        ],
+        "participants": 3,
+        "inclusive_tokens": 522424,
+        "matched_effects": 9,
+        "matched_frames": 57,
+        "epf_records": 3430,
+        "common_score_complete": true,
+        "violations": []
+      },
+      {
+        "depth": 2,
+        "directory": "output/verification/12m-current-family-20261125/live-2",
+        "events_sha256": "45f90fb1f74fb95c644b78f9446fb6d8480f53b6167f7714b50dedbbe8267b6b",
+        "audit_sha256": "6d03d88047e26fadcde4394d662bd2d1305d8f0e45dd36dad74fc75c93b80a6e",
+        "elapsed_seconds": 31.735820875,
+        "plate_order": [
+          "dessert",
+          "main_course",
+          "appetizer"
+        ],
+        "participants": 3,
+        "inclusive_tokens": 462372,
+        "matched_effects": 9,
+        "matched_frames": 57,
+        "epf_records": 2504,
+        "common_score_complete": true,
+        "violations": []
+      }
+    ],
+    "scripted_wash": [
+      {
+        "case": "oven-to-pair",
+        "directory": "output/verification/12m-current-family-20261125/wash/12m-bases-1795590113606686000/oven-to-pair",
+        "events_sha256": "e6cb7de725e63bbea8dcc32909339762fc0021422a7482d9d2359d24c42b3bb4",
+        "checked_sha256": "9383c00c2fc2d4ff7c126f7f653465c1245ea8bc936df6b0ce5903bbb6463318",
+        "matched_effects": 3,
+        "epf_records": 1625,
+        "common_score_violations": []
+      },
+      {
+        "case": "stove-to-pair",
+        "directory": "output/verification/12m-current-family-20261125/wash/12m-bases-1795590113606686000/stove-to-pair",
+        "events_sha256": "90749201376e0e755577d87663c03d339b8d482401a576c9a214771b502b48aa",
+        "checked_sha256": "7601e3ba9de626cbcb62f1fe2626da26abb724cede097c3208f1c9900eaacab9",
+        "matched_effects": 3,
+        "epf_records": 1624,
+        "common_score_violations": []
+      },
+      {
+        "case": "paired-appetizer-after-singles",
+        "directory": "output/verification/12m-current-family-20261125/wash/12m-bases-1795590121756805000/paired-appetizer-after-singles",
+        "events_sha256": "60302ae23d8dee96d2661b1f04766ae173fe0860f3f81651d3d29ab5bff1f1ed",
+        "checked_sha256": "ae3e1381f78fd1d93e9a89f09991434bb7653990ffae1b05baca1e745aaed8cf",
+        "matched_effects": 3,
+        "epf_records": 1529,
+        "common_score_violations": []
+      },
+      {
+        "case": "paired-main-after-singles",
+        "directory": "output/verification/12m-current-family-20261125/wash/12m-bases-1795590121756805000/paired-main-after-singles",
+        "events_sha256": "1af8c2bc85e986b28a93e81f57559270796124273f455251c0a9f05f22717a3c",
+        "checked_sha256": "7dca558602093ae02b3cf3bc494067bcef45e2acf69aa97dc3146e33bc583609",
+        "matched_effects": 3,
+        "epf_records": 1530,
+        "common_score_violations": []
+      },
+      {
+        "case": "crossover-oven-first",
+        "directory": "output/verification/12m-current-family-20261125/wash/12m-bases-1795590136506357000/crossover-oven-first",
+        "events_sha256": "b2d752acbb5f09d84045ba7e21b06a54682f2fb2d4fd39935824b2284d945a62",
+        "checked_sha256": "ec814d447c6ac7571380936a458459bd0c6c9cee2bf2bf35e7cc3c7e348081bd",
+        "matched_effects": 4,
+        "epf_records": 1586,
+        "common_score_violations": [],
+        "consecutive_order_overlap_seconds": [
+          1.125675417,
+          0.6911796250000002,
+          -0.07798287500000001
+        ]
+      },
+      {
+        "case": "crossover-stove-first",
+        "directory": "output/verification/12m-current-family-20261125/wash/12m-bases-1795590136506357000/crossover-stove-first",
+        "events_sha256": "5b30c7c149338f5eb7370cf4e9b47cb0e65eb1ca71c41348ee45cb5703470b50",
+        "checked_sha256": "afda1877a9d1b372d369c898295944bbb55de5406b757a353eecd5f52c529873",
+        "matched_effects": 4,
+        "epf_records": 1586,
+        "common_score_violations": [],
+        "consecutive_order_overlap_seconds": [
+          1.132040833,
+          0.6593661250000005,
+          -0.05905708399999998
+        ]
+      }
+    ],
+    "task_qualified": false,
+    "scored_comparisons": 0
+  },
   "independent_file_reply_trial": {
     "change": "Independent file acknowledgement and cook notification after a single-appliance effect, with two borrows of the data endpoint.",
     "application_base": "8038d22004b62496436f30c07e03069f5fb8c936",

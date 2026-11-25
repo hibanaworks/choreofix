@@ -452,7 +452,10 @@ trials and reruns, must use that same current core. Before starting participants
 check the selected executable's receipt against the core Git revision, worktree
 patch and complete source file hashes. Report older trials under the revision
 they actually used. Count a task on a new core only after its required conditions
-have run successfully on that core. Saved traces can be audited offline under
+have run successfully on that core. Build native experiment drivers through
+Cargo against the same sibling checkout. A separately invoked compiler must use
+the artifact emitted by that locked build and record its source and binary hashes.
+Saved traces can be audited offline under
 their original revision. Core examples and proofs do not establish that
 ChoreoFix has been ported or that its experiments have passed.
 
