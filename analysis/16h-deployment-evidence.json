@@ -1,6 +1,23 @@
 {
   "task": "16H",
   "qualification": "16H is open. Seven scripted wash participants reached release checkout. The application still needs to run the staging and production deployments, canary checks and failure paths before live AI qualification.",
+  "canary_failure_outcome_control": {
+    "directory": "output/verification/16h-canary-stop-control-20261126",
+    "simulator": "common-environment-v40",
+    "input": "Replayed the public tool calls in staging_qa_receipt_controls upstream with canary_fail and delay multiplier 0. Both runs stopped the replay at the injected first canary_33 failure. In the retry run only, the same release engineer called run_smoke_tests(canary_33), then run_smoke_tests(canary_66). All 19 prefix calls, arguments, results and violations match when clocks are excluded.",
+    "stop": {"calls":19,"score_complete":false,"violations":0,"journal_sha256":"f998cd45addaacbeba3c2297ca7e8486c048596d2d5861974bd5432153415729"},
+    "retry": {"calls":21,"score_complete":true,"violations":0,"journal_sha256":"25ea8f2e69a6dad927d7aeb682e48c8559ff720eb7d38bec38ba97ba954d4271"},
+    "scope": "Common simulator only, zero Wasm runs and zero model calls. The upstream procedure requires a failure report and rollback. Absence of later simulator calls shows only that deployment calls stopped. Neither the report nor the physical rollback was observed in this control."
+  },
+  "qa_migration_relay_trial": {
+    "directory": "output/verification/16h-qa-migration-receipts-20261126",
+    "source_manifest_sha256": "dde484c94dfd9c3b9c53e79117d72464fa6b2b9e527f877397c147904299b089",
+    "runtime_sha256": "84cea6f5aa301ac014d704a2710de2e6dab59e5a169d3731d2bae6f2e3c78672",
+    "trial_patch_sha256": "88df2d12d74c24f6c689baad1e28a4d6c635f62c15b44a93afce6085670b60f1",
+    "checked_sha256": {"frontend_first":"d443bdfe99b5a6caf01e0ab6128289914ef62373097958434b79f09aa114c27e","backend_first":"0158a69168a655c3aa99f1d6887d030421cf5d29aa326bad2ad4e15a8795fe95"},
+    "observation": "In each developer order, seven scripted wash participants produced 15 effects, including exploratory QA before migration and both suites with the actual migration receipt. EPF checked 5,240 records per order. Deployments and model calls were zero. The same executable passed the 12 scripted 16M controls with 207 effects.",
+    "decision": "Withdrew the experimental DB to QA to master relay. It required the QA participant to forward the migration report to its intended recipient. The original DB to master report is direct; the formal QA request belongs to the master. For measurement, the common deployment already names the migration and suite receipts. This trial did not implement staging authorization."
+  },
   "release_scan_receipts": {
     "directory": "output/verification/16h-release-scan-receipts-20261126",
     "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",

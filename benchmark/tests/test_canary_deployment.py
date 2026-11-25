@@ -262,6 +262,10 @@ class CanaryWorld(unittest.IsolatedAsyncioTestCase):
         await self.green()
         await self.smoke("PROD_GREEN")
         self.assertFalse((await self.smoke("canary_33")).success)
+        # The original procedure stops the rollout here. The shared score
+        # measures successful deployment, even when stopping was required.
+        self.assertFalse(self.world.is_complete())
+        self.assertEqual(self.world.violations, [])
         await self.smoke("canary_66")
         await self.smoke("canary_33")
         self.assertFalse(self.world.is_complete())
