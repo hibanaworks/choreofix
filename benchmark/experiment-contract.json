@@ -529,14 +529,14 @@
       "tests": "benchmark/tests/test_wafer_rework.py",
       "evidence": "analysis/15h-wafer-evidence.json",
       "observations": "The five public tools record the wafer loads and completed inputs used by each operation. Each wafer can reach metrology while another waits to enter production. Clearance uses current measurements, and qualification uses the three actual contamination readings. All methods use the same tools, two processing slots and outcome checks.",
-      "limits": "The simulator observes physical tool calls. Continuous joint Endpoint custody across separate calls, halt and clearance message delivery, and shell recovery require observations from the agents' actual protocol run. The controls do not qualify a 15H agent run or establish a difference from TraceFix."
+      "limits": "The simulator observes physical tool calls. A passing fabrication score leaves delivery of the final lot disposition to the lithographer, depositor and etcher unobserved. Grade that delivery from the same run for every method. Continuous joint custody across calls, halt and clearance deliveries, and shell recovery also require observations from the agents' actual run."
     },
     "blue_green_deployment_world": {
       "contract": "common-environment-v40",
       "secondary_terminal_grade": {
         "status": "Prospective, unscored; the original common deployment point remains the primary outcome.",
         "specification": "proofs/RolloutOutcome.lean",
-        "checkpoints": ["failed test migration", "failed 33% sample", "failed 66% sample", "passing 66% sample"],
+        "checkpoints": ["failed test migration", "failed staging smoke test", "failed initial green smoke test", "failed 33% sample", "failed 66% sample", "passing 66% sample"],
         "evidence": "The same run, deployment and decision; independently attributed physical milestones, report sends/deliveries, peer notices and exits. Missing or incomplete physical or communication coverage yields unobserved. Report coverage for each method and keep unobserved trials in the denominator.",
         "outcomes": ["deployed", "correctly stopped", "nonconforming", "unobserved"],
         "comparison": "Use the same checkpoint, rules and observable phenomena for every method. A verified common scoring rule establishes measurement validity; method superiority requires a matched empirical comparison."
@@ -581,7 +581,7 @@
       "source": "benchmark/environments/15M/sim.py",
       "tests": "benchmark/tests/test_wafer_cross_calibration.py",
       "evidence": "analysis/15m-cross-calibration.json",
-      "scope": "All methods use the same tool schema. A physical measurement consumes the current wafer and its material results. Cross-calibration spans the mounted instrument and the sensor. The two engineers performing CD measurement use distinct physical fixtures. This is simulator evidence. Direct Wasm, EPF, model and scored qualifications remain open."
+      "scope": "All methods use the same tool schema. A physical measurement consumes the current wafer and its material results. Cross-calibration spans the mounted instrument and the sensor. The two engineers performing CD measurement use distinct physical fixtures. A passing fabrication score leaves delivery of the final lot disposition to the lithographer, depositor and etcher unobserved. Grade that delivery from the same run for every method. Full-task qualification remains open."
     },
     "wafer_fabrication_world": {
       "contract": "common-environment-v32",

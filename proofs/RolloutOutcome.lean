@@ -8,7 +8,7 @@ need independent evidence. An Endpoint loan alone is not a traffic shift. -/
 namespace ChoreoFix.Rollout
 
 inductive Checkpoint where
-  | migrationFailed | sample33Failed | sample66Failed | sample66Passed
+  | migrationFailed | stagingFailed | greenSmokeFailed | sample33Failed | sample66Failed | sample66Passed
   deriving DecidableEq, Repr, Lean.FromJson
 
 inductive Outcome where
@@ -39,7 +39,7 @@ inductive Event where
 open Event
 
 /-- The originator of the outcome report is DB_ADMIN at a failed migration
-and RELEASE_ENGINEER at a canary decision. Only reports of that outcome for
+and RELEASE_ENGINEER after a deployment check. Only reports of that outcome for
 the observed artifact are admitted to its matching event constructor. -/
 def edges (c : Checkpoint) : List (Event × Event) :=
   let o := outcome c
@@ -48,7 +48,7 @@ def edges (c : Checkpoint) : List (Event × Event) :=
     | .sample66Passed =>
       [(thirdSlot, allTrafficGreen), (allTrafficGreen, drainedBlue), (drainedBlue, releasedBlue)] ++
         (List.finRange 3).flatMap fun s => [(releasedBlue, returned s), (returned s, report)]
-    | .migrationFailed => []
+    | .migrationFailed | .stagingFailed | .greenSmokeFailed => []
     | .sample33Failed | .sample66Failed =>
       let slots : List (Fin 3) := if c = .sample33Failed then [0] else [0, 1]
       (slots.map fun s => (returned s, report)) ++ [(releasedGreen, report), (rolledBack, report)]
@@ -71,6 +71,7 @@ def ownerExit (c : Checkpoint) : Event → Option Event
   | reportSent _ => some (peerExited (if c = .migrationFailed then 3 else 5))
   | reportDelivered _ | noticeSent _ _ => some masterExited
   | noticeDelivered p _ => some (peerExited p)
+  | releasedGreen => some (peerExited 5)
   | _ => none
 
 def withinLifetime (c : Checkpoint) (xs : List Event) (e : Event) : Bool :=
@@ -78,9 +79,15 @@ def withinLifetime (c : Checkpoint) (xs : List Event) (e : Event) : Bool :=
   | none => true
   | some last => (xs.takeWhile (· != last)).count e == xs.count e
 
+/-- At the first green smoke test no canary slot has been taken. The release
+engineer may relinquish green on failure. The task specifies a failed report
+but no ordering between that report and relinquishing green. -/
+def optionalMilestone (c : Checkpoint) (e : Event) : Bool :=
+  c == .greenSmokeFailed && e == releasedGreen
+
 def matchesTerminal (c : Checkpoint) (events : List Event) : Bool :=
   let deps := edges c
-  events.all (fun e => deps.any (fun (a, b) => a == e || b == e) &&
+  events.all (fun e => (optionalMilestone c e || deps.any (fun (a, b) => a == e || b == e)) &&
     (!oneShot e || events.count e == 1) && withinLifetime c events e) &&
   deps.all (fun (a, b) => events.idxOf a < events.idxOf b && events.idxOf b < events.length)
 
@@ -88,7 +95,7 @@ def matchesTerminal (c : Checkpoint) (events : List Event) : Bool :=
 Every recorded action belongs to that outcome. Each physical one-shot action
 occurs once. Every dependency has both endpoints in the specified order. -/
 def Satisfies (c : Checkpoint) (xs : List Event) : Prop :=
-  (∀ e ∈ xs, (∃ edge ∈ edges c, edge.1 = e ∨ edge.2 = e) ∧
+  (∀ e ∈ xs, (optionalMilestone c e = true ∨ ∃ edge ∈ edges c, edge.1 = e ∨ edge.2 = e) ∧
     (oneShot e = false ∨ xs.count e = 1) ∧ withinLifetime c xs e = true) ∧
   ∀ edge ∈ edges c, xs.idxOf edge.1 < xs.idxOf edge.2 ∧ xs.idxOf edge.2 < xs.length
 
@@ -129,10 +136,12 @@ theorem all_slots_returned_before_deployment_report {xs : List Event}
 theorem stopped_outcome_cannot_take_third_slot {c : Checkpoint} {xs : List Event}
     (stopped : outcome c = .stopped) (pass : matchesTerminal c xs = true) : thirdSlot ∉ xs := by
   intro present
-  have ⟨_, mem, isSlot⟩ := ((matchesTerminal_iff ..).mp pass).1 _ present |>.1
+  have allowed := ((matchesTerminal_iff ..).mp pass).1 _ present |>.1
+  simp [optionalMilestone] at allowed
   have forbidden : ¬ ∃ edge ∈ edges c, edge.1 = thirdSlot ∨ edge.2 = thirdSlot := by
     cases c <;> first | contradiction | decide
-  exact forbidden ⟨_, mem, isSlot⟩
+  obtain ⟨a, b, edge, atSlot⟩ := allowed
+  exact forbidden ⟨(a, b), edge, atSlot⟩
 
 theorem no_additional_deployment {c : Checkpoint} {xs : List Event}
     (pass : matchesTerminal c xs = true) : continuedDeployment ∉ xs := by
@@ -141,8 +150,7 @@ theorem no_additional_deployment {c : Checkpoint} {xs : List Event}
   have allowed := (pass.1 continuedDeployment present).1.1
   have never : (edges c).any (fun (a, b) => a == continuedDeployment || b == continuedDeployment) = false := by
     cases c <;> decide
-  rw [never] at allowed
-  contradiction
+  simp [never, optionalMilestone] at allowed
 
 private def finish (o : Outcome) (peers : List (Fin 6)) :=
   [reportSent o, reportDelivered o] ++
@@ -173,6 +181,17 @@ theorem no_tool_only_grade {Receipt : Type} (history : List (Sum Receipt Event))
 
 example : grade .sample66Passed none = none := rfl
 example : matchesTerminal .migrationFailed (finish .stopped (List.finRange 6).reverse) = true := by decide
+example : ∀ c ∈ [Checkpoint.stagingFailed, .greenSmokeFailed],
+    matchesTerminal c (finish .stopped (List.finRange 6).reverse) = true ∧
+    matchesTerminal c (returned 0 :: finish .stopped (List.finRange 6)) = false ∧
+    matchesTerminal c (finish .deployed (List.finRange 6)) = false := by
+  intro c h
+  simp at h
+  rcases h with rfl | rfl <;> decide
+example : matchesTerminal .greenSmokeFailed
+    ([reportSent .stopped, releasedGreen] ++ (finish .stopped (List.finRange 6)).tail) = true := by decide
+example : matchesTerminal .greenSmokeFailed
+    ((finish .stopped (List.finRange 6)) ++ [releasedGreen]) = false := by decide
 example : matchesTerminal .sample66Failed
     ([rolledBack, returned 1, releasedGreen, returned 0] ++ finish .stopped (List.finRange 6)) = true := by decide
 example : matchesTerminal .sample66Failed

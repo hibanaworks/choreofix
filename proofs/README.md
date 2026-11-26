@@ -6,12 +6,15 @@ fixtures. The Lean theorems are in the `.lean` files in this directory.
 ## Grading terminal outcomes in 16H
 
 [RolloutOutcome.lean](RolloutOutcome.lean) specifies the remainder of a
-deployment after a verified test-migration failure, a failed 33% or 66%
-sample, or a passing 66% sample. The original simulator's deployment point
+deployment after a verified test-migration failure, failed staging or initial
+green smoke test, failed 33% or 66% sample, or passing 66% sample. The original simulator's deployment point
 remains a separate measure. The proposed procedure grade accepts a completed
 cutover or a correctly reported stop, as appropriate for the checkpoint.
 Slots may be returned in either order on failure. Notifications to the six
 peers can arrive in any order, and each peer may leave after its own notice.
+At a failed staging or initial green smoke test the release engineer reports
+failure before any canary slot is taken. At green, an observed release of
+the standby environment is optional and may precede or follow that report.
 The model assumes evidence for one run and the same deployment, including
 authenticated message occurrences, real resource effects, and capture closure.
 It does not check the earlier build and approval sequence. EPF observations
