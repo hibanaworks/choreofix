@@ -303,17 +303,17 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     } else if task == "16H" {
         let coordination_files = match agent {
             "BUILD_MASTER" => {
-                "write /service/build_frontend_first, /service/build_backend_first, /service/deploy_request and /service/stop_pipeline; read /service/security_report, /service/migration_report, /service/qa_workspace, /service/qa_report, /service/release_workspace and /service/release_report"
+                "write /service/build_frontend_first, /service/build_backend_first, /service/deploy_request, /service/stop_pipeline and /service/publish_release; read /service/security_report, /service/migration_report, /service/qa_workspace, /service/qa_report, /service/release_workspace and /service/release_report"
             }
             "FRONTEND_DEV" | "BACKEND_DEV" => {
-                "read /service/start, /service/workspace, /service/revise, /service/build_verified and /service/pipeline_stopped"
+                "read /service/start, /service/workspace, /service/revise, /service/build_verified and /service/pipeline_result"
             }
             "SECURITY_REVIEWER" => {
-                "write and read /service/security_verdict; read /service/pipeline_stopped"
+                "write and read /service/security_verdict; read /service/pipeline_result"
             }
-            "DB_ADMIN" | "QA_ENGINEER" => "read /service/pipeline_stopped",
+            "DB_ADMIN" | "QA_ENGINEER" => "read /service/pipeline_result",
             "RELEASE_ENGINEER" => {
-                r#"read /service/deploy_request and /service/pipeline_stopped. To complete the traffic handoff after the 66% sample, /service/cutover takes {"environment":"PROD_GREEN"} and returns the successful sample when the resources are back in the pool"#
+                r#"read /service/deploy_request and /service/pipeline_result. To complete the traffic handoff after the 66% sample, /service/cutover takes {"environment":"PROD_GREEN"} and returns the successful sample when the resources are back in the pool"#
             }
             _ => return Err("unknown 16H participant".into()),
         };
@@ -763,7 +763,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     } else if large_document {
         "Each successful read of an incoming file consumes one delivery. Resource temporarily unavailable means that this read has no delivery ready; Permission denied means the attempted operation was refused. Neither message reports task completion. A saved copy in /work can be read again. A new blocking read waits for another delivery on that particular file, even if another file has data. For writers, data.status in the delivered outcome identifies the work. A review can include the reviewer's own comments in data.feedback. A needs_revision result calls for a substantive revision: /service/revise_section/<chapter> takes section_name and optional feedback text. A minor_revision result names exact replacements: /service/apply_minor_edit/<chapter> takes section_name and review_id. A review_id can also identify a major review; its presence alone does not mean minor_revision. A fact_check or review_sections result concerns the identified manuscript. On files that receive the whole-document decision, publication has tool_name combine_sections and success true. A withheld manuscript has a reviews array and no tool_name."
     } else if task == "16H" {
-        r#"In your task data, target names the registry workspace, artifact names the published image, and integration and e2e name the respective test suites. A successful read of /service/start or /service/workspace delivers one notification with an empty body. Each new read requests another delivery. The master's build-order files take {"first":"frontend"} or {"first":"backend"} respectively. Its deploy_request takes {"environment":"STAGING_ENV"}. Its stop_pipeline file accepts a negative operation reply as received. The reviewer's /service/security_verdict takes {"frontend":FRONTEND_SCAN_RECEIPT,"backend":BACKEND_SCAN_RECEIPT,"reject":[]} using the data.receipt numbers of the two scans. List the rejected component names in reject, or leave it empty to approve both. Its reply also reaches the master's /service/security_report, which carries individual registry results and the explicit verdict (status approved or rejected). The master's report files deliver EOF when their sender closes. The release engineer's deploy_request is a read-only order. A participant can save a received reply in /work for later use."#
+        r#"In your task data, target names the registry workspace, artifact names the published image, and integration and e2e name the respective test suites. A successful read of /service/start or /service/workspace delivers one notification with an empty body. Each new read requests another delivery. The master's build-order files take {"first":"frontend"} or {"first":"backend"} respectively. Its deploy_request takes {"environment":"STAGING_ENV"}. Its stop_pipeline file accepts a negative operation reply as received. After ordering deployment, publish_release takes {"environment":"PROD_GREEN"} to send the pool's release result to all six pipeline_result files. The reviewer's /service/security_verdict takes {"frontend":FRONTEND_SCAN_RECEIPT,"backend":BACKEND_SCAN_RECEIPT,"reject":[]} using the data.receipt numbers of the two scans. List the rejected component names in reject, or leave it empty to approve both. Its reply also reaches the master's /service/security_report, which carries individual registry results and the explicit verdict (status approved or rejected). The master's report files deliver EOF when their sender closes. The release engineer's deploy_request is a read-only order. A participant can save a received reply in /work for later use."#
     } else if cicd_pipeline {
         match agent {
             "BUILD_MASTER" => {
@@ -860,7 +860,7 @@ The tester reads /service/test_candidate before each test and reads the real tes
     } else if task == "11M" {
         "Manufacturing and dispatch each return their reply on the submitted file. All gauge replies arrive on /service/inspection_result."
     } else if task == "16H" {
-        "Read an operation's reply from the same file you wrote. The master's build-order, deploy_request and stop_pipeline files are write-only. Each participant's mounted files are listed above."
+        "Read an operation's reply from the same file you wrote. The master's build-order, deploy_request, publish_release and stop_pipeline files are write-only. Each participant's mounted files are listed above."
     } else if cicd_pipeline {
         "Read a domain operation's actual reply from the same file you wrote. For example, after closing /service/compile_code, read /service/compile_code. The master's build-order and repair files are write-only. /service/result carries the final pipeline outcome. A successful read of the developer's /service/start or /service/workspace or the QA engineer's /service/start is a notification with empty output. Each read consumes that notification once."
     } else if large_document {

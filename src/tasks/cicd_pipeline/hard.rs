@@ -132,8 +132,10 @@ type BlueRelease<'a> = g::Msg<175, ReviewReply<'a, true>>;
 type CutoverReceipt<'a> = g::Msg<176, ReviewReply<'a, true>>;
 type ReleaseReport<'a> = g::Msg<177, &'a [u8]>;
 
+type PublicationReceipt<'a> = g::Msg<179, &'a [u8]>;
+type PublishRelease = g::Msg<178, Arguments<{ super::arguments::GREEN_ENVIRONMENT }>>;
 type StopPipeline<'a> = g::Msg<143, ReviewReply<'a, false>>;
-type PipelineStopped<'a, const RECIPIENT: u8> = g::Msg<RECIPIENT, &'a [u8]>;
+type PipelineResult<'a, const RECIPIENT: u8> = g::Msg<RECIPIENT, &'a [u8]>;
 
 fn registry_inspection() -> impl Projectable + Copy {
     g::seq(
@@ -695,20 +697,20 @@ fn source() -> impl Projectable {
     let master_done = g::send::<MASTER_FILE, BUILD_MASTER, Exit>();
     let notices = g::par(
         g::par(
-            g::send::<BUILD_MASTER, FRONTEND_DATA, PipelineStopped<FRONTEND_FILE>>(),
-            g::send::<BUILD_MASTER, BACKEND_DATA, PipelineStopped<BACKEND_FILE>>(),
+            g::send::<BUILD_MASTER, FRONTEND_DATA, PipelineResult<FRONTEND_FILE>>(),
+            g::send::<BUILD_MASTER, BACKEND_DATA, PipelineResult<BACKEND_FILE>>(),
         ),
         g::par(
             g::par(
-                g::send::<BUILD_MASTER, REVIEW_DATA, PipelineStopped<REVIEW_FILE>>(),
-                g::send::<BUILD_MASTER, DATA, PipelineStopped<FILE>>(),
+                g::send::<BUILD_MASTER, REVIEW_DATA, PipelineResult<REVIEW_FILE>>(),
+                g::send::<BUILD_MASTER, DATA, PipelineResult<FILE>>(),
             ),
             g::par(
                 g::seq(
-                    g::send::<BUILD_MASTER, QA, PipelineStopped<QA_FILE>>(),
-                    g::send::<QA, QA_DATA, PipelineStopped<QA_FILE>>(),
+                    g::send::<BUILD_MASTER, QA, PipelineResult<QA_FILE>>(),
+                    g::send::<QA, QA_DATA, PipelineResult<QA_FILE>>(),
                 ),
-                g::send::<BUILD_MASTER, RELEASE_DATA, PipelineStopped<RELEASE_FILE>>(),
+                g::send::<BUILD_MASTER, RELEASE_DATA, PipelineResult<RELEASE_FILE>>(),
             ),
         ),
     );
@@ -719,7 +721,14 @@ fn source() -> impl Projectable {
         ),
         g::seq(master_done, notices),
     );
-    let release_orders = g::route(g::seq(order, termination), termination);
+    let after_order = g::route(
+        g::seq(
+            g::send::<MASTER_FILE, BUILD_MASTER, PublishRelease>(),
+            g::seq(notices, master_done),
+        ),
+        termination,
+    );
+    let release_orders = g::route(g::seq(order, after_order), termination);
     let assessment = g::seq(
         g::send::<STAGING_ENV, ARTIFACT_STORE, StageImages>(),
         g::seq(
@@ -765,7 +774,10 @@ fn source() -> impl Projectable {
         ),
     );
     let traffic_closed = g::send::<PROD_GREEN, TRAFFIC_POOL, TrafficClosed>();
-    let release_report = g::send::<TRAFFIC_POOL, MASTER_DATA, ReleaseReport>();
+    let release_report = g::par(
+        g::send::<TRAFFIC_POOL, MASTER_DATA, ReleaseReport>(),
+        g::send::<TRAFFIC_POOL, BUILD_MASTER, PublicationReceipt>(),
+    );
     let close_unfinished = g::seq(traffic_closed, release_report);
     let close_stage = g::seq(close_resources, close_unfinished);
     let smoke = g::seq(
@@ -1104,24 +1116,23 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("StageApproved", StageApproved::LOGICAL_LABEL),
         ("StageDenied", StageDenied::LOGICAL_LABEL),
         ("MigrationEffect", MigrationEffect::LOGICAL_LABEL),
+        ("PublishRelease", PublishRelease::LOGICAL_LABEL),
+        ("PublicationReceipt", PublicationReceipt::LOGICAL_LABEL),
         ("StopPipeline", StopPipeline::LOGICAL_LABEL),
         (
-            "FrontendStopped",
-            PipelineStopped::<FRONTEND_FILE>::LOGICAL_LABEL,
+            "FrontendResult",
+            PipelineResult::<FRONTEND_FILE>::LOGICAL_LABEL,
         ),
         (
-            "BackendStopped",
-            PipelineStopped::<BACKEND_FILE>::LOGICAL_LABEL,
+            "BackendResult",
+            PipelineResult::<BACKEND_FILE>::LOGICAL_LABEL,
         ),
+        ("ReviewResult", PipelineResult::<REVIEW_FILE>::LOGICAL_LABEL),
+        ("DatabaseResult", PipelineResult::<FILE>::LOGICAL_LABEL),
+        ("QaResult", PipelineResult::<QA_FILE>::LOGICAL_LABEL),
         (
-            "ReviewStopped",
-            PipelineStopped::<REVIEW_FILE>::LOGICAL_LABEL,
-        ),
-        ("DatabaseStopped", PipelineStopped::<FILE>::LOGICAL_LABEL),
-        ("QaStopped", PipelineStopped::<QA_FILE>::LOGICAL_LABEL),
-        (
-            "ReleaseStopped",
-            PipelineStopped::<RELEASE_FILE>::LOGICAL_LABEL,
+            "ReleaseResult",
+            PipelineResult::<RELEASE_FILE>::LOGICAL_LABEL,
         ),
         ("RequestStaging", RequestStaging::LOGICAL_LABEL),
         ("ReleaseCandidate", ReleaseCandidate::LOGICAL_LABEL),
@@ -1297,7 +1308,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             notification_files::<QA_FILE, QA_DATA, _>(
                 &mut qa_data,
                 [files::HARD_QA[0], files::HARD_QA[1], files::HARD_QA[3]],
-                files::PIPELINE_STOPPED,
+                files::PIPELINE_RESULT,
                 qa_data_interrupt,
             )
             .await
@@ -1391,9 +1402,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             }
                             continue;
                         }
-                        label if label == PipelineStopped::<QA_FILE>::LOGICAL_LABEL => {
-                            let notice = branch.recv::<PipelineStopped<QA_FILE>>().await?.to_vec();
-                            qa.send::<PipelineStopped<QA_FILE>>(&notice.as_slice())
+                        label if label == PipelineResult::<QA_FILE>::LOGICAL_LABEL => {
+                            let notice = branch.recv::<PipelineResult<QA_FILE>>().await?.to_vec();
+                            qa.send::<PipelineResult<QA_FILE>>(&notice.as_slice())
                                 .await?;
                             break;
                         }
@@ -1484,6 +1495,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut workspaces = vec![0; GUEST_MEMORY_BYTES];
             let mut deployment_images = vec![0; GUEST_MEMORY_BYTES];
             let mut failure = vec![0; GUEST_MEMORY_BYTES];
+            let mut publish_release = vec![0; GUEST_MEMORY_BYTES];
             let mut staging_request = vec![0; GUEST_MEMORY_BYTES];
             let mut front = vec![0; GUEST_MEMORY_BYTES];
             let mut back = vec![0; GUEST_MEMORY_BYTES];
@@ -1505,7 +1517,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .write_as::<RequestStaging>(&mut staging_request)
                 .file(files::MASTER_REPORTS[8])?
                 .write_as::<StopPipeline>(&mut failure)
-                .file(files::RELEASE_REPORT)?;
+                .file(files::RELEASE_REPORT)?
+                .file(files::MASTER_REPORTS[10])?
+                .write_as::<PublishRelease>(&mut publish_release);
             let mounts = ChoreoFsFiles::new(master_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -1527,7 +1541,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             notification_files::<FRONTEND_FILE, FRONTEND_DATA, _>(
                 &mut frontend_data,
                 files::HARD_DEVELOPER,
-                files::PIPELINE_STOPPED,
+                files::PIPELINE_RESULT,
                 frontend_data_interrupt,
             )
             .await
@@ -1599,7 +1613,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             notification_files::<BACKEND_FILE, BACKEND_DATA, _>(
                 &mut backend_data,
                 files::HARD_DEVELOPER,
-                files::PIPELINE_STOPPED,
+                files::PIPELINE_RESULT,
                 backend_data_interrupt,
             )
             .await
@@ -1762,72 +1776,84 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 )
                 .await?;
             let [mut pool, mut orders] = build_master.par()?;
-            async {
-                pool.send::<BuildLoan>(workspace).await?;
-            };
-            async {
-                let choice = orders.offer().await?;
-                let end = if choice.label() == RequestStaging::LOGICAL_LABEL {
-                    let request = choice.recv::<RequestStaging>().await?;
-                    let candidate = crate::imp::json::encode(&json!({
-                        "request": crate::imp::json::decode(request.as_bytes())?,
-                        "publications": {
-                            "frontend": crate::imp::json::decode(&frontend)?,
-                            "backend": crate::imp::json::decode(&backend)?,
-                        },
-                    }))?;
-                    orders
-                        .send::<PublishedCandidate>(&candidate.as_slice())
-                        .await?;
-                    orders.offer().await?
-                } else {
-                    choice
-                };
-                let failure = if end.label() == StopPipeline::LOGICAL_LABEL {
-                    Some(end.recv::<StopPipeline>().await?.to_vec())
-                } else {
-                    end.recv::<Exit>().await?;
-                    None
-                };
-                let notice = failure.as_deref().unwrap_or_default();
+            let ((), choice) = async {
                 async {
-                    let [
-                        mut front,
-                        mut back,
-                        mut review,
-                        mut database,
-                        mut qa,
-                        mut release,
-                    ] = orders.par()?;
-                    async {
-                        front
-                            .send::<PipelineStopped<FRONTEND_FILE>>(&notice)
-                            .await?;
-                    };
-                    async {
-                        back.send::<PipelineStopped<BACKEND_FILE>>(&notice).await?;
-                    };
-                    async {
-                        review.send::<PipelineStopped<REVIEW_FILE>>(&notice).await?;
-                    };
-                    async {
-                        database.send::<PipelineStopped<FILE>>(&notice).await?;
-                    };
-                    async {
-                        qa.send::<PipelineStopped<QA_FILE>>(&notice).await?;
-                    };
-                    async {
-                        release
-                            .send::<PipelineStopped<RELEASE_FILE>>(&notice)
-                            .await?;
-                    };
-                    Ok::<(), ShellError>(())
+                    pool.send::<BuildLoan>(workspace).await?;
+                };
+                async { Ok::<_, ShellError>(orders.offer().await?) };
+            }
+            .await?;
+            let end = if choice.label() == RequestStaging::LOGICAL_LABEL {
+                let request = choice.recv::<RequestStaging>().await?;
+                let candidate = crate::imp::json::encode(&json!({
+                    "request": crate::imp::json::decode(request.as_bytes())?,
+                    "publications": {
+                        "frontend": crate::imp::json::decode(&frontend)?,
+                        "backend": crate::imp::json::decode(&backend)?,
+                    },
+                }))?;
+                orders
+                    .send::<PublishedCandidate>(&candidate.as_slice())
+                    .await?;
+                orders.offer().await?
+            } else {
+                choice
+            };
+            let (publication, unread) = match end.label() {
+                PublishRelease::LOGICAL_LABEL => {
+                    end.recv::<PublishRelease>().await?;
+                    (
+                        Some(pool.recv::<PublicationReceipt>().await?.to_vec()),
+                        None,
+                    )
                 }
-                .await?;
-                if failure.is_some() {
-                    orders.recv::<Exit>().await?;
+                StopPipeline::LOGICAL_LABEL => {
+                    (Some(end.recv::<StopPipeline>().await?.to_vec()), Some(pool))
+                }
+                _ => {
+                    end.recv::<Exit>().await?;
+                    (None, Some(pool))
                 }
             };
+            let notice = publication.as_deref().unwrap_or_default();
+            async {
+                let [
+                    mut front,
+                    mut back,
+                    mut review,
+                    mut database,
+                    mut qa,
+                    mut release,
+                ] = orders.par()?;
+                async {
+                    front.send::<PipelineResult<FRONTEND_FILE>>(&notice).await?;
+                };
+                async {
+                    back.send::<PipelineResult<BACKEND_FILE>>(&notice).await?;
+                };
+                async {
+                    review.send::<PipelineResult<REVIEW_FILE>>(&notice).await?;
+                };
+                async {
+                    database.send::<PipelineResult<FILE>>(&notice).await?;
+                };
+                async {
+                    qa.send::<PipelineResult<QA_FILE>>(&notice).await?;
+                };
+                async {
+                    release
+                        .send::<PipelineResult<RELEASE_FILE>>(&notice)
+                        .await?;
+                };
+                Ok::<(), ShellError>(())
+            }
+            .await?;
+            if publication.is_some() {
+                orders.recv::<Exit>().await?;
+            }
+            if let Some(mut pool) = unread {
+                pool.recv::<PublicationReceipt>().await?;
+            }
             Ok::<(), ShellError>(())
         };
         async {
@@ -1835,7 +1861,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             notification_files::<REVIEW_FILE, REVIEW_DATA, _>(
                 &mut review_data,
                 files::SECURITY,
-                files::PIPELINE_STOPPED,
+                files::PIPELINE_RESULT,
                 review_data_interrupt,
             )
             .await
@@ -1859,7 +1885,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             notification_files::<RELEASE_FILE, RELEASE_DATA, _>(
                 &mut release_data,
                 files::HARD_RELEASE,
-                files::PIPELINE_STOPPED,
+                files::PIPELINE_RESULT,
                 release_data_interrupt,
             )
             .await
@@ -1968,7 +1994,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             notification_files::<FILE, DATA, _>(
                 &mut data,
                 files::DB,
-                files::PIPELINE_STOPPED,
+                files::PIPELINE_RESULT,
                 data_interrupt,
             )
             .await
@@ -2110,13 +2136,21 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                 let _second = traffic.recv::<Loan<SECOND_SLOT>>().await?;
                                 let _first = traffic.recv::<Loan<FIRST_SLOT>>().await?;
                                 async {
-                                    let [mut release, mut master] = traffic.par()?;
+                                    let [mut release, mut master_file, mut master] =
+                                        traffic.par()?;
                                     let receipt = ReviewReply::from_bytes(&sample)?;
                                     async {
                                         release.send::<CutoverReceipt>(&receipt).await?;
                                     };
                                     async {
-                                        master.send::<ReleaseReport>(&sample.as_slice()).await?;
+                                        master_file
+                                            .send::<ReleaseReport>(&sample.as_slice())
+                                            .await?;
+                                    };
+                                    async {
+                                        master
+                                            .send::<PublicationReceipt>(&sample.as_slice())
+                                            .await?;
                                     };
                                     Ok::<(), ShellError>(())
                                 }
@@ -2148,7 +2182,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     )));
                 }
             }
-            traffic.send::<ReleaseReport>(&&[][..]).await?;
+            let [mut master_file, mut master] = traffic.par()?;
+            async {
+                master_file.send::<ReleaseReport>(&&[][..]).await?;
+            };
+            async {
+                master.send::<PublicationReceipt>(&&[][..]).await?;
+            };
             Ok::<(), ShellError>(())
         };
         async {

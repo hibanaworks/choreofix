@@ -1,5 +1,30 @@
 {
   "task": "16H",
+  "staging_smoke_input": {
+    "trial": "16H, depth 0, seven live participants; observation through the rejected request only",
+    "directory": "output/verification/16h-master-publication-20261126",
+    "frozen_release_prompt_sha256": "8e5abf3708aacc43ae330ae935d6ced28184f857cba6ba6172cd6bdabaa91665",
+    "extract": "smoke-target-diagnostic.json",
+    "extract_sha256": "fd7bb95a689f67e808abb331a8b6fbf0067b458dbd5fcbe00fbf53003172ea49",
+    "observation": "After deploying to STAGING_ENV, the release engineer used the same string as the smoke target. The ChoreoFS write returned Invalid argument. The issued tool schema describes a string target environment without listing values. The frozen common environment maps staging to STAGING_ENV for this operation; deployment uses STAGING_ENV itself. This observation records an interface ambiguity and the shell response. It establishes no trial verdict."
+  },
+  "master_result_publication": {
+    "directory": "output/verification/16h-master-publication-20261126",
+    "source_manifest_sha256": "bb245b6b603db9028cefcb670dd9eb7c05c6d1cb0a5a44759320f08427841a90",
+    "runtime_sha256": "b53d91fa6c9a8cf30cada31fc64d1b016dd0c7137f348a6a21f3b66269d2a246",
+    "projection_sha256": "8cf4d7afcc6d534fa00e11c74ba48ab04588e7016136d83d1618a36012716cea",
+    "guests_per_case": 7,
+    "model_calls": 0,
+    "task_qualified": false,
+    "cases": {
+      "rollout": {"deployment_score": true, "effects": 20, "capture_records": 7773, "events_sha256": "0195c2ab3525b884f6d74eabf9cfd2c712cdf7dd333ce8d0f9668b5004e1d41b"},
+      "rollout-without-cutover": {"deployment_score": true, "effects": 20, "capture_records": 6736, "events_sha256": "fc0f07aa82c12629bf19580e10cc3cc0916d677e03588282c72eb43d2087b8db"},
+      "rollout-failed": {"deployment_score": false, "effects": 20, "capture_records": 6735, "events_sha256": "efc432d466b75f2391a485ac42d8e09d50a36f7fa46ba29227e190c209302214"},
+      "migration-failure": {"deployment_score": false, "effects": 11, "capture_records": 5083, "events_sha256": "d895ec9593650895858335cb57c8808e561b3672c1d0ed8d853e4def577f6211"}
+    },
+    "observation": "After cutover, all six peers read the exact confirmed sample from the master's publication. A shell write supplying its own success flag was rejected. With cutover omitted or the 66% smoke test failed, publishing yielded EOF at the database participant. On migration failure all six read the actual failure. All four cases had zero simulator violations.",
+    "score_limit": "The scored events agree in order, arguments, results, success and violations between rollout and rollout-without-cutover after removing timestamp and completed_at alone. Both stop recording domain effects at the 66% smoke sample. Endpoint returns and matching shell deliveries do not measure physical traffic or blue connection drain."
+  },
   "master_cutover_report": {
     "directory": "output/verification/16h-master-report-owner-20261126",
     "source_manifest_sha256": "ffa49de7a48c2308f3c833a1ce91e128295e985e59d06cdc927e279759f6061c",
@@ -887,7 +912,7 @@
     "epf_records": 4721,
     "deployment_score_complete": false
   },
-  "qualification": "16H remains open. The matched_cutover_wash trials distinguish resource handoff from the original deployment score. The release shell can read the successful receipt after all four Endpoint returns. Master delivery and the final notices, physical traffic and connection draining, and a complete live-agent trial have not been established on this source.",
+  "qualification": "16H remains open. Seven scripted shells show the master can publish the resource-backed sample to all six peers, and that omitting cutover can still earn the common deployment score. Physical traffic, blue connection draining, deployment-failure reporting and a complete live-agent qualification remain open.",
   "file_publications_after_shell_exit": {
     "directory": "output/verification/16h-file-publications-20261126",
     "runtime_sha256": "03d205a1acb8e4cf3a92e1efd7ec32fe083ba5d8726b22e0ebe9e9539dab5412",

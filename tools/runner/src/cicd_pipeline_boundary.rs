@@ -1111,7 +1111,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             let write = guest.command("BUILD_MASTER", "cat /work/migration > /service/stop_pipeline".into()).await?;
                             assert_eq!(write["stdout"], "wash> ");
                             for peer in ["RELEASE_ENGINEER", "DB_ADMIN", "FRONTEND_DEV", "QA_ENGINEER", "BACKEND_DEV", "SECURITY_REVIEWER"] {
-                                let notification = guest.command(peer, "cat /service/pipeline_stopped".into()).await?;
+                                let notification = guest.command(peer, "cat /service/pipeline_result".into()).await?;
                                 assert_eq!(process::response(&notification)?, received, "{peer}");
                             }
                             for peer in ["FRONTEND_DEV", "BACKEND_DEV"] {
@@ -1295,6 +1295,14 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 assert_eq!(process::response(&confirmation)?, result);
                                 let report = guest.command("BUILD_MASTER", "cat /service/release_report".into()).await?;
                                 assert_eq!(process::response(&report)?, result);
+                                let forged = guest.command("BUILD_MASTER", r#"echo '{"success":true}' > /service/publish_release"#.into()).await?;
+                                assert!(forged["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{forged}");
+                                let publish = guest.command("BUILD_MASTER", r#"echo '{"environment":"PROD_GREEN"}' > /service/publish_release"#.into()).await?;
+                                assert_eq!(publish["stdout"], "wash> ", "{publish}");
+                                for peer in ["QA_ENGINEER", "BACKEND_DEV", "RELEASE_ENGINEER", "DB_ADMIN", "SECURITY_REVIEWER", "FRONTEND_DEV"] {
+                                    let read = guest.command(peer, "cat /service/pipeline_result".into()).await?;
+                                    assert_eq!(process::response(&read)?, result, "{peer}");
+                                }
                             }
                         }
                     }
@@ -1303,6 +1311,10 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                         if matches!(case, "rollout-without-cutover" | "rollout-failed") {
                             let report = guest.command("BUILD_MASTER", "cat /service/release_report".into()).await?;
                             assert_eq!(report["stdout"], "wash> ", "{report}");
+                            let publish = guest.command("BUILD_MASTER", r#"echo '{"environment":"PROD_GREEN"}' > /service/publish_release"#.into()).await?;
+                            assert_eq!(publish["stdout"], "wash> ", "{publish}");
+                            let read = guest.command("DB_ADMIN", "cat /service/pipeline_result".into()).await?;
+                            assert_eq!(read["stdout"], "wash> ", "{read}");
                         }
                     }
                     for (agent, reports) in [
@@ -1691,12 +1703,12 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                 |frame| frame.value().is_ok_and(|v| &v == failed.result.1),
             )?;
             for (peer, label) in [
-                ("FRONTEND_DATA", "FrontendStopped"),
-                ("BACKEND_DATA", "BackendStopped"),
-                ("REVIEW_DATA", "ReviewStopped"),
-                ("DB_DATA", "DatabaseStopped"),
-                ("QA_ENGINEER", "QaStopped"),
-                ("RELEASE_DATA", "ReleaseStopped"),
+                ("FRONTEND_DATA", "FrontendResult"),
+                ("BACKEND_DATA", "BackendResult"),
+                ("REVIEW_DATA", "ReviewResult"),
+                ("DB_DATA", "DatabaseResult"),
+                ("QA_ENGINEER", "QaResult"),
+                ("RELEASE_DATA", "ReleaseResult"),
             ] {
                 let (_, notice) = checked.unique_receive(
                     ("BUILD_MASTER", peer, label),
