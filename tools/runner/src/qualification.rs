@@ -65,6 +65,11 @@ const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
         &["frontend"],
     ),
     (
+        "cicd_pipeline_boundary::master_can_exit_after_all_six_peers_read_publication",
+        "16h-published-master-exit",
+        &["rollout"],
+    ),
+    (
         "cicd_pipeline_boundary::failed_test_migration_reaches_the_master_and_stops_before_deployment",
         "16h-migration-stop",
         &["migration-failure"],

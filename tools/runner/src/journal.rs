@@ -529,6 +529,9 @@ impl<'a> Journal<'a> {
         let pipeline_labels = (self.fixture()["task"] == "16M")
             .then(|| crate::cicd_pipeline_audit::receipt_labels(self))
             .transpose()?;
+        let pipeline_edges = (self.fixture()["task"] == "16H")
+            .then(|| crate::cicd_pipeline_audit::receipt_edges(self))
+            .transpose()?;
         // 10M retries any ineligible shell name. Changing one such name to
         // another can preserve the entire outcome; change eligibility instead.
         let mut repair_choices = if self.fixture()["task"] == "10M" {
@@ -562,6 +565,9 @@ impl<'a> Journal<'a> {
             if pipeline_labels
                 .as_ref()
                 .is_some_and(|labels| !labels.contains(&frame.logical_label))
+                || pipeline_edges
+                    .as_ref()
+                    .is_some_and(|edges| !edges.contains(&crate::cicd_pipeline_audit::edge(frame)))
             {
                 continue;
             }

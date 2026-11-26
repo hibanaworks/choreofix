@@ -1,8 +1,8 @@
-//! Check 16M effects against the selected executable's committed requests and replies.
-use crate::journal::{Journal, ScoreMatches};
-use crate::{evidence::Result, journal::one};
+//! Check pipeline effects against committed resource requests, replies and the common score.
+use crate::evidence::Result;
+use crate::journal::{Frame, Journal, ScoreMatches, one};
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, ops::Range};
+use std::collections::BTreeSet;
 
 /// The pipeline projection exports names for its physical requests and replies.
 pub(crate) fn receipt_labels(journal: &Journal) -> Result<BTreeSet<u8>> {
@@ -15,119 +15,478 @@ pub(crate) fn receipt_labels(journal: &Journal) -> Result<BTreeSet<u8>> {
         .collect()
 }
 
-pub(crate) fn check(journal: &Journal, score_matches: &mut ScoreMatches) -> Result<Value> {
-    let artifact = journal.projection;
-    let journal_end = journal.row_count();
-    let compiled = &artifact["compiled"];
-    let score = journal.scored_events;
-    let role = |name: &str| compiled["roles"][name].as_u64().ok_or("pipeline role");
-    let mut used = BTreeSet::new();
-    let mut take = |(from, to, label, actor): (&str, &str, &str, &str),
-                    window: Range<usize>,
-                    expected: &Value|
-     -> Result<u64> {
-        let actor = role(actor)?;
-        let (id, _) = journal.unique_receive((from, to, label), window, &mut used, |f| {
-            f.receipt["receive_commit"]["actor"] == actor
-                && f.value().is_ok_and(|value| value == *expected)
-        })?;
-        Ok(id)
-    };
+type Edge<'a> = (&'a str, &'a str, &'a str, &'a str);
+type Receipts<'a> = (Vec<Edge<'a>>, Vec<Edge<'a>>);
 
+fn receipts<'a>(task: &str, agent: &'a str, tool: &str, args: &Value) -> Result<Receipts<'a>> {
+    let developer = match agent {
+        "FRONTEND_DEV" => Some(("FRONTEND_FILE", "FRONTEND_VM")),
+        "BACKEND_DEV" => Some(("BACKEND_FILE", "BACKEND_VM")),
+        _ => None,
+    };
+    if let Some((file, vm)) = developer {
+        if tool == "publish_artifact" {
+            return Ok((
+                vec![
+                    (file, agent, "Publish", agent),
+                    (
+                        "BUILD_SERVER",
+                        "REGISTRY_OWNER",
+                        "ReadBuild",
+                        "REGISTRY_OWNER",
+                    ),
+                    (
+                        "ARTIFACT_STORE",
+                        "REGISTRY_OWNER",
+                        "RegisterArtifact",
+                        "REGISTRY_OWNER",
+                    ),
+                ],
+                vec![
+                    ("REGISTRY_OWNER", agent, "Published", agent),
+                    (agent, file, "Published", vm),
+                ],
+            ));
+        }
+        let (input, output) = match tool {
+            "compile_code" => ("Compile", "Compiled"),
+            "run_unit_tests" => ("UnitTest", "UnitTested"),
+            _ => return Err(format!("unexpected developer effect {agent}/{tool}").into()),
+        };
+        return Ok((
+            vec![(file, "BUILD_SERVER", input, agent)],
+            vec![("BUILD_SERVER", file, output, vm)],
+        ));
+    }
+    if task == "16H" {
+        return hard_receipts(agent, tool, args);
+    }
+    let (file, vm) = match agent {
+        "QA_ENGINEER" => ("QA_FILE", "QA_VM"),
+        "RELEASE_ENGINEER" => ("RELEASE_FILE", "RELEASE_VM"),
+        _ => return Err("unexpected pipeline participant".into()),
+    };
+    let (resource, input, holder, output) = match (agent, tool, args["target"].as_str()) {
+        ("QA_ENGINEER", "pull_artifacts", Some("test_harness")) => {
+            ("ARTIFACT_STORE", "PullForQa", "REGISTRY_OWNER", "QaPulled")
+        }
+        ("RELEASE_ENGINEER", "pull_artifacts", Some("staging_deploy")) => (
+            "ARTIFACT_STORE",
+            "PullForRelease",
+            "REGISTRY_OWNER",
+            "ReleasePulled",
+        ),
+        ("QA_ENGINEER", "run_integration_tests", _) => {
+            ("TEST_ENV", "Integration", "QA", "Integrated")
+        }
+        ("QA_ENGINEER", "run_e2e_tests", _) => ("TEST_ENV", "E2e", "QA", "E2eTested"),
+        ("RELEASE_ENGINEER", "deploy_staging", _) => ("TEST_ENV", "Stage", "RELEASE", "Staged"),
+        ("RELEASE_ENGINEER", "run_smoke_tests", Some("staging")) => {
+            ("TEST_ENV", "SmokeStaging", "RELEASE", "StagingResult")
+        }
+        ("RELEASE_ENGINEER", "deploy_production", _) => {
+            ("PROD_ENV", "Deploy", "RELEASE", "Deployed")
+        }
+        ("RELEASE_ENGINEER", "run_smoke_tests", Some("production")) => {
+            ("PROD_ENV", "SmokeProduction", "RELEASE", "ProductionSmoke")
+        }
+        _ => return Err(format!("unexpected 16M effect {agent}/{tool} {args}").into()),
+    };
+    Ok((
+        vec![(file, resource, input, holder)],
+        vec![(resource, file, output, vm)],
+    ))
+}
+
+// Each entry names the logical endpoints, message and receiving actor. Independent
+// resource receives precede the call. Replies follow the actual simulator result.
+
+fn hard_receipts<'a>(agent: &'a str, tool: &str, args: &Value) -> Result<Receipts<'a>> {
+    let registry = "REGISTRY_OWNER";
+    let service = "REGISTRY_SERVICE";
+    let file = "RELEASE_FILE";
+    let green = "PROD_GREEN";
+    let stage = "STAGING_ENV";
+    let qa = "QA_ENGINEER";
+    let db = "DB_ADMIN";
+    let sample = |source| (source, file, "StagingSample", service);
+    let stage_replies = [
+        (stage, qa, "StageResult", qa),
+        (qa, "ARTIFACT_STORE", "StageResult", registry),
+        ("ARTIFACT_STORE", file, "StageResult", service),
+    ];
+    let inputs;
+    let outputs;
+    match (agent, tool) {
+        ("DB_ADMIN", "run_db_migration") => {
+            inputs = vec![
+                ("DB_FILE", db, "Submit", db),
+                (db, "BUILD_SERVER", "UseBuild", db),
+                (db, stage, "UseStaging", db),
+            ];
+            outputs = vec![
+                (stage, db, "MigrationEffect", db),
+                (db, "DB_FILE", "Result", "POOL"),
+            ];
+        }
+        ("SECURITY_REVIEWER", "pull_artifacts" | "run_security_scan") => {
+            let (request, reply) = if tool == "pull_artifacts" {
+                ("Pull", "Pulled")
+            } else {
+                ("Scan", "Scanned")
+            };
+            inputs = vec![("REVIEW_FILE", "ARTIFACT_STORE", request, registry)];
+            outputs = vec![("ARTIFACT_STORE", "REVIEW_FILE", reply, service)];
+        }
+        ("QA_ENGINEER" | "RELEASE_ENGINEER", "pull_artifacts") => {
+            let (inlet, request, reply) = if agent == qa {
+                ("QA_REGISTRY_FILE", "PullForQa", "QaRegistryResult")
+            } else {
+                (file, "PullForProduction", "ProductionWorkspace")
+            };
+            inputs = vec![(inlet, "ARTIFACT_STORE", request, registry)];
+            outputs = vec![("ARTIFACT_STORE", inlet, reply, service)];
+        }
+        ("QA_ENGINEER", "run_integration_tests" | "run_e2e_tests") => {
+            let (request, reply) = if tool == "run_integration_tests" {
+                ("Integration", "Integrated")
+            } else {
+                ("E2e", "E2eTested")
+            };
+            inputs = vec![("QA_FILE", qa, request, qa), (qa, "TEST_ENV", request, qa)];
+            outputs = vec![("TEST_ENV", "QA_FILE", reply, "TEST_OWNER")];
+        }
+        ("RELEASE_ENGINEER", "deploy_to_env") => match args["environment"].as_str() {
+            Some("STAGING_ENV") => {
+                inputs = vec![(file, stage, "StageDeployment", db)];
+                outputs = stage_replies.to_vec();
+            }
+            Some("PROD_GREEN") => {
+                inputs = vec![(file, green, "GreenDeployment", green)];
+                outputs = [(green, stage, "GreenResult", db)]
+                    .into_iter()
+                    .chain(stage_replies)
+                    .collect();
+            }
+            _ => return Err("unknown observed release environment".into()),
+        },
+        ("RELEASE_ENGINEER", "run_smoke_tests") => {
+            let (resource, request, holder) = match args["target"].as_str() {
+                Some("staging") => (stage, "StagingSmoke", db),
+                Some("PROD_GREEN") => (green, "GreenSmoke", green),
+                Some("canary_33") => (green, "Canary33", green),
+                Some("canary_66") => (green, "Canary66", green),
+                _ => return Err("unknown observed smoke target".into()),
+            };
+            let mut requests = vec![(file, resource, request, holder)];
+            match request {
+                "Canary33" => {
+                    requests.push(("CANARY_SLOTS", "FIRST_SLOT", "FirstSlotSample", green))
+                }
+                "Canary66" => requests.extend([
+                    ("CANARY_SLOTS", "FIRST_SLOT", "FirstShare66", green),
+                    ("CANARY_SLOTS", "SECOND_SLOT", "SecondShare66", green),
+                ]),
+                _ => {}
+            }
+            inputs = requests;
+            outputs = vec![sample(resource)];
+        }
+        _ => return Err(format!("unexpected 16H effect {agent}/{tool}").into()),
+    }
+    Ok((inputs, outputs))
+}
+type WireEdge = (u64, u64, u64);
+
+/// The 16H file and I/O protocols reuse label numbers on different logical edges.
+/// Build its effect-edge inventory from all assigned operations, including those
+/// never called. Other messages can share the same logical label.
+pub(crate) fn receipt_edges(journal: &Journal) -> Result<BTreeSet<WireEdge>> {
+    let fixture = journal.fixture();
+    let labels = &journal.projection["compiled"]["labels"];
+    let mut edges = BTreeSet::new();
+    for peer in fixture["fixtures"].as_array().ok_or("participants")? {
+        let agent = peer["agent"].as_str().ok_or("assigned actor")?;
+        for op in peer["operations"].as_array().ok_or("assigned operations")? {
+            let tool = op["name"].as_str().ok_or("assigned operation")?;
+            let choices: &[&str] = match tool {
+                "deploy_to_env" => &["STAGING_ENV", "PROD_GREEN"],
+                "run_smoke_tests" => &["staging", "PROD_GREEN", "canary_33", "canary_66"],
+                _ => &[""],
+            };
+            for choice in choices {
+                let (requests, replies) = receipts(
+                    "16H",
+                    agent,
+                    tool,
+                    &json!({"environment":choice,"target":choice}),
+                )?;
+                for (from, to, label, _) in requests.into_iter().chain(replies) {
+                    edges.insert((
+                        journal.role(from)?,
+                        journal.role(to)?,
+                        u64::from(crate::projection::named_id(labels, label)?),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(edges)
+}
+
+pub(crate) fn edge(frame: &Frame) -> WireEdge {
+    (frame.source, frame.target, u64::from(frame.logical_label))
+}
+
+/// Committed receives on a declared edge at the actor that actually owns its view.
+fn frames_on<'a, 'r>(
+    journal: &'a Journal<'r>,
+    (from, to, label, actor): Edge<'_>,
+) -> Result<impl Iterator<Item = (&'a u64, &'a Frame<'r>)> + use<'a, 'r>> {
+    let actor = journal.role(actor)?;
+    let label = crate::projection::named_id(&journal.projection["compiled"]["labels"], label)?;
+    Ok(journal
+        .edge(journal.role(from)?, journal.role(to)?, label)
+        .filter(move |(_, f)| f.receipt["receive_commit"]["actor"] == actor))
+}
+
+/// A release file can receive a denial before the simulator is called. Match that
+/// occurrence separately so an identical later retry still needs its own input.
+fn refusals(journal: &Journal, used: &mut BTreeSet<u64>) -> Result<Vec<Value>> {
+    let mut denied = Vec::new();
+    let calls = journal.issued_calls();
+    for (tool, args) in [
+        ("deploy_to_env", json!({"environment":"STAGING_ENV"})),
+        ("deploy_to_env", json!({"environment":"PROD_GREEN"})),
+        ("run_smoke_tests", json!({"target":"staging"})),
+        ("run_smoke_tests", json!({"target":"PROD_GREEN"})),
+        ("run_smoke_tests", json!({"target":"canary_33"})),
+    ] {
+        let (inputs, outputs) = hard_receipts("RELEASE_ENGINEER", tool, &args)?;
+        for (&request_id, request) in frames_on(journal, inputs[0])? {
+            let (&reply_id, reply) = frames_on(journal, outputs[0])?
+                .filter(|(_, f)| f.sent > request.received)
+                .min_by_key(|(_, f)| f.sent)
+                .ok_or("release request lacks a service reply")?;
+            let value = reply.value()?;
+            if value["data"]["receipt"].is_u64() {
+                continue;
+            }
+            if request.value()? != args || value["success"] != false {
+                return Err("invalid local release denial".into());
+            }
+            let evidence = |edge| -> Result<Value> {
+                let (_, f) = one(frames_on(journal, edge)?
+                    .filter(|(_, f)| request.received < f.sent && f.received < reply.sent))
+                .map_err(|_| "denial lacks a unique committed decision")?;
+                f.value()
+            };
+            let latest = |name: &str, key: &str, target: &str, passing: bool| {
+                calls
+                    .iter()
+                    .copied()
+                    .filter(|c| {
+                        c.tool == name
+                            && c.result.0 < reply.sent
+                            && c.arguments[key] == target
+                            && (!passing || c.result.1["success"] == true)
+                    })
+                    .max_by_key(|c| c.result.0)
+                    .map_or(&Value::Null, |c| c.result.1)
+            };
+            let reason = if args["environment"] == "STAGING_ENV" {
+                if value.get("assessment").is_some() {
+                    let assessment =
+                        evidence(("QA_ENGINEER", "STAGING_ENV", "StageDenied", "DB_ADMIN"))?;
+                    if assessment["success"] != false {
+                        return Err("stage denial cites a passing assessment".into());
+                    }
+                    json!({"success":false,"error":"release candidate has not passed its checks","assessment":assessment})
+                } else {
+                    let approved =
+                        evidence(("QA_ENGINEER", "STAGING_ENV", "StageApproved", "DB_ADMIN"))?;
+                    let migration = latest(
+                        "run_db_migration",
+                        "migration_type",
+                        "test_migration",
+                        false,
+                    );
+                    if approved["success"] != true || migration["success"] == true {
+                        return Err("stage migration denial conflicts with evidence".into());
+                    }
+                    json!({"success":false,"error":"test migration has not passed","migration":migration})
+                }
+            } else if args["environment"] == "PROD_GREEN" {
+                let assessment =
+                    evidence(("STAGING_ENV", "PROD_GREEN", "GreenAssessment", "PROD_GREEN"))?;
+                let qa_label = match assessment["assessment"]["success"].as_bool() {
+                    Some(true) => "StageApproved",
+                    Some(false) => "StageDenied",
+                    None => return Err("green denial has no QA verdict".into()),
+                };
+                let qa = evidence(("QA_ENGINEER", "STAGING_ENV", qa_label, "DB_ADMIN"))?;
+                let migration = latest(
+                    "run_db_migration",
+                    "migration_type",
+                    "test_migration",
+                    false,
+                );
+                let smoke = frames_on(
+                    journal,
+                    (
+                        "STAGING_ENV",
+                        "RELEASE_FILE",
+                        "StagingSample",
+                        "REGISTRY_SERVICE",
+                    ),
+                )?
+                .filter(|(_, f)| f.sent < reply.sent)
+                .max_by_key(|(_, f)| f.sent)
+                .map(|(_, f)| f.value())
+                .transpose()?
+                .unwrap_or(Value::Null);
+                let deployment = latest("deploy_to_env", "environment", "STAGING_ENV", true);
+                let ready = qa["success"] == true
+                    && migration["success"] == true
+                    && smoke["success"] == true
+                    && deployment["data"]["receipt"].is_u64()
+                    && smoke["data"]["deployment"] == deployment["data"]["receipt"]
+                    && smoke["data"]["artifacts"]
+                        == qa["workspace"]["checkout"]["data"]["artifacts"];
+                if ready
+                    || assessment
+                        != json!({"success":false,"assessment":qa,"migration":migration,"staging_smoke":smoke})
+                {
+                    return Err("green denial conflicts with its observed inputs".into());
+                }
+                assessment
+            } else if args["target"] == "canary_33" {
+                let smoke = latest("run_smoke_tests", "target", "PROD_GREEN", false);
+                let deployment = latest("deploy_to_env", "environment", "PROD_GREEN", true);
+                if smoke["success"] == true
+                    && smoke["data"]["deployment"] == deployment["data"]["receipt"]
+                {
+                    return Err("canary denial follows a passing current green sample".into());
+                }
+                json!({"success":false,"error":"current green deployment has no passing smoke sample"})
+            } else {
+                let staging = args["target"] == "staging";
+                let environment = if staging { "STAGING_ENV" } else { "PROD_GREEN" };
+                if !latest("deploy_to_env", "environment", environment, true).is_null() {
+                    return Err("smoke denial follows an actual deployment".into());
+                }
+                let error = if staging {
+                    "no staging deployment to test"
+                } else {
+                    "no green deployment to test"
+                };
+                json!({"success":false,"error":error})
+            };
+            if value != reason || !used.insert(request_id) || !used.insert(reply_id) {
+                return Err("release denial changed the observed reason or reused a frame".into());
+            }
+            let mut requests = vec![request_id];
+            for &resource in &inputs[1..] {
+                let (id, _) = one(frames_on(journal, resource)?.filter(|(_, f)| {
+                    request.received < f.sent
+                        && f.received < reply.sent
+                        && f.value().is_ok_and(|v| v == args)
+                }))
+                .map_err(|_| "local denial lacks its resource receipt")?;
+                if !used.insert(*id) {
+                    return Err("reused denial input".into());
+                }
+                requests.push(*id);
+            }
+            let mut replies = vec![reply_id];
+            let mut after = reply.received;
+            for &next in &outputs[1..] {
+                let (&id, f) = frames_on(journal, next)?
+                    .filter(|(_, f)| f.sent > after)
+                    .min_by_key(|(_, f)| f.sent)
+                    .ok_or("release denial did not reach its file")?;
+                if !used.insert(id) || f.value()? != value {
+                    return Err("changed or reused forwarded release denial".into());
+                }
+                after = f.received;
+                replies.push(id);
+            }
+            denied.push(json!({"tool":tool,"arguments":args,"request_frames":requests,"reply_frames":replies,"result":value}));
+        }
+    }
+    Ok(denied)
+}
+
+pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Value> {
+    let task = journal.fixture()["task"].as_str().ok_or("pipeline task")?;
+    let mut used = BTreeSet::new();
+    let denied = if task == "16H" {
+        refusals(journal, &mut used)?
+    } else {
+        Vec::new()
+    };
     let mut effects = Vec::new();
-    for call in journal.calls.values() {
+    let mut take =
+        |(from, to, label, actor): Edge, after, before, expected: &Value| -> Result<(u64, usize)> {
+            let actor = journal.role(actor)?;
+            let (id, f) =
+                journal.unique_receive((from, to, label), after..before, &mut used, |f| {
+                    f.sent > after
+                        && f.receipt["receive_commit"]["actor"] == actor
+                        && f.value().is_ok_and(|v| v == *expected)
+                })?;
+            Ok((id, f.received))
+        };
+    for call in journal.issued_calls() {
         let agent = call.agent;
         let tool = call.tool;
         let arguments = call.arguments;
-        let (result_at, result) = call.result;
+        let (at, result) = call.result;
         let receipt = result["data"]["receipt"]
             .as_u64()
             .ok_or("common effect receipt")?;
-        let (index, observed) = one(score
+        let (i, observed) = one(journal
+            .scored_events
             .iter()
             .enumerate()
-            .filter(|(_, event)| event["result"]["receipt"] == receipt))
-        .map_err(|_| "common score receipt is missing or duplicated")?;
-        score_matches.take_at(index, call.emitted, arguments)?;
+            .filter(|(_, e)| e["result"]["receipt"] == receipt))
+        .map_err(|_| "missing or duplicated common effect receipt")?;
+        scores.take_at(i, call.emitted, arguments)?;
         if observed["completed_at"].as_f64().is_none() {
-            return Err("common score changed the actual pipeline effect".into());
+            return Err("unfinished common effect".into());
         }
-
-        let (file, vm) = match agent {
-            "FRONTEND_DEV" => ("FRONTEND_FILE", "FRONTEND_VM"),
-            "BACKEND_DEV" => ("BACKEND_FILE", "BACKEND_VM"),
-            "QA_ENGINEER" => ("QA_FILE", "QA_VM"),
-            "RELEASE_ENGINEER" => ("RELEASE_FILE", "RELEASE_VM"),
-            _ => return Err("unexpected pipeline effect actor".into()),
-        };
-        let target = arguments["target"].as_str();
-        let (resource, input, holder, output) = match (tool, target) {
-            ("compile_code", _) => ("BUILD_SERVER", "Compile", agent, "Compiled"),
-            ("run_unit_tests", _) => ("BUILD_SERVER", "UnitTest", agent, "UnitTested"),
-            ("pull_artifacts", Some("test_harness")) => {
-                ("ARTIFACT_STORE", "PullForQa", "REGISTRY_OWNER", "QaPulled")
+        let (inputs, outputs) = receipts(task, agent, tool, arguments)?;
+        let mut requests = Vec::new();
+        let mut after = 0;
+        for input in inputs {
+            let (id, received) = take(input, after, call.emitted, arguments)?;
+            // The file request precedes every separate resource receive.
+            // Independent resources can be received in either order.
+            if requests.is_empty() {
+                after = received;
             }
-            ("pull_artifacts", Some("staging_deploy")) => (
-                "ARTIFACT_STORE",
-                "PullForRelease",
-                "REGISTRY_OWNER",
-                "ReleasePulled",
-            ),
-            ("run_integration_tests", _) => ("TEST_ENV", "Integration", "QA", "Integrated"),
-            ("run_e2e_tests", _) => ("TEST_ENV", "E2e", "QA", "E2eTested"),
-            ("deploy_staging", _) => ("TEST_ENV", "Stage", "RELEASE", "Staged"),
-            ("run_smoke_tests", Some("staging")) => {
-                ("TEST_ENV", "SmokeStaging", "RELEASE", "StagingResult")
-            }
-            ("deploy_production", _) => ("PROD_ENV", "Deploy", "RELEASE", "Deployed"),
-            ("run_smoke_tests", Some("production")) => {
-                ("PROD_ENV", "SmokeProduction", "RELEASE", "ProductionSmoke")
-            }
-            ("publish_artifact", _) => (
-                "REGISTRY_OWNER",
-                "RegisterArtifact",
-                "REGISTRY_OWNER",
-                "Published",
-            ),
-            _ => return Err(format!("unknown pipeline effect {tool} {target:?}").into()),
-        };
-
-        let (requests, replies) = if tool == "publish_artifact" {
-            let receipt = take((file, agent, "Publish", agent), 0..call.emitted, arguments)?;
-            let workspace = take(
-                ("BUILD_SERVER", resource, "ReadBuild", holder),
-                journal.frames[&receipt].received..call.emitted,
-                arguments,
-            )?;
-            let registry = take(
-                ("ARTIFACT_STORE", resource, input, holder),
-                journal.frames[&receipt].received..call.emitted,
-                arguments,
-            )?;
-            let real = take(
-                (resource, agent, output, agent),
-                result_at..journal_end,
-                result,
-            )?;
-            let delivered = take(
-                (agent, file, output, vm),
-                journal.frames[&real].received..journal_end,
-                result,
-            )?;
-            (vec![receipt, workspace, registry], vec![real, delivered])
-        } else {
-            let received = take((file, resource, input, holder), 0..call.emitted, arguments)?;
-            let delivered = take((resource, file, output, vm), result_at..journal_end, result)?;
-            (vec![received], vec![delivered])
-        };
-        effects.push(json!({"agent":agent,"tool":tool,"arguments":arguments,
-                            "request_frames":requests,"reply_frames":replies}));
+            requests.push(id);
+        }
+        let mut replies = Vec::new();
+        after = at;
+        for output in outputs {
+            let (id, received) = take(output, after, journal.row_count(), result)?;
+            after = received;
+            replies.push(id);
+        }
+        effects.push(json!({"agent":agent,"tool":tool,"arguments":arguments,"request_frames":requests,"reply_frames":replies}));
     }
-    let receipts = receipt_labels(journal)?;
-    journal.check_application_data(|id, f| {
-        !receipts.contains(&f.logical_label) || used.contains(&id)
-    })?;
-    Ok(json!({
-        "effects": effects,
-    }))
+    if task == "16M" {
+        let labels = receipt_labels(journal)?;
+        journal.check_application_data(|id, frame| {
+            !labels.contains(&frame.logical_label) || used.contains(&id)
+        })?;
+    } else {
+        journal.check_receipt_edges(&receipt_edges(journal)?, &used)?;
+    }
+    let mut report = json!({"effects":effects});
+    if task == "16H" {
+        report["local_denials"] = json!(denied);
+    }
+    Ok(report)
 }

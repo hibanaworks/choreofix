@@ -1435,6 +1435,8 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         assert_eq!(participants.len(), 7);
         let checked =
             journal::from_receipts(&rows, (&artifact, contracts), participants, &execution)?;
+        let effect_audit = checked.check()?;
+        assert_eq!(effect_audit["domain_calls"], checked.scored_events.len());
         if matches!(
             case,
             "rollout"
@@ -1455,10 +1457,6 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     _ => 16,
                 }
             );
-            assert_eq!(calls.len(), checked.scored_events.len());
-            for (call, event) in calls.iter().zip(checked.scored_events) {
-                assert!(call.matches_score(event, call.arguments));
-            }
             let stage = calls
                 .iter()
                 .find(|call| {
@@ -2009,15 +2007,6 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     assert_eq!(checks[&key], c.result.1["data"]["receipt"]);
                 }
             }
-        }
-        // Each shell command in this trial receives its result before the next effect starts.
-        for (call, event) in ordered.iter().zip(checked.scored_events) {
-            assert!(
-                call.matches_score(event, call.arguments),
-                "{} {}",
-                call.agent,
-                call.tool
-            );
         }
         save(
             &directory.join("checked.json"),

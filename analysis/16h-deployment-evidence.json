@@ -1,5 +1,37 @@
 {
   "task": "16H",
+  "resource_effect_audit": {
+    "directory": "output/verification/16h-effect-audit-20261126",
+    "core": "6f58329ad861e575bfba09e4c485b4cd9cc0a83a",
+    "common_environment_16H": "common-environment-v42",
+    "runtime_16H_sha256": "85c2ec43a7ffd9e062888979ad72da527339b14d49e69631c5c676a57d505bec",
+    "final_runner_sha256": "c4215126a8a756c88e9f0f543e4ac1d3e22f52ae66c0ff6c0ae080527d8c9037",
+    "16H": {
+      "conditions": 15,
+      "effects": 257,
+      "captured_records": 100548,
+      "local_denials": 11
+    },
+    "16M_archived_controls": {
+      "conditions": 12,
+      "effects": 207,
+      "captured_records": 65852,
+      "local_denials": 0
+    },
+    "rejected_record_mutations": {
+      "green-denied": 290,
+      "rollout": 333,
+      "stage-retest": 287
+    },
+    "fresh_boundary_runs": [
+      "16h-green/green",
+      "16h-green/green-denied",
+      "16h-published-master-exit/rollout"
+    ],
+    "scope": "Scripted wash and stored records. Each actual simulator call was bound to its committed resource requests and replies and its scored effect. The separate late second checkout delivered both replies, but EPF reconstruction was interrupted without a checked witness. The earlier v41 live recording lacks developer-effect label names required by this audit. The old live protocol and score results retain their original scope.",
+    "task_qualified": false,
+    "scored_trials": 0
+  },
   "canary_terminal_receipts": {
     "directory": "output/verification/16h-canary-outcomes-20261126",
     "common_contract": "common-environment-v42",

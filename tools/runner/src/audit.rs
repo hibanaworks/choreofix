@@ -21,14 +21,14 @@ pub(crate) fn check_assignments(
 ) -> Result<()> {
     let operations = matches!(
         task,
-        "4H" | "7H" | "8M" | "8H" | "11M" | "11H" | "12M" | "12H" | "14H" | "15E" | "16M"
+        "4H" | "7H" | "8M" | "8H" | "11M" | "11H" | "12M" | "12H" | "14H" | "15E" | "16M" | "16H"
     );
     if (operations || fixture.get("tool_schemas").is_some()) && fixture["tool_schemas"] != *schemas
     {
         return Err("tool schemas differ from the common task".into());
     }
     // These tasks choose resources from call arguments at run time.
-    let assigned_resources = matches!(task, "11M" | "11H" | "12M" | "12H" | "14H" | "16M");
+    let assigned_resources = matches!(task, "11M" | "11H" | "12M" | "12H" | "14H" | "16M" | "16H");
     let field = match task {
         "9E" | "9M" | "9H" => "forks",
         "1E" | "1M" | "1H" => "modules",
@@ -51,7 +51,7 @@ pub(crate) fn check_assignments(
                         .is_some_and(|ids| ids.contains(&actor["agent"]))
                 })
                 .collect::<Vec<_>>();
-            if (assigned.is_empty() && !(task == "16M" && agent == "BUILD_MASTER"))
+            if (assigned.is_empty() && !(matches!(task, "16M" | "16H") && agent == "BUILD_MASTER"))
                 || actor["operations"] != json!(assigned)
                 || actor.get("calls").is_some()
             {
@@ -464,6 +464,7 @@ pub(crate) fn task_audit(task: &str) -> Result<(&'static str, &'static str, Effe
         "15E" => wafer_audit,
         "16E" => cicd_audit,
         "16M" => cicd_pipeline_audit,
+        "16H" => cicd_pipeline_audit,
     }
 }
 
