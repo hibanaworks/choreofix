@@ -22,6 +22,20 @@
     },
     "result": "Three real wash guests completed the scripted protocol in all four schedules. The concurrency assertion failed in every schedule because the fourth order started after the third finished. Both nine-effect full meals completed the common score with zero violations. The earlier complete-meal runs below also missed this overlap."
   },
+  "order_after_appliance_return": {
+    "evidence_directory": "output/verification/12m-independent-handback-20261126",
+    "evidence_manifest_sha256": "bb6eae1e2dfd29938fee8072ec8303683c741d8499024a989cc8c7d50bea3e6f",
+    "reduced_global_fixture_sha256": "1b2102039f86455fb0ad0b29934ceb10394112187babee6bd612f66f3280a2dd",
+    "schedule_results_sha256": "2119955d806a3dc1a29350728c444475a76884e367eba6faf49cb290cb59304d",
+    "application_base": "5cafe20356d2bbf50555464819b2f85d4c31df37",
+    "core": "6f58329ad861e575bfba09e4c485b4cd9cc0a83a",
+    "schedules": "Two starting appliances times two orderings of the oven return and reorder times two orderings of the stove return and reorder. Both cases submitting both reorders before their respective returns completed. In all six other schedules the closed native executor stalled on the next order.",
+    "peer_completion_controls": "Four controls polled the next order after returning its appliance while the other appliance was busy. The original send was Pending in all four. After the peer completed its work, reported its result and returned its appliance, the same send completed and the rack received that order.",
+    "epf": "EPF accepted both full executions and the two observed prefixes from each of the four peer-completion controls. Pending and Ready were observed by polling the same Rust future.",
+    "application_candidate": "The full kitchen candidate using the handback to close or repeat a branch failed projection with ParallelSelector. The application source and its executable remain at the measured baseline.",
+    "model_calls": 0,
+    "task_qualified": false
+  },
   "complete_meal_turnover": {
     "evidence_directory": "output/verification/12m-complete-meal-turnover-20261125",
     "build_receipt_sha256": "4b8f8d9a64219595942e3e9f1540fda2cc61ba8e49f8ee3f166890692ac3dbc7",

@@ -713,6 +713,15 @@ shell traces, the fourth submission could enter only on the next visit
 to the outer order loop. These controlled schedules expose a choice that
 the three live meal completions did not exercise.
 
+We isolated the return of an appliance in a smaller choreography using real
+Endpoints. For both choices of the first appliance, submitting both new orders
+before their respective returns allowed the meal protocol to finish. Returning
+either appliance before submitting its next order stalled all six remaining
+schedules. In four controls we kept the original send pending while the other
+cook finished and returned its appliance. In each case the same send then
+completed and the rack received the order. Thus the earlier successful
+alternations only established reuse when demand preceded return.
+
 In 16H the instructions call for a successful test migration before the QA
 request. The QA tools take an image pair as input and do not record a
 database revision. We held the images fixed and inspected the two QA receipts
