@@ -5,6 +5,23 @@
   "scripted_cases_model_calls": 0,
   "scored_comparisons": 0,
   "task_qualified": false,
+  "after_nested_offer_fix": {
+    "evidence_directory": "output/verification/12m-nested-offer-20261126",
+    "case_directory": "12m-bases-1795672953508959000",
+    "core_revision": "6f58329ad861e575bfba09e4c485b4cd9cc0a83a",
+    "common_environment": "common-environment-v42",
+    "runtime_binary_sha256": "286a4be2fb738a509c366916cd6de4f384f7b4a1e3ba90b4de5f22a93b195e10",
+    "source_manifest_sha256": "e2de48e263b135859294bb735f3742fd25a3092df631a80fdeb3021fc91ecd71",
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "third_to_fourth_gap_ms": {
+      "crossover-oven-first": 67.144,
+      "crossover-oven-first-new-dishes": 65.13,
+      "crossover-stove-first": 101.671,
+      "crossover-stove-first-new-dishes": 68.57
+    },
+    "result": "Three real wash guests completed the scripted protocol in all four schedules. The concurrency assertion failed in every schedule because the fourth order started after the third finished. Both nine-effect full meals completed the common score with zero violations. The earlier complete-meal runs below also missed this overlap."
+  },
   "complete_meal_turnover": {
     "evidence_directory": "output/verification/12m-complete-meal-turnover-20261125",
     "build_receipt_sha256": "4b8f8d9a64219595942e3e9f1540fda2cc61ba8e49f8ee3f166890692ac3dbc7",
