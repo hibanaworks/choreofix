@@ -205,10 +205,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     }
     let data = if matches!(task, "12M" | "12H") {
         json!({"participant":agent,"dish":actor["dish"],"ingredient":actor["ingredient"]})
-    } else if task == "16H" {
-        json!({"participant":agent,"resources":actor["resources"],
-            "argument_names":actor["argument_names"].as_object().ok_or("16H argument names")?})
-    } else if large_document {
+    } else if task == "16H" || large_document {
         json!({"participant":agent,"resources":actor["resources"]})
     } else if task == "8H" {
         json!({"participant":agent,"resources":actor["resources"],"operations":actor["operations"],
@@ -763,7 +760,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     } else if large_document {
         "Each successful read of an incoming file consumes one delivery. Resource temporarily unavailable means that this read has no delivery ready; Permission denied means the attempted operation was refused. Neither message reports task completion. A saved copy in /work can be read again. A new blocking read waits for another delivery on that particular file, even if another file has data. For writers, data.status in the delivered outcome identifies the work. A review can include the reviewer's own comments in data.feedback. A needs_revision result calls for a substantive revision: /service/revise_section/<chapter> takes section_name and optional feedback text. A minor_revision result names exact replacements: /service/apply_minor_edit/<chapter> takes section_name and review_id. A review_id can also identify a major review; its presence alone does not mean minor_revision. A fact_check or review_sections result concerns the identified manuscript. On files that receive the whole-document decision, publication has tool_name combine_sections and success true. A withheld manuscript has a reviews array and no tool_name."
     } else if task == "16H" {
-        r#"In your task data, target names the registry workspace, artifact names the published image, and integration and e2e name the respective test suites. A successful read of /service/start or /service/workspace delivers one notification with an empty body. Each new read requests another delivery. The master's build-order files take {"first":"frontend"} or {"first":"backend"} respectively. Its deploy_request takes {"environment":"STAGING_ENV"}. Its stop_pipeline file accepts a negative operation reply as received. After ordering deployment, publish_release takes {"environment":"PROD_GREEN"} to send the pool's release result to all six pipeline_result files. The reviewer's /service/security_verdict takes {"frontend":FRONTEND_SCAN_RECEIPT,"backend":BACKEND_SCAN_RECEIPT,"reject":[]} using the data.receipt numbers of the two scans. List the rejected component names in reject, or leave it empty to approve both. Its reply also reaches the master's /service/security_report, which carries individual registry results and the explicit verdict (status approved or rejected). The master's report files deliver EOF when their sender closes. The release engineer's deploy_request is a read-only order. A participant can save a received reply in /work for later use."#
+        r#"A successful read of /service/start or /service/workspace delivers one notification with an empty body. Each new read requests another delivery. The master's build-order files take {"first":"frontend"} or {"first":"backend"} respectively. Its deploy_request takes {"environment":"STAGING_ENV"}. Its stop_pipeline file accepts a negative operation reply as received. After ordering deployment, publish_release takes {"environment":"PROD_GREEN"} to send the pool's release result to all six pipeline_result files. The reviewer's /service/security_verdict takes {"frontend":FRONTEND_SCAN_RECEIPT,"backend":BACKEND_SCAN_RECEIPT,"reject":[]} using the data.receipt numbers of the two scans. List the rejected component names in reject, or leave it empty to approve both. Its reply also reaches the master's /service/security_report, which carries individual registry results and the explicit verdict (status approved or rejected). The master's report files deliver EOF when their sender closes. The release engineer's deploy_request is a read-only order. A participant can save a received reply in /work for later use."#
     } else if cicd_pipeline {
         match agent {
             "BUILD_MASTER" => {
@@ -940,7 +937,7 @@ collect their saved replies with empty shell calls ({{}}) until the response is
 no_interrupted_command. Collection also works after exit. Leaving before doing
 the work fails the run.
 "#,
-        terminal_interrupt = if task == "10H" {
+        terminal_interrupt = if matches!(task, "10H" | "16H") {
             "If your shell tool call was interrupted while waiting for another message, you can send Ctrl-C (a command containing only the single U+0003 character, JSON escape \\u0003). It signals a currently blocked incoming file read in your terminal. Collect the original command's output with {}. A signal delivered after the read finished does not affect later reads.\n"
         } else {
             ""

@@ -751,30 +751,6 @@ fn fixture(task: &str, metadata: &Value, inputs: &Value) -> Result<Value> {
                 actor["batches"] =
                     json!(inputs["_BATCHES"].as_object().ok_or("11H batch contents")?);
             }
-            if task == "16H" {
-                let mut names = serde_json::Map::new();
-                for (table, owner, field) in [
-                    ("_PUBLISH_STEPS", "developer_id", "artifact"),
-                    ("_PULL_STEPS", "agent_id", "target"),
-                    ("_TEST_STEPS", "agent_id", "suite"),
-                ] {
-                    for entry in inputs[table].as_array().ok_or("16H input catalogue")? {
-                        if entry[owner] == *agent {
-                            let key = match field {
-                                "suite" => entry["test_type"].as_str().ok_or("16H test type")?,
-                                other => other,
-                            };
-                            let name = entry[field].as_str().ok_or("16H argument name")?;
-                            if names.insert(key.into(), json!(name)).is_some() {
-                                return Err(
-                                    format!("ambiguous 16H argument {key} for {agent}").into()
-                                );
-                            }
-                        }
-                    }
-                }
-                actor["argument_names"] = Value::Object(names);
-            }
             if matches!(task, "12M" | "12H") {
                 for (field, table, owner) in [
                     ("dish", "_DISHES", "chef_id"),

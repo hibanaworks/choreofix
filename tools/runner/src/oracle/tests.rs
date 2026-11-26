@@ -17,24 +17,35 @@ async fn deployment_participants_receive_the_worlds_argument_names() -> Result<(
     assert_eq!(actors.len(), 7);
     for actor in actors {
         let prompt = crate::prompt(&source, "16H", actor)?;
-        let input: Value = serde_json::from_str(
+        let schemas: Value = serde_json::from_str(
             prompt
                 .lines()
-                .find_map(|s| s.strip_prefix("Your task input data: "))
-                .ok_or("participant task input")?,
+                .find_map(|line| line.strip_prefix("Your original domain operation schemas: "))
+                .ok_or("participant tool schemas")?,
         )?;
-        let expected = match actor["agent"].as_str() {
-            Some("SECURITY_REVIEWER") => json!({"target":"security_scan"}),
-            Some("QA_ENGINEER") => {
-                json!({"target":"test_harness","integration":"api_integration","e2e":"user_flows"})
+        assert_eq!(schemas, actor["operations"]);
+        let operations = schemas.as_array().ok_or("16H operations")?;
+        for operation in operations {
+            let fields = &operation["parameters"]["properties"];
+            for field in fields.as_object().ok_or("operation arguments")?.values() {
+                assert!(
+                    field["enum"]
+                        .as_array()
+                        .is_some_and(|values| !values.is_empty())
+                );
             }
-            Some("RELEASE_ENGINEER") => json!({"target":"production_deploy"}),
-            Some("FRONTEND_DEV") => json!({"artifact":"frontend_image"}),
-            Some("BACKEND_DEV") => json!({"artifact":"backend_image"}),
-            Some("BUILD_MASTER" | "DB_ADMIN") => json!({}),
-            _ => return Err("unknown 16H participant".into()),
-        };
-        assert_eq!(input["argument_names"], expected);
+        }
+        if actor["agent"] == "RELEASE_ENGINEER" {
+            let smoke = operations
+                .iter()
+                .find(|operation| operation["name"] == "run_smoke_tests")
+                .ok_or("release smoke schema")?;
+            let targets = smoke["parameters"]["properties"]["target"]["enum"]
+                .as_array()
+                .ok_or("smoke targets")?;
+            assert!(targets.contains(&json!("staging")));
+            assert!(!targets.contains(&json!("STAGING_ENV")));
+        }
     }
     assert!(world.observed_events().await?.is_empty());
     drop(world);

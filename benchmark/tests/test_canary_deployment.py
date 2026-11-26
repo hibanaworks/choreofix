@@ -47,6 +47,24 @@ class CanaryWorld(unittest.IsolatedAsyncioTestCase):
     async def smoke(self, target):
         return await self.call("RELEASE_ENGINEER", "run_smoke_tests", target=target)
 
+    async def test_public_smoke_targets_match_the_deployed_environments(self):
+        schemas = self.tools.openai_schemas("RELEASE_ENGINEER")
+        smoke = next(s["function"] for s in schemas if s["function"]["name"] == "run_smoke_tests")
+        targets = smoke["parameters"]["properties"]["target"]["enum"]
+        routes = self.world._tool_resource_map["run_smoke_tests"]["values"]
+        self.assertCountEqual(targets, routes.keys())
+        await self.prepare()
+        stage = await self.deploy("STAGING_ENV")
+        staging = await self.smoke("staging")
+        self.assertEqual(staging.data["deployment"], stage.data["receipt"])
+        green = await self.deploy("PROD_GREEN")
+        for target in targets:
+            sample = await self.smoke(target)
+            self.assertTrue(sample.success, target)
+            deployment = stage if routes[target][0] == "STAGING_ENV" else green
+            self.assertEqual(sample.data["deployment"], deployment.data["receipt"])
+        self.assertFalse((await self.smoke("STAGING_ENV")).success)
+
     async def green(self):
         await self.deploy("STAGING_ENV")
         await self.smoke("staging")

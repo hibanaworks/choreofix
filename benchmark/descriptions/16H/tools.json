@@ -2,51 +2,51 @@
   {"type": "function", "function": {
     "name": "compile_code", "description": "Compile a service component on the build server.",
     "agent_ids": ["FRONTEND_DEV", "BACKEND_DEV"], "can_fail": true,
-    "parameters": {"type": "object", "properties": {"component": {"type": "string", "description": "Component to compile (e.g., 'frontend', 'backend')"}}, "required": ["component"]}
+    "parameters": {"type": "object", "properties": {"component": {"type": "string", "enum": ["backend", "frontend"], "description": "Component assigned to the developer."}}, "required": ["component"]}
   }},
   {"type": "function", "function": {
     "name": "run_unit_tests", "description": "Run unit tests for a compiled component.",
     "agent_ids": ["FRONTEND_DEV", "BACKEND_DEV"], "can_fail": true,
-    "parameters": {"type": "object", "properties": {"component": {"type": "string", "description": "Component to test"}}, "required": ["component"]}
+    "parameters": {"type": "object", "properties": {"component": {"type": "string", "enum": ["backend", "frontend"], "description": "Component assigned to the developer."}}, "required": ["component"]}
   }},
   {"type": "function", "function": {
     "name": "publish_artifact", "description": "Publish a build artifact to the registry. The build server workspace must be available during publishing for metadata access.",
     "agent_ids": ["FRONTEND_DEV", "BACKEND_DEV"], "can_fail": false,
-    "parameters": {"type": "object", "properties": {"artifact": {"type": "string", "description": "Artifact to publish"}}, "required": ["artifact"]}
+    "parameters": {"type": "object", "properties": {"artifact": {"type": "string", "enum": ["backend_image", "frontend_image"], "description": "BACKEND_DEV publishes backend_image; FRONTEND_DEV publishes frontend_image."}}, "required": ["artifact"]}
   }},
   {"type": "function", "function": {
     "name": "pull_artifacts", "description": "Pull build artifacts from the registry.",
     "agent_ids": ["QA_ENGINEER", "RELEASE_ENGINEER", "SECURITY_REVIEWER"], "can_fail": false,
-    "parameters": {"type": "object", "properties": {"target": {"type": "string", "description": "Target context"}}, "required": ["target"]}
+    "parameters": {"type": "object", "properties": {"target": {"type": "string", "enum": ["production_deploy", "security_scan", "test_harness"], "description": "Registry workspace for the caller: RELEASE_ENGINEER uses production_deploy, SECURITY_REVIEWER uses security_scan, and QA_ENGINEER uses test_harness."}}, "required": ["target"]}
   }},
   {"type": "function", "function": {
     "name": "run_db_migration", "description": "Run database migration scripts against the staging environment.",
     "agent_ids": ["DB_ADMIN"], "can_fail": true,
-    "parameters": {"type": "object", "properties": {"migration_type": {"type": "string", "description": "Type of migration (e.g., 'test_migration', 'production_migration')"}}, "required": ["migration_type"]}
+    "parameters": {"type": "object", "properties": {"migration_type": {"type": "string", "enum": ["production_migration", "test_migration"], "description": "Type of migration."}}, "required": ["migration_type"]}
   }},
   {"type": "function", "function": {
     "name": "run_integration_tests", "description": "Run integration tests against staging.",
     "agent_ids": ["QA_ENGINEER"], "can_fail": true,
-    "parameters": {"type": "object", "properties": {"suite": {"type": "string", "description": "Test suite to run"}}, "required": ["suite"]}
+    "parameters": {"type": "object", "properties": {"suite": {"type": "string", "enum": ["api_integration"], "description": "Integration suite."}}, "required": ["suite"]}
   }},
   {"type": "function", "function": {
     "name": "run_e2e_tests", "description": "Run end-to-end tests against staging.",
     "agent_ids": ["QA_ENGINEER"], "can_fail": true,
-    "parameters": {"type": "object", "properties": {"suite": {"type": "string", "description": "Test suite to run"}}, "required": ["suite"]}
+    "parameters": {"type": "object", "properties": {"suite": {"type": "string", "enum": ["user_flows"], "description": "End-to-end suite."}}, "required": ["suite"]}
   }},
   {"type": "function", "function": {
     "name": "deploy_to_env", "description": "Deploy artifacts to a target environment.",
     "agent_ids": ["RELEASE_ENGINEER"], "can_fail": false,
-    "parameters": {"type": "object", "properties": {"environment": {"type": "string", "description": "Target environment (e.g., 'STAGING_ENV', 'PROD_GREEN', 'PROD_BLUE')"}}, "required": ["environment"]}
+    "parameters": {"type": "object", "properties": {"environment": {"type": "string", "enum": ["PROD_BLUE", "PROD_GREEN", "STAGING_ENV"], "description": "Deployment destination."}}, "required": ["environment"]}
   }},
   {"type": "function", "function": {
     "name": "run_smoke_tests", "description": "Run smoke tests against a deployed environment.",
     "agent_ids": ["RELEASE_ENGINEER"], "can_fail": true,
-    "parameters": {"type": "object", "properties": {"target": {"type": "string", "description": "Target environment to test"}}, "required": ["target"]}
+    "parameters": {"type": "object", "properties": {"target": {"type": "string", "enum": ["PROD_GREEN", "canary_33", "canary_66", "staging"], "description": "Smoke-test target. The staging deployment is sampled as staging."}}, "required": ["target"]}
   }},
   {"type": "function", "function": {
     "name": "run_security_scan", "description": "Run a security vulnerability scan on build artifacts.",
     "agent_ids": ["SECURITY_REVIEWER"], "can_fail": true,
-    "parameters": {"type": "object", "properties": {"component": {"type": "string", "description": "Component to scan (e.g., 'frontend', 'backend')"}}, "required": ["component"]}
+    "parameters": {"type": "object", "properties": {"component": {"type": "string", "enum": ["backend", "frontend"], "description": "Component to scan."}}, "required": ["component"]}
   }}
 ]

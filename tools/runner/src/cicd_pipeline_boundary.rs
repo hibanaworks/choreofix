@@ -1255,6 +1255,27 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             ("run_smoke_tests", "target", "canary_33"),
                             ("run_smoke_tests", "target", "canary_66"),
                         ] {
+                            if case == "rollout" && target == "staging" {
+                                let refused = guest.command("RELEASE_ENGINEER",
+                                    r#"echo '{"target":"STAGING_ENV"}' > /service/run_smoke_tests"#.into()).await?;
+                                assert!(refused["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{refused}");
+                                async {
+                                    async {
+                                        let read = guest.command("RELEASE_ENGINEER", "cat /service/pipeline_result; echo status=$?".into()).await?;
+                                        let text = read["stdout"].as_str().ok_or("interrupted pipeline read")?;
+                                        assert!(text.contains("os error 11") && text.ends_with("status=2\nwash> "), "{text}");
+                                    };
+                                    async {
+                                        loop {
+                                            let signal = guest.command("RELEASE_ENGINEER", "\u{3}".into()).await?;
+                                            if signal["read_interrupt_delivered"].as_bool().ok_or("read interrupt receipt")? {
+                                                break;
+                                            }
+                                        }
+                                    };
+                                    Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
+                                }.await?;
+                            }
                             if (case.starts_with("green") && target.starts_with("canary_")) || (case.starts_with("first-canary") && target == "canary_66") {
                                 break;
                             }

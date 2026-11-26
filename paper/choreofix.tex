@@ -771,6 +771,25 @@ did see identical receipts for the two distinct resource histories. A
 comparison of methods on the secondary grade requires equivalent coverage
 of the physical effects and messages in both conditions.
 
+The same limitation appears in two wafer tasks. In 15M the common scorer
+marked the lot complete after 22 instrument calls. In 15H it did so after
+25. In each case the final call measured etch uniformity. No participant
+had sent the lot disposition to any of the three fabricators, although the
+task requires the integration engineer to tell all three. For any fixed
+instrument history, appending these sends leaves the tool receipts unchanged.
+The Lean proof above specializes to these three recipients. We therefore
+report instrument completion separately from the observed recipients of the
+decision for that lot.
+
+In a later 16H control, six scripted wash participants each read the exact
+release result published by the build master after the resource returns.
+When the release engineer omitted cutover, the master still requested
+publication, but the database participant received an empty file. Both runs
+again earned the common deployment point. This comparison identifies a
+terminal communication visible to a participant that the score cannot
+distinguish. The experiment measured neither traffic share nor the number
+of connections remaining on blue.
+
 A seven-model trial at depth zero exposed a missing communication in our
 16H port. The original reviewer sends an approval or rejection before
 waiting for the pipeline notification. Our port delivered the checkout
