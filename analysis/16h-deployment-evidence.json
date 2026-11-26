@@ -1,6 +1,28 @@
 {
   "task": "16H",
   "master_report_close": {
+    "live_depth_zero": {
+      "directory": "output/verification/16h-report-close-20261126/live-0",
+      "checkout_head": "3dee9acdc5fe8d1ab72e815219d6825d4f1323a0",
+      "core_commit": "6f58329ad861e575bfba09e4c485b4cd9cc0a83a",
+      "common_contract": "common-environment-v41",
+      "model": "gpt-6-luna",
+      "reasoning_effort": "xhigh",
+      "completed_participants": 7,
+      "elapsed_seconds": 967.813208041,
+      "inclusive_tokens": 4517936,
+      "exit_order": ["RELEASE_ENGINEER", "BUILD_MASTER", "SECURITY_REVIEWER", "FRONTEND_DEV", "BACKEND_DEV", "DB_ADMIN", "QA_ENGINEER"],
+      "common_score_complete": true,
+      "violations": 0,
+      "matched_simulator_results": 20,
+      "captured_records": 16626,
+      "audited_wire_frames": 3056,
+      "events_sha256": "ff4962a18cc81de05685598a031432cdd1abc3e47893ffaeed38710f4c148560",
+      "result_sha256": "6228c151ba9afbe6fd3088ec6aa45d7d7b90515b65ec40c9e89eb1756dd066bd",
+      "protocol_audit": "output/verification/16h-report-close-20261126/live-0-protocol.json",
+      "protocol_audit_sha256": "8b5005680d863967a6c851657481d7ff3da818241a0547cd6d9dca1add04228e",
+      "scope": "All seven model reports and shell exits completed. Each runtime simulator request ID has one response, matching a distinct graded event by actor, operation, arguments, result and success. The frozen runner checked the saved protocol capture and wire frames. This does not establish that every effect consumes its required Endpoint receipts or that network traffic actually switched. Unscored pilot."
+    },
     "directory": "output/verification/16h-report-close-20261126",
     "previous_live": {
       "directory": "output/verification/16h-bound-read-interrupt-20261126/live-0",
@@ -258,6 +280,16 @@
     "development_regression": "An initial candidate sent directly to the guest-mounted file Endpoint. The three rollout controls passed, but ignoring that file on a migration stop produced EndpointDropped at guest exit. Raw failure and source: output/verification/16h-master-terminal-delivery-20261126/runs/16h-migration-stop. The retained global publishes to the file’s data owner, which receives independently of the shell opening the file."
   },
   "late_release_checkout_offer": {
+    "additional_core_checks": {
+      "source": "6f58329ad861e575bfba09e4c485b4cd9cc0a83a",
+      "log": "output/verification/16h-offer-membership-20261126/related.6dUR9X/related.log",
+      "log_sha256": "ae7d60124f72dda40af12cd9e363485cc43d6f039dfa034dbc3123ed184a8a16",
+      "integration_targets": 21,
+      "passed": 180,
+      "failed": 0,
+      "ignored": 0,
+      "scope": "Additional native route, resolver, parallel and roll targets on the clean core. Excludes the four earlier targets. The complete core contract and previously qualified application conditions have separate obligations."
+    },
     "directory": "output/verification/16h-offer-membership-20261126",
     "core_progress_commit": "6f58329ad861e575bfba09e4c485b4cd9cc0a83a",
     "source_manifest_sha256": "4a8cbc3de36b8c433dc1e409d3ce9b8cbcae2efc98f61bfa7b5b936de234c7ba",

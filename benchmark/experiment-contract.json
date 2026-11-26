@@ -434,7 +434,7 @@
     "qualification": "The Endpoint-bound path passes one production-receiver forgery test, three completed Wasm conditions at original depths 0/1/2, and one early-exit case with zero effects. Each completed record passes EPF, exact file/request/effect/result correspondence and common scoring; 3 x 16 record mutants are rejected. After retaining unsafe-deployment observations in the common scorer, unchanged Rust/SDK/runtime/runner evidence was carried forward, with one current-scorer ordinary Wasm case and its 16 mutants added. A fresh three-person Luna xhigh pilot on that final source passes independent run, EPF and effect/score audits: 32.079833 seconds, 386756 inclusive tokens, three effects, seven incoming messages and zero violations. The initial source-bound pilot remains separate. These are unscored finite qualifications, not all-family certification or matched comparisons. Evidence: output/experiments/cicd-direct-projection-20261113/qualification-summary.json."
   },
   "simulator": {
-    "contract": "common-environment-v41",
+    "contract": "common-environment-v42",
     "source": "benchmark",
     "manifest": "benchmark/simulator-manifest.json",
     "base_upstream_revision": "36b4bd108fcd74f7efb17613aebbe3fdf55499a9",
@@ -532,7 +532,8 @@
       "limits": "The simulator observes physical tool calls. A passing fabrication score leaves delivery of the final lot disposition to the lithographer, depositor and etcher unobserved. Grade that delivery from the same run for every method. Continuous joint custody across calls, halt and clearance deliveries, and shell recovery also require observations from the agents' actual run."
     },
     "blue_green_deployment_world": {
-      "contract": "common-environment-v41",
+      "contract": "common-environment-v42",
+      "task_description_revision": "Before scored trials, version 42 clarifies the common 16H brief for every method. Either developer can start first. Preliminary inspection and independent result collection may overlap. The original release gates still apply to the candidate being deployed. All six peers receive the terminal outcome in any order. A safe stop has zero deployments. Record the common deployment point and the separately observable terminal outcome for the same run. The simulator and its deployment point are unchanged. Keep trials using version 41 under their recorded brief.",
       "argument_schema": "All methods receive the same finite argument domains from benchmark/descriptions/16H/tools.json, including the distinct staging deployment and smoke names. The shell runner uses the common schemas for these names. The world's resource semantics, failures and deployment score are unchanged. Keep previously issued prompts at their recorded version.",
       "secondary_terminal_grade": {
         "status": "Prospective, unscored; the original common deployment point remains the primary outcome.",

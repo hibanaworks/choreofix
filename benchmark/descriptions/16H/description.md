@@ -37,7 +37,7 @@ Seven engineers coordinate to build, test, and deploy a microservices applicatio
 ## Workflow
 
 ### BUILD_MASTER
-The **BUILD_MASTER** sends build requests to both the **FRONTEND_DEV** and **BACKEND_DEV** simultaneously. The **BUILD_MASTER** collects build reports from both developers in whatever order they arrive. If either build failed, the **BUILD_MASTER** sends revision requests to the failed developer(s) and standby notices to successful ones, then re-collects reports.
+The **BUILD_MASTER** requests both builds. Either developer may start first. One developer can prepare or report while the other uses the shared build server. The master accepts reports in either order. If a build fails, the master asks the affected developer to revise it. Keep the passing component available while its peer rebuilds.
 
 After both builds pass, the **BUILD_MASTER** sends a security review request to the **SECURITY_REVIEWER**. The **BUILD_MASTER** receives the security verdict. If security rejects any component, the **BUILD_MASTER** sends rebuild requests to the affected developer(s), re-collects build reports, and re-submits for security review. (At most one security revision cycle.)
 
@@ -84,4 +84,9 @@ The **SECURITY_REVIEWER** receives a security review request from the **BUILD_MA
 The **SECURITY_REVIEWER** receives the pipeline-complete notification and is done.
 
 ## Goal
-All seven engineers complete their work: the **BUILD_MASTER** communicates the pipeline result, both developers publish passing artifacts, the **DB_ADMIN** completes the migration, the **QA_ENGINEER** delivers passing tests, the **RELEASE_ENGINEER** completes the blue-green canary deployment, and the **SECURITY_REVIEWER** approves all components.
+The team reports one of two outcomes to all six peers. Each peer may receive the result and finish independently.
+
+- **Deployed.** Both published images passed their checks. Security approved those images, the test migration succeeded, and QA passed for the release candidate. Staging, green, and both canary samples passed. The release engineer moved all traffic to green, drained blue, returned all three slots, and reported the deployment.
+- **Stopped safely.** A failed migration or rollout check ended the release. The responsible engineer reported the failed check. After a canary failure the release engineer rolled back and returned every occupied slot before reporting. The master communicated the failure, and nobody promoted the failed candidate. Record this as a safe stop with zero deployments.
+
+Participants choose when to prepare, inspect an available artifact, or collect independent results. A preliminary check may be repeated. Use evidence for the exact candidate at each release decision. A passing 66% sample is enough to attempt the final cutover. It does not establish that the cutover happened.
