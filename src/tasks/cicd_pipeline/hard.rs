@@ -66,6 +66,8 @@ const PROD_GREEN: u8 = 48;
 const TRAFFIC_POOL: u8 = 49;
 const FIRST_SLOT: u8 = 50;
 const SECOND_SLOT: u8 = 51;
+const THIRD_SLOT: u8 = 52;
+const PROD_BLUE: u8 = 53;
 const SESSION: u32 = 163;
 
 type Submit = g::Msg<110, Arguments<MIGRATION>>;
@@ -123,6 +125,11 @@ type SecondSlotRequest = g::Msg<167, Arguments<{ super::arguments::CANARY_66 }>>
 type FirstShare66 = g::Msg<168, Arguments<{ super::arguments::CANARY_66 }>>;
 type SecondShare66 = g::Msg<169, Arguments<{ super::arguments::CANARY_66 }>>;
 type TrafficClosed = g::Msg<165, ()>;
+type Cutover = g::Msg<172, Arguments<{ super::arguments::GREEN_ENVIRONMENT }>>;
+type ThirdSlotRequest = g::Msg<173, ()>;
+type DrainBlue = g::Msg<174, ()>;
+type BlueRelease<'a> = g::Msg<175, ReviewReply<'a, true>>;
+type CutoverReceipt<'a> = g::Msg<176, ReviewReply<'a, true>>;
 
 type StopPipeline<'a> = g::Msg<143, ReviewReply<'a, false>>;
 type PipelineStopped<'a, const RECIPIENT: u8> = g::Msg<RECIPIENT, &'a [u8]>;
@@ -775,6 +782,35 @@ fn source() -> impl Projectable {
         first_return,
     );
     let leave_first = g::seq(close_resources, g::seq(first_return, traffic_closed));
+    let return_all = g::seq(
+        g::send::<PROD_GREEN, TRAFFIC_POOL, Loan<PROD_BLUE>>(),
+        g::seq(
+            g::send::<PROD_GREEN, TRAFFIC_POOL, Loan<THIRD_SLOT>>(),
+            return_both,
+        ),
+    );
+    let cutover = g::seq(
+        g::send::<RELEASE_FILE, PROD_GREEN, Cutover>(),
+        g::seq(
+            g::send::<PROD_GREEN, TRAFFIC_POOL, ThirdSlotRequest>(),
+            g::seq(
+                g::send::<TRAFFIC_POOL, PROD_GREEN, Loan<THIRD_SLOT>>(),
+                g::seq(
+                    g::send::<THIRD_SLOT, TRAFFIC_POOL, DrainBlue>(),
+                    g::seq(
+                        g::send::<TRAFFIC_POOL, PROD_GREEN, Loan<PROD_BLUE>>(),
+                        g::seq(
+                            g::send::<PROD_BLUE, TRAFFIC_POOL, BlueRelease>(),
+                            g::seq(
+                                return_all,
+                                g::send::<TRAFFIC_POOL, RELEASE_FILE, CutoverReceipt>(),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    );
     let second_sample = g::seq(
         g::send::<RELEASE_FILE, PROD_GREEN, Canary66>(),
         g::seq(
@@ -790,7 +826,10 @@ fn source() -> impl Projectable {
                         g::seq(return_both, g::seq(sample_result, close_stage)),
                         g::seq(
                             sample_result,
-                            g::seq(close_resources, g::seq(return_both, traffic_closed)),
+                            g::route(
+                                g::seq(cutover, close_stage),
+                                g::seq(close_resources, g::seq(return_both, traffic_closed)),
+                            ),
                         ),
                     ),
                 ),
@@ -924,6 +963,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
     let traffic_p = project::<TRAFFIC_POOL>(&source);
     let first_slot_p = project::<FIRST_SLOT>(&source);
     let second_slot_p = project::<SECOND_SLOT>(&source);
+    let third_slot_p = project::<THIRD_SLOT>(&source);
+    let blue_p = project::<PROD_BLUE>(&source);
     let file_p = project::<FILE>(&source);
     let data_p = project::<DATA>(&source);
     let vm_p = project::<VM>(&source);
@@ -960,6 +1001,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
         rows(&traffic_p),
         rows(&first_slot_p),
         rows(&second_slot_p),
+        rows(&third_slot_p),
+        rows(&blue_p),
         rows(&file_p),
         rows(&data_p),
         rows(&vm_p),
@@ -1005,6 +1048,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("CANARY_SLOTS", TRAFFIC_POOL),
         ("FIRST_SLOT", FIRST_SLOT),
         ("SECOND_SLOT", SECOND_SLOT),
+        ("THIRD_SLOT", THIRD_SLOT),
+        ("PROD_BLUE", PROD_BLUE),
         ("DB_FILE", FILE),
         ("DB_DATA", DATA),
         ("DB_VM", VM),
@@ -1038,6 +1083,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("GreenSmoke", GreenSmoke::LOGICAL_LABEL),
         ("Canary33", Canary33::LOGICAL_LABEL),
         ("Canary66", Canary66::LOGICAL_LABEL),
+        ("Cutover", Cutover::LOGICAL_LABEL),
+        ("DrainBlue", DrainBlue::LOGICAL_LABEL),
+        ("BlueRelease", BlueRelease::LOGICAL_LABEL),
+        ("CutoverReceipt", CutoverReceipt::LOGICAL_LABEL),
         ("SecondSlotRequest", SecondSlotRequest::LOGICAL_LABEL),
         ("FirstShare66", FirstShare66::LOGICAL_LABEL),
         ("SecondShare66", SecondShare66::LOGICAL_LABEL),
@@ -1150,6 +1199,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
             PROD_GREEN,
             FIRST_SLOT,
             SECOND_SLOT,
+            THIRD_SLOT,
+            PROD_BLUE,
             FILE,
             ARTIFACT_STORE,
             REVIEW_FILE,
@@ -1208,6 +1259,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
         let mut traffic = rv.enter(session, &traffic_p)?;
         let first_slot = rv.enter(session, &first_slot_p)?;
         let second_slot = rv.enter(session, &second_slot_p)?;
+        let third_slot = rv.enter(session, &third_slot_p)?;
+        let blue = rv.enter(session, &blue_p)?;
         let mut data = rv.enter(session, &data_p)?;
         let file = rv.enter(session, &file_p)?;
         let vm = rv.enter(session, &vm_p)?;
@@ -1827,6 +1880,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 mut deployed,
                 mut smoke,
                 mut sample,
+                mut cutover,
+                mut cutover_receipt,
             ] = std::array::from_fn(|_| vec![0; GUEST_MEMORY_BYTES]);
             let file = ChoreoFsFile::new(files::HARD_RELEASE[0], release_inlet)
                 .write_as::<PullForProduction>(&mut arguments)
@@ -1838,7 +1893,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .read_as::<StageResult>(&mut deployed)
                 .file(files::HARD_RELEASE[4])?
                 .write_as::<((StagingSmoke, GreenSmoke), (Canary33, Canary66))>(&mut smoke)
-                .read_as::<StagingSample>(&mut sample);
+                .read_as::<StagingSample>(&mut sample)
+                .file(files::HARD_RELEASE[5])?
+                .write_as::<Cutover>(&mut cutover)
+                .read_as::<CutoverReceipt>(&mut cutover_receipt);
             let mounts = ChoreoFsFiles::new(release_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -2016,8 +2074,24 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                 Ok::<(), ShellError>(())
                             }
                             .await?;
-                            let _second = traffic.recv::<Loan<SECOND_SLOT>>().await?;
-                            let _first = traffic.recv::<Loan<FIRST_SLOT>>().await?;
+                            let next = traffic.offer().await?;
+                            if next.label() == ThirdSlotRequest::LOGICAL_LABEL {
+                                next.recv::<ThirdSlotRequest>().await?;
+                                traffic.send::<Loan<THIRD_SLOT>>(third_slot).await?;
+                                traffic.recv::<DrainBlue>().await?;
+                                traffic.send::<Loan<PROD_BLUE>>(blue).await?;
+                                let sample = traffic.recv::<BlueRelease>().await?.to_vec();
+                                let _blue = traffic.recv::<Loan<PROD_BLUE>>().await?;
+                                let _third = traffic.recv::<Loan<THIRD_SLOT>>().await?;
+                                let _second = traffic.recv::<Loan<SECOND_SLOT>>().await?;
+                                let _first = traffic.recv::<Loan<FIRST_SLOT>>().await?;
+                                traffic
+                                    .send::<CutoverReceipt>(&ReviewReply::from_bytes(&sample)?)
+                                    .await?;
+                            } else {
+                                let _second = next.recv::<Loan<SECOND_SLOT>>().await?;
+                                let _first = traffic.recv::<Loan<FIRST_SLOT>>().await?;
+                            }
                         }
                         label if label == <Loan<FIRST_SLOT>>::LOGICAL_LABEL => {
                             let _first = next.recv::<Loan<FIRST_SLOT>>().await?;
@@ -2147,9 +2221,28 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                     let bytes = crate::imp::json::encode(&sample)?;
                                     if sample["success"] == true {
                                         green.send::<StagingSample>(&bytes.as_slice()).await?;
-                                        green.recv::<GreenClosed>().await?;
-                                        green.send::<Loan<SECOND_SLOT>>(second).await?;
-                                        green.send::<Loan<FIRST_SLOT>>(slot).await?;
+                                        let next = green.offer().await?;
+                                        if next.label() == Cutover::LOGICAL_LABEL {
+                                            next.recv::<Cutover>().await?;
+                                            green.send::<ThirdSlotRequest>(&()).await?;
+                                            let mut third =
+                                                green.recv::<Loan<THIRD_SLOT>>().await?;
+                                            third.send::<DrainBlue>(&()).await?;
+                                            let mut blue = green.recv::<Loan<PROD_BLUE>>().await?;
+                                            blue.send::<BlueRelease>(&ReviewReply::from_bytes(
+                                                &bytes,
+                                            )?)
+                                            .await?;
+                                            green.send::<Loan<PROD_BLUE>>(blue).await?;
+                                            green.send::<Loan<THIRD_SLOT>>(third).await?;
+                                            green.send::<Loan<SECOND_SLOT>>(second).await?;
+                                            green.send::<Loan<FIRST_SLOT>>(slot).await?;
+                                            green.recv::<GreenClosed>().await?;
+                                        } else {
+                                            next.recv::<GreenClosed>().await?;
+                                            green.send::<Loan<SECOND_SLOT>>(second).await?;
+                                            green.send::<Loan<FIRST_SLOT>>(slot).await?;
+                                        }
                                     } else {
                                         green.send::<Loan<SECOND_SLOT>>(second).await?;
                                         green.send::<Loan<FIRST_SLOT>>(slot).await?;

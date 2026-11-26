@@ -3,6 +3,32 @@
 The `endpoint-handoff/` Cargo package contains executable Rust tests and
 fixtures. The Lean theorems are in the `.lean` files in this directory.
 
+## Grading terminal outcomes in 16H
+
+[RolloutOutcome.lean](RolloutOutcome.lean) specifies the remainder of a
+deployment after a verified test-migration failure, a failed 33% or 66%
+sample, or a passing 66% sample. The original simulator's deployment point
+remains a separate measure. The proposed procedure grade accepts a completed
+cutover or a correctly reported stop, as appropriate for the checkpoint.
+Slots may be returned in either order on failure. Notifications to the six
+peers can arrive in any order, and each peer may leave after its own notice.
+The model assumes evidence for one run and the same deployment, including
+authenticated message occurrences, real resource effects, and capture closure.
+It does not check the earlier build and approval sequence. EPF observations
+of Endpoint transfers do not measure traffic or remaining blue connections.
+
+Use `lean +leanprover/lean4:v4.30.0 proofs/RolloutOutcome.lean` to check the
+proof. With `--run`, pass two simulator `result.json` paths to compare every
+effect receipt after dropping only the two clock fields. The
+[matched trials](../analysis/16h-deployment-evidence.json) exercised this
+entry point. Alternatively pass `--grade EVIDENCE.json` to evaluate normalized
+terminal observations from either method. For example,
+`{"checkpoint":"sample66Passed","terminal":null}` yields `unobserved`.
+A complete but empty `terminal` array yields `nonconforming`. Only supply
+a complete array when its provenance and completeness are established.
+Missing terminal evidence stays unobserved in comparisons. No real-agent
+trial has received a procedure grade from this module.
+
 Application verification uses native Endpoint tests, actual Wasm/ChoreoFS,
 EPF and independent real-effect/scorer audits. ChoreoFix does not run Miri or
 require an interpreter pass for each task. Memory-safety verification belongs

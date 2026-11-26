@@ -533,6 +533,14 @@
     },
     "blue_green_deployment_world": {
       "contract": "common-environment-v40",
+      "secondary_terminal_grade": {
+        "status": "Prospective, unscored; the original common deployment point remains the primary outcome.",
+        "specification": "proofs/RolloutOutcome.lean",
+        "checkpoints": ["failed test migration", "failed 33% sample", "failed 66% sample", "passing 66% sample"],
+        "evidence": "The same run, deployment and decision; independently attributed physical milestones, report sends/deliveries, peer notices and exits. Missing or incomplete physical or communication coverage yields unobserved. Report coverage for each method and keep unobserved trials in the denominator.",
+        "outcomes": ["deployed", "correctly stopped", "nonconforming", "unobserved"],
+        "comparison": "Use the same checkpoint, rules and observable phenomena for every method. A verified common scoring rule establishes measurement validity; method superiority requires a matched empirical comparison."
+      },
       "canary_capacity": "Each running 33% smoke sample occupies one of the three traffic slots. A 66% sample occupies two. Each also uses PROD_GREEN. The common tool registry records simultaneous physical conflicts and releases this per-call occupancy on completion or cancellation. Traffic routing and custody between tool calls remain unobserved. Earlier 16H runs retain their recorded world versions.",
       "task": "16H",
       "source": "benchmark/environments/16H/sim.py",

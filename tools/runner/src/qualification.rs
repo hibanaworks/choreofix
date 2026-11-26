@@ -25,7 +25,7 @@ const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
     (
         "cicd_pipeline_boundary::release_deploys_tested_images_and_checks_both_canary_shares",
         "16h-rollout",
-        &["rollout", "rollout-failed"],
+        &["rollout", "rollout-failed", "rollout-without-cutover"],
     ),
     (
         "cicd_pipeline_boundary::first_canary_uses_and_returns_one_traffic_slot",

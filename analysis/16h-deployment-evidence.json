@@ -1,5 +1,70 @@
 {
   "task": "16H",
+  "matched_cutover_wash": {
+    "directory": "output/verification/16h-matched-score-controls-20261126",
+    "condition": "Seven scripted wash participants per run on the same compiled projection. The two passing-sample trials used the same first developer, fault configuration and release commands through the 66% sample. Only one requested cutover. The failure control injected a failed 66% sample.",
+    "core": "075d41902d05250cdc1c19bfb05a23a19f32a297",
+    "source_manifest_sha256": "371966e9ea598e31205b755423074eaa8ed072c1116f442eba2f7d06a3ad0d4c",
+    "runtime_sha256": "0c77dba66b372257da499a835cc8b53763e3906a0809a49310387f2b3a58e09d",
+    "wash_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "projection_sha256": "8b6766c0664c17fdbf55a57b69a47c6113c5d7cbecbf23a15c4438b51e0f4d91",
+    "common_environment": "common-environment-v40",
+    "common_effect_records_equal_excluding_clocks": true,
+    "matched_effects": 20,
+    "lean_check": {
+      "source": "proofs/RolloutOutcome.lean",
+      "lean": "4.30.0",
+      "proof_sha256": "1760765b49a902d36e872a2194828fb38b227f2005a551b5eb3621bca3a21285",
+      "matched_receipts_log_sha256": "b70e95c6ba90f7ea4b169674aadaab04633148a772d73a8466b17a5e5c855037",
+      "controls": "The receipt comparison rejected a different developer order and an incomplete deployment score. Five normalized reference inputs exercised unknown, an empty complete capture, an orderly migration stop, a missing peer receipt and a completed cutover. These reference inputs are not real physical observations."
+    },
+    "pipeline_regression": {
+      "same_binary_16m_cases_passed": 12,
+      "same_binary_16h_cases_passed": 17,
+      "remaining": "The idle developer migration fixture still receives a shell permission error when it expects security-report EOF. A release checkout after the other shells exit still times out at 60 seconds. Both were recorded on the preceding source.",
+      "other_pipeline_log_sha256": "7e642aebeb693e61f7057a3d9959c0a633e343a20f5e3e2a586f28b98d3a0400"
+    },
+    "cases": {
+      "rollout": {
+        "first_developer": "frontend",
+        "effects": 20,
+        "epf_observations": 6669,
+        "common_score_complete": true,
+        "score_violations": 0,
+        "protocol_complete": true,
+        "events_sha256": "0a0a490c4b261364db64ecf056526ef9e3d6eb6a3993a18b5da2c577c436526d",
+        "checked_sha256": "6d23e0c5f988ee8c32f426f991ef2cf533847a952a434579bb9496e7d6e144cd"
+      },
+      "rollout-without-cutover": {
+        "first_developer": "frontend",
+        "effects": 20,
+        "epf_observations": 6501,
+        "common_score_complete": true,
+        "score_violations": 0,
+        "protocol_complete": true,
+        "events_sha256": "b250bab458caa91409295e552133d8e569459fa6046105da4c0cb1f7c981df7d",
+        "checked_sha256": "fcafb8271c8c698138455625a70b5c3b9d9c6d53cdd0de34d12e275468d06556"
+      },
+      "rollout-failed": {
+        "first_developer": "backend",
+        "effects": 20,
+        "epf_observations": 6500,
+        "common_score_complete": false,
+        "score_violations": 0,
+        "protocol_complete": true,
+        "events_sha256": "af6c8d68b3220bc2b09e42ef13610447a944efd66717308960547b74507ae914",
+        "checked_sha256": "4f40128d2a88ae08ce0510e4a73deef49a6e24fd6a00f400002c07a730d2923e"
+      }
+    },
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "task_qualified": false,
+    "interpretation": "The cutover case used the third traffic-slot Endpoint and PROD_BLUE, returned blue and all three slots, and delivered the observed successful sample to the release shell. The other positive case used neither the third slot nor blue. Their 20 scored events agree in order, actor, tool, arguments, result, success and violations after removing timestamp and completed_at only. On failed sampling, the shell could not acquire the third slot. No common tool measures physical traffic, remaining connections or final notification delivery.",
+    "unqualified_master_report_trial": {
+      "directory": "output/verification/16h-score-and-resource-receipt-20261126",
+      "observation": "In a separate candidate the master shell obtained the positive receipt. On failed sampling the master exited without reading an additional EOF and the session faulted. That candidate was withdrawn. These records do not establish master notification on the retained binary."
+    }
+  },
   "reviewer_verdict_wash": {
     "directory": "output/verification/16h-reviewer-verdict-20261126",
     "runtime_sha256": "1b4be98fa9e4f504bcf7033aa8beab66074f61b2a7fbdee48a4e40aa2d7b3e42",
@@ -751,7 +816,7 @@
     "epf_records": 4721,
     "deployment_score_complete": false
   },
-  "qualification": "16H remains open. Seven real wash guests exercised explicit reviewer approval and rejection on the current image pair. Two boundary groups remain unresolved; the new port has no live-model verdict qualification. Full cutover, blue drain, release outcome and final notifications still need end-to-end evidence.",
+  "qualification": "16H remains open. The matched_cutover_wash trials distinguish resource handoff from the original deployment score. The release shell can read the successful receipt after all four Endpoint returns. Master delivery and the final notices, physical traffic and connection draining, and a complete live-agent trial have not been established on this source.",
   "file_publications_after_shell_exit": {
     "directory": "output/verification/16h-file-publications-20261126",
     "runtime_sha256": "03d205a1acb8e4cf3a92e1efd7ec32fe083ba5d8726b22e0ebe9e9539dab5412",

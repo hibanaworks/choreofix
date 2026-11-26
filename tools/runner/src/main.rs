@@ -312,7 +312,9 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
                 "write and read /service/security_verdict; read /service/pipeline_stopped"
             }
             "DB_ADMIN" | "QA_ENGINEER" => "read /service/pipeline_stopped",
-            "RELEASE_ENGINEER" => "read /service/deploy_request and /service/pipeline_stopped",
+            "RELEASE_ENGINEER" => {
+                r#"read /service/deploy_request and /service/pipeline_stopped. To complete the traffic handoff after the 66% sample, /service/cutover takes {"environment":"PROD_GREEN"} and returns the successful sample when the resources are back in the pool"#
+            }
             _ => return Err("unknown 16H participant".into()),
         };
         let mut paths = Vec::new();

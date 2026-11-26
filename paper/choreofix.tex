@@ -745,6 +745,32 @@ These scripted runs used no model calls. The recorded observations establish
 Endpoint custody through sampling. Physical traffic and connection draining
 were outside the measurement. See \path{analysis/16h-deployment-evidence.json}.
 
+We then compared two seven-shell runs on the same executable, with the same
+developer building first and the same commands through the successful
+66\% sample. In one run the release engineer requested cutover. The
+projection trace records acquisition of the third slot and the blue
+Endpoint, return of blue and all three slots, and a receipt read by the
+release shell. The second run exited after the sample and acquired neither
+Endpoint. All 20 events seen by the common scorer agreed after removing
+only their start and completion times. Both runs earned the deployment
+point. The score therefore cannot distinguish these two resource histories.
+In a third run a failed 66\% sample prevented acquisition of the third
+slot and the deployment remained incomplete. These were scripted Wasm
+runs. Physical traffic and remaining blue connections were unmeasured.
+
+We provide an executable secondary grade for the terminal procedure in
+\path{proofs/RolloutOutcome.lean}. Its input starts at an independently
+verified migration or canary decision. On a complete record it tests the
+required resource transitions, outcome report, six deliveries and exits.
+Missing terminal evidence yields an unobserved outcome. In Lean we proved
+that the grade accepts exactly the stated terminal obligations, and that no
+function of tool receipts alone can recover this grade when the terminal
+actions are erased. This result assumes same-run, correctly attributed
+observations. The empirical comparison above checks that the common scorer
+did see identical receipts for the two distinct resource histories. A
+comparison of methods on the secondary grade requires equivalent coverage
+of the physical effects and messages in both conditions.
+
 A seven-model trial at depth zero exposed a missing communication in our
 16H port. The original reviewer sends an approval or rejection before
 waiting for the pipeline notification. Our port delivered the checkout

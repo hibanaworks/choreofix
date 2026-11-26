@@ -41,12 +41,13 @@ pub const SECURITY: [ChoreoFsObject<'static>; 4] = [
     PIPELINE_STOPPED,
     write(b"service/security_verdict", 6),
 ];
-pub const HARD_RELEASE: [ChoreoFsObject<'static>; 5] = [
+pub const HARD_RELEASE: [ChoreoFsObject<'static>; 6] = [
     write(b"service/pull_artifacts", 4),
     read(b"service/deploy_request", 5),
     PIPELINE_STOPPED,
     write(b"service/deploy_to_env", 6),
     write(b"service/run_smoke_tests", 7),
+    write(b"service/cutover", 8),
 ];
 pub const HARD_QA: [ChoreoFsObject<'static>; 4] = [
     write(b"service/run_integration_tests", 4),

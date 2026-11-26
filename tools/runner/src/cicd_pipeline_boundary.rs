@@ -904,6 +904,7 @@ async fn release_deploys_tested_images_and_checks_both_canary_shares() -> Result
         &[
             ("rollout", "frontend", false),
             ("rollout-failed", "backend", false),
+            ("rollout-without-cutover", "frontend", false),
         ],
     )
     .await
@@ -945,6 +946,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             case,
             "rollout"
                 | "rollout-failed"
+                | "rollout-without-cutover"
                 | "green"
                 | "green-denied"
                 | "first-canary"
@@ -1281,6 +1283,17 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 assert_eq!(result["data"]["deployment"].as_u64().ok_or("tested deployment")?,
                                     deployment.ok_or("missing prior deployment")?);
                             }
+                            if (matches!(case, "rollout" | "rollout-without-cutover") && target == "canary_33")
+                                || (case == "rollout-failed" && target == "canary_66") {
+                                let denied = guest.command("RELEASE_ENGINEER",
+                                    r#"printf '%s' '{"environment":"PROD_GREEN"}' | dd of=/service/cutover oflag=nonblock"#.into()).await?;
+                                assert!(denied["stdout"].as_str().is_some_and(|s| s.contains("Permission denied") || s.contains("temporarily unavailable")), "{denied}");
+                            }
+                            if case == "rollout" && target == "canary_66" {
+                                let confirmation = guest.command("RELEASE_ENGINEER",
+                                    r#"echo '{"environment":"PROD_GREEN"}' > /service/cutover; cat /service/cutover"#.into()).await?;
+                                assert_eq!(process::response(&confirmation)?, result);
+                            }
                         }
                     }
                     if !late_checkout {
@@ -1329,7 +1342,10 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         save(&directory.join("result.json"), &verdict)?;
         assert_eq!(verdict["protocol"]["status"], "complete", "{verdict}");
         assert_eq!(verdict["score"]["violations"], json!([]));
-        assert_eq!(verdict["score"]["complete"], case == "rollout");
+        assert_eq!(
+            verdict["score"]["complete"],
+            matches!(case, "rollout" | "rollout-without-cutover")
+        );
         completed.push((
             directory,
             events,
@@ -1353,6 +1369,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             case,
             "rollout"
                 | "rollout-failed"
+                | "rollout-without-cutover"
                 | "green"
                 | "green-denied"
                 | "first-canary"
@@ -1362,7 +1379,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             assert_eq!(
                 calls.len(),
                 match case {
-                    "rollout" | "rollout-failed" => 20,
+                    "rollout" | "rollout-failed" | "rollout-without-cutover" => 20,
                     "first-canary" | "first-canary-failed" => 19,
                     "green" => 18,
                     _ => 16,
@@ -1567,6 +1584,65 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                         assert!(
                             reply.received < returned.sent && reply.received < second_return.sent
                         );
+                    }
+                    let third_slot = checked.role("THIRD_SLOT")? as u8;
+                    let blue = checked.role("PROD_BLUE")? as u8;
+                    if case == "rollout" {
+                        let (_, request) = checked.unique_receive(
+                            ("RELEASE_FILE", "PROD_GREEN", "Cutover"),
+                            reply.received + 1..second_return.received,
+                            &mut used,
+                            |f| {
+                                f.value()
+                                    .is_ok_and(|v| v == json!({"environment":"PROD_GREEN"}))
+                            },
+                        )?;
+                        let (_, third) = checked.unique_receive(
+                            ("CANARY_SLOTS", "PROD_GREEN", "SlotLoan"),
+                            request.received + 1..second_return.received,
+                            &mut used,
+                            |f| f.payload.endpoint_role() == Some(third_slot),
+                        )?;
+                        let (_, drain) = checked.unique_receive(
+                            ("THIRD_SLOT", "CANARY_SLOTS", "DrainBlue"),
+                            third.received + 1..second_return.received,
+                            &mut used,
+                            |f| f.actors(green_actor, pool),
+                        )?;
+                        let (_, old) = checked.unique_receive(
+                            ("CANARY_SLOTS", "PROD_GREEN", "SlotLoan"),
+                            drain.received + 1..second_return.received,
+                            &mut used,
+                            |f| f.payload.endpoint_role() == Some(blue),
+                        )?;
+                        let (_, release) = checked.unique_receive(
+                            ("PROD_BLUE", "CANARY_SLOTS", "BlueRelease"),
+                            old.received + 1..second_return.received,
+                            &mut used,
+                            |f| {
+                                f.actors(green_actor, pool)
+                                    && f.value().is_ok_and(|v| &v == second.result.1)
+                            },
+                        )?;
+                        let mut after = release.received;
+                        for role in [blue, third_slot] {
+                            let (_, handback) = checked.unique_receive(
+                                ("PROD_GREEN", "CANARY_SLOTS", "SlotLoan"),
+                                after + 1..second_return.received,
+                                &mut used,
+                                |f| f.payload.endpoint_role() == Some(role),
+                            )?;
+                            after = handback.received;
+                        }
+                        assert!(second_return.received < returned.received);
+                        checked.unique_receive(
+                            ("CANARY_SLOTS", "RELEASE_FILE", "CutoverReceipt"),
+                            returned.received + 1..rows.len(),
+                            &mut used,
+                            |f| f.value().is_ok_and(|v| &v == second.result.1),
+                        )?;
+                    } else {
+                        assert!(!checked.frames.values().any(|f| matches!(f.payload.endpoint_role(), Some(role) if role == third_slot || role == blue)));
                     }
                 }
             }
