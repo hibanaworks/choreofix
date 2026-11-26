@@ -1,5 +1,19 @@
 {
   "task": "16H",
+  "late_release_checkout_offer": {
+    "directory": "output/verification/16h-offer-membership-20261126",
+    "core_progress_commit": "6f58329ad861e575bfba09e4c485b4cd9cc0a83a",
+    "source_manifest_sha256": "4a8cbc3de36b8c433dc1e409d3ce9b8cbcae2efc98f61bfa7b5b936de234c7ba",
+    "runtime_sha256": "8d4f2a60002087f52b40a783195a4c3f51b9ea2831a7cdb2914ada881951adc1",
+    "events_sha256": "221df7bca3f8ef1a7067796dbc03f543f87fa86cb91eb980e40ea759aa1d2ecb",
+    "result_sha256": "fb6bcd7bf7cf42136bc83facae4df6998f99e4ffefacc5eae6c976709a201fdc",
+    "prior_failure": "On the same seven-shell scenario the registry's offer waited until the 60-second deadline. At the stalled cut, core's typed admission accepted source event 623 on lane 15 but its alternative index did not enumerate that receive.",
+    "result": "With the corrected projection and identical application operations, release pulled the published images twice. Receipts 15 and 16 both returned frontend build 2 and backend build 5. All seven shells exited, the runtime reported protocol completion and exited zero. The common simulator recorded 16 effects, no deployments and no violations.",
+    "audit": "The journal contains 6075 protocol capture rows and a producer checkpoint. Offline EPF search was interrupted after 9 minutes 57 seconds of test process elapsed time. No dynamic witness or checked effect-audit result was obtained.",
+    "core_checks": "The two production projection files match the core progress commit. All 61 tests in four offer and route integration targets passed. The 882 unignored library tests passed across two invocations of the same executable: 881 on the whole-library run and the remaining fault case after redirecting its generated output to storage with space. The other 29 were ignored by the native library suite. DescriptorTopology and its imports checked with Lean 4.30.0. These checks do not cover the full core gate.",
+    "model_calls": 0,
+    "task_qualified": false
+  },
   "matched_cutover_wash": {
     "directory": "output/verification/16h-matched-score-controls-20261126",
     "condition": "Seven scripted wash participants per run on the same compiled projection. The two passing-sample trials used the same first developer, fault configuration and release commands through the 66% sample. Only one requested cutover. The failure control injected a failed 66% sample.",
