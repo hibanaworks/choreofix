@@ -29,8 +29,24 @@ terminal observations from either method. For example,
 `{"checkpoint":"sample66Passed","terminal":null}` yields `unobserved`.
 A complete but empty `terminal` array yields `nonconforming`. Only supply
 a complete array when its provenance and completeness are established.
-Missing terminal evidence stays unobserved in comparisons. No real-agent
-trial has received a procedure grade from this module.
+In the [16H real-agent trials](../analysis/16h-deployment-evidence.json), the
+depth-1 migration failed, all six peers read the same failure receipt, and all
+seven guests exited. Lean graded the 21 supplied terminal observations
+`correctly stopped`. Removing just the backend developer's delivery yielded
+`nonconforming`. The full EPF interpretation for that trial is still open.
+At depth 0 the last canary sample passed. The recording did not measure traffic
+transfer or the blue connection drain, so its physical outcome is `unobserved`.
+
+To reproduce the depth-1 grade from the published observations, run from
+the repository root:
+
+```sh
+input=$(mktemp)
+jq '.live_v42.depth_1.terminal_procedure | {checkpoint,terminal}' \
+  analysis/16h-deployment-evidence.json > "$input"
+lean +leanprover/lean4:v4.30.0 --run proofs/RolloutOutcome.lean --grade "$input"
+rm "$input"
+```
 
 The same observation limit applies to the lot dispositions in
 [15M](../benchmark/descriptions/15M/description.md) and
