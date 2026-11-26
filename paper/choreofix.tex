@@ -703,6 +703,16 @@ task score records the three completed dishes. The appliance timing exposes
 an ordering constraint in the application global. See
 \path{analysis/12m-appliance-crossover.json}.
 
+We tested both choices of the first appliance in a complete nine-effect
+meal. With the oven first, the third and fourth orders overlapped for
+1.249 seconds in the common simulator. In the three wash shells the fourth
+effect started 62 milliseconds after the third ended. With the stove first,
+the corresponding overlap was 1.250 seconds and the gap was 55 milliseconds.
+All four meals received full credit with zero violations. In the earlier
+shell traces, the fourth submission could enter only on the next visit
+to the outer order loop. These controlled schedules expose a choice that
+the three live meal completions did not exercise.
+
 In 16H the instructions call for a successful test migration before the QA
 request. The QA tools take an image pair as input and do not record a
 database revision. We held the images fixed and inspected the two QA receipts
@@ -808,6 +818,33 @@ a superseded scan and a failed scan. Only the matching approval case deployed.
 Each trial passed its EPF and effect checks. The shells used scripted input.
 Two other boundary tests on that executable failed during participant shutdown.
 See \path{analysis/16h-deployment-evidence.json}.
+
+We then ran seven live agents at each of three failure depths with the same
+application binary, common environment v42 and seed zero. At depth zero
+the team deployed to staging and green. The audit matched all 20 simulator
+effects and replies to the Endpoint requests, and EPF checked 13,092
+observations. Each of the six peers read the result of the 66\% sample.
+Physical traffic transfer and the number of remaining blue connections
+were unobserved.
+
+At depth one the test migration failed. The common simulator recorded
+25 effects, zero deployments and zero violations. We reconstructed the
+ChoreoFS reads for all six recipients: each read the same 181 bytes
+returned for the failed migration, and all seven guests exited normally.
+The Lean grader classified the 21 observed terminal actions as a correct
+stop. Removing the backend developer's receipt alone changed the grade
+to nonconforming. The published observations reproduce both grades.
+Full EPF replay for this run remains unresolved.
+
+At depth two the backend developer received its failed build and later
+read its workspace grant. Its final retry used a shell command whose
+first read failed, so the conditional compile command never ran. The
+developer then entered \texttt{exit 0}. The runtime rejected a send
+during shutdown. The common simulator recorded ten effects and zero
+deployments; the task was incomplete. Sending just the early exit to the
+same seven-shell binary reproduced the error before any simulator call.
+These three trials are unscored. See \path{analysis/16h-deployment-evidence.json}
+and \path{proofs/README.md}.
 
 \subsection{Separate shell experiment}
 The shell changes the original tool interface. Its integration results are

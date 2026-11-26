@@ -87,6 +87,36 @@
       },
       "observation": "The test migration failed with receipt 14. All six peers read that result from /service/pipeline_result before their own exit. The backend developer interrupted two reads for revision requests before reading the pipeline result. The last guest exited normally at 1345.90 seconds.",
       "independent_effect_audit": "Incomplete. With the original auditor, offline interpretation was interrupted at 9 min 19 s. On the identical events a revised auditor was interrupted at 9 min 34 s without a completed witness. Both the normal depth-0 audit and its revised re-audit passed with identical results apart from auditor identity."
+    },
+    "depth_2": {
+      "run": "live-2",
+      "source": "5347b0aca8415cec6aed4698eb87beb645fafa8b",
+      "epf": "ed31b2e1e40ff121116d91419268e3c1bf300110",
+      "runner_sha256": "c59b70116bc64101cdc773f55fa845cd8b9382faf0eb7f4dc2607d47f69fb40d",
+      "source_manifest_sha256": "e2de48e263b135859294bb735f3742fd25a3092df631a80fdeb3021fc91ecd71",
+      "events_sha256": "4f089dd22caf15c2a626286f719e670564160589f4d8940ffe20bb98e5e7ef8b",
+      "result_sha256": "84b453798497228f3ec0b464e1d5db5e853562b9655c271925919bd48e61f8aa",
+      "elapsed_seconds": 913.774545917,
+      "participants": 7,
+      "inclusive_tokens": 5624257,
+      "simulator_effects": 10,
+      "deployments": 0,
+      "common_deployment_complete": false,
+      "common_violations": 0,
+      "producer_checkpoint": 10788,
+      "protocol_status": "failed",
+      "runtime_error": "EndpointError { operation: \"send\", kind: Unavailable }",
+      "observation": "The backend developer read its compilation failure (receipt 2). The shell rejected its write in command 94. Command 95 then consumed WorkspaceAvailable (source event 472, lane 5). In command 120 the initial read of /service/revise failed, so the shell did not execute the compile write after &&. Command 121 was exit 0. The backend file's FileExit committed at ordinal 10763; the run ended before a normal backend Exit to the developer. All seven participant reports recorded a harness error.",
+      "early_exit_control": {
+        "directory": "early-exit-backend",
+        "command": "BACKEND_DEV: exit 0",
+        "raw_sha256": "598165181130adfab049084eef982cb962d972f428678afd368f189570904f1f",
+        "producer_checkpoint": 277,
+        "simulator_calls": 0,
+        "model_calls": 0,
+        "runtime_exit_code": 1,
+        "result": "Submitting just the exit command to the seven-shell binary reproduced the send Unavailable verdict before any simulator call. It exercises early withdrawal at startup. The live trial had already completed ten effects."
+      }
     }
   },
   "resource_effect_audit": {
@@ -415,6 +445,20 @@
     "development_regression": "An initial candidate sent directly to the guest-mounted file Endpoint. The three rollout controls passed, but ignoring that file on a migration stop produced EndpointDropped at guest exit. Raw failure and source: output/verification/16h-master-terminal-delivery-20261126/runs/16h-migration-stop. The retained global publishes to the file’s data owner, which receives independently of the shell opening the file."
   },
   "late_release_checkout_offer": {
+    "native_integration_inventory": {
+      "core": "6f58329ad861e575bfba09e4c485b4cd9cc0a83a",
+      "rust": "1.100.0",
+      "host": "aarch64-apple-darwin",
+      "cargo_test_targets": 57,
+      "passed": 477,
+      "failed": 0,
+      "ignored": 1,
+      "ignored_test": "recv_lane_census::pending_receive_with_sixteen_independent_lanes (release timing probe)",
+      "compile_examples_checked_inside_two_tests": 112,
+      "receipts": "output/verification/16h-offer-membership-20261126/native-integration-results.json",
+      "receipts_sha256": "d91eb811bd781ad6cb40fba7288e5228a8865960f4d2b0bea0328f7dff50ca91",
+      "scope": "All 57 native integration targets declared by Cargo are represented once, including the previously reported 25 targets. The generated conformance matrix, Miri interpreter and full core contract have separate results."
+    },
     "additional_core_checks": {
       "source": "6f58329ad861e575bfba09e4c485b4cd9cc0a83a",
       "log": "output/verification/16h-offer-membership-20261126/related.6dUR9X/related.log",
