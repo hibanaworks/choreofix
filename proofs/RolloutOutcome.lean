@@ -162,22 +162,37 @@ private def deployed :=
 
 /-- The common tool journal erases the uninstrumented terminal actions. Its
 retained receipts may include every tool argument and return value. -/
-def toolView {Receipt : Type} (trace : List (Sum Receipt Event)) : List Receipt :=
+def toolView {Receipt Milestone : Type} (trace : List (Sum Receipt Milestone)) : List Receipt :=
   trace.filterMap fun | .inl r => some r | .inr _ => none
 
-theorem invisible_suffix {Receipt : Type} (trace : List (Sum Receipt Event)) (suffix : List Event) :
+theorem invisible_suffix {Receipt Milestone : Type}
+    (trace : List (Sum Receipt Milestone)) (suffix : List Milestone) :
     toolView (trace ++ suffix.map Sum.inr) = toolView trace := by
   simp [toolView, List.filterMap_map, Function.comp_def]
 
-theorem no_tool_only_grade {Receipt : Type} (history : List (Sum Receipt Event)) :
-    ¬ ∃ f : List Receipt → Bool, ∀ suffix : List Event,
-      f (toolView (history ++ suffix.map Sum.inr)) = matchesTerminal .sample66Passed suffix := by
+theorem no_receipt_only_grade {Receipt Milestone : Type} (history : List (Sum Receipt Milestone))
+    (rule : List Milestone → Bool) (first second : List Milestone)
+    (different : rule first ≠ rule second) :
+    ¬ ∃ f : List Receipt → Bool, ∀ suffix : List Milestone,
+      f (toolView (history ++ suffix.map Sum.inr)) = rule suffix := by
   rintro ⟨f, h⟩
   simp only [invisible_suffix] at h
-  have no : matchesTerminal .sample66Passed [] = false := by decide
-  have yes : matchesTerminal .sample66Passed deployed = true := by decide
-  have eq := (h []).symm.trans (h deployed)
-  simp [no, yes] at eq
+  exact different ((h first).symm.trans (h second))
+
+theorem no_tool_only_grade {Receipt : Type} (history : List (Sum Receipt Event)) :
+    ¬ ∃ f : List Receipt → Bool, ∀ suffix : List Event,
+      f (toolView (history ++ suffix.map Sum.inr)) = matchesTerminal .sample66Passed suffix :=
+  no_receipt_only_grade history (matchesTerminal .sample66Passed) [] deployed (by decide)
+
+/-- At the end of 15M and 15H, each entry denotes an actual disposition sent by
+the integrator for this lot to one of the three fabricators. Instrument receipts
+omit these sends. The original goal permits any recipient order. -/
+theorem no_tool_only_lot_disposition_grade {Receipt : Type} (history : List (Sum Receipt (Fin 3))) :
+    let sentToAll := fun sent : List (Fin 3) => (List.finRange 3).all (fun peer => sent.contains peer)
+    ¬ ∃ f : List Receipt → Bool, ∀ sent : List (Fin 3),
+      f (toolView (history ++ sent.map Sum.inr)) = sentToAll sent := by
+  intro sentToAll
+  exact no_receipt_only_grade history sentToAll [] (List.finRange 3) (by decide)
 
 example : grade .sample66Passed none = none := rfl
 example : matchesTerminal .migrationFailed (finish .stopped (List.finRange 6).reverse) = true := by decide

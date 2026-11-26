@@ -32,6 +32,22 @@ a complete array when its provenance and completeness are established.
 Missing terminal evidence stays unobserved in comparisons. No real-agent
 trial has received a procedure grade from this module.
 
+The same observation limit applies to the lot dispositions in
+[15M](../benchmark/descriptions/15M/description.md) and
+[15H](../benchmark/descriptions/15H/description.md). After the integrator's
+last instrument check, the task requires sending the lot decision to each of
+three fabricators. In the common simulator, the 15M schedule produced 22
+instrument receipts and the 15H schedule produced 25. Both scores changed
+from incomplete to complete on the final etch uniformity reading with zero
+violations and no messages sent. The schedules are in the existing
+[cross-calibration](../benchmark/tests/test_wafer_cross_calibration.py) and
+[rework](../benchmark/tests/test_wafer_rework.py) tests.
+`no_tool_only_lot_disposition_grade` proves that a grader seeing only those
+receipts cannot distinguish sending all three decisions from omitting them.
+Report instrument completion from the original score. Assess communication
+separately when the same run records the sending participant, lot, decision
+and recipients for the method being evaluated.
+
 Application verification uses native Endpoint tests, actual Wasm/ChoreoFS,
 EPF and independent real-effect/scorer audits. ChoreoFix does not run Miri or
 require an interpreter pass for each task. Memory-safety verification belongs
