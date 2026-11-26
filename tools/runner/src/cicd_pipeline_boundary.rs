@@ -912,6 +912,17 @@ async fn release_deploys_tested_images_and_checks_both_canary_shares() -> Result
 
 #[hibana_runtime::main]
 #[test]
+#[ignore = "requires seven wash guests and a source-bound 16H runtime"]
+async fn master_can_exit_after_all_six_peers_read_publication() -> Result<()> {
+    published_images(
+        "16h-published-master-exit",
+        &[("rollout", "frontend", false)],
+    )
+    .await
+}
+
+#[hibana_runtime::main]
+#[test]
 #[ignore = "requires the built 16H runtime, wash guest and build receipt"]
 async fn failed_test_migration_reaches_the_master_and_stops_before_deployment() -> Result<()> {
     published_images(
@@ -1327,6 +1338,13 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 for peer in ["QA_ENGINEER", "BACKEND_DEV", "RELEASE_ENGINEER", "DB_ADMIN", "SECURITY_REVIEWER", "FRONTEND_DEV"] {
                                     let read = guest.command(peer, "cat /service/pipeline_result".into()).await?;
                                     assert_eq!(process::response(&read)?, result, "{peer}");
+                                }
+                                if name == "16h-published-master-exit" {
+                                    for peer in ["RELEASE_ENGINEER", "SECURITY_REVIEWER", "BUILD_MASTER",
+                                                 "QA_ENGINEER", "BACKEND_DEV", "DB_ADMIN", "FRONTEND_DEV"] {
+                                        assert_eq!(guest.command(peer, "exit 0".into()).await?["exit_status"], 0);
+                                    }
+                                    return Ok::<_, Box<dyn std::error::Error + Send + Sync>>(images);
                                 }
                             }
                         }

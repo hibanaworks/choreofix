@@ -892,7 +892,7 @@ fn source() -> impl Projectable {
         ),
         g::par(registry_access(), release_orders),
     );
-    g::seq(
+    let session = g::seq(
         g::par(
             g::par(
                 g::send::<MASTER_DATA, MASTER_VM, Loan<MASTER_FILE>>(),
@@ -934,7 +934,9 @@ fn source() -> impl Projectable {
                 ),
             ),
         ),
-    )
+    );
+    // The projected report file closes after its producers have sent their final reports.
+    g::seq(session, g::send::<MASTER_DATA, MASTER_FILE, FileExit>())
 }
 
 #[hibana_runtime::scope]
@@ -1496,7 +1498,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 files::RELEASE_REPORT,
                 master_data_interrupt,
             )
-            .await
+            .await?;
+            master_data.send::<FileExit>(&0).await?;
+            Ok::<(), ShellError>(())
         };
         async {
             localside::private_io::run(
@@ -1549,6 +1553,37 @@ pub async fn run(path: &str) -> ShellResult<()> {
             file.send::<FileExit>(&status).await?;
             file.send::<Exit>(&status).await?;
             vm.send::<Exit>(&status).await?;
+            // wash may exit with unread reports. Keep the file endpoint until
+            // the projected close acknowledges every producer's last send.
+            loop {
+                let report = file.offer().await?;
+                match report.label() {
+                    RegistryReport::LOGICAL_LABEL => {
+                        report.recv::<RegistryReport>().await?;
+                    }
+                    MigrationReport::LOGICAL_LABEL => {
+                        report.recv::<MigrationReport>().await?;
+                    }
+                    QaReport::LOGICAL_LABEL => {
+                        report.recv::<QaReport>().await?;
+                    }
+                    QaWorkspaceReport::LOGICAL_LABEL => {
+                        report.recv::<QaWorkspaceReport>().await?;
+                    }
+                    ReleaseWorkspaceReport::LOGICAL_LABEL => {
+                        report.recv::<ReleaseWorkspaceReport>().await?;
+                    }
+                    FileExit::LOGICAL_LABEL => {
+                        report.recv::<FileExit>().await?;
+                        break;
+                    }
+                    label => {
+                        return Err(ShellError::message(format!(
+                            "unexpected closing report {label}"
+                        )));
+                    }
+                }
+            }
             Ok::<(), ShellError>(())
         };
 

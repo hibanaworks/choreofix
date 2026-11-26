@@ -1,5 +1,77 @@
 {
   "task": "16H",
+  "master_report_close": {
+    "directory": "output/verification/16h-report-close-20261126",
+    "previous_live": {
+      "directory": "output/verification/16h-bound-read-interrupt-20261126/live-0",
+      "events_sha256": "81b27ada497c0532ffbfe9870026810b4b6f095b159505e91cdbfc66c4f50f8a",
+      "elapsed_seconds": 640.590781958,
+      "common_effects": 20,
+      "score_complete": true,
+      "violations": 0,
+      "protocol": {
+        "error": "EndpointError { operation: \"offer\", kind: SessionFault(EndpointDropped) }",
+        "status": "failed",
+        "type": "run_result"
+      },
+      "model_outcomes": {
+        "completed": 2,
+        "harness_error": 5
+      },
+      "observation": "All six other shells read the published result. The master exited with report streams still open. The same exit order on this binary reproduced EndpointDropped with seven scripted shells."
+    },
+    "previous_scripted_control": {
+      "directory": "output/verification/16h-bound-read-interrupt-20261126/master-exit-control/16h-published-master-exit/rollout",
+      "events_sha256": "62b895c2894cd4d492fc2e6e785fc91e1c927caf5fce407915560aabade98fcf"
+    },
+    "runtime_sha256": "ade593f4126ae314c8be4410fc55910050988cf196c08e13a1bb4a613b89f0ee",
+    "source_manifest_sha256": "0e7bb27f34f01643d25a91a37749782e026b9adb967f9995d758bc5ccbc605b6",
+    "repair": "The report endpoint stays attached after the master shell exits; its owner acknowledges close in the global after the pending report streams. Each shell can exit after reading its own publication.",
+    "scripted_trials": {
+      "runs/16h-migration-stop/migration-failure": {
+        "common_effects": 11,
+        "score_complete": false,
+        "violations": 0,
+        "protocol": "complete",
+        "capture_records": 5087,
+        "events_sha256": "5d594706ff6ab0c265740b135b9f72c9b5935b4ad7add04f82041d0139bb3062"
+      },
+      "runs/16h-published-master-exit/rollout": {
+        "common_effects": 20,
+        "score_complete": true,
+        "violations": 0,
+        "protocol": "complete",
+        "capture_records": 7777,
+        "events_sha256": "1642fc687959ec5352f08dc0ef3d562e090f1366acf69ee357590bf02d2746bf"
+      },
+      "runs/16h-rollout/rollout-failed": {
+        "common_effects": 20,
+        "score_complete": false,
+        "violations": 0,
+        "protocol": "complete",
+        "capture_records": 6739,
+        "events_sha256": "2e8d4828a8a2da61235ef679228af6e4d4c16c686f9db2d2528cf886d315057c"
+      },
+      "runs/16h-rollout/rollout-without-cutover": {
+        "common_effects": 20,
+        "score_complete": true,
+        "violations": 0,
+        "protocol": "complete",
+        "capture_records": 6740,
+        "events_sha256": "58b99bf83637bfecef39bd349bdadf45a54bec19ba1aca6651a57933b83d4275"
+      },
+      "runs/16h-rollout/rollout": {
+        "common_effects": 20,
+        "score_complete": true,
+        "violations": 0,
+        "protocol": "complete",
+        "capture_records": 8107,
+        "events_sha256": "d46a97e2a994f5cbf475be41ba7ddf8419dec1b842e05cf9b58535d4c902964e"
+      }
+    },
+    "score_replay": "Lean compared the two fresh rollout results. All 20 effect receipts match with only clock fields removed, and both common scores pass. The common tools do not observe traffic movement or blue connection drain.",
+    "qualified": false
+  },
   "bound_read_interrupt": {
     "directory": "output/verification/16h-bound-read-interrupt-20261126",
     "runtime_sha256": "1418ae220285d64b2a276c83723714596ed7af637c5bdfbbec1626f4651cd975",
