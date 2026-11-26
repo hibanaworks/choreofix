@@ -852,7 +852,18 @@ developer then entered \texttt{exit 0}. The runtime rejected a send
 during shutdown. The common simulator recorded ten effects and zero
 deployments; the task was incomplete. Sending just the early exit to the
 same seven-shell binary reproduced the error before any simulator call.
-These three trials are unscored. See \path{analysis/16h-deployment-evidence.json}
+Two controls replayed the first 105 model commands on the same binary.
+All 106 terminal responses and the first ten simulator results matched the
+live prefix. At that point we issued command 120 in each control. Its
+original form failed on the repeated read. Omitting that read allowed the
+compile request to reach the simulator, which returned its injected failure.
+Further shell retries published the backend image. A subsequent database
+migration failed. All six peers read the same 181-byte failure receipt
+before exiting, and the seventh shell also exited normally. The Lean
+grader classified the observed terminal actions as a correct stop.
+The controls used scripted input and made no model calls.
+The three live trials and the scripted controls are unscored.
+See \path{analysis/16h-deployment-evidence.json}
 and \path{proofs/README.md}.
 
 \subsection{Separate shell experiment}
