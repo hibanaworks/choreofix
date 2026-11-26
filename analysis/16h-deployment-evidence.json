@@ -1,5 +1,61 @@
 {
   "task": "16H",
+  "bound_read_interrupt": {
+    "directory": "output/verification/16h-bound-read-interrupt-20261126",
+    "runtime_sha256": "1418ae220285d64b2a276c83723714596ed7af637c5bdfbbec1626f4651cd975",
+    "source_manifest_sha256": "761fbdfd635843fe1406580acb0a0ae5711668c36f3d9a769c5d3254a23a0bec",
+    "interrupted_live": {
+      "directory": "output/verification/16h-common-arguments-20261126/live-0",
+      "elapsed_seconds": 710.239511583,
+      "events_sha256": "e7e8e44d6c97fa8699c3ba1cd5c4012b9b12f1cf4d9b2c5f0b8d3b34ab9305d1",
+      "result_sha256": "c55dfe9216e7eb134d4afab964efd4c7b60bead0b81025ce547923d0174ba9b9",
+      "completed_qa_read_ids": [
+        78,
+        79
+      ],
+      "pending_qa_read_id": 80,
+      "undelivered_interrupt_ids": [
+        84,
+        85,
+        98,
+        102,
+        104,
+        111
+      ],
+      "common_effects": 13,
+      "termination": "investigator stopped the unscored trial after observing repeated undelivered interrupts while the third read was pending"
+    },
+    "change": "All seven 16H Wasm guests use the existing interruptible guest entry point for a projected ChoreoFS file read. The choreography and the common score are unchanged.",
+    "scripted_controls": {
+      "migration-failure": {
+        "effects": 11,
+        "captured_records": 5083,
+        "events_sha256": "9fdd850438ea7eaa697a7ee6e836ffc483482443bda07ffd9b77ab7757dfeb73",
+        "deployment_score": false
+      },
+      "rollout": {
+        "effects": 20,
+        "captured_records": 8103,
+        "events_sha256": "5b4c0628796a54c09c25d1c17c240c3aee64c036287f38aeee899e2662bb9c7c",
+        "deployment_score": true
+      },
+      "rollout-failed": {
+        "effects": 20,
+        "captured_records": 6735,
+        "events_sha256": "83491c76b91216f16b3c88578f311984fa77a9afc248184ec996e9921909dcef",
+        "deployment_score": false
+      },
+      "rollout-without-cutover": {
+        "effects": 20,
+        "captured_records": 6736,
+        "events_sha256": "40818cf7dca18f6c4cbc82345ce3d5c2a4b286e061b4cb0c936a821332a4426e",
+        "deployment_score": true
+      }
+    },
+    "interrupt_control": "On the rollout run the build master interrupted a projected QA report read and release interrupted the published pipeline result read. Both shells saw status 2 and later read the expected real reply.",
+    "model_calls_in_controls": 0,
+    "task_qualified": false
+  },
   "common_argument_schema": {
     "previous_live_trial": {
       "directory": "output/verification/16h-master-publication-20261126/live-0",

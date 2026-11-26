@@ -1231,6 +1231,24 @@ pub async fn run(path: &str) -> ShellResult<()> {
         .map(|role| (session, role)),
     );
     let (bus, effects) = connection.split();
+    let [
+        master_read,
+        frontend_read,
+        backend_read,
+        release_read,
+        qa_read,
+        review_read,
+        db_read,
+    ] = [
+        &master_shell,
+        &front_terminal,
+        &back_terminal,
+        &release_terminal,
+        &qa_shell,
+        &reviewer_shell,
+        &shell,
+    ]
+    .map(|terminal| terminal.read_interrupt(bus));
     let master_data_interrupt = master_shell.read_interrupt(bus);
     let frontend_data_interrupt = front_terminal.read_interrupt(bus);
     let backend_data_interrupt = back_terminal.read_interrupt(bus);
@@ -1524,7 +1542,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
             let guest = storage.init(&wash, GuestMemory::new(&mut memory), mounts)?;
-            let (exit, mounts) = guest.run().await?;
+            let (exit, mounts) = guest.run_with_read_interrupt(master_read).await?;
             let status = exit.status() as i32;
             let (mut vm, (file, ())) = mounts.into_parts();
             let mut file = file.into_endpoint();
@@ -1596,7 +1614,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
             let guest = storage.init(&wash, GuestMemory::new(&mut memory), mounts)?;
-            let (exit, mounts) = guest.run().await?;
+            let (exit, mounts) = guest.run_with_read_interrupt(frontend_read).await?;
             let status = exit.status() as i32;
             let (mut vm, (file, ())) = mounts.into_parts();
             let mut file = file.into_endpoint();
@@ -1668,7 +1686,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
             let guest = storage.init(&wash, GuestMemory::new(&mut memory), mounts)?;
-            let (exit, mounts) = guest.run().await?;
+            let (exit, mounts) = guest.run_with_read_interrupt(backend_read).await?;
             let status = exit.status() as i32;
             let (mut vm, (file, ())) = mounts.into_parts();
             let mut file = file.into_endpoint();
@@ -1945,7 +1963,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
             let guest = storage.init(&wash, GuestMemory::new(&mut memory), mounts)?;
-            let (exit, mounts) = guest.run().await?;
+            let (exit, mounts) = guest.run_with_read_interrupt(release_read).await?;
             let status = exit.status() as i32;
             let (mut vm, (file, ())) = mounts.into_parts();
             let mut inlet = file.into_endpoint();
@@ -1977,7 +1995,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
             let guest = storage.init(&wash, GuestMemory::new(&mut memory), mounts)?;
-            let (exit, mounts) = guest.run().await?;
+            let (exit, mounts) = guest.run_with_read_interrupt(qa_read).await?;
             let status = exit.status() as i32;
             let (mut vm, (workspace, (file, ()))) = mounts.into_parts();
             let mut workspace = workspace.into_endpoint();
@@ -2023,7 +2041,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
             let guest = storage.init(&wash, GuestMemory::new(&mut memory), mounts)?;
-            let (exit, mounts) = guest.run().await?;
+            let (exit, mounts) = guest.run_with_read_interrupt(review_read).await?;
             let status = exit.status() as i32;
             let (mut vm, (file, ())) = mounts.into_parts();
             let mut inlet = file.into_endpoint();
@@ -2044,7 +2062,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
             let guest = storage.init(&wash, GuestMemory::new(&mut memory), mounts)?;
-            let (exit, mounts) = guest.run().await?;
+            let (exit, mounts) = guest.run_with_read_interrupt(db_read).await?;
             let status = exit.status() as i32;
             let (mut vm, (file, ())) = mounts.into_parts();
             let mut inlet = file.into_endpoint();

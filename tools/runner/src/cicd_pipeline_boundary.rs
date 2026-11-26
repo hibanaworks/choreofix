@@ -1096,6 +1096,26 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             "qa_report",
                         ),
                     ] {
+                        if case == "rollout" && tool == "run_e2e_tests" {
+                            for (peer, path) in [("BUILD_MASTER", "qa_report"), ("RELEASE_ENGINEER", "pipeline_result")] {
+                                async {
+                                    async {
+                                        let read = guest.command(peer, format!("cat /service/{path}; echo status=$?")).await?;
+                                        let text = read["stdout"].as_str().ok_or("interrupted shell read")?;
+                                        assert!(text.contains("os error 11") && text.ends_with("status=2\nwash> "), "{text}");
+                                    };
+                                    async {
+                                        loop {
+                                            let signal = guest.command(peer, "\u{3}".into()).await?;
+                                            if signal["read_interrupt_delivered"].as_bool().ok_or("read interrupt receipt")? {
+                                                break;
+                                            }
+                                        }
+                                    };
+                                    Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
+                                }.await?;
+                            }
+                        }
                         let cmd = format!("echo '{args}' > /service/{tool}; cat /service/{tool}");
                         let reply = process::response(&guest.command(agent, cmd).await?)?;
                         let read = if case == "migration-failure" && tool == "run_db_migration" {
@@ -1259,22 +1279,6 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 let refused = guest.command("RELEASE_ENGINEER",
                                     r#"echo '{"target":"STAGING_ENV"}' > /service/run_smoke_tests"#.into()).await?;
                                 assert!(refused["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{refused}");
-                                async {
-                                    async {
-                                        let read = guest.command("RELEASE_ENGINEER", "cat /service/pipeline_result; echo status=$?".into()).await?;
-                                        let text = read["stdout"].as_str().ok_or("interrupted pipeline read")?;
-                                        assert!(text.contains("os error 11") && text.ends_with("status=2\nwash> "), "{text}");
-                                    };
-                                    async {
-                                        loop {
-                                            let signal = guest.command("RELEASE_ENGINEER", "\u{3}".into()).await?;
-                                            if signal["read_interrupt_delivered"].as_bool().ok_or("read interrupt receipt")? {
-                                                break;
-                                            }
-                                        }
-                                    };
-                                    Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
-                                }.await?;
                             }
                             if (case.starts_with("green") && target.starts_with("canary_")) || (case.starts_with("first-canary") && target == "canary_66") {
                                 break;
