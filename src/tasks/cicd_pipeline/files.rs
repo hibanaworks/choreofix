@@ -55,7 +55,9 @@ pub const HARD_QA: [ChoreoFsObject<'static>; 4] = [
     write(b"service/pull_artifacts", 6),
     PIPELINE_STOPPED,
 ];
-pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 9] = [
+pub(super) const RELEASE_REPORT: ChoreoFsObject<'static> = read(b"service/release_report", 13);
+
+pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 10] = [
     read(b"service/security_report", 4),
     read(b"service/migration_report", 5),
     read(b"service/qa_report", 6),
@@ -85,6 +87,7 @@ pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 9] = [
         FdSpec::new(12, 64),
         protocol::FdBinding::write(protocol::FdWriteRow::Object),
     ),
+    RELEASE_REPORT,
 ];
 
 pub const DEVELOPER: [ChoreoFsObject<'static>; 10] = [

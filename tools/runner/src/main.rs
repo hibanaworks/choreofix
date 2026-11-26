@@ -303,7 +303,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     } else if task == "16H" {
         let coordination_files = match agent {
             "BUILD_MASTER" => {
-                "write /service/build_frontend_first, /service/build_backend_first, /service/deploy_request and /service/stop_pipeline; read /service/security_report, /service/migration_report, /service/qa_workspace, /service/qa_report and /service/release_workspace"
+                "write /service/build_frontend_first, /service/build_backend_first, /service/deploy_request and /service/stop_pipeline; read /service/security_report, /service/migration_report, /service/qa_workspace, /service/qa_report, /service/release_workspace and /service/release_report"
             }
             "FRONTEND_DEV" | "BACKEND_DEV" => {
                 "read /service/start, /service/workspace, /service/revise, /service/build_verified and /service/pipeline_stopped"

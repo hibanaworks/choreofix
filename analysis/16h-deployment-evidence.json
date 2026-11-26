@@ -1,5 +1,62 @@
 {
   "task": "16H",
+  "master_cutover_report": {
+    "directory": "output/verification/16h-master-report-owner-20261126",
+    "source_manifest_sha256": "ffa49de7a48c2308f3c833a1ce91e128295e985e59d06cdc927e279759f6061c",
+    "runtime_sha256": "7a9f4b680e22ca0ea0ab9fdb7bd7dcb48bb705d65a95225961f54a8da39ac1b9",
+    "projection_sha256": "e6830ed7639ca508e99b67ebdbb154fbf78dad88d7f0da0dc4055d09abe7a7dc",
+    "matched_effects_check_sha256": "ccd5d8a0cdca7c70a98784e2003f5e1695a445eeb864dcdc93afb0427e916360",
+    "core_commit": "6f58329ad861e575bfba09e4c485b4cd9cc0a83a",
+    "model_calls": 0,
+    "task_qualified": false,
+    "cases": {
+      "migration-failure": {
+        "common_deployment_score": false,
+        "score_violations": 0,
+        "effects": 11,
+        "captured_records": 5077,
+        "pool_report_payload_bytes": 0,
+        "events_sha256": "390996216d8eca87f1a9b8ed509a02743a9863266311ad56b25be781b4f0dbc5",
+        "result_sha256": "17d9949d50bc48519f897c4988ae71f8735b1897f2c1bac39b15d532b69dd8b4",
+        "checked_sha256": "cd6f611d365b56596c8b489d0a9e2e690942ec5dd698162532806bfb2abb7da4",
+        "deployments": 0,
+        "stop_notifications": 6
+      },
+      "rollout": {
+        "common_deployment_score": true,
+        "score_violations": 0,
+        "effects": 20,
+        "captured_records": 6806,
+        "pool_report_payload_bytes": 227,
+        "events_sha256": "811fa8f61767ba3bcd16990df1c1a5087cf8411673c61e34e13d027b14f0d2a1",
+        "result_sha256": "9eae3a9ee92cf2bca664c7ff6b9a880d582c3bf3afca6e6614cd18b92bfd847f",
+        "checked_sha256": "575eb51dccfc20bf767fcd93dacc8d59fe7363cf44828d540d40c83afabbc9d7"
+      },
+      "rollout-failed": {
+        "common_deployment_score": false,
+        "score_violations": 0,
+        "effects": 20,
+        "captured_records": 6582,
+        "pool_report_payload_bytes": 0,
+        "events_sha256": "34c50c88a2c5b24fc7193a3c1bef09fc2f827b9d83aeebbec199fa625398e962",
+        "result_sha256": "12ed7027aaa7af4d4b69f5c85ef98947ea7e9ecc4343a581b95f6745172267a3",
+        "checked_sha256": "5415b20586b828cfc460ba6c4d0d700825ecd98bb2815d821cdfd44b133b1f09"
+      },
+      "rollout-without-cutover": {
+        "common_deployment_score": true,
+        "score_violations": 0,
+        "effects": 20,
+        "captured_records": 6583,
+        "pool_report_payload_bytes": 0,
+        "events_sha256": "c4855e9d79c527f2e9755c6dafdd55f83e3db15e8be526ff88d18785f9fdd90f",
+        "result_sha256": "6f8630837d1f483cbe941d8aa03771898035476b1026c6dfa6a50ff0f45ed07c",
+        "checked_sha256": "9a3101f579008f673cdeb622de3c806d0bbce1dc29963e459d0cf27fbe55caa9"
+      }
+    },
+    "result": "Each case completed with seven scripted wash guests on the same frozen application. Only after the blue Endpoint and the three slot Endpoints returned did the pool publish the confirmed sample to the release shell and to the master’s file owner. The master read the same result. At an omitted cutover or failed 66% sample, its read returned EOF. The migration-failure case delivered the original failure to all six recipients; the master exited without opening the release report. The common grader gave the same passing deployment score for both successful-sample cases; the Lean receipt comparison matched all 20 effects including arguments and results after removing the two clock fields.",
+    "limits": "The pool receipt attests to the observed resource handback. This test does not establish network traffic percentages, drained connections, an independent release-engineer report, or delivery of a success notice to all six peers.",
+    "development_regression": "An initial candidate sent directly to the guest-mounted file Endpoint. The three rollout controls passed, but ignoring that file on a migration stop produced EndpointDropped at guest exit. Raw failure and source: output/verification/16h-master-terminal-delivery-20261126/runs/16h-migration-stop. The retained global publishes to the file’s data owner, which receives independently of the shell opening the file."
+  },
   "late_release_checkout_offer": {
     "directory": "output/verification/16h-offer-membership-20261126",
     "core_progress_commit": "6f58329ad861e575bfba09e4c485b4cd9cc0a83a",

@@ -1293,11 +1293,17 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 let confirmation = guest.command("RELEASE_ENGINEER",
                                     r#"echo '{"environment":"PROD_GREEN"}' > /service/cutover; cat /service/cutover"#.into()).await?;
                                 assert_eq!(process::response(&confirmation)?, result);
+                                let report = guest.command("BUILD_MASTER", "cat /service/release_report".into()).await?;
+                                assert_eq!(process::response(&report)?, result);
                             }
                         }
                     }
                     if !late_checkout {
                         assert_eq!(guest.command("RELEASE_ENGINEER", "exit 0".into()).await?["exit_status"], 0);
+                        if matches!(case, "rollout-without-cutover" | "rollout-failed") {
+                            let report = guest.command("BUILD_MASTER", "cat /service/release_report".into()).await?;
+                            assert_eq!(report["stdout"], "wash> ", "{report}");
+                        }
                     }
                     for (agent, reports) in [
                         ("SECURITY_REVIEWER", &["security_report"][..]),

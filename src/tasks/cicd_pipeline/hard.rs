@@ -130,6 +130,7 @@ type ThirdSlotRequest = g::Msg<173, ()>;
 type DrainBlue = g::Msg<174, ()>;
 type BlueRelease<'a> = g::Msg<175, ReviewReply<'a, true>>;
 type CutoverReceipt<'a> = g::Msg<176, ReviewReply<'a, true>>;
+type ReleaseReport<'a> = g::Msg<177, &'a [u8]>;
 
 type StopPipeline<'a> = g::Msg<143, ReviewReply<'a, false>>;
 type PipelineStopped<'a, const RECIPIENT: u8> = g::Msg<RECIPIENT, &'a [u8]>;
@@ -366,8 +367,7 @@ fn release_workspace_report(
     json!({"checkout": checkout, "scans": matched})
 }
 
-// All six private notification files expose the same WASI contract. Their data
-// owners receive the master's publication even when the file is never opened.
+// The data owner receives the publication even if its guest never opens the file.
 fn notice_access<const FILE: u8, const DATA: u8>() -> impl Projectable + Copy {
     g::route(
         file_metadata::<FILE, DATA>(),
@@ -378,26 +378,25 @@ fn notice_access<const FILE: u8, const DATA: u8>() -> impl Projectable + Copy {
     )
 }
 
-async fn notification_files<const FILE: u8, const DATA: u8, const N: usize>(
+async fn notification_files<const LABEL: u8, const DATA: u8, const N: usize>(
     owner: &mut hibana::Endpoint<'_, DATA>,
     objects: [ChoreoFsObject<'static>; N],
+    published_file: ChoreoFsObject<'static>,
     mut interrupted: impl AsyncFnMut(),
 ) -> ShellResult<()> {
     let [mut io, mut delivery] = owner.par()?;
     let mut files = objects.map(FileData::new);
     let notice = objects
         .iter()
-        .position(|o| o.object() == files::PIPELINE_STOPPED.object())
+        .position(|o| *o == published_file)
         .ok_or_else(|| ShellError::message("16H file owner has no terminal result file"))?;
-    let order = objects
-        .iter()
-        .position(|o| o.path() == files::HARD_RELEASE[1].path());
+    let order = objects.iter().position(|o| *o == files::HARD_RELEASE[1]);
     let mut published = async || -> ShellResult<(usize, Vec<u8>)> {
         let message = delivery.offer().await?;
         match message.label() {
-            label if label == PipelineStopped::<FILE>::LOGICAL_LABEL => Ok((
+            label if label == LABEL => Ok((
                 notice,
-                message.recv::<PipelineStopped<FILE>>().await?.to_vec(),
+                message.recv::<g::Msg<LABEL, &[u8]>>().await?.to_vec(),
             )),
             ReleaseCandidate::LOGICAL_LABEL => {
                 let index = order.ok_or_else(|| ShellError::message("no release order file"))?;
@@ -628,7 +627,7 @@ fn source() -> impl Projectable {
     let master = g::par(
         g::route(
             g::seq(
-                file_metadata::<MASTER_FILE, MASTER_DATA>().roll(),
+                notice_access::<MASTER_FILE, MASTER_DATA>().roll(),
                 master_exit,
             ),
             master_exit,
@@ -766,7 +765,9 @@ fn source() -> impl Projectable {
         ),
     );
     let traffic_closed = g::send::<PROD_GREEN, TRAFFIC_POOL, TrafficClosed>();
-    let close_stage = g::seq(close_resources, traffic_closed);
+    let release_report = g::send::<TRAFFIC_POOL, MASTER_DATA, ReleaseReport>();
+    let close_unfinished = g::seq(traffic_closed, release_report);
+    let close_stage = g::seq(close_resources, close_unfinished);
     let smoke = g::seq(
         g::send::<RELEASE_FILE, STAGING_ENV, StagingSmoke>(),
         g::send::<STAGING_ENV, RELEASE_FILE, StagingSample>(),
@@ -781,7 +782,7 @@ fn source() -> impl Projectable {
         g::send::<PROD_GREEN, TRAFFIC_POOL, Loan<SECOND_SLOT>>(),
         first_return,
     );
-    let leave_first = g::seq(close_resources, g::seq(first_return, traffic_closed));
+    let leave_first = g::seq(close_resources, g::seq(first_return, close_unfinished));
     let return_all = g::seq(
         g::send::<PROD_GREEN, TRAFFIC_POOL, Loan<PROD_BLUE>>(),
         g::seq(
@@ -803,7 +804,10 @@ fn source() -> impl Projectable {
                             g::send::<PROD_BLUE, TRAFFIC_POOL, BlueRelease>(),
                             g::seq(
                                 return_all,
-                                g::send::<TRAFFIC_POOL, RELEASE_FILE, CutoverReceipt>(),
+                                g::par(
+                                    g::send::<TRAFFIC_POOL, RELEASE_FILE, CutoverReceipt>(),
+                                    release_report,
+                                ),
                             ),
                         ),
                     ),
@@ -827,8 +831,8 @@ fn source() -> impl Projectable {
                         g::seq(
                             sample_result,
                             g::route(
-                                g::seq(cutover, close_stage),
-                                g::seq(close_resources, g::seq(return_both, traffic_closed)),
+                                g::seq(cutover, g::seq(close_resources, traffic_closed)),
+                                g::seq(close_resources, g::seq(return_both, close_unfinished)),
                             ),
                         ),
                     ),
@@ -1087,6 +1091,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("DrainBlue", DrainBlue::LOGICAL_LABEL),
         ("BlueRelease", BlueRelease::LOGICAL_LABEL),
         ("CutoverReceipt", CutoverReceipt::LOGICAL_LABEL),
+        ("ReleaseReport", ReleaseReport::LOGICAL_LABEL),
         ("SecondSlotRequest", SecondSlotRequest::LOGICAL_LABEL),
         ("FirstShare66", FirstShare66::LOGICAL_LABEL),
         ("SecondShare66", SecondShare66::LOGICAL_LABEL),
@@ -1215,6 +1220,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         .map(|role| (session, role)),
     );
     let (bus, effects) = connection.split();
+    let master_data_interrupt = master_shell.read_interrupt(bus);
     let frontend_data_interrupt = front_terminal.read_interrupt(bus);
     let backend_data_interrupt = back_terminal.read_interrupt(bus);
     let qa_data_interrupt = qa_shell.read_interrupt(bus);
@@ -1291,6 +1297,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             notification_files::<QA_FILE, QA_DATA, _>(
                 &mut qa_data,
                 [files::HARD_QA[0], files::HARD_QA[1], files::HARD_QA[3]],
+                files::PIPELINE_STOPPED,
                 qa_data_interrupt,
             )
             .await
@@ -1453,8 +1460,14 @@ pub async fn run(path: &str) -> ShellResult<()> {
             Ok::<(), ShellError>(())
         };
         async {
-            localside::file_metadata::run(&mut master_data, master_file, files::MASTER_REPORTS)
-                .await
+            master_data.send::<Loan<MASTER_FILE>>(master_file).await?;
+            notification_files::<{ ReleaseReport::LOGICAL_LABEL }, MASTER_DATA, _>(
+                &mut master_data,
+                files::MASTER_REPORTS,
+                files::RELEASE_REPORT,
+                master_data_interrupt,
+            )
+            .await
         };
         async {
             localside::private_io::run(
@@ -1491,7 +1504,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .file(files::MASTER_REPORTS[7])?
                 .write_as::<RequestStaging>(&mut staging_request)
                 .file(files::MASTER_REPORTS[8])?
-                .write_as::<StopPipeline>(&mut failure);
+                .write_as::<StopPipeline>(&mut failure)
+                .file(files::RELEASE_REPORT)?;
             let mounts = ChoreoFsFiles::new(master_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -1513,6 +1527,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             notification_files::<FRONTEND_FILE, FRONTEND_DATA, _>(
                 &mut frontend_data,
                 files::HARD_DEVELOPER,
+                files::PIPELINE_STOPPED,
                 frontend_data_interrupt,
             )
             .await
@@ -1584,6 +1599,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             notification_files::<BACKEND_FILE, BACKEND_DATA, _>(
                 &mut backend_data,
                 files::HARD_DEVELOPER,
+                files::PIPELINE_STOPPED,
                 backend_data_interrupt,
             )
             .await
@@ -1819,6 +1835,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             notification_files::<REVIEW_FILE, REVIEW_DATA, _>(
                 &mut review_data,
                 files::SECURITY,
+                files::PIPELINE_STOPPED,
                 review_data_interrupt,
             )
             .await
@@ -1842,6 +1859,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             notification_files::<RELEASE_FILE, RELEASE_DATA, _>(
                 &mut release_data,
                 files::HARD_RELEASE,
+                files::PIPELINE_STOPPED,
                 release_data_interrupt,
             )
             .await
@@ -1947,7 +1965,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
         };
         async {
             data.send::<Loan<FILE>>(file).await?;
-            notification_files::<FILE, DATA, _>(&mut data, files::DB, data_interrupt).await
+            notification_files::<FILE, DATA, _>(
+                &mut data,
+                files::DB,
+                files::PIPELINE_STOPPED,
+                data_interrupt,
+            )
+            .await
         };
         async {
             localside::private_io::run(&mut terminal, PrivateFs::new(shell, bus, &files::DB)).await
@@ -2085,9 +2109,20 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                 let _third = traffic.recv::<Loan<THIRD_SLOT>>().await?;
                                 let _second = traffic.recv::<Loan<SECOND_SLOT>>().await?;
                                 let _first = traffic.recv::<Loan<FIRST_SLOT>>().await?;
-                                traffic
-                                    .send::<CutoverReceipt>(&ReviewReply::from_bytes(&sample)?)
-                                    .await?;
+                                async {
+                                    let [mut release, mut master] = traffic.par()?;
+                                    let receipt = ReviewReply::from_bytes(&sample)?;
+                                    async {
+                                        release.send::<CutoverReceipt>(&receipt).await?;
+                                    };
+                                    async {
+                                        master.send::<ReleaseReport>(&sample.as_slice()).await?;
+                                    };
+                                    Ok::<(), ShellError>(())
+                                }
+                                .await?;
+                                traffic.recv::<TrafficClosed>().await?;
+                                return Ok::<(), ShellError>(());
                             } else {
                                 let _second = next.recv::<Loan<SECOND_SLOT>>().await?;
                                 let _first = traffic.recv::<Loan<FIRST_SLOT>>().await?;
@@ -2113,6 +2148,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     )));
                 }
             }
+            traffic.send::<ReleaseReport>(&&[][..]).await?;
             Ok::<(), ShellError>(())
         };
         async {
