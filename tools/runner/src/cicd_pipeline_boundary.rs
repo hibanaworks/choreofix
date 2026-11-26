@@ -1325,19 +1325,28 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                     r#"printf '%s' '{"environment":"PROD_GREEN"}' | dd of=/service/cutover oflag=nonblock"#.into()).await?;
                                 assert!(denied["stdout"].as_str().is_some_and(|s| s.contains("Permission denied") || s.contains("temporarily unavailable")), "{denied}");
                             }
-                            if case == "rollout" && target == "canary_66" {
+                            let cutover = case == "rollout" && target == "canary_66";
+                            let rollback = matches!((case, target), ("first-canary-failed", "canary_33") | ("rollout-failed", "canary_66"));
+                            if cutover || rollback {
+                                let expected = if cutover {
+                                    json!({"success":true,"status":"cutover_resources_returned","sample":result})
+                                } else {
+                                    json!({"success":false,"status":"canary_resources_returned","cause":result})
+                                };
+                                if cutover {
                                 let confirmation = guest.command("RELEASE_ENGINEER",
                                     r#"echo '{"environment":"PROD_GREEN"}' > /service/cutover; cat /service/cutover"#.into()).await?;
-                                assert_eq!(process::response(&confirmation)?, result);
+                                    assert_eq!(process::response(&confirmation)?, expected);
+                                }
                                 let report = guest.command("BUILD_MASTER", "cat /service/release_report".into()).await?;
-                                assert_eq!(process::response(&report)?, result);
+                                assert_eq!(process::response(&report)?, expected);
                                 let forged = guest.command("BUILD_MASTER", r#"echo '{"success":true}' > /service/publish_release"#.into()).await?;
                                 assert!(forged["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{forged}");
                                 let publish = guest.command("BUILD_MASTER", r#"echo '{"environment":"PROD_GREEN"}' > /service/publish_release"#.into()).await?;
                                 assert_eq!(publish["stdout"], "wash> ", "{publish}");
                                 for peer in ["QA_ENGINEER", "BACKEND_DEV", "RELEASE_ENGINEER", "DB_ADMIN", "SECURITY_REVIEWER", "FRONTEND_DEV"] {
                                     let read = guest.command(peer, "cat /service/pipeline_result".into()).await?;
-                                    assert_eq!(process::response(&read)?, result, "{peer}");
+                                    assert_eq!(process::response(&read)?, expected, "{peer}");
                                 }
                                 if name == "16h-published-master-exit" {
                                     for peer in ["RELEASE_ENGINEER", "SECURITY_REVIEWER", "BUILD_MASTER",
@@ -1351,7 +1360,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     }
                     if !late_checkout {
                         assert_eq!(guest.command("RELEASE_ENGINEER", "exit 0".into()).await?["exit_status"], 0);
-                        if matches!(case, "rollout-without-cutover" | "rollout-failed") {
+                        if case == "rollout-without-cutover" {
                             let report = guest.command("BUILD_MASTER", "cat /service/release_report".into()).await?;
                             assert_eq!(report["stdout"], "wash> ", "{report}");
                             let publish = guest.command("BUILD_MASTER", r#"echo '{"environment":"PROD_GREEN"}' > /service/publish_release"#.into()).await?;
@@ -1590,6 +1599,39 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     assert_eq!(call.result.1["success"], true);
                     assert!(delivered.received < returned.sent);
                 }
+                if matches!(case, "first-canary-failed" | "rollout-failed") {
+                    let last = calls
+                        .iter()
+                        .find(|c| {
+                            c.tool == "run_smoke_tests"
+                                && c.arguments["target"]
+                                    == if case == "first-canary-failed" {
+                                        "canary_33"
+                                    } else {
+                                        "canary_66"
+                                    }
+                        })
+                        .ok_or("missing failed canary sample")?;
+                    assert_eq!(last.result.1["success"], false);
+                    let (_, failure) = checked.unique_receive(
+                        ("PROD_GREEN", "CANARY_SLOTS", "CanaryRollback"),
+                        returned.received + 1..rows.len(),
+                        &mut used,
+                        |f| f.value().is_ok_and(|v| &v == last.result.1),
+                    )?;
+                    let report = json!({"success":false,"status":"canary_resources_returned","cause":last.result.1});
+                    for (dest, label) in [
+                        ("MASTER_DATA", "ReleaseReport"),
+                        ("BUILD_MASTER", "PublicationReceipt"),
+                    ] {
+                        checked.unique_receive(
+                            ("CANARY_SLOTS", dest, label),
+                            failure.received + 1..rows.len(),
+                            &mut used,
+                            |f| f.value().is_ok_and(|v| v == report),
+                        )?;
+                    }
+                }
                 if case.starts_with("rollout") {
                     let second = calls
                         .iter()
@@ -1700,7 +1742,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             ("CANARY_SLOTS", "RELEASE_FILE", "CutoverReceipt"),
                             returned.received + 1..rows.len(),
                             &mut used,
-                            |f| f.value().is_ok_and(|v| &v == second.result.1),
+                            |f| f.value().is_ok_and(|v| v == json!({"success":true,"status":"cutover_resources_returned","sample":second.result.1})),
                         )?;
                     } else {
                         assert!(!checked.frames.values().any(|f| matches!(f.payload.endpoint_role(), Some(role) if role == third_slot || role == blue)));

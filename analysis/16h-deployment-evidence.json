@@ -1,5 +1,19 @@
 {
   "task": "16H",
+  "canary_terminal_receipts": {
+    "directory": "output/verification/16h-canary-outcomes-20261126",
+    "common_contract": "common-environment-v42",
+    "core": "6f58329ad861e575bfba09e4c485b4cd9cc0a83a",
+    "source_manifest_sha256": "322fd3b6c872bdd2b9145d00ea20a28541d1ff6f893e5c3806d49a4dc70708bd",
+    "runtime_sha256": "85c2ec43a7ffd9e062888979ad72da527339b14d49e69631c5c676a57d505bec",
+    "scripted_cases": 7,
+    "effects": 129,
+    "epf_records": 49573,
+    "simulator_violations": 0,
+    "model_calls": 0,
+    "result": "A failed 33% or 66% smoke test reached all six published-result readers while the release shell remained open. Its cause matched the failed simulator reply, after the occupied slots returned. On cutover the receipt included the passing sample after the pool received blue and all three slots. Omitting cutover produced EOF. The master could still exit before its peers. A migration stop produced no deployment.",
+    "measurement": "On this binary the Lean checker matched all 20 domain effects between cutover and omission after normalizing the clocks. The unchanged deployment score passed both. These scripted runs do not measure physical traffic or drained connections."
+  },
   "master_report_close": {
     "live_depth_zero": {
       "directory": "output/verification/16h-report-close-20261126/live-0",

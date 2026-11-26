@@ -12,8 +12,8 @@ use super::{
         FRONTEND_DEV, FRONTEND_FILE, FRONTEND_IO, FRONTEND_VM, FrontendVerified, Integrated,
         Integration, MASTER_DATA, MASTER_FILE, MASTER_IO, MASTER_VM, Publish, Published, PullForQa,
         QA, QA_DATA, QA_FILE, QA_IO, QA_VM, QaReport, REGISTRY_OWNER, RELEASE_DATA, RELEASE_FILE,
-        RELEASE_IO, RELEASE_VM, Revise, TEST_ENV, UnitTest, UnitTested, WorkspaceAvailable,
-        WorkspaceLoan, build_recovery, initial_builds,
+        RELEASE_IO, RELEASE_VM, ReadBuild, RegisterArtifact, Revise, TEST_ENV, UnitTest,
+        UnitTested, WorkspaceAvailable, WorkspaceLoan, build_recovery, initial_builds,
     },
 };
 use crate::{
@@ -125,6 +125,7 @@ type SecondSlotRequest = g::Msg<167, Arguments<{ super::arguments::CANARY_66 }>>
 type FirstShare66 = g::Msg<168, Arguments<{ super::arguments::CANARY_66 }>>;
 type SecondShare66 = g::Msg<169, Arguments<{ super::arguments::CANARY_66 }>>;
 type TrafficClosed = g::Msg<165, ()>;
+type CanaryRollback<'a> = g::Msg<180, ReviewReply<'a, false>>;
 type Cutover = g::Msg<172, Arguments<{ super::arguments::GREEN_ENVIRONMENT }>>;
 type ThirdSlotRequest = g::Msg<173, ()>;
 type DrainBlue = g::Msg<174, ()>;
@@ -790,6 +791,16 @@ fn source() -> impl Projectable {
     );
     let first_return = g::send::<PROD_GREEN, TRAFFIC_POOL, Loan<FIRST_SLOT>>();
     let sample_result = g::send::<PROD_GREEN, RELEASE_FILE, StagingSample>();
+    let rollback = g::seq(
+        sample_result,
+        g::par(
+            g::seq(
+                g::send::<PROD_GREEN, TRAFFIC_POOL, CanaryRollback>(),
+                release_report,
+            ),
+            close_resources,
+        ),
+    );
     let return_both = g::seq(
         g::send::<PROD_GREEN, TRAFFIC_POOL, Loan<SECOND_SLOT>>(),
         first_return,
@@ -839,7 +850,7 @@ fn source() -> impl Projectable {
                         g::send::<TRAFFIC_POOL, SECOND_SLOT, SecondShare66>(),
                     ),
                     g::route(
-                        g::seq(return_both, g::seq(sample_result, close_stage)),
+                        g::seq(return_both, rollback),
                         g::seq(
                             sample_result,
                             g::route(
@@ -861,7 +872,7 @@ fn source() -> impl Projectable {
                 g::seq(
                     g::send::<TRAFFIC_POOL, FIRST_SLOT, FirstSlotSample>(),
                     g::route(
-                        g::seq(first_return, g::seq(sample_result, close_stage)),
+                        g::seq(first_return, rollback),
                         g::seq(sample_result, g::route(second_sample, leave_first)),
                     ),
                 ),
@@ -1094,6 +1105,17 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("REVIEW_TERMINAL", REVIEW_TERMINAL),
     ]);
     let labels = std::collections::BTreeMap::from([
+        ("Compile", Compile::<FRONTEND_COMPONENT>::LOGICAL_LABEL),
+        ("Compiled", Compiled::LOGICAL_LABEL),
+        ("UnitTest", UnitTest::<FRONTEND_COMPONENT>::LOGICAL_LABEL),
+        ("UnitTested", UnitTested::LOGICAL_LABEL),
+        ("Publish", Publish::<FRONTEND_DEV>::LOGICAL_LABEL),
+        ("ReadBuild", ReadBuild::<FRONTEND_DEV>::LOGICAL_LABEL),
+        (
+            "RegisterArtifact",
+            RegisterArtifact::<FRONTEND_DEV>::LOGICAL_LABEL,
+        ),
+        ("Published", Published::LOGICAL_LABEL),
         ("StageDeployment", StageDeployment::LOGICAL_LABEL),
         ("StageResult", StageResult::LOGICAL_LABEL),
         ("GreenDeployment", GreenDeployment::LOGICAL_LABEL),
@@ -1105,6 +1127,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("DrainBlue", DrainBlue::LOGICAL_LABEL),
         ("BlueRelease", BlueRelease::LOGICAL_LABEL),
         ("CutoverReceipt", CutoverReceipt::LOGICAL_LABEL),
+        ("CanaryRollback", CanaryRollback::LOGICAL_LABEL),
         ("ReleaseReport", ReleaseReport::LOGICAL_LABEL),
         ("SecondSlotRequest", SecondSlotRequest::LOGICAL_LABEL),
         ("FirstShare66", FirstShare66::LOGICAL_LABEL),
@@ -1140,15 +1163,15 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("ReleaseCandidate", ReleaseCandidate::LOGICAL_LABEL),
         ("QaRejectedCandidate", QaRejectedCandidate::LOGICAL_LABEL),
         ("PublishedCandidate", PublishedCandidate::LOGICAL_LABEL),
-        ("Submit", 110),
-        ("UseBuild", 111),
-        ("UseStaging", 112),
-        ("Result", 113),
-        ("Pull", 116),
-        ("Scan", 117),
-        ("Pulled", 118),
-        ("Scanned", 119),
-        ("RegistryReport", 120),
+        ("Submit", Submit::LOGICAL_LABEL),
+        ("UseBuild", UseBuild::LOGICAL_LABEL),
+        ("UseStaging", UseStaging::LOGICAL_LABEL),
+        ("Result", ResultBytes::LOGICAL_LABEL),
+        ("Pull", Pull::LOGICAL_LABEL),
+        ("Scan", Scan::LOGICAL_LABEL),
+        ("Pulled", Pulled::LOGICAL_LABEL),
+        ("Scanned", Scanned::LOGICAL_LABEL),
+        ("RegistryReport", RegistryReport::LOGICAL_LABEL),
         (
             "SubmitSecurityVerdict",
             SubmitSecurityVerdict::LOGICAL_LABEL,
@@ -1157,7 +1180,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             "SecurityVerdictReceipt",
             SecurityVerdictReceipt::LOGICAL_LABEL,
         ),
-        ("MigrationReport", 121),
+        ("MigrationReport", MigrationReport::LOGICAL_LABEL),
         ("PullForQa", <PullForQa as g::Message>::LOGICAL_LABEL),
         (
             "QaRegistryResult",
@@ -2153,7 +2176,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         };
         async {
             let next = traffic.offer().await?;
-            match next.label() {
+            let end = match next.label() {
                 FirstSlotRequest::LOGICAL_LABEL => {
                     let args =
                         Arguments::from_bytes(next.recv::<FirstSlotRequest>().await?.as_bytes())?;
@@ -2183,26 +2206,30 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                 traffic.send::<Loan<THIRD_SLOT>>(third_slot).await?;
                                 traffic.recv::<DrainBlue>().await?;
                                 traffic.send::<Loan<PROD_BLUE>>(blue).await?;
-                                let sample = traffic.recv::<BlueRelease>().await?.to_vec();
+                                let sample =
+                                    crate::imp::json::decode(traffic.recv::<BlueRelease>().await?)?;
                                 let _blue = traffic.recv::<Loan<PROD_BLUE>>().await?;
                                 let _third = traffic.recv::<Loan<THIRD_SLOT>>().await?;
                                 let _second = traffic.recv::<Loan<SECOND_SLOT>>().await?;
                                 let _first = traffic.recv::<Loan<FIRST_SLOT>>().await?;
+                                let report = crate::imp::json::encode(&json!({
+                                    "success": true, "status": "cutover_resources_returned", "sample": sample
+                                }))?;
                                 async {
                                     let [mut release, mut master_file, mut master] =
                                         traffic.par()?;
-                                    let receipt = ReviewReply::from_bytes(&sample)?;
+                                    let receipt = ReviewReply::from_bytes(&report)?;
                                     async {
                                         release.send::<CutoverReceipt>(&receipt).await?;
                                     };
                                     async {
                                         master_file
-                                            .send::<ReleaseReport>(&sample.as_slice())
+                                            .send::<ReleaseReport>(&report.as_slice())
                                             .await?;
                                     };
                                     async {
                                         master
-                                            .send::<PublicationReceipt>(&sample.as_slice())
+                                            .send::<PublicationReceipt>(&report.as_slice())
                                             .await?;
                                     };
                                     Ok::<(), ShellError>(())
@@ -2224,23 +2251,42 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             )));
                         }
                     }
-                    traffic.recv::<TrafficClosed>().await?;
+                    traffic.offer().await?
                 }
-                TrafficClosed::LOGICAL_LABEL => {
-                    next.recv::<TrafficClosed>().await?;
-                }
+                TrafficClosed::LOGICAL_LABEL => next,
                 label => {
                     return Err(ShellError::message(format!(
                         "unexpected traffic pool operation {label}"
                     )));
                 }
-            }
+            };
+            let report = match end.label() {
+                CanaryRollback::LOGICAL_LABEL => {
+                    let cause = crate::imp::json::decode(end.recv::<CanaryRollback>().await?)?;
+                    crate::imp::json::encode(&json!({
+                        "success": false, "status": "canary_resources_returned", "cause": cause
+                    }))?
+                }
+                TrafficClosed::LOGICAL_LABEL => {
+                    end.recv::<TrafficClosed>().await?;
+                    Vec::new()
+                }
+                label => {
+                    return Err(ShellError::message(format!(
+                        "unexpected traffic outcome {label}"
+                    )));
+                }
+            };
             let [mut master_file, mut master] = traffic.par()?;
             async {
-                master_file.send::<ReleaseReport>(&&[][..]).await?;
+                master_file
+                    .send::<ReleaseReport>(&report.as_slice())
+                    .await?;
             };
             async {
-                master.send::<PublicationReceipt>(&&[][..]).await?;
+                master
+                    .send::<PublicationReceipt>(&report.as_slice())
+                    .await?;
             };
             Ok::<(), ShellError>(())
         };
@@ -2376,7 +2422,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                         green.send::<Loan<SECOND_SLOT>>(second).await?;
                                         green.send::<Loan<FIRST_SLOT>>(slot).await?;
                                         green.send::<StagingSample>(&bytes.as_slice()).await?;
+                                        green
+                                            .send::<CanaryRollback>(&ReviewReply::from_bytes(
+                                                &bytes,
+                                            )?)
+                                            .await?;
                                         green.recv::<GreenClosed>().await?;
+                                        return Ok::<(), ShellError>(());
                                     }
                                 }
                                 label => {
@@ -2388,7 +2440,11 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         } else {
                             green.send::<Loan<FIRST_SLOT>>(slot).await?;
                             green.send::<StagingSample>(&bytes.as_slice()).await?;
+                            green
+                                .send::<CanaryRollback>(&ReviewReply::from_bytes(&bytes)?)
+                                .await?;
                             green.recv::<GreenClosed>().await?;
+                            return Ok::<(), ShellError>(());
                         }
                         break;
                     }
