@@ -86,7 +86,23 @@
         "scope": "Terminal procedure on the supplied observations; certification of the complete EPF history is recorded separately."
       },
       "observation": "The test migration failed with receipt 14. All six peers read that result from /service/pipeline_result before their own exit. The backend developer interrupted two reads for revision requests before reading the pipeline result. The last guest exited normally at 1345.90 seconds.",
-      "independent_effect_audit": "Incomplete. With the original auditor, offline interpretation was interrupted at 9 min 19 s. On the identical events a revised auditor was interrupted at 9 min 34 s without a completed witness. Both the normal depth-0 audit and its revised re-audit passed with identical results apart from auditor identity."
+      "independent_effect_audit": {
+        "directory": "output/verification/16h-resumed-view-audit-20261128",
+        "command": "choreofix-experiments --audit 16H EVENTS",
+        "auditor_epf_commit": "f92f2d1a801a819bb510c07037b1450aa11d4af3",
+        "auditor_sha256": "1b54fd11d20cb4396392a1bd834b89821c0cbb7839dd73f12450e59c576fcc2d",
+        "projection_sha256": "8f6458068cf18d1b22d9f535bddd9c97522f99568cf5f90a96f86d6c2e757716",
+        "report_sha256": "3f14c260007bdbeb3c2e51e308d6c48c36ccf34cf9fe1ead357a5657b5e0ad32",
+        "status": "passed",
+        "producer_checkpoint": 13245,
+        "captured_records": 13245,
+        "matched_effects": 25,
+        "violations": 0,
+        "audit_wall_seconds": 3.42,
+        "earlier_attempts": "The original offline search was interrupted after 9 min 19 s and a revised search after 9 min 34 s. A later attempt was stopped after 35 min 40 s of elapsed time.",
+        "depth_0_control": "The same auditor checked 13,092 records and matched 20 effects. Its entire protocol and effect report matches the previously accepted live-0-prefix-audit.json protocol object.",
+        "scope": "This checks the saved journal and projection through the ordinary protocol and effect audit. Reverification of the original executable files through --audit-run was unavailable after workspace cleanup removed those binaries."
+      }
     },
     "depth_2": {
       "run": "live-2",
