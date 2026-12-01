@@ -683,9 +683,16 @@ In 15H, which has two wafer slots, every one of the 1,837 reachable prefixes
 had a successful extension. All six initial loading orders appeared among the
 433 completed schedules, and 427 of those schedules had two wafers mounted
 at once between calls. Applying the same two-slot rule to 15M would exclude
-36 orders that its scorer accepts. These finite counts describe the common
-task environments. Preserving their legal orders in a projected implementation
-requires separate execution evidence.
+36 orders that its scorer accepts. We also predicted the first refusal directly
+from the intervals during which a wafer occupies the stepper, deposition
+chamber, or etch chamber. For 15H we included the two wafer slots, held from
+initial loading until the final in-situ reading. For all 9,240 orders in each
+task, the intervals predicted either completion or the exact first refused
+call and reason. The completed schedules in each task exhibited nine distinct
+combinations of handoff orders on the three instruments. These counts bound
+the choice of instrument order for the serial, fault-free fabrication phase.
+Preserving those choices in a projected implementation requires separate
+execution evidence.
 See \path{analysis/15m-cross-calibration.json} and \path{analysis/15h-wafer-evidence.json}.
 
 For each proposed mechanism comparison, we will first exercise alternate first

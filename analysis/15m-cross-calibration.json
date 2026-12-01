@@ -1,11 +1,19 @@
 {
   "task": "15M",
   "full_fabrication_interleavings": {
-    "command": "python -m analysis.wafer_slot_schedules 15M",
+    "archived_raw_command_at_fe366d9a": "python -m analysis.wafer_slot_schedules 15M",
+    "recheck": ".venv/bin/python -m unittest benchmark.tests.test_wafer_intervals.MountedInstruments.test_cross_calibration",
     "scope": "Depth 0, serial public simulator calls with no delays. Fabricators follow their original local programs (5, 3, 3 calls). After fabrication the same reports, validation and finishing operations run through the final business score.",
     "benchmark_git_tree": "c3f24597080777d3599dc0b424a6ba3937190635",
     "raw_sha256": "1cdab224d4cb63bba444340811c4f4cf8cb8a6f01a6ed31006ed3287b48cfa95",
     "words": 9240,
+    "instrument_interval_check": {
+      "basis": "The stepper is occupied from exposure through the OPC reading, the deposition chamber from growth through the alignment reading, and the etch chamber from reactive etch through stress measurement or from pattern transfer through endpoint measurement. Each cross-read also needs its target instrument for that call.",
+      "first_refusal_position_and_reason_mismatches": 0,
+      "distinct_instrument_handoff_orders_among_completions": 9,
+      "refusals_due_to_occupied_instrument": 8771,
+      "paired_summary_sha256": "be2020203aef6f32b3c5c7304ed400226f6d1f1183980655805c61c236710c85"
+    },
     "complete_without_violations": 469,
     "first_refusals_instrument_still_loaded": 8771,
     "reachable_prefixes_including_empty": 2265,

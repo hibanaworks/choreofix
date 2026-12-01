@@ -185,9 +185,18 @@
   "limits": "The three scan calls each use all three chambers for that call. The five tools do not witness uninterrupted custody across calls, physical delivery of halt or clearance messages, or the agents' choices. Live ChoreoFix and TraceFix runs and an EPF check are separate.",
   "two_slot_schedules": {
     "benchmark_tree": "c3f24597080777d3599dc0b424a6ba3937190635",
-    "command": ".venv/bin/python -m analysis.wafer_slot_schedules 15H",
+    "archived_raw_command_at_fe366d9a": ".venv/bin/python -m analysis.wafer_slot_schedules 15H",
+    "recheck": ".venv/bin/python -m unittest benchmark.tests.test_wafer_intervals.MountedInstruments.test_two_wafer_slots",
     "inputs": "Depth 0, no delay, serial tool calls. Interleave the five lithographer steps, three depositor steps and three etcher steps, preserving each worker's local order. After successful fabrication, issue reports, cross-reference, scans and finishing operations in the fixed test order.",
     "schedules": 9240,
+    "instrument_interval_check": {
+      "basis": "The same physical instrument intervals as 15M, plus a slot per wafer from initial load through final in-situ reading. Lithography keeps its slot across transfer from the stepper to the etch chamber.",
+      "first_refusal_position_and_reason_mismatches": 0,
+      "distinct_instrument_handoff_orders_among_completions": 9,
+      "first_refusals_due_to_two_full_wafer_slots": 6720,
+      "first_refusals_due_to_occupied_instrument": 2087,
+      "paired_summary_sha256": "be2020203aef6f32b3c5c7304ed400226f6d1f1183980655805c61c236710c85"
+    },
     "complete_without_violations": 433,
     "complete_with_two_occupied_slots": 427,
     "first_rejection": {

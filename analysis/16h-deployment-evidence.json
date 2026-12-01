@@ -1,5 +1,14 @@
 {
   "task": "16H",
+  "both_rejected_security_recovery_controls": {
+    "source_journal_sha256": "0b4cdc389cecbf35c4bade7cb8074591c8b6a3ee487c5fbfd6d45bed679ad53b",
+    "simulator_manifest_sha256": "adf1f1e3370366f05f13f7e00af936414db248a8c0685eeb73e91f1c288bd923",
+    "controls": "output/verification/16h-security-rebuild-20261202/live-prefix-controls/combined.json",
+    "controls_sha256": "f51fd718ebe3388880a8c05182b2f4cd5dc0af5aec481dd7b6db5aaaf8171821",
+    "observed": "The depth-2 seven-model trial supplied the first 18 build calls and the reviewer's first checkout. Replay of these 19 calls at seed 0 matched every returned field except delay_seconds, with simulated waits disabled.",
+    "alternative_continuations": "Both original images failed security review. Crossing both repair orders with both rescan orders produced four 31-call common-simulator traces. Each second checkout identified the two replacement builds. Both replacement scans passed before the test migration failed. Each trace ended with no deployment, score incomplete and zero violations.",
+    "scope": "Four continuations of one recorded prefix. The continuations used zero models and zero Wasm executions. No terminal protocol notification was measured."
+  },
   "single_image_security_recovery_controls": {
     "common_environment": "common-environment-v42",
     "simulator_sha256": "30256a7cbd1c3301a6975fb8ccd88beb507df52c9ab9b8e4ec3e4e1c7eb75cba",
