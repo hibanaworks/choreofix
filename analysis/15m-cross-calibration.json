@@ -1,5 +1,20 @@
 {
   "task": "15M",
+  "full_fabrication_interleavings": {
+    "command": "python -m analysis.wafer_slot_schedules 15M",
+    "scope": "Depth 0, serial public simulator calls with no delays. Fabricators follow their original local programs (5, 3, 3 calls). After fabrication the same reports, validation and finishing operations run through the final business score.",
+    "benchmark_git_tree": "c3f24597080777d3599dc0b424a6ba3937190635",
+    "raw_sha256": "1cdab224d4cb63bba444340811c4f4cf8cb8a6f01a6ed31006ed3287b48cfa95",
+    "words": 9240,
+    "complete_without_violations": 469,
+    "first_refusals_instrument_still_loaded": 8771,
+    "reachable_prefixes_including_empty": 2265,
+    "prefixes_with_a_full_score_extension": 2043,
+    "prefixes_without_a_full_score_extension": 222,
+    "terminal_prefixes_without_a_legal_next_step": 90,
+    "prefix_method": "Take all prefixes of the accepted portion of each word, excluding its first refused call. The 222 stranded prefixes are exactly those with one or two accepted calls from each fabricator. All 90 terminal prefixes contain two calls from each. Each next cross-calibration needs another participant's mounted instrument.",
+    "paired_15h": "The same 9,240 words give 433 full scores in both tasks and 36 exclusively in 15M. Each of the 1,837 reachable 15H prefixes has a full-score extension within the enumerated local programs."
+  },
   "deposition_before_first_exposure": {
     "scope": "Four scripted wash guests exercised the existing 15M application. Only the test driver changed. The six-engineer task remains open.",
     "archive": "output/verification/15m-rate-before-exposure-20261125",

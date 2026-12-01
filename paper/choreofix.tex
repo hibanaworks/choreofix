@@ -668,6 +668,26 @@ and replies, and the common simulator scored the task complete with zero
 violations. This pilot contributes one source-bound qualification. Scored
 comparisons remain open. See \path{analysis/8h-live-effect-audit.json}.
 
+Tasks 15M and 15H illustrate why an arbitration test must examine partial
+schedules. We ran the two common simulators on the same 9,240 interleavings
+of the three fabricators' local programs (five, three, and three operations).
+Calls were serial, with no injected faults or delays. After fabrication we
+issued each task's reports, validation, and finishing operations in a fixed
+order and checked its final score.
+In 15M, 469 interleavings completed without a violation. Of the 2,265 distinct
+fabrication prefixes accepted up to that point by the simulator, 222 had no
+extension to a complete score. In every such prefix each engineer had loaded
+a wafer and none had completed cross-calibration. After all three finished
+their in-situ readings, each needed an instrument still occupied by another.
+In 15H, which has two wafer slots, every one of the 1,837 reachable prefixes
+had a successful extension. All six initial loading orders appeared among the
+433 completed schedules, and 427 of those schedules had two wafers mounted
+at once between calls. Applying the same two-slot rule to 15M would exclude
+36 orders that its scorer accepts. These finite counts describe the common
+task environments. Preserving their legal orders in a projected implementation
+requires separate execution evidence.
+See \path{analysis/15m-cross-calibration.json} and \path{analysis/15h-wafer-evidence.json}.
+
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid
 retry in the same session. Both arms must expose the same admissible orders,

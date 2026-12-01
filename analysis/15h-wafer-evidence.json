@@ -182,5 +182,30 @@
       }
     ]
   },
-  "limits": "The three scan calls each use all three chambers for that call. The five tools do not witness uninterrupted custody across calls, physical delivery of halt or clearance messages, or the agents' choices. Live ChoreoFix and TraceFix runs and an EPF check are separate."
+  "limits": "The three scan calls each use all three chambers for that call. The five tools do not witness uninterrupted custody across calls, physical delivery of halt or clearance messages, or the agents' choices. Live ChoreoFix and TraceFix runs and an EPF check are separate.",
+  "two_slot_schedules": {
+    "benchmark_tree": "c3f24597080777d3599dc0b424a6ba3937190635",
+    "command": ".venv/bin/python -m analysis.wafer_slot_schedules 15H",
+    "inputs": "Depth 0, no delay, serial tool calls. Interleave the five lithographer steps, three depositor steps and three etcher steps, preserving each worker's local order. After successful fabrication, issue reports, cross-reference, scans and finishing operations in the fixed test order.",
+    "schedules": 9240,
+    "complete_without_violations": 433,
+    "complete_with_two_occupied_slots": 427,
+    "first_rejection": {
+      "instrument_still_loaded": 2087,
+      "wafer_slots_exhausted": 6720
+    },
+    "complete_by_load_order": {
+      "LDE": 82,
+      "LED": 103,
+      "DLE": 40,
+      "DEL": 27,
+      "ELD": 150,
+      "EDL": 31
+    },
+    "reachable_fabrication_prefixes_including_empty": 1837,
+    "prefixes_with_a_zero_violation_completion": 1837,
+    "prefix_method": "Take each successful call prefix before the first refusal, or the entire fabrication word on success. The set of all their prefixes equals the set of prefixes of the 433 completely successful words.",
+    "schedules_sha256": "805722bad3ab2f2991f99b205d27c92a87bd15454ee3e0ea01b54f72e87e4c96",
+    "scope": "Two occupied slots count wafers retained between calls. All six first-load orders have completions. These trials measure the common simulator; 15H guest execution, simultaneous calls, and delivery of lot disposition to the three recipients require separate evidence."
+  }
 }
