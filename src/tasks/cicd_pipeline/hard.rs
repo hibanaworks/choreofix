@@ -1,4 +1,4 @@
-//! Registry inspection and database migration use disjoint infrastructure.
+//! The registry checks the reviewed images before releasing a migration to the database resources.
 use super::{
     arguments::{
         Arguments, BACKEND_COMPONENT, FRONTEND_COMPONENT, MIGRATION, PRODUCTION_WORKSPACE,
@@ -84,6 +84,9 @@ type SubmitSecurityVerdict = g::Msg<170, Arguments<{ super::arguments::REVIEW_RE
 type SecurityVerdictReceipt<'a> = g::Msg<171, &'a [u8]>;
 type RegistryReport<'a> = g::Msg<120, &'a [u8]>;
 type MigrationReport<'a> = g::Msg<121, &'a [u8]>;
+type MigrationFileClosed = g::Msg<181, i32>;
+type MigrationApproved = g::Msg<182, Arguments<MIGRATION>>;
+type MigrationDeferred<'a> = g::Msg<183, ReviewReply<'a, false>>;
 
 type QaRegistryResult<'a> = g::Msg<122, &'a [u8]>;
 type QaRegistryClosed = g::Msg<123, i32>;
@@ -242,7 +245,14 @@ async fn registry_store(
     let mut security_checkout = serde_json::Value::Null;
     let mut verdict = serde_json::Value::Null;
     let mut checkout = serde_json::Value::Null;
-    for _ in 0..4 {
+    // Each of the five input streams closes once, in the order its peer finishes.
+    for _ in [
+        REVIEW_FILE,
+        QA_REGISTRY_FILE,
+        RELEASE_FILE,
+        STAGING_ENV,
+        FILE,
+    ] {
         loop {
             let next = store.offer().await?;
             match next.label() {
@@ -291,6 +301,32 @@ async fn registry_store(
                         .send::<SecurityVerdictReceipt>(&bytes.as_slice())
                         .await?;
                     store.send::<RegistryReport>(&bytes.as_slice()).await?;
+                }
+                MigrationFileClosed::LOGICAL_LABEL => {
+                    let status = next.recv::<MigrationFileClosed>().await?;
+                    store.send::<Exit>(&status).await?;
+                    break;
+                }
+                Submit::LOGICAL_LABEL => {
+                    let request = Arguments::<MIGRATION>::from_bytes(
+                        next.recv::<Submit>().await?.as_bytes(),
+                    )?;
+                    let current = release_workspace_report(security_checkout.clone(), &scans);
+                    if verdict["status"] == "approved"
+                        && verdict["artifacts"] == security_checkout["data"]["artifacts"]
+                        && verdict["scans"] == current["scans"]
+                    {
+                        store.send::<MigrationApproved>(&request).await?;
+                    } else {
+                        let bytes = crate::imp::json::encode(&json!({
+                            "success": false, "status": "migration_deferred",
+                            "error": "The current images need an approved security review before migration.",
+                            "security_verdict": verdict, "workspace": current
+                        }))?;
+                        store
+                            .send::<MigrationDeferred>(&ReviewReply::from_bytes(&bytes)?)
+                            .await?;
+                    }
                 }
                 label if label == <PullForQa as g::Message>::LOGICAL_LABEL => {
                     let bytes = crate::imp::json::encode(
@@ -534,18 +570,24 @@ fn source() -> impl Projectable {
     );
     let migration_report = g::send::<DB, MASTER_FILE, MigrationReport>();
     let migration = g::seq(
-        g::send::<FILE, DB, Submit>(),
+        g::send::<FILE, ARTIFACT_STORE, Submit>(),
         g::seq(
-            uses,
-            g::seq(
-                g::send::<STAGING_ENV, DB, MigrationEffect>(),
-                g::seq(g::send::<DB, FILE, ResultBytes>(), migration_report),
+            g::route(
+                g::seq(
+                    g::send::<ARTIFACT_STORE, DB, MigrationApproved>(),
+                    g::seq(uses, g::send::<STAGING_ENV, DB, MigrationEffect>()),
+                ),
+                g::send::<ARTIFACT_STORE, DB, MigrationDeferred>(),
             ),
+            g::seq(g::send::<DB, FILE, ResultBytes>(), migration_report),
         ),
     );
     let close = g::seq(
-        g::send::<FILE, DB, Exit>(),
-        g::par(g::send::<DB, STAGING_ENV, Exit>(), migration_report),
+        g::send::<FILE, ARTIFACT_STORE, MigrationFileClosed>(),
+        g::seq(
+            g::send::<ARTIFACT_STORE, DB, Exit>(),
+            g::par(g::send::<DB, STAGING_ENV, Exit>(), migration_report),
+        ),
     );
     let file_exit = g::send::<FILE, DATA, FileExit>();
     let database = g::route(g::seq(migration.roll(), close), close);
@@ -1141,6 +1183,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("StageApproved", StageApproved::LOGICAL_LABEL),
         ("StageDenied", StageDenied::LOGICAL_LABEL),
         ("MigrationEffect", MigrationEffect::LOGICAL_LABEL),
+        ("MigrationFileClosed", MigrationFileClosed::LOGICAL_LABEL),
+        ("MigrationApproved", MigrationApproved::LOGICAL_LABEL),
+        ("MigrationDeferred", MigrationDeferred::LOGICAL_LABEL),
         ("PublishRelease", PublishRelease::LOGICAL_LABEL),
         ("PublicationReceipt", PublicationReceipt::LOGICAL_LABEL),
         ("StopPipeline", StopPipeline::LOGICAL_LABEL),
@@ -2125,7 +2170,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let (mut vm, (file, ())) = mounts.into_parts();
             let mut inlet = file.into_endpoint();
             inlet.send::<FileExit>(&status).await?;
-            inlet.send::<Exit>(&status).await?;
+            inlet.send::<MigrationFileClosed>(&status).await?;
             vm.send::<Exit>(&status).await?;
             Ok::<(), ShellError>(())
         };
@@ -2155,8 +2200,15 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     db.send::<MigrationReport>(&&[][..]).await?;
                     break;
                 }
-                let arguments =
-                    Arguments::<MIGRATION>::from_bytes(next.recv::<Submit>().await?.as_bytes())?;
+                if next.label() == MigrationDeferred::LOGICAL_LABEL {
+                    let bytes = next.recv::<MigrationDeferred>().await?.to_vec();
+                    db.send::<ResultBytes>(&bytes.as_slice()).await?;
+                    db.send::<MigrationReport>(&bytes.as_slice()).await?;
+                    continue;
+                }
+                let arguments = Arguments::<MIGRATION>::from_bytes(
+                    next.recv::<MigrationApproved>().await?.as_bytes(),
+                )?;
                 async {
                     let [mut b, mut s] = db.par()?;
                     async {

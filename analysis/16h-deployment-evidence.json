@@ -1,5 +1,100 @@
 {
   "task": "16H",
+  "migration_admission_20261201": {
+    "directory": "output/verification/16h-migration-approval-20261201/pipeline",
+    "hibana": "80c1486a2046f4156f20e2ab5b8599cda702829e",
+    "source_manifest_sha256": "216008bfeceb93f3603fe50ce6e2d80d265c24af9844038ffd2b7d61e663ba98",
+    "runtime_sha256": "96d4b94c445cbe79de305b2234cb3428a2973d0f4ec8548ff681c0250c6d519a",
+    "guest_wasm_sha256": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca",
+    "qualifier_sha256": "923b7ea864480fec73524e487f4dadd64c79dbd5e768ab86d89c16c74446d648",
+    "projection_programs": 49,
+    "passed_test_functions": 10,
+    "real_wasm_cases": {
+      "16H": 22,
+      "16M": 12
+    },
+    "model_calls": 0,
+    "scored_runs": 0,
+    "migration_cases": {
+      "exit-unused": {
+        "captured_records": 5562,
+        "effects": 14,
+        "events_sha256": "4a5b7754b48979fa4c421ac874fecc709c4475a90f058de2216133bbac9e74bd",
+        "observed_rows": [
+          [
+            4056,
+            "SECURITY_REVIEWER",
+            "approved"
+          ],
+          [
+            4061,
+            "BUILD_MASTER",
+            "approved"
+          ]
+        ]
+      },
+      "production-first": {
+        "captured_records": 6063,
+        "effects": 16,
+        "events_sha256": "2f89ee0a1771c58f08d723884ff4cae134e1be3cf6bc738fa34ade61c80288bc",
+        "observed_rows": [
+          [
+            4056,
+            "SECURITY_REVIEWER",
+            "approved"
+          ],
+          [
+            4061,
+            "BUILD_MASTER",
+            "approved"
+          ],
+          [
+            4169,
+            "migration",
+            "production_migration"
+          ],
+          [
+            4501,
+            "migration",
+            "test_migration"
+          ]
+        ]
+      },
+      "retry": {
+        "captured_records": 6183,
+        "effects": 15,
+        "events_sha256": "1ba9ddd99e6d830f008b843e9543822be7e1066acc6d2f2ce31724b2d5dca018",
+        "observed_rows": [
+          [
+            3956,
+            "DB_ADMIN",
+            "migration_deferred"
+          ],
+          [
+            4142,
+            "BUILD_MASTER",
+            "migration_deferred"
+          ],
+          [
+            4511,
+            "BUILD_MASTER",
+            "approved"
+          ],
+          [
+            4516,
+            "SECURITY_REVIEWER",
+            "approved"
+          ],
+          [
+            4643,
+            "migration",
+            "test_migration"
+          ]
+        ]
+      }
+    },
+    "scope": "The seven-guest 16H scripts use real wash, the compiled global, EPF and the common simulator. Row numbers are zero-based positions in the named journal. The current image and scan verdict gates both resource uses. Explicit master dispatch, rebuilding security-rejected components and new live qualification remain open."
+  },
   "depth_2_retry_workspace_20261201": {
     "directory": "output/verification/16h-depth2-live-20261201/live-2",
     "status": "interrupted_pilot",

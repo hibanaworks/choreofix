@@ -120,7 +120,8 @@ fn hard_receipts<'a>(agent: &'a str, tool: &str, args: &Value) -> Result<Receipt
     match (agent, tool) {
         ("DB_ADMIN", "run_db_migration") => {
             inputs = vec![
-                ("DB_FILE", db, "Submit", db),
+                ("DB_FILE", "ARTIFACT_STORE", "Submit", registry),
+                ("ARTIFACT_STORE", db, "MigrationApproved", db),
                 (db, "BUILD_SERVER", "UseBuild", db),
                 (db, stage, "UseStaging", db),
             ];
@@ -255,6 +256,42 @@ fn frames_on<'a, 'r>(
 fn refusals(journal: &Journal, used: &mut BTreeSet<u64>) -> Result<Vec<Value>> {
     let mut denied = Vec::new();
     let calls = journal.issued_calls();
+    // A deferred migration returns to the submitting file without consuming either resource.
+    for (&id, decision) in frames_on(
+        journal,
+        (
+            "ARTIFACT_STORE",
+            "DB_ADMIN",
+            "MigrationDeferred",
+            "DB_ADMIN",
+        ),
+    )? {
+        let (&submitted, request) = frames_on(
+            journal,
+            ("DB_FILE", "ARTIFACT_STORE", "Submit", "REGISTRY_OWNER"),
+        )?
+        .filter(|(_, f)| f.received < decision.sent)
+        .max_by_key(|(_, f)| f.received)
+        .ok_or("migration denial without a submitted request")?;
+        let (&delivered, reply) = frames_on(journal, ("DB_ADMIN", "DB_FILE", "Result", "POOL"))?
+            .filter(|(_, f)| decision.received < f.sent)
+            .min_by_key(|(_, f)| f.sent)
+            .ok_or("migration denial did not reach its file")?;
+        let result = decision.value()?;
+        if result["success"] != false
+            || result["status"] != "migration_deferred"
+            || reply.value()? != result
+            || ![submitted, id, delivered]
+                .into_iter()
+                .all(|frame| used.insert(frame))
+        {
+            return Err("changed or reused migration denial".into());
+        }
+        denied.push(
+            json!({"tool":"run_db_migration","arguments":request.value()?,
+            "request_frames":[submitted],"reply_frames":[id,delivered],"result":result}),
+        );
+    }
     for (tool, args) in [
         ("deploy_to_env", json!({"environment":"STAGING_ENV"})),
         ("deploy_to_env", json!({"environment":"PROD_GREEN"})),
@@ -425,6 +462,79 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
     } else {
         Vec::new()
     };
+    if task == "16H" {
+        let calls = journal.issued_calls();
+        let mut reviews = Vec::new();
+        for (_, receipt) in frames_on(
+            journal,
+            (
+                "ARTIFACT_STORE",
+                "REVIEW_FILE",
+                "SecurityVerdictReceipt",
+                "REGISTRY_SERVICE",
+            ),
+        )? {
+            let value = receipt.value()?;
+            if matches!(value["status"].as_str(), Some("approved" | "rejected")) {
+                reviews.push((receipt.sent, value));
+            }
+        }
+        for (_, grant) in frames_on(
+            journal,
+            (
+                "ARTIFACT_STORE",
+                "DB_ADMIN",
+                "MigrationApproved",
+                "DB_ADMIN",
+            ),
+        )? {
+            let (_, review) = reviews
+                .iter()
+                .filter(|(at, _)| *at < grant.sent)
+                .max_by_key(|(at, _)| *at)
+                .ok_or("migration grant before security review")?;
+            if review["success"] != true
+                || review["status"] != "approved"
+                || review["review"]["reject"] != json!([])
+            {
+                return Err("migration grant after security rejection".into());
+            }
+            for component in ["frontend", "backend"] {
+                let artifact = format!("{component}_image");
+                let published = calls
+                    .iter()
+                    .filter(|c| {
+                        c.tool == "publish_artifact"
+                            && c.arguments["artifact"] == artifact
+                            && c.result.0 < grant.sent
+                            && c.result.1["success"] == true
+                    })
+                    .max_by_key(|c| c.result.0)
+                    .ok_or("migration grant lacks a published component")?;
+                let build = published.result.1["data"]["build"]
+                    .as_u64()
+                    .ok_or("published build receipt")?;
+                let scan = calls
+                    .iter()
+                    .filter(|c| {
+                        c.agent == "SECURITY_REVIEWER"
+                            && c.tool == "run_security_scan"
+                            && c.arguments["component"] == component
+                            && c.result.0 < grant.sent
+                            && c.result.1["data"]["build"] == build
+                    })
+                    .max_by_key(|c| c.result.0)
+                    .ok_or("migration grant lacks a completed scan")?;
+                if review["artifacts"][&artifact] != build
+                    || scan.result.1["success"] != true
+                    || review["scans"][component] != *scan.result.1
+                    || review["review"][component] != scan.result.1["data"]["receipt"]
+                {
+                    return Err("migration grant cites stale images or scan receipts".into());
+                }
+            }
+        }
+    }
     let mut effects = Vec::new();
     let mut take =
         |(from, to, label, actor): Edge, after, before, expected: &Value| -> Result<(u64, usize)> {
@@ -462,7 +572,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
             let (id, received) = take(input, after, call.emitted, arguments)?;
             // The file request precedes every separate resource receive.
             // Independent resources can be received in either order.
-            if requests.is_empty() {
+            if requests.is_empty() || input.2 == "MigrationApproved" {
                 after = received;
             }
             requests.push(id);

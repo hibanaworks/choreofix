@@ -11,359 +11,17 @@ use std::{
 
 #[hibana_runtime::main]
 #[test]
-#[ignore = "requires the built 16H migration runtime and the wash guest"]
-async fn actual_wash_migration_uses_both_resources_for_every_attempt() -> Result<()> {
-    use crate::journal;
-    use std::collections::BTreeSet;
-    std::env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
-    let binary = PathBuf::from(
-        std::env::var_os("CHOREOFIX_CICD_PIPELINE_WASI_BINARY").ok_or("16H executable")?,
+#[ignore = "requires seven wash guests and the source-bound 16H runtime"]
+async fn migration_requires_security_approval_before_using_either_resource() -> Result<()> {
+    published_images(
+        "16h-migration",
+        &[
+            ("exit-unused", "frontend", false),
+            ("production-first", "backend", false),
+            ("retry", "frontend", false),
+        ],
     )
-    .canonicalize()?;
-    let receipt = PathBuf::from(
-        std::env::var_os("CHOREOFIX_CICD_PIPELINE_BUILD_RECEIPT").ok_or("16H build receipt")?,
-    );
-    let root =
-        PathBuf::from(std::env::var_os("CHOREOFIX_EVIDENCE_ROOT").ok_or("evidence directory")?)
-            .join("16h-migration");
-    fs::create_dir_all(root.parent().ok_or("evidence parent")?)?;
-    fs::create_dir(&root)?;
-    archive_build_receipt(&binary, &receipt, &root)?;
-    let wasm = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
-    let artifact = projection::archive(&binary, &root, "16H")?;
-    let wasm_hash = digest(wasm)?;
-    let agent = "DB_ADMIN";
-    let security = "SECURITY_REVIEWER";
-    for (case, requests, review, failures) in [
-        ("exit-unused", &[][..], &[][..], &[][..]),
-        (
-            "production-first",
-            &["production_migration", "test_migration"][..],
-            &["frontend", "security_scan", "backend"][..],
-            &[][..],
-        ),
-        (
-            "retry",
-            &["test_migration", "test_migration", "production_migration"][..],
-            &[
-                "security_scan",
-                "backend",
-                "backend",
-                "frontend",
-                "security_scan",
-            ][..],
-            &[("run_db_migration", 0)][..],
-        ),
-    ] {
-        let directory = root.join(case);
-        fs::create_dir(&directory)?;
-        fs::hard_link(
-            root.join("projection.json"),
-            directory.join("projection.json"),
-        )?;
-        let events = directory.join("events.jsonl");
-        let trace = Trace::create(&events)?;
-        let timed = case == "production-first";
-        let (world, fixture) = oracle::Simulator::new(
-            "16H",
-            0,
-            if timed { 1.0 } else { 0.01 },
-            trace.clone(),
-            failures,
-        )?;
-        if timed {
-            world
-                .set_test_delays(json!({"run_db_migration":[0.5,0.5],
-                "pull_artifacts":[0.5,0.5],"run_security_scan":[0.5,0.5],
-                "run_integration_tests":[0.5,0.5],"run_e2e_tests":[0.5,0.5]}))
-                .await?;
-        }
-        let (guest, runtime) =
-            process::guest((&binary, &root), wasm, &["16H"], &directory, trace, world)?;
-        let suites: &[(&str, &str)] = match case {
-            "exit-unused" => &[],
-            "production-first" => &[
-                ("run_e2e_tests", "user_flows"),
-                ("run_integration_tests", "api_integration"),
-            ],
-            _ => &[
-                ("run_integration_tests", "api_integration"),
-                ("run_e2e_tests", "user_flows"),
-                ("run_integration_tests", "api_integration"),
-            ],
-        };
-        let (answers, qa, (reviews, (reports, migrations, qa_reports)), verdict) = hibana_runtime::race(async {
-            async {
-                let denied = guest.command(agent, r#"echo '{"migration_type":"unknown"}' > /service/run_db_migration"#.into()).await?;
-                assert!(denied["stdout"].as_str().is_some_and(|line| line.contains("wash: close output /service/run_db_migration: Invalid argument")), "{denied}");
-                let mut answers = Vec::new();
-                for (attempt, &name) in (0u32..).zip(requests) {
-                    let args = json!({"migration_type":name});
-                    let answer = process::response(&guest.command(agent,
-                        format!("echo '{args}' > /service/run_db_migration; cat /service/run_db_migration")
-                    ).await?)?;
-                    assert_eq!(answer["success"], !failures.contains(&("run_db_migration", attempt)), "{answer}");
-                    answers.push(("run_db_migration", args, answer));
-                }
-                assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
-                Ok::<_, Box<dyn std::error::Error + Send + Sync>>(answers)
-            };
-            async {
-                let denied = guest.command("QA_ENGINEER", r#"echo '{"suite":"other"}' > /service/run_e2e_tests"#.into()).await?;
-                assert!(denied["stdout"].as_str().is_some_and(|s| s.contains("wash: close output /service/run_e2e_tests: Invalid argument")), "{denied}");
-                let mut replies = Vec::new();
-                for &(tool, suite) in suites {
-                    let args = json!({"suite":suite});
-                    let command = format!("echo '{args}' > /service/{tool}; cat /service/{tool}");
-                    let reply = process::response(&guest.command("QA_ENGINEER", command).await?)?;
-                    assert_eq!(reply["success"], false, "{reply}");
-                    assert_eq!(reply["data"]["status"], "tests_failed", "{reply}");
-                    assert!(reply["data"]["artifacts"].is_null(), "{reply}");
-                    replies.push((tool, args, reply));
-                }
-                assert_eq!(guest.command("QA_ENGINEER", "exit 0".into()).await?["exit_status"], 0);
-                Ok::<_, Box<dyn std::error::Error + Send + Sync>>(replies)
-            };
-            async {
-                let review_requests = async {
-                let invalid = guest.command(security, r#"echo '{"component":"database"}' > /service/run_security_scan"#.into()).await?;
-                assert!(invalid["stdout"].as_str().is_some_and(|text| text.contains("wash: close output /service/run_security_scan: Invalid argument")), "{invalid}");
-                let mut replies = Vec::new();
-                for &name in review {
-                    let (tool, args, status) = if name == "security_scan" {
-                        ("pull_artifacts", json!({"target":name}), "missing_artifacts")
-                    } else {
-                        ("run_security_scan", json!({"component":name}), "missing_scan_input")
-                    };
-                    let command = format!("echo '{args}' > /service/{tool}; cat /service/{tool}");
-                    let reply = process::response(&guest.command(security, command).await?)?;
-                    assert_eq!(reply["success"], false, "{reply}");
-                    assert_eq!(reply["data"]["status"], status, "{reply}");
-                    replies.push((tool, args, reply));
-                }
-                assert_eq!(guest.command(security, "exit 0".into()).await?["exit_status"], 0);
-                Ok::<_, Box<dyn std::error::Error + Send + Sync>>(replies)
-                };
-                let read_reports = async {
-                    let mut reports = Vec::new();
-                    let mut migrations = Vec::new();
-                    let mut qa = Vec::new();
-                    let mut streams = [
-                        ("security_report", review.len(), &mut reports),
-                        ("migration_report", requests.len(), &mut migrations),
-                        ("qa_report", suites.len(), &mut qa),
-                    ];
-                    if timed {
-                        streams.reverse();
-                    }
-                    for (file, count, received) in streams {
-                        let command = format!("cat /service/{file}");
-                        for _ in 0..count {
-                            let result = guest.command("BUILD_MASTER", command.clone()).await?;
-                            received.push(process::response(&result)?);
-                        }
-                        let end = guest.command("BUILD_MASTER", command).await?;
-                        assert_eq!(end["stdout"], "wash> ", "{file}: {end}");
-                    }
-                    assert_eq!(guest.command("BUILD_MASTER", "exit 0".into()).await?["exit_status"], 0);
-                    Ok::<_, Box<dyn std::error::Error + Send + Sync>>((reports, migrations, qa))
-                };
-                if timed {
-                    async {
-                        async { review_requests.await };
-                        async { read_reports.await };
-                    }.await
-                } else {
-                    Ok((review_requests.await?, read_reports.await?))
-                }
-            };
-            async { runtime.await };
-        }, hibana_runtime::host::deadline(Duration::from_secs(30))).await?;
-        save(&directory.join("result.json"), &verdict)?;
-        assert_eq!(verdict["runtime_exit_code"], 0, "{verdict}");
-        assert_eq!(verdict["protocol"]["status"], "complete");
-        assert_eq!(verdict["score"]["complete"], false);
-        assert_eq!(verdict["score"]["violations"], json!([]));
-        let rows = journal::records(&events)?;
-        let (execution, contracts) = projection::audit(&artifact, &rows)?;
-        let participants: Vec<_> = fixture["fixtures"]
-            .as_array()
-            .ok_or("participants")?
-            .iter()
-            .filter(|p| {
-                [agent, security, "BUILD_MASTER", "QA_ENGINEER"]
-                    .contains(&p["agent"].as_str().unwrap_or(""))
-            })
-            .cloned()
-            .collect();
-        assert_eq!(participants.len(), 4);
-        assert!(qa_reports.iter().eq(qa.iter().map(|(_, _, reply)| reply)));
-        let outcomes = reviews.iter().map(|(_, _, reply)| reply);
-        assert!(
-            reports.iter().eq(outcomes),
-            "master received {reports:?}; reviewer received {reviews:?}"
-        );
-        assert!(
-            migrations
-                .iter()
-                .eq(answers.iter().map(|(_, _, reply)| reply)),
-            "master received {migrations:?}; DB admin received {answers:?}"
-        );
-        let checked =
-            journal::from_receipts(&rows, (&artifact, contracts), &participants, &execution)?;
-        let count = requests.len() + review.len() + suites.len();
-        let overlaps = checked
-            .overlapping_calls()
-            .filter(|(l, r)| l.agent != r.agent)
-            .count();
-        let simultaneous = checked
-            .calls
-            .values()
-            .map(|call| {
-                let time = call.started.1;
-                checked
-                    .calls
-                    .values()
-                    .filter(|other| other.started.1 <= time && time < other.ended.1)
-                    .map(|other| other.agent)
-                    .collect::<BTreeSet<_>>()
-                    .len()
-            })
-            .max()
-            .unwrap_or(0);
-        if timed {
-            assert_eq!(
-                simultaneous, 3,
-                "migration, registry inspection and QA must overlap"
-            );
-        }
-        assert_eq!(checked.calls.len(), count);
-        assert_eq!(checked.scored_events.len(), count);
-        let mut used = BTreeSet::new();
-        let mut scored = BTreeSet::new();
-        for (actor, file, report, observed) in [
-            (agent, "DB_FILE", "MigrationReport", &answers),
-            (security, "REVIEW_FILE", "RegistryReport", &reviews),
-            ("QA_ENGINEER", "QA_FILE", "QaReport", &qa),
-        ] {
-            let calls = checked.calls.values().filter(|c| c.agent == actor);
-            assert_eq!(calls.clone().count(), observed.len());
-            let mut since = 0;
-            for (call, (tool, args, reply)) in calls.zip(observed) {
-                assert_eq!(call.tool, *tool);
-                assert_eq!(call.arguments, args);
-                assert_eq!(call.result.1, reply);
-                let (score, _) = journal::one(
-                    checked
-                        .scored_events
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, event)| call.matches_score(event, args)),
-                )?;
-                assert!(scored.insert(score));
-                let (submit, resources, origin, response) = match *tool {
-                    "run_db_migration" => (
-                        "Submit",
-                        &[("BUILD_SERVER", "UseBuild"), ("STAGING_ENV", "UseStaging")][..],
-                        agent,
-                        "Result",
-                    ),
-                    "pull_artifacts" => (
-                        "Pull",
-                        &[("ARTIFACT_STORE", "Pull")][..],
-                        "ARTIFACT_STORE",
-                        "Pulled",
-                    ),
-                    "run_security_scan" => (
-                        "Scan",
-                        &[("ARTIFACT_STORE", "Scan")][..],
-                        "ARTIFACT_STORE",
-                        "Scanned",
-                    ),
-                    "run_e2e_tests" => ("E2e", &[("TEST_ENV", "E2e")][..], "TEST_ENV", "E2eTested"),
-                    "run_integration_tests" => (
-                        "Integration",
-                        &[("TEST_ENV", "Integration")][..],
-                        "TEST_ENV",
-                        "Integrated",
-                    ),
-                    _ => return Err(format!("unexpected experiment tool {tool}").into()),
-                };
-                let (_, admission) = checked.unique_receive(
-                    (file, actor, submit),
-                    since..call.emitted,
-                    &mut used,
-                    |f| f.value().is_ok_and(|v| &v == args),
-                )?;
-                let holder = checked.role(actor)?;
-                assert_eq!(admission.receipt["receive_commit"]["actor"], holder);
-                for &(resource, label) in resources {
-                    checked.unique_receive(
-                        (actor, resource, label),
-                        admission.received + 1..call.emitted,
-                        &mut used,
-                        |f| {
-                            f.receipt["receive_commit"]["actor"] == holder
-                                && f.value().is_ok_and(|v| &v == args)
-                        },
-                    )?;
-                }
-                let (_, delivery) = checked.unique_receive(
-                    (origin, file, response),
-                    call.result.0..rows.len(),
-                    &mut used,
-                    |f| f.value().is_ok_and(|v| &v == reply),
-                )?;
-                since = delivery.received + 1;
-                checked.unique_receive(
-                    (actor, "MASTER_FILE", report),
-                    call.result.0..rows.len(),
-                    &mut used,
-                    |f| f.value().is_ok_and(|v| &v == reply),
-                )?;
-            }
-        }
-        assert_eq!(scored.len(), count);
-        for (actor, label) in [
-            (security, "RegistryReport"),
-            (agent, "MigrationReport"),
-            ("QA_ENGINEER", "QaReport"),
-        ] {
-            checked.unique_receive(
-                (actor, "MASTER_FILE", label),
-                0..rows.len(),
-                &mut used,
-                |frame| frame.bytes.is_empty(),
-            )?;
-        }
-        let exits = [
-            ("DB_FILE", "DB_ADMIN", 240),
-            ("DB_ADMIN", "POOL", 240),
-            ("DB_FILE", "DB_DATA", 241),
-            ("DB_VM", "DB_TERMINAL", 240),
-            ("REVIEW_FILE", "SECURITY_REVIEWER", 240),
-            ("SECURITY_REVIEWER", "REGISTRY_OWNER", 240),
-            ("REVIEW_FILE", "REVIEW_DATA", 241),
-            ("REVIEW_VM", "REVIEW_TERMINAL", 240),
-            ("MASTER_FILE", "MASTER_DATA", 241),
-            ("MASTER_VM", "MASTER_IO", 240),
-            ("QA_FILE", "QA_ENGINEER", 240),
-            ("QA_ENGINEER", "TEST_OWNER", 240),
-            ("QA_FILE", "QA_DATA", 241),
-            ("QA_VM", "QA_IO", 240),
-        ]
-        .map(|(from, to, label)| checked.exit(checked.role(from)?, checked.role(to)?, label));
-        let exits = exits.into_iter().collect::<Result<BTreeSet<_>>>()?;
-        checked.check_application_data(|id, _| used.contains(&id) || exits.contains(&id))?;
-        save(
-            &directory.join("checked.json"),
-            &json!({"task":"16H","scope":"migration, empty registry inspection, QA suites without a pulled build, and three independent report streams","effects":count,"review_replies":reviews,"master_reports":reports,"migration_reports":migrations,"qa_replies":qa,"qa_reports":qa_reports,"cross_participant_effect_overlaps":overlaps,"simultaneous_effect_actors":simultaneous,
-            "shell_results":answers,"matched_request_and_reply_frames":used.len(),"captured_records":execution["captured_records"],
-            "events_sha256":digest(&events)?,"runtime_sha256":artifact["runtime_binary_sha256"],"wash_sha256":wasm_hash,
-            "failure_overrides":failures,"model_calls":0,"task_qualified":false,"scored_comparison":false}),
-        )?;
-    }
-    Ok(())
+    .await
 }
 
 #[hibana_runtime::main]
@@ -1127,6 +785,19 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 }.await?;
                             }
                         }
+                        if tool == "run_db_migration" {
+                            if case == "exit-unused" {
+                                continue;
+                            }
+                            if case == "production-first" {
+                                let production = process::response(&guest.command(agent,
+                                    r#"echo '{"migration_type":"production_migration"}' > /service/run_db_migration; cat /service/run_db_migration"#.into()
+                                ).await?)?;
+                                assert_eq!(production["success"], true, "{production}");
+                                let returned = guest.command("BUILD_MASTER", "cat /service/migration_report".into()).await?;
+                                assert_eq!(process::response(&returned)?, production);
+                            }
+                        }
                         let cmd = format!("echo '{args}' > /service/{tool}; cat /service/{tool}");
                         let reply = process::response(&guest.command(agent, cmd).await?)?;
                         let read = if case == "migration-failure" && tool == "run_db_migration" {
@@ -1136,6 +807,11 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                         };
                         let received = process::response(&guest.command("BUILD_MASTER", read).await?)?;
                         assert_eq!(received, reply);
+                        if tool == "run_db_migration" && matches!(case, "stage-rejected" | "stage-no-verdict" | "stage-failed-scan") {
+                            assert_eq!(reply["status"], "migration_deferred", "{reply}");
+                            assert_eq!(reply["success"], false);
+                            continue;
+                        }
                         if case == "migration-failure" && tool == "run_db_migration" {
                             assert_eq!(received["success"], false);
                             assert_eq!(received["data"]["status"], "migration_failed");
@@ -1172,6 +848,16 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             assert_eq!(reply["data"]["build"], images[key]);
                             scans[component] = reply;
                             if component == "backend" && case != "stage-no-verdict" {
+                                if case == "retry" {
+                                    // Both scans passed. The reviewer has not approved the candidate yet.
+                                    let deferred = process::response(&guest.command("DB_ADMIN",
+                                        r#"echo '{"migration_type":"test_migration"}' > /service/run_db_migration; cat /service/run_db_migration"#.into()
+                                    ).await?)?;
+                                    assert_eq!(deferred["success"], false);
+                                    assert_eq!(deferred["status"], "migration_deferred");
+                                    let returned = guest.command("BUILD_MASTER", "cat /service/migration_report".into()).await?;
+                                    assert_eq!(process::response(&returned)?, deferred);
+                                }
                                 let mut review = json!({"frontend":scans["frontend"]["data"]["receipt"],
                                     "backend":scans["backend"]["data"]["receipt"], "reject":[]});
                                 if matches!(case, "stage" | "stage-failed-scan") {
@@ -1819,17 +1505,42 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             )?;
             continue;
         }
-        let expected = 15
-            + usize::from(late_checkout)
-            + usize::from(matches!(
+        let expected =
+            15 - usize::from(matches!(
                 case,
-                "failed-retest" | "stage" | "stage-retest" | "stage-rescanned"
-            ))
-            + usize::from(case == "stage");
+                "exit-unused" | "stage-rejected" | "stage-no-verdict" | "stage-failed-scan"
+            )) + usize::from(case == "production-first")
+                + usize::from(late_checkout)
+                + usize::from(matches!(
+                    case,
+                    "failed-retest" | "stage" | "stage-retest" | "stage-rescanned"
+                ))
+                + usize::from(case == "stage");
         assert_eq!(checked.calls.len(), expected);
         assert_eq!(checked.scored_events.len(), expected);
         let mut used = std::collections::BTreeSet::new();
         let ordered = checked.issued_calls();
+        if matches!(case, "exit-unused" | "production-first" | "retry") {
+            let migrations: Vec<_> = ordered
+                .iter()
+                .filter(|c| c.tool == "run_db_migration")
+                .map(|c| c.arguments["migration_type"].as_str().unwrap())
+                .collect();
+            let expected: &[&str] = match case {
+                "production-first" => &["production_migration", "test_migration"],
+                "retry" => &["test_migration"],
+                _ => &[],
+            };
+            assert_eq!(migrations, expected);
+            let denied = effect_audit["local_denials"]
+                .as_array()
+                .ok_or("local denial records")?
+                .iter()
+                .filter(|denial| denial["tool"] == "run_db_migration")
+                .count();
+            assert_eq!(denied, usize::from(case == "retry"));
+        }
+
         let publications: serde_json::Map<_, _> = ordered
             .iter()
             .filter(|call| call.tool == "publish_artifact")
