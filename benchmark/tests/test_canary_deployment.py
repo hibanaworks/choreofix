@@ -354,17 +354,41 @@ class CanaryWorld(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.world.has_violations)
 
     async def test_rejected_build_stays_rejected_until_input_changes(self):
-        self.world.configure_scenario("security_reject")
-        await self.build("frontend")
-        await self.call("SECURITY_REVIEWER", "pull_artifacts", target="security_scan")
-        rejected = await self.scan("frontend")
-        self.assertFalse(rejected.success)
-        await self.build("frontend")
-        self.assertFalse((await self.scan("frontend")).success)
-        await self.call("SECURITY_REVIEWER", "pull_artifacts", target="security_scan")
-        accepted = await self.scan("frontend")
-        self.assertTrue(accepted.success)
-        self.assertNotEqual(rejected.data["build"], accepted.data["build"])
+        for first, failed in product(("frontend", "backend"), repeat=2):
+            with self.subTest(first_build=first, rejected=failed):
+                self.setUp()
+                self.world.configure_scenario("security_reject")
+                other = "backend" if failed == "frontend" else "frontend"
+                await self.build(first)
+                await self.build("backend" if first == "frontend" else "frontend")
+                await self.call("SECURITY_REVIEWER", "pull_artifacts", target="security_scan")
+                rejection = await self.scan(failed)
+                kept = await self.scan(other)
+                self.assertFalse(rejection.success)
+                self.assertTrue(kept.success)
+
+                replacement = await self.build(failed)
+                stale = await self.scan(failed)
+                self.assertFalse(stale.success)
+                self.assertEqual(stale.data["build"], rejection.data["build"])
+                await self.call("SECURITY_REVIEWER", "pull_artifacts", target="security_scan")
+                accepted = await self.scan(failed)
+                self.assertTrue(accepted.success)
+                self.assertEqual(accepted.data["build"], replacement.data["build"])
+                self.assertNotEqual(accepted.data["build"], rejection.data["build"])
+
+                await self.call("DB_ADMIN", "run_db_migration", migration_type="test_migration")
+                await self.call("QA_ENGINEER", "pull_artifacts", target="test_harness")
+                await self.call("QA_ENGINEER", "run_integration_tests", suite="api_integration")
+                await self.call("QA_ENGINEER", "run_e2e_tests", suite="user_flows")
+                await self.call("RELEASE_ENGINEER", "pull_artifacts", target="production_deploy")
+                green = await self.green()
+                self.assertEqual(green.data["checks"][f"scan_{other}"], kept.data["receipt"])
+                self.assertEqual(green.data["checks"][f"scan_{failed}"], accepted.data["receipt"])
+                for target in ("PROD_GREEN", "canary_33", "canary_66"):
+                    self.assertTrue((await self.smoke(target)).success)
+                self.assertTrue(self.world.is_complete())
+                self.assertEqual(self.world.violations, [])
 
     async def test_pending_staging_smoke_is_unavailable_at_green_deployment(self):
         await self.prepare()

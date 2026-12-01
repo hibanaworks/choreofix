@@ -1,5 +1,30 @@
 {
   "task": "16H",
+  "single_image_security_recovery_controls": {
+    "common_environment": "common-environment-v42",
+    "simulator_sha256": "30256a7cbd1c3301a6975fb8ccd88beb507df52c9ab9b8e4ec3e4e1c7eb75cba",
+    "test": "benchmark.tests.test_canary_deployment.CanaryWorld.test_rejected_build_stays_rejected_until_input_changes",
+    "test_source_sha256": "feed3b05b8911e9ac7c4f7b4d70b8d75027e2c084ad0c1adaca25adcd34bcfed",
+    "raw_directory": "output/verification/16h-security-rebuild-20261202/common-scorer",
+    "summary_sha256": "2d769092499818d620724fc53219912797962f0dec6e77d33d45549ede345513",
+    "conditions": [
+      {"first_build": "frontend", "rejected": "frontend", "events_sha256": "c3cf3c92a4114d14924e0eca8983aabaceb979c1a3863e113c3e5a90a3898a28"},
+      {"first_build": "frontend", "rejected": "backend", "events_sha256": "870fc313afbbb5aa6f240fcd925b327ccfd9c55681d5fb03e32e07129dda6746"},
+      {"first_build": "backend", "rejected": "frontend", "events_sha256": "82d50a9353da5d5f86b58620b2d2e1ad6347ba4d3c254fa4f96a5e4abc409fdb"},
+      {"first_build": "backend", "rejected": "backend", "events_sha256": "bb2c41b3c0a8a701306090656b63cd73d64c99f32f4b50175898e1bda9023261"}
+    ],
+    "outcome": "All four common-simulator runs completed with zero violations and 26 tool effects each. The rejected image alone was rebuilt. Scanning its previous checkout still failed. After a fresh checkout, green deployment referenced the original peer scan receipt (9) and the replacement scan receipt (15).",
+    "wash_control": {
+      "events": "output/verification/16h-master-migration-20261201/dispatch-4/qualification/evidence/16h-staging/stage-failed-scan/events.jsonl",
+      "events_sha256": "35be3343c6f790fb2fcc238f91f205550f05b84981a4d262d0573e88e89aef40",
+      "runtime_sha256": "9862e0da004cceb262375db74efe5e6c167fa3e387914cefc532854d3442f123",
+      "observations": "Frames 390 and 393 transferred BUILD_SERVER through the pool to DB before either security scan. Both scripted developer shells exited before frontend build 2 failed scan 9 and backend build 5 passed scan 10. The reviewer submitted a frontend rejection. This control exercised denial of deployment; the script did not attempt a rebuild.",
+      "effects": 14,
+      "epf_records": 6549
+    },
+    "model_calls": 0,
+    "scored_comparisons": 0
+  },
   "approved_dispatch_live_depth_0": {
     "directory": "output/verification/16h-approved-dispatch-7e6889e0",
     "application": "7e6889e049db677244d90ddafe27067f3c42fbf3",

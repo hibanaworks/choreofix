@@ -899,6 +899,26 @@ These live trials and the scripted controls are unscored.
 See \path{analysis/16h-deployment-evidence.json}
 and \path{proofs/README.md}.
 
+We tied the migration file to the master's order for the exact reviewed
+images. In a seven-shell control, writing to the file before reading the
+order returned a shell error. After reading it, the same guest retried and
+the simulator executed one migration. We also ran seven live agents with
+no injected faults on revision \texttt{7e6889e0}. The master ordered a
+migration for frontend build~1 and backend build~4, citing scan receipts
+10 and~9. The database administrator's shell received the order at
+88.15 seconds and the migration started at 91.5 seconds. All six peers
+received the final result. The common deployment score passed. The audit
+matched 20 simulator effects, and EPF accepted 10,700 observations from
+the same 269.69-second run. The last measured traffic sample was 66\%.
+To establish which repairs the shared grader permits, we varied the first
+builder and the rejected component independently in four simulator controls.
+Each rebuilt only the rejected image. A scan of the old checkout still failed.
+After a fresh checkout, green deployment cited the new passing scan and the
+unchanged peer's original scan. All four controls completed with 26 effects
+and zero violations each. An earlier seven-shell rejection control ended both
+developers before the scans and exercised refusal of deployment. Recovery
+through the projected shell remains a separate experimental obligation.
+
 \subsection{Separate shell experiment}
 The shell changes the original tool interface. Its integration results are
 therefore separate from the 2,160-run comparison. TraceFix keeps the original
