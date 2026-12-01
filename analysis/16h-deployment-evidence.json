@@ -8,6 +8,16 @@
     "result_sha256": "dcff89a56333524173cf6f7b111891e4a1347cbc26e0b8fefd1ddb990497efc2",
     "audit_log_sha256": "477c7dd35179ed28f64d966685746491a2905d5b43354570471ed3fc96c6f652",
     "elapsed_seconds": 1800.242006833,
+    "db_blocking_read_intervals": {
+      "agent": "DB_ADMIN",
+      "command": "cat /service/migration_request",
+      "command_ids": [21, 138, 170],
+      "seconds_outstanding": 1768.636731374,
+      "percent_of_run": 98.24438740241374,
+      "seconds_outstanding_after_writer_shell_exit": 1514.806330666,
+      "seconds_after_all_other_shells_exited": 558.434620791,
+      "method": "Match each command to its terminal reply by agent and ID on the run's elapsed clock. The first two reads returned cancellation. The third had no reply and is censored at the trial deadline. The intervals do not overlap. This measures time with a shell read outstanding; model computation and work by other participants can overlap it."
+    },
     "error": "guest runtime failed: exit=null, protocol=null, error=\"model participant \\\"DB_ADMIN\\\": status=\\\"timeout\\\", error=\\\"participant group timeout\\\"\", backend_errors=[]",
     "audit": "No protocol checkpoint. Offline audit rejected the failed case before certifying EPF or effects.",
     "observations": {

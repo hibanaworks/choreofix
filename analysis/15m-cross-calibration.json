@@ -29,7 +29,7 @@
       ]
     ],
     "launches_disagreeing_with_serial_orders_or_lean": 0,
-    "measurement_file": "output/verification/wafer-stage-overlap.qtx7Cs/observations.jsonl",
+    "measurement_file": "analysis/wafer-alignment-intervals.jsonl",
     "measurement_sha256": "86546bbf8cfc2ac41faea126838e3f4109d8c9896d9fa470a12d93063c8f367b",
     "sampler_sha256": "d60bffb8263d93f3d380376cfef039da2d1fdd9412975e1109a9d0ef094685a5",
     "lean_theorem": "ChoreoFix.Fabrication.alignment_and_lithography_orders",
