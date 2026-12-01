@@ -960,6 +960,18 @@ The run produced no final producer checkpoint and supplied no qualified
 execution. The run identity, command intervals, and journal hash are in
 \path{analysis/16h-deployment-evidence.json}.
 
+A seven-guest scripted replay isolated the pending read. The master exited
+after publishing the rejection. The database shell then issued a blocking
+read and received no reply before the 60-second deadline. We separated the
+registry's order publications from its request intake and gave writer closure
+and reader shutdown distinct messages. On the repaired executable, the same
+read returned a permission error in 25 milliseconds. The same shell then read
+the rejected component and its scan receipts from the pipeline result and
+exited successfully. Five controls closed the database first. Across the six
+executions, EPF checked 41,012 observations and the effect audit matched
+91 simulator calls. These measurements used scripted shell commands. A live
+rebuild following security rejection remains to be demonstrated.
+
 \subsection{Separate shell experiment}
 The shell changes the original tool interface. Its integration results are
 therefore separate from the 2,160-run comparison. TraceFix keeps the original

@@ -92,6 +92,7 @@ type MigrationOrder<'a> = g::Msg<185, ReviewReply<'a, true>>;
 type MigrationDispatchReceipt<'a> = g::Msg<186, &'a [u8]>;
 type MigrationOrdersClosed = g::Msg<187, i32>;
 type StopMigrationOrders = g::Msg<188, i32>;
+type MigrationReaderStopped = g::Msg<189, i32>;
 
 type QaRegistryResult<'a> = g::Msg<122, &'a [u8]>;
 type QaRegistryClosed = g::Msg<123, i32>;
@@ -244,6 +245,7 @@ fn two_registry_files(
 
 async fn registry_store(
     mut store: hibana::Endpoint<'_, ARTIFACT_STORE>,
+    publisher: &mut hibana::Endpoint<'_, REGISTRY_OWNER>,
     effects: &impl ReceivedEffects,
 ) -> ShellResult<()> {
     let mut scans = std::collections::BTreeMap::new();
@@ -337,7 +339,7 @@ async fn registry_store(
                         && verdict["scans"] == current["scans"]
                     {
                         let bytes = crate::imp::json::encode(&request)?;
-                        match store
+                        match publisher
                             .send::<MigrationOrder>(&ReviewReply::from_bytes(&bytes)?)
                             .await
                         {
@@ -362,10 +364,11 @@ async fn registry_store(
                 }
                 StopMigrationOrders::LOGICAL_LABEL => {
                     let status = next.recv::<StopMigrationOrders>().await?;
-                    store.send::<MigrationOrdersClosed>(&status).await?;
+                    publisher.send::<MigrationReaderStopped>(&status).await?;
                 }
                 MigrationOrdersClosed::LOGICAL_LABEL => {
-                    next.recv::<MigrationOrdersClosed>().await?;
+                    let status = next.recv::<MigrationOrdersClosed>().await?;
+                    publisher.send::<MigrationOrdersClosed>(&status).await?;
                     break;
                 }
                 MigrationFileClosed::LOGICAL_LABEL => {
@@ -680,15 +683,26 @@ fn source() -> impl Projectable {
     );
     let master_closed = g::send::<MASTER_FILE, ARTIFACT_STORE, MigrationOrdersClosed>();
     let requests = g::route(g::seq(request.roll(), master_closed), master_closed);
-    let order = g::send::<ARTIFACT_STORE, FILE, MigrationOrder>();
-    let drained = g::send::<ARTIFACT_STORE, FILE, MigrationOrdersClosed>();
-    let orders = g::route(g::seq(order.roll(), drained), drained);
+    let order = g::send::<REGISTRY_OWNER, FILE, MigrationOrder>();
+    let writer_closed = g::send::<REGISTRY_OWNER, FILE, MigrationOrdersClosed>();
+    let reader_stopped = g::send::<REGISTRY_OWNER, FILE, MigrationReaderStopped>();
+    let ends = g::route(
+        g::seq(writer_closed, reader_stopped),
+        g::seq(reader_stopped, writer_closed),
+    );
+    let orders = g::route(g::seq(order.roll(), ends), ends);
     let work = g::route(g::seq(migration.roll(), close), close);
+    // Either peer can finish before the first approved order. Closing that
+    // stream releases the DB's shutdown path without admitting migration work.
+    let unused = g::route(
+        g::seq(writer_closed, g::par(reader_stopped, close)),
+        g::seq(reader_stopped, g::par(writer_closed, close)),
+    );
     let database = g::par(
         requests,
         g::par(
             g::send::<FILE, ARTIFACT_STORE, StopMigrationOrders>(),
-            g::route(g::seq(order, g::par(orders, work)), g::seq(drained, close)),
+            g::route(g::seq(order, g::par(orders, work)), unused),
         ),
     );
     let db_shell = g::par(
@@ -1289,6 +1303,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("RequestMigration", RequestMigration::LOGICAL_LABEL),
         ("MigrationOrder", MigrationOrder::LOGICAL_LABEL),
         ("StopMigrationOrders", StopMigrationOrders::LOGICAL_LABEL),
+        (
+            "MigrationReaderStopped",
+            MigrationReaderStopped::LOGICAL_LABEL,
+        ),
         (
             "MigrationOrdersClosed",
             MigrationOrdersClosed::LOGICAL_LABEL,
@@ -2141,7 +2159,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         };
         async {
             let store = super::localside::registry_owner(&mut registry, asset, &effects).await?;
-            registry_store(store, &effects).await
+            registry_store(store, &mut registry, &effects).await
         };
         let inlet = test_owner.recv::<Loan<QA_FILE>>().await?;
         async {
@@ -2328,6 +2346,14 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     }
                     MigrationOrdersClosed::LOGICAL_LABEL => {
                         order.recv::<MigrationOrdersClosed>().await?;
+                        inlet.recv::<MigrationReaderStopped>().await?;
+                        inlet.send::<MigrationFileClosed>(&status).await?;
+                        break;
+                    }
+                    MigrationReaderStopped::LOGICAL_LABEL => {
+                        order.recv::<MigrationReaderStopped>().await?;
+                        inlet.send::<MigrationFileClosed>(&status).await?;
+                        inlet.recv::<MigrationOrdersClosed>().await?;
                         break;
                     }
                     label => {
@@ -2337,7 +2363,6 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     }
                 }
             }
-            inlet.send::<MigrationFileClosed>(&status).await?;
             Ok::<(), ShellError>(())
         };
         async {

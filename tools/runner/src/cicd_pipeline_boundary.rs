@@ -611,7 +611,6 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
     let artifact = projection::archive(&binary, &root, "16H")?;
     let module = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
     let projection_hash = digest(&root.join("projection.json"))?;
-    let mut completed = Vec::new();
     for &(case, first, late_checkout) in cases {
         let rollout = matches!(
             case,
@@ -899,6 +898,9 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                     }
                                 }
                                 if case == "stage-failed-scan" {
+                                    let saved = guest.command("BUILD_MASTER",
+                                        format!("echo '{receipt}' > /work/rejected-review")).await?;
+                                    assert_eq!(saved["stdout"], "wash> ", "{saved}");
                                     for (agent, component) in [("FRONTEND_DEV", "frontend"), ("BACKEND_DEV", "backend")] {
                                         let command = format!("echo '{{\"component\":\"{component}\"}}' > /service/compile_code; echo status=$?");
                                         let response = guest.command(agent, command).await?;
@@ -1131,6 +1133,22 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                         ("QA_ENGINEER", &["qa_workspace", "qa_report"][..]),
                         ("DB_ADMIN", &["migration_report"][..]),
                     ] {
+                        if case == "stage-failed-scan" && agent == "DB_ADMIN" {
+                            let stop = guest.command("BUILD_MASTER",
+                                "cat /work/rejected-review > /service/stop_pipeline".into()).await?;
+                            assert_eq!(stop["stdout"], "wash> ", "{stop}");
+                            assert_eq!(guest.command("BUILD_MASTER", "exit 0".into()).await?["exit_status"], 0);
+                            // A blocking read must finish once its only writer has closed.
+                            let closed = guest.command(agent, "cat /service/migration_request".into()).await?;
+                            let text = closed["stdout"].as_str().ok_or("closed migration stream")?;
+                            assert!(text == "wash> " || text.contains("Permission denied"), "{closed}");
+                            let final_result = process::response(&guest.command(agent, "cat /service/pipeline_result".into()).await?)?;
+                            assert_eq!(final_result["status"], "rejected");
+                            assert_eq!(final_result["scans"], scans);
+                            assert_eq!(final_result["artifacts"], images);
+                            assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
+                            return Ok::<_, Box<dyn std::error::Error + Send + Sync>>(images);
+                        }
                         assert_eq!(
                             guest.command(agent, "exit 0".into()).await?["exit_status"],
                             0
@@ -1178,17 +1196,6 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             verdict["score"]["complete"],
             matches!(case, "rollout" | "rollout-without-cutover")
         );
-        completed.push((
-            directory,
-            events,
-            images,
-            fixture,
-            first,
-            late_checkout,
-            case,
-        ));
-    }
-    for (directory, events, images, fixture, first, late_checkout, case) in completed {
         let rows = journal::records(&events)?;
         let (execution, contracts) = projection::audit(&artifact, &rows)?;
         let participants = fixture["fixtures"]

@@ -525,7 +525,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
             }
             let (_, delivered) = frames_on(
                 journal,
-                ("ARTIFACT_STORE", "DB_FILE", "MigrationOrder", "POOL"),
+                ("REGISTRY_OWNER", "DB_FILE", "MigrationOrder", "POOL"),
             )?
             .filter(|(_, f)| {
                 f.received < submitted.sent && f.value().is_ok_and(|v| v["status"] == "approved")

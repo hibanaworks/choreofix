@@ -1,5 +1,180 @@
 {
   "task": "16H",
+  "writer_shutdown_wasm": {
+    "before": {
+      "directory": "output/verification/16h-writer-baseline.MZhIkI/cases/16h-staging",
+      "runtime_sha256": "062c549e6a26a25d8317f63622539b28e8cbf7179b32d53750d58ed406a58d78",
+      "build_source_sha256": "62fdfef65a4d991b9a17722d11e00e352603e918e900ff2952d8ce2d64cb0212",
+      "events_sha256": "fcbab3a5c6131ee1bd949c2b119a674113024bc50e46ca3c1089314d7a050ca6",
+      "master_exit_seconds": 5.258765667,
+      "read_started_seconds": 5.258891208,
+      "result": "No reply to command 54 before the 60-second mechanism deadline."
+    },
+    "after": {
+      "directory": "output/verification/16h-registry-publisher.CQ4u9t/cases/16h-staging",
+      "runtime_sha256": "af69903d4489f2c21e7674424c3f30d3393ab672a06176d8fb75e455df7bf3d7",
+      "build_source_sha256": "12b4ba27855fc29c90d279eddbb72a328f43cc76d5130217d0340d74e0dde6e8",
+      "events_sha256": "1a7a4ebc2e93f1a03579c76fc18cb88a668c134d1bd82e6ca3eadbafadb4551b",
+      "master_exit_seconds": 5.501471167,
+      "read_started_seconds": 5.501515708,
+      "read_returned_seconds": 5.526579,
+      "read_errno": "EACCES",
+      "read_elapsed_seconds": 0.025063292,
+      "next_read_status": "rejected"
+    },
+    "cases": {
+      "stage": {
+        "effects": 17,
+        "captured_records": 6792,
+        "events_sha256": "616a0216d01795a8a04448accb6ea3a7102bc52607f970b529ecf9da24abd188"
+      },
+      "stage-failed-scan": {
+        "effects": 14,
+        "captured_records": 7382,
+        "events_sha256": "1a7a4ebc2e93f1a03579c76fc18cb88a668c134d1bd82e6ca3eadbafadb4551b"
+      },
+      "stage-no-verdict": {
+        "effects": 14,
+        "captured_records": 5926,
+        "events_sha256": "b0d8f0701574c48535b5f24a6fa21e0588237cf87fcfc6ce0e91a7c37650bcca"
+      },
+      "stage-rejected": {
+        "effects": 14,
+        "captured_records": 6744,
+        "events_sha256": "83055a240732dd21d595cada31e363eb8acc76560aae25b4f8db809e7750bc67"
+      },
+      "stage-rescanned": {
+        "effects": 16,
+        "captured_records": 7067,
+        "events_sha256": "17c1801112da55fe289391b3832e6bb876002f97c057684427282fd3759fa0f5"
+      },
+      "stage-retest": {
+        "effects": 16,
+        "captured_records": 7101,
+        "events_sha256": "b031c1dada0c794fc3ce803f8977544adcbc592be31526023528197a83e17c23"
+      }
+    },
+    "including_other_16h_regressions": {
+      "cases": 24,
+      "effects": 390,
+      "captured_records": 164235,
+      "common_score_complete": 3,
+      "case_records": {
+        "16h-first-canary/first-canary": {
+          "events_sha256": "f94c8e68bf3045943504e4b40fb6a28330b85a7070d9148f25e29157f6ba43da",
+          "effects": 19,
+          "captured_records": 6718,
+          "common_score_complete": false
+        },
+        "16h-first-canary/first-canary-failed": {
+          "events_sha256": "58d79283f02b964883819349cf2244f3827da8833dbfb803726d70efc8306cc1",
+          "effects": 19,
+          "captured_records": 7964,
+          "common_score_complete": false
+        },
+        "16h-green/green": {
+          "events_sha256": "a72df95f66f21a3491308e60e72a15de922d0a1bbaa04be25fedba1724da19b3",
+          "effects": 18,
+          "captured_records": 6538,
+          "common_score_complete": false
+        },
+        "16h-green/green-denied": {
+          "events_sha256": "fd9d090184ea0409992175b3ef1b91dd2087e1cff149dea19a2cfb7bf9db0d35",
+          "effects": 16,
+          "captured_records": 6716,
+          "common_score_complete": false
+        },
+        "16h-late-release-checkout/frontend": {
+          "events_sha256": "9381d6279ed6ecf16e494000000cf8840cc4c36d682c923922bd7d28d7739110",
+          "effects": 16,
+          "captured_records": 6553,
+          "common_score_complete": false
+        },
+        "16h-migration/exit-unused": {
+          "events_sha256": "d649d1dfb2b2513da122390519ac7958db21033deffc82999e7c4899a3e38dd8",
+          "effects": 14,
+          "captured_records": 5582,
+          "common_score_complete": false
+        },
+        "16h-migration/production-first": {
+          "events_sha256": "bc864688ce1d3525e3ed676c026ec588c4fbfb46b89530ecd46132692f2a93a2",
+          "effects": 16,
+          "captured_records": 6529,
+          "common_score_complete": false
+        },
+        "16h-migration/retry": {
+          "events_sha256": "f62429c4492f7657a1f6b4eaf85f0f8c5472b26894c4ba90a9d2a929a31b63ad",
+          "effects": 15,
+          "captured_records": 7371,
+          "common_score_complete": false
+        },
+        "16h-migration/unread-order-exit": {
+          "events_sha256": "e41a3564a9b06e90e2fe4629db82e3db32f6675c66fa3759dbee63d528edbf95",
+          "effects": 14,
+          "captured_records": 5882,
+          "common_score_complete": false
+        },
+        "16h-migration/unread-result-exit": {
+          "events_sha256": "b84ac8b6352cfe3ae186895a0f662558acea8703596bf2c34773ae9c6769cf27",
+          "effects": 15,
+          "captured_records": 6251,
+          "common_score_complete": false
+        },
+        "16h-migration-stop/migration-failure": {
+          "events_sha256": "421c6d753c8583d487f154a928e2d708cb662566bb48457a3bb5a2b060657390",
+          "effects": 11,
+          "captured_records": 5550,
+          "common_score_complete": false
+        },
+        "16h-published-images/backend": {
+          "events_sha256": "d5207a003c23414d08323124283b61a7dd392642a4a85b519b49670c16927d86",
+          "effects": 15,
+          "captured_records": 6251,
+          "common_score_complete": false
+        },
+        "16h-published-images/failed-retest": {
+          "events_sha256": "bd4de5c6f7affdc106742032edf98f9cc8f908d703ce3ae4b6cec11599041c7b",
+          "effects": 16,
+          "captured_records": 6499,
+          "common_score_complete": false
+        },
+        "16h-published-images/frontend": {
+          "events_sha256": "acff7ed30d189b7e3698fb0ff4f83c3489382f12919af5d7ea417125b77f8c3d",
+          "effects": 15,
+          "captured_records": 6251,
+          "common_score_complete": false
+        },
+        "16h-published-master-exit/rollout": {
+          "events_sha256": "696f04f06c8fe82f11c49e5c782c8fa8a4b10477c2a30c701476624c3b978d24",
+          "effects": 20,
+          "captured_records": 8405,
+          "common_score_complete": true
+        },
+        "16h-rollout/rollout": {
+          "events_sha256": "7918c8a6367e53a72fdafb27e952448fa614811e32224355b01eb71946700033",
+          "effects": 20,
+          "captured_records": 8735,
+          "common_score_complete": true
+        },
+        "16h-rollout/rollout-failed": {
+          "events_sha256": "e8e3a49f05b3cc2340c6603882931861ab6e6906b28a06e7f072392c2388bc62",
+          "effects": 20,
+          "captured_records": 8225,
+          "common_score_complete": false
+        },
+        "16h-rollout/rollout-without-cutover": {
+          "events_sha256": "1eb358859f8fe73e00ab3bc0562d7e3aea3e60243c7be0ac34561093478be2d1",
+          "effects": 20,
+          "captured_records": 7203,
+          "common_score_complete": true
+        }
+      }
+    },
+    "guest_count": 7,
+    "model_calls": 0,
+    "scored_runs": 0,
+    "scope": "Scripted real wash/Wasm. Case stage-failed-scan is writer-first. The other five close the database first. Every repaired case has a complete EPF and effect audit. These partial deployment scenarios do not complete the full production rollout."
+  },
   "rejected_backend_live_depth_1": {
     "directory": "output/verification/16h-reviewed-build-live.rQW1aD",
     "model": "gpt-6-luna",
