@@ -53,6 +53,17 @@ inductive Path (twoSlots : Bool) : Progress → Progress → Prop where
   | step {s t} (op) : refusal twoSlots s op = none →
       Path twoSlots (advance s op) t → Path twoSlots s t
 
+-- After the deposition-rate reading, the depositor's next call uses the stepper.
+-- Both serial orders are possible during pattern transfer (with the etch chamber
+-- available) and endpoint monitoring. Their real time intervals are measured separately.
+theorem alignment_and_lithography_orders (b : Bool) (l : Fin 6) (e : Fin 4) :
+    let p : Progress := ⟨l, 2, e⟩
+    (refusal b p .depositor = none ∧ refusal b (advance p .depositor) .lithographer = none ∧
+      refusal b p .lithographer = none ∧ refusal b (advance p .lithographer) .depositor = none) ↔
+    (l = 3 ∧ mounted e = false) ∨ l = 4 := by
+  revert b l e
+  decide
+
 private def remaining (p : Progress) : Nat := 11 - (p.lithography.val + p.deposition.val + p.etch.val)
 private def safeMove (b : Bool) (p : Progress) (op : Operator) : Prop :=
   refusal b p op = none ∧ cycle (advance p op) = false ∧ remaining (advance p op) < remaining p

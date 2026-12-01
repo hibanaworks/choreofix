@@ -22,7 +22,17 @@ The SHA-256 digests were
 `1cdab224d4cb63bba444340811c4f4cf8cb8a6f01a6ed31006ed3287b48cfa95`
 and `805722bad3ab2f2991f99b205d27c92a87bd15454ee3e0ea01b54f72e87e4c96`,
 respectively. These results cover the serial first pass without injected faults.
-Rework, shell behavior and overlapping in-flight calls require separate evidence.
+Rework and shell execution require separate evidence.
+
+After the deposition-rate read, `alignment_and_lithography_orders` identifies
+when the next lithography call and depositor alignment can complete in either
+serial order. Pattern transfer requires a free etch chamber. Endpoint monitoring
+already holds it. Both leave the stepper available. The common simulator also
+ran the calls with overlapping time intervals in both launch orders. With a
+representative accepted prefix per reachable set of completed calls, 8 of 36
+overlaps succeeded in 15M and 8 of 24 in 15H. All 60 outcomes matched the
+serial-order criterion. [15M records](../analysis/15m-cross-calibration.json)
+and [15H records](../analysis/15h-wafer-evidence.json).
 
 ## Grading terminal outcomes in 16H
 

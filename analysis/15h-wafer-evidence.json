@@ -1,5 +1,41 @@
 {
   "task": "15H",
+  "depositor_alignment_overlap": {
+    "domain": "Depth zero, first fabrication pass. Depositor has finished growth and its rate read. One public serial prefix per reachable progress triple, with both launch orders for the next lithography and alignment calls. Nonzero synthetic simulator delay.",
+    "reachable_progress_triples": 76,
+    "progress_triples_tested": 12,
+    "overlapping_call_pairs_tested": 24,
+    "legal_overlaps": 8,
+    "legal_progress_triples": [
+      [
+        3,
+        2,
+        0
+      ],
+      [
+        3,
+        2,
+        3
+      ],
+      [
+        4,
+        2,
+        0
+      ],
+      [
+        4,
+        2,
+        3
+      ]
+    ],
+    "launches_disagreeing_with_serial_orders_or_lean": 0,
+    "measurement_file": "output/verification/wafer-stage-overlap.qtx7Cs/observations.jsonl",
+    "measurement_sha256": "86546bbf8cfc2ac41faea126838e3f4109d8c9896d9fa470a12d93063c8f367b",
+    "sampler_sha256": "d60bffb8263d93f3d380376cfef039da2d1fdd9412975e1109a9d0ef094685a5",
+    "lean_theorem": "ChoreoFix.Fabrication.alignment_and_lithography_orders",
+    "lean_source_sha256": "ebb2821dcf2f7ce928d0b461ba10b797c66c171434f3207dad5eade784829380",
+    "scope": "Intervals measured in the common simulator. The theorem covers the two serial orders in its first-pass model. No guest, model call, application qualification or scored comparison."
+  },
   "scope": "Common scoring controls. The same five public tools and six roles are available to every method.",
   "previous_contract": "common-environment-v38",
   "prior_source": "0e004544542ee234550bae5f30a6d07af593a861",

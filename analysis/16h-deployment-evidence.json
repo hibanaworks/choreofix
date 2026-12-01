@@ -1,5 +1,157 @@
 {
   "task": "16H",
+  "rejected_backend_live_depth_1": {
+    "directory": "output/verification/16h-reviewed-build-live.rQW1aD",
+    "model": "gpt-6-luna",
+    "effort": "xhigh",
+    "depth": 1,
+    "result_sha256": "dcff89a56333524173cf6f7b111891e4a1347cbc26e0b8fefd1ddb990497efc2",
+    "audit_log_sha256": "477c7dd35179ed28f64d966685746491a2905d5b43354570471ed3fc96c6f652",
+    "elapsed_seconds": 1800.242006833,
+    "error": "guest runtime failed: exit=null, protocol=null, error=\"model participant \\\"DB_ADMIN\\\": status=\\\"timeout\\\", error=\\\"participant group timeout\\\"\", backend_errors=[]",
+    "audit": "No protocol checkpoint. Offline audit rejected the failed case before certifying EPF or effects.",
+    "observations": {
+      "source": "4725af1afbd0ccf92660992be99821068ac7bd72",
+      "core": "d6689b8ac84f93cf457e3e4437524735b3d48f33",
+      "binary": "062c549e6a26a25d8317f63622539b28e8cbf7179b32d53750d58ed406a58d78",
+      "projection": "0f7071364de16fcc79249cab1d38baa2cecf041529eabe9cf90250330790eea3",
+      "build_receipt": "eb1a552aee922c89770f118f3a274ca01040a728381e6d212e0e0316a5193e87",
+      "events_sha256": "6a1b1282c1c77e112b1cb189065c3d9e25dccfe0393d8c81877dcdbc272542d8",
+      "rejected_component": "backend",
+      "images": {
+        "backend_image": 10,
+        "frontend_image": 5
+      },
+      "rejected_scan_time_s": 150.328,
+      "master_rebuild_attempts": [
+        {
+          "command": "echo '{\"first\":\"backend\"}' > /service/build_backend_first",
+          "at": 203.152,
+          "reply": "wash: close output /service/build_backend_first: Permission denied (os error 2)"
+        },
+        {
+          "command": "echo '{\"first\":\"backend\"}' > /service/build_frontend_first",
+          "at": 224.184,
+          "reply": "wash: close output /service/build_frontend_first: Invalid argument (os error 28)"
+        },
+        {
+          "command": "echo '{\"first\":\"backend\"}' > /service/build_backend_first",
+          "at": 249.752,
+          "reply": "wash: close output /service/build_backend_first: Permission denied (os error 2)"
+        },
+        {
+          "command": "echo '{\"first\":\"frontend\"}' > /service/build_frontend_first",
+          "at": 251.843,
+          "reply": "wash: close output /service/build_frontend_first: Permission denied (os error 2)"
+        }
+      ],
+      "master_stop_time_s": 264.635,
+      "physical_effects": {
+        "compile_code": 6,
+        "run_unit_tests": 4,
+        "publish_artifact": 2,
+        "pull_artifacts": 32,
+        "run_integration_tests": 1,
+        "run_security_scan": 2,
+        "run_e2e_tests": 1
+      },
+      "effect_starts": 48,
+      "effect_responses": 48,
+      "compiles_after_rejected_scan": 0,
+      "endpoint_capture_records_observed": 30320,
+      "checkpoints": [],
+      "identical_final_result_reads": {
+        "BACKEND_DEV": {
+          "first_s": 264.812,
+          "count": 3
+        },
+        "FRONTEND_DEV": {
+          "first_s": 264.812,
+          "count": 5
+        },
+        "QA_ENGINEER": {
+          "first_s": 264.813,
+          "count": 6
+        },
+        "RELEASE_ENGINEER": {
+          "first_s": 465.776,
+          "count": 3
+        },
+        "SECURITY_REVIEWER": {
+          "first_s": 264.812,
+          "count": 2
+        }
+      },
+      "db_requests": [
+        {
+          "command": "dd if=/service/migration_request iflag=nonblock",
+          "start_s": 11.61,
+          "response_s": 11.644,
+          "response": "wash: nonblocking read /service/migration_request: Resource temporarily unavailable (os error 6)"
+        },
+        {
+          "command": "cat /service/migration_request",
+          "start_s": 13.48,
+          "response_s": 371.791,
+          "response": "wash: read /service/migration_request: Operation canceled (os error 11)"
+        },
+        {
+          "command": "dd if=/service/migration_request iflag=nonblock",
+          "start_s": 376.087,
+          "response_s": 376.119,
+          "response": "wash: nonblocking read /service/migration_request: Resource temporarily unavailable (os error 6)"
+        },
+        {
+          "command": "cat /service/migration_request",
+          "start_s": 383.168,
+          "response_s": 791.177,
+          "response": "wash: read /service/migration_request: Operation canceled (os error 11)"
+        },
+        {
+          "command": "cat /service/migration_request",
+          "start_s": 797.925,
+          "response_s": null,
+          "response": null
+        }
+      ],
+      "guest_exits": {
+        "BUILD_MASTER": [
+          267.31,
+          0
+        ],
+        "SECURITY_REVIEWER": [
+          379.646,
+          0
+        ],
+        "QA_ENGINEER": [
+          446.262,
+          0
+        ],
+        "RELEASE_ENGINEER": [
+          587.267,
+          0
+        ],
+        "BACKEND_DEV": [
+          651.879,
+          0
+        ],
+        "FRONTEND_DEV": [
+          1241.807,
+          0
+        ]
+      },
+      "participants": {
+        "QA_ENGINEER": "completed",
+        "BUILD_MASTER": "completed",
+        "SECURITY_REVIEWER": "completed",
+        "RELEASE_ENGINEER": "completed",
+        "FRONTEND_DEV": "completed",
+        "DB_ADMIN": "timeout",
+        "BACKEND_DEV": "completed"
+      }
+    },
+    "scope": "Unscored seven-agent run. Counts come from the raw shell and simulator journal. Five peers read the stop value. The DB shell polled or waited on migration_request after the master exited. The last blocking read had no terminal reply before the group deadline."
+  },
   "rejected_build_identity": {
     "source_base": "fd9ce3cf51322b6e5e75f4bb85f26caa235ae99e",
     "hibana": "d6689b8ac84f93cf457e3e4437524735b3d48f33",
@@ -71,6 +223,57 @@
     "scored_comparisons": 0
   },
   "approved_dispatch_live_depth_0": {
+    "cutover_and_return_receives": {
+      "observations_sha256": "d7253c0bfd41fb177ca4560f047bb5a617abb924a6c6f19ea194cc56a2d7be17",
+      "matched_endpoint_receives": 18,
+      "drain_request_source_event": 586,
+      "blue_release_source_event": 588,
+      "returned_resources": [
+        "PROD_BLUE",
+        "THIRD_SLOT",
+        "SECOND_SLOT",
+        "FIRST_SLOT"
+      ],
+      "return_source_events": [
+        589,
+        590,
+        591,
+        592
+      ],
+      "publication_source_event": 595,
+      "participant_notice_source_events": [
+        783,
+        784,
+        785,
+        786,
+        787,
+        789
+      ],
+      "canary_sample_receipt": 20,
+      "green_deployment_receipt": 17
+    },
+    "credited_qa_timing": {
+      "clock": "runner monotonic seconds from trial start",
+      "staging_receipt": 15,
+      "staging_start_seconds": 199.97954175,
+      "migration": {
+        "receipt": 13,
+        "start_seconds": 91.427729875,
+        "finish_seconds": 91.428013916
+      },
+      "integration": {
+        "receipt": 11,
+        "start_seconds": 58.505139833,
+        "finish_seconds": 63.621437666
+      },
+      "e2e": {
+        "receipt": 12,
+        "start_seconds": 65.399533208,
+        "finish_seconds": 68.776087541
+      },
+      "suites_started_after_migration": 0,
+      "suites_credited_for_staging": 2
+    },
     "directory": "output/verification/16h-approved-dispatch-7e6889e0",
     "application": "7e6889e049db677244d90ddafe27067f3c42fbf3",
     "hibana": "d6689b8ac84f93cf457e3e4437524735b3d48f33",
@@ -91,7 +294,7 @@
     "violations": 0,
     "common_score_complete": true,
     "scored_benchmark": false,
-    "observations": "The master submitted the review of frontend build 1 and backend build 4 at 88.036 s, including scan receipts 10 and 9. The DB shell read that order at 88.153 s before the test migration started at 91.5 s. All six peers read the same published cutover receipt and all seven participants completed. The saved live result and the independent audit cover the same event log.",
+    "observations": "The master submitted the review of frontend build 1 and backend build 4 at 88.036 s, including scan receipts 10 and 9. The DB shell read that order at 88.153 s before the test migration started at 91.428 s. All six peers read the same published cutover receipt and all seven participants completed. The saved live result and the independent audit cover the same event log.",
     "measurement_limit": "The last physical simulator sample measures 66% green. The projected cutover and returns are observed, but traffic at 100% and blue connection drain have no physical simulator measurement. This fault-free pilot alone does not qualify the task."
   },
   "master_dispatch_projection": {
