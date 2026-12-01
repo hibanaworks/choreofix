@@ -884,6 +884,20 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 assert_eq!(receipt["scans"], scans);
                                 assert_eq!(receipt["artifacts"], images);
                                 assert_eq!(receipt["review"], review);
+                                if case == "stage-rejected" {
+                                    // Both original scans passed. Approving the same frontend,
+                                    // or naming only the backend, cannot withdraw its rejection.
+                                    for rejected in [json!([]), json!(["backend"])] {
+                                        let reconsider = json!({"frontend":review["frontend"],
+                                            "backend":review["backend"],"reject":rejected});
+                                        let response = guest.command("SECURITY_REVIEWER",
+                                            format!("echo '{reconsider}' > /service/security_verdict; cat /service/security_verdict")).await?;
+                                        let observed = process::response(&response)?;
+                                        assert_eq!(observed["status"], "invalid_review", "{observed}");
+                                        let master = guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?;
+                                        assert_eq!(process::response(&master)?, observed);
+                                    }
+                                }
                                 if case == "stage-failed-scan" {
                                     for (agent, component) in [("FRONTEND_DEV", "frontend"), ("BACKEND_DEV", "backend")] {
                                         let command = format!("echo '{{\"component\":\"{component}\"}}' > /service/compile_code; echo status=$?");

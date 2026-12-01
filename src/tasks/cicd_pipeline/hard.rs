@@ -292,16 +292,35 @@ async fn registry_store(
                             scan["data"]["receipt"] == request[c]
                                 && (scan["success"] == true || rejected.iter().any(|v| v == c))
                         });
-                    let report = if current {
+                    // A passing scan can still be rejected by the reviewer.
+                    // Reconsider that component only after a replacement build.
+                    let replaces_rejections = verdict["review"]["reject"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .all(|component| {
+                            let image = if component == "frontend" {
+                                "frontend_image"
+                            } else {
+                                "backend_image"
+                            };
+                            rejected.contains(component)
+                                || observed["checkout"]["data"]["artifacts"][image]
+                                    != verdict["artifacts"][image]
+                        });
+                    let report = if current && replaces_rejections {
                         verdict = json!({
                             "status": if rejected.is_empty() { "approved" } else { "rejected" },
                             "success": rejected.is_empty(), "review": request, "scans": observed["scans"],
                             "artifacts": security_checkout["data"]["artifacts"]
                         });
                         &verdict
-                    } else {
+                    } else if !current {
                         &json!({"status":"invalid_review", "success":false,
                                 "error":"Use the current scan receipts for both checked-out images and include every failed component in reject."})
+                    } else {
+                        &json!({"status":"invalid_review", "success":false,
+                                "error":"A rejected image needs a replacement build and a passing scan before approval."})
                     };
                     let bytes = crate::imp::json::encode(report)?;
                     store

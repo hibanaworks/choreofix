@@ -1,5 +1,28 @@
 {
   "task": "16H",
+  "rejected_build_identity": {
+    "source_base": "fd9ce3cf51322b6e5e75f4bb85f26caa235ae99e",
+    "hibana": "d6689b8ac84f93cf457e3e4437524735b3d48f33",
+    "source_manifest_sha256": "95965f2af3389feb98b7988d1587aeb1d8ca7677f017fe4110488570432c23f1",
+    "binary_sha256": "062c549e6a26a25d8317f63622539b28e8cbf7179b32d53750d58ed406a58d78",
+    "directory": "output/verification/16h-security-rebuild-20261202/reviewed-images-4/qualification",
+    "stage_rejected_events_sha256": "9c822f7f0d685dd6934d6e7cc9a111dd4dd61e3a943e1d119c73bb0c5a55ac88",
+    "checked": "Both scans passed. After rejecting the frontend image, the security reviewer tried approving those builds and then rejecting only the backend. Both submissions returned invalid_review to the reviewer and the master. The original negative verdict remained effective.",
+    "wasm": {
+      "16H": {
+        "conditions": 24,
+        "captured_records": 163529,
+        "effects": 390
+      },
+      "16M": {
+        "conditions": 12,
+        "captured_records": 65852,
+        "effects": 207
+      }
+    },
+    "model_calls": 0,
+    "scored_runs": 0
+  },
   "migration_build_server_custody": {
     "source_base": "15c939b7ce6db60bfca34a02050a289cdae81de7",
     "hibana": "d6689b8ac84f93cf457e3e4437524735b3d48f33",
