@@ -691,6 +691,12 @@ task, the intervals predicted either completion or the exact first refused
 call and reason. The completed schedules in each task exhibited nine distinct
 combinations of handoff orders on the three instruments. These counts bound
 the choice of instrument order for the serial, fault-free fabrication phase.
+For that phase, \path{proofs/FabricationProgress.lean} proves that a state
+has a completing suffix exactly when the three fabricators do not all hold
+their initial instruments. The two physical slots in 15H make this condition
+hold at every reachable state. Across all 18,480 orders the executable model
+agreed with the common simulator on completion or the first refused call
+and its cause, and on peak slot use in 15H.
 Preserving those choices in a projected implementation requires separate
 execution evidence.
 See \path{analysis/15m-cross-calibration.json} and \path{analysis/15h-wafer-evidence.json}.

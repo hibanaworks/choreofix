@@ -3,6 +3,27 @@
 The `endpoint-handoff/` Cargo package contains executable Rust tests and
 fixtures. The Lean theorems are in the `.lean` files in this directory.
 
+## Completing the first fabrication pass in 15M and 15H
+
+[FabricationProgress.lean](FabricationProgress.lean) models the five, three
+and three serial calls made by the three fabricators before reporting. In
+`finishes_iff` a state has a path to completion exactly when the three
+fabricators do not all still hold their initial instruments. Consequently
+`next_can_finish` characterizes every enabled choice that leaves a completing
+suffix. In 15H, `two_slot_prefix_can_finish` proves that every reachable
+prefix admits a completion under the two physical wafer slots.
+
+Run `lean +leanprover/lean4:v4.30.0 proofs/FabricationProgress.lean` to check
+the proof. Adding `--run` before the file and `15M` or `15H` after it emits
+the predicted result for all 9,240 schedules of that task, in order.
+The resulting JSONL matched both common-simulator recordings byte for byte,
+including the first refused call, its reason, and the 15H peak slot count.
+The SHA-256 digests were
+`1cdab224d4cb63bba444340811c4f4cf8cb8a6f01a6ed31006ed3287b48cfa95`
+and `805722bad3ab2f2991f99b205d27c92a87bd15454ee3e0ea01b54f72e87e4c96`,
+respectively. These results cover the serial first pass without injected faults.
+Rework, shell behavior and overlapping in-flight calls require separate evidence.
+
 ## Grading terminal outcomes in 16H
 
 [RolloutOutcome.lean](RolloutOutcome.lean) specifies the remainder of a
