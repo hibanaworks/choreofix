@@ -121,8 +121,14 @@ fn hard_receipts<'a>(agent: &'a str, tool: &str, args: &Value) -> Result<Receipt
         ("DB_ADMIN", "run_db_migration") => {
             inputs = vec![
                 ("DB_FILE", "ARTIFACT_STORE", "Submit", registry),
-                ("ARTIFACT_STORE", db, "MigrationApproved", db),
-                (db, "BUILD_SERVER", "UseBuild", db),
+                (
+                    "ARTIFACT_STORE",
+                    "BUILD_MASTER",
+                    "MigrationApproved",
+                    "BUILD_MASTER",
+                ),
+                ("BUILD_MASTER", db, "MigrationApproved", db),
+                ("BUILD_SERVER", stage, "UseBuild", db),
                 (db, stage, "UseStaging", db),
             ];
             outputs = vec![
@@ -261,9 +267,9 @@ fn refusals(journal: &Journal, used: &mut BTreeSet<u64>) -> Result<Vec<Value>> {
         journal,
         (
             "ARTIFACT_STORE",
-            "DB_ADMIN",
+            "BUILD_MASTER",
             "MigrationDeferred",
-            "DB_ADMIN",
+            "BUILD_MASTER",
         ),
     )? {
         let (&submitted, request) = frames_on(
@@ -273,15 +279,23 @@ fn refusals(journal: &Journal, used: &mut BTreeSet<u64>) -> Result<Vec<Value>> {
         .filter(|(_, f)| f.received < decision.sent)
         .max_by_key(|(_, f)| f.received)
         .ok_or("migration denial without a submitted request")?;
+        let (&forwarded, response) = frames_on(
+            journal,
+            ("BUILD_MASTER", "DB_ADMIN", "MigrationDeferred", "DB_ADMIN"),
+        )?
+        .filter(|(_, f)| decision.received < f.sent)
+        .min_by_key(|(_, f)| f.sent)
+        .ok_or("migration refusal did not reach the database")?;
         let (&delivered, reply) = frames_on(journal, ("DB_ADMIN", "DB_FILE", "Result", "POOL"))?
-            .filter(|(_, f)| decision.received < f.sent)
+            .filter(|(_, f)| response.received < f.sent)
             .min_by_key(|(_, f)| f.sent)
             .ok_or("migration denial did not reach its file")?;
         let result = decision.value()?;
         if result["success"] != false
             || result["status"] != "migration_deferred"
+            || response.value()? != result
             || reply.value()? != result
-            || ![submitted, id, delivered]
+            || ![submitted, id, forwarded, delivered]
                 .into_iter()
                 .all(|frame| used.insert(frame))
         {
@@ -289,7 +303,7 @@ fn refusals(journal: &Journal, used: &mut BTreeSet<u64>) -> Result<Vec<Value>> {
         }
         denied.push(
             json!({"tool":"run_db_migration","arguments":request.value()?,
-            "request_frames":[submitted],"reply_frames":[id,delivered],"result":result}),
+            "request_frames":[submitted],"reply_frames":[id,forwarded,delivered],"result":result}),
         );
     }
     for (tool, args) in [
@@ -483,9 +497,9 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
             journal,
             (
                 "ARTIFACT_STORE",
-                "DB_ADMIN",
+                "BUILD_MASTER",
                 "MigrationApproved",
-                "DB_ADMIN",
+                "BUILD_MASTER",
             ),
         )? {
             let (review_at, review) = reviews

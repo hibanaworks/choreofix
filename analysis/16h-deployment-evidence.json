@@ -1,5 +1,18 @@
 {
   "task": "16H",
+  "migration_build_server_custody": {
+    "source_base": "15c939b7ce6db60bfca34a02050a289cdae81de7",
+    "hibana": "d6689b8ac84f93cf457e3e4437524735b3d48f33",
+    "source_manifest_sha256": "c15b3c204a9cf6e2b432950f912dc83598c437c899c588c3ffde96340dacf7cb",
+    "binary_sha256": "5f7072bdd3964792cf680a536487bcada608f492f4a2954fbf56ce4838ffddc3",
+    "directory": "output/verification/16h-security-rebuild-20261202/workspace-3/qualification",
+    "wasm": {
+      "16H": {"conditions": 24, "captured_records": 163079, "effects": 390},
+      "16M": {"conditions": 12, "captured_records": 65852, "effects": 207}
+    },
+    "checked": "Each executed migration used both resource receipts. The master lent the actual build server to the DB administrator after approval and received it back after the migration reply. Each new loan followed the preceding return. A deferred or unused migration had no corresponding loan.",
+    "scope": "Scripted wash guests, zero model calls and zero scored runs. Rebuilding rejected images and resubmitting them from the seven shells still needs qualification."
+  },
   "both_rejected_security_recovery_controls": {
     "source_journal_sha256": "0b4cdc389cecbf35c4bade7cb8074591c8b6a3ee487c5fbfd6d45bed679ad53b",
     "simulator_manifest_sha256": "adf1f1e3370366f05f13f7e00af936414db248a8c0685eeb73e91f1c288bd923",

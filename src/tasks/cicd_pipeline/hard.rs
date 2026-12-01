@@ -608,13 +608,15 @@ async fn notification_files<const LABEL: u8, const DATA: u8, const N: usize>(
 }
 
 fn source() -> impl Projectable {
-    let loans = g::par(
-        g::send::<POOL, DB, BuildLoan>(),
-        g::send::<POOL, DB, StagingLoan>(),
-    );
-    let uses = g::par(
-        g::send::<DB, BUILD_SERVER, UseBuild>(),
-        g::send::<DB, STAGING_ENV, UseStaging>(),
+    let uses = g::seq(
+        g::send::<BUILD_MASTER, DB, MigrationApproved>(),
+        g::seq(
+            g::send::<BUILD_MASTER, DB, BuildLoan>(),
+            g::seq(
+                g::send::<BUILD_SERVER, STAGING_ENV, UseBuild>(),
+                g::send::<DB, STAGING_ENV, UseStaging>(),
+            ),
+        ),
     );
     let migration_report = g::send::<DB, MASTER_FILE, MigrationReport>();
     let migration = g::seq(
@@ -622,10 +624,19 @@ fn source() -> impl Projectable {
         g::seq(
             g::route(
                 g::seq(
-                    g::send::<ARTIFACT_STORE, DB, MigrationApproved>(),
-                    g::seq(uses, g::send::<STAGING_ENV, DB, MigrationEffect>()),
+                    g::send::<ARTIFACT_STORE, BUILD_MASTER, MigrationApproved>(),
+                    g::seq(
+                        uses,
+                        g::seq(
+                            g::send::<STAGING_ENV, DB, MigrationEffect>(),
+                            g::send::<DB, BUILD_MASTER, BuildLoan>(),
+                        ),
+                    ),
                 ),
-                g::send::<ARTIFACT_STORE, DB, MigrationDeferred>(),
+                g::seq(
+                    g::send::<ARTIFACT_STORE, BUILD_MASTER, MigrationDeferred>(),
+                    g::send::<BUILD_MASTER, DB, MigrationDeferred>(),
+                ),
             ),
             g::seq(g::send::<DB, FILE, ResultBytes>(), migration_report),
         ),
@@ -634,7 +645,13 @@ fn source() -> impl Projectable {
         g::send::<FILE, ARTIFACT_STORE, MigrationFileClosed>(),
         g::seq(
             g::send::<ARTIFACT_STORE, DB, Exit>(),
-            g::par(g::send::<DB, STAGING_ENV, Exit>(), migration_report),
+            g::par(
+                g::seq(
+                    g::send::<DB, STAGING_ENV, Exit>(),
+                    g::send::<DB, BUILD_MASTER, MigrationFileClosed>(),
+                ),
+                migration_report,
+            ),
         ),
     );
     let file_exit = g::send::<FILE, DATA, FileExit>();
@@ -1004,7 +1021,7 @@ fn source() -> impl Projectable {
     );
     let access = g::par(
         g::seq(
-            g::seq(g::send::<BUILD_MASTER, POOL, BuildLoan>(), loans),
+            g::send::<POOL, DB, StagingLoan>(),
             g::par(database, deployment),
         ),
         g::par(registry_access(), release_orders),
@@ -1285,6 +1302,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("PublishedCandidate", PublishedCandidate::LOGICAL_LABEL),
         ("Submit", Submit::LOGICAL_LABEL),
         ("UseBuild", UseBuild::LOGICAL_LABEL),
+        ("BuildLoan", BuildLoan::LOGICAL_LABEL),
         ("UseStaging", UseStaging::LOGICAL_LABEL),
         ("Result", ResultBytes::LOGICAL_LABEL),
         ("Pull", Pull::LOGICAL_LABEL),
@@ -1980,14 +1998,32 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     &crate::shell::imp::review_reply::ReviewReply::from_bytes(&backend)?,
                 )
                 .await?;
-            let [mut pool, mut orders] = build_master.par()?;
-            let ((), choice) = async {
-                async {
-                    pool.send::<BuildLoan>(workspace).await?;
-                };
-                async { Ok::<_, ShellError>(orders.offer().await?) };
-            }
-            .await?;
+            let [mut resources, mut orders] = build_master.par()?;
+            let [mut loans, mut publication_receipt] = resources.par()?;
+            async {
+                loop {
+                    let next = loans.offer().await?;
+                    if next.label() == MigrationFileClosed::LOGICAL_LABEL {
+                        next.recv::<MigrationFileClosed>().await?;
+                        break;
+                    }
+                    if next.label() == MigrationDeferred::LOGICAL_LABEL {
+                        let reason = next.recv::<MigrationDeferred>().await?.to_vec();
+                        loans
+                            .send::<MigrationDeferred>(&ReviewReply::from_bytes(&reason)?)
+                            .await?;
+                        continue;
+                    }
+                    let request = Arguments::<MIGRATION>::from_bytes(
+                        next.recv::<MigrationApproved>().await?.as_bytes(),
+                    )?;
+                    loans.send::<MigrationApproved>(&request).await?;
+                    loans.send::<BuildLoan>(workspace).await?;
+                    workspace = loans.recv::<BuildLoan>().await?;
+                }
+                Ok::<(), ShellError>(())
+            };
+            let choice = orders.offer().await?;
             let end = if choice.label() == RequestStaging::LOGICAL_LABEL {
                 let request = choice.recv::<RequestStaging>().await?;
                 let candidate = crate::imp::json::encode(&json!({
@@ -2008,16 +2044,22 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 PublishRelease::LOGICAL_LABEL => {
                     end.recv::<PublishRelease>().await?;
                     (
-                        Some(pool.recv::<PublicationReceipt>().await?.to_vec()),
+                        Some(
+                            publication_receipt
+                                .recv::<PublicationReceipt>()
+                                .await?
+                                .to_vec(),
+                        ),
                         None,
                     )
                 }
-                StopPipeline::LOGICAL_LABEL => {
-                    (Some(end.recv::<StopPipeline>().await?.to_vec()), Some(pool))
-                }
+                StopPipeline::LOGICAL_LABEL => (
+                    Some(end.recv::<StopPipeline>().await?.to_vec()),
+                    Some(publication_receipt),
+                ),
                 _ => {
                     end.recv::<Exit>().await?;
-                    (None, Some(pool))
+                    (None, Some(publication_receipt))
                 }
             };
             let notice = publication.as_deref().unwrap_or_default();
@@ -2280,22 +2322,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
             Ok::<(), ShellError>(())
         };
         async {
-            let build = pool.recv::<BuildLoan>().await?;
-            let [mut b, mut s] = pool.par()?;
-            async {
-                b.send::<BuildLoan>(build).await?;
-            };
-            async {
-                s.send::<StagingLoan>(stage).await?;
-            };
+            pool.send::<StagingLoan>(stage).await?;
             Ok::<(), ShellError>(())
         };
-        let (mut build, mut stage) = async {
-            let [mut b, mut s] = db.par()?;
-            async { Ok::<_, ShellError>(b.recv::<BuildLoan>().await?) };
-            async { Ok::<_, ShellError>(s.recv::<StagingLoan>().await?) };
-        }
-        .await?;
+        let mut stage = db.recv::<StagingLoan>().await?;
         async {
             loop {
                 let next = db.offer().await?;
@@ -2303,6 +2333,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     let status = next.recv::<Exit>().await?;
                     db.send::<MigrationReport>(&&[][..]).await?;
                     db.send::<Exit>(&status).await?;
+                    db.send::<MigrationFileClosed>(&status).await?;
                     break;
                 }
                 if next.label() == MigrationDeferred::LOGICAL_LABEL {
@@ -2314,18 +2345,11 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 let arguments = Arguments::<MIGRATION>::from_bytes(
                     next.recv::<MigrationApproved>().await?.as_bytes(),
                 )?;
-                async {
-                    let [mut b, mut s] = db.par()?;
-                    async {
-                        b.send::<UseBuild>(&arguments).await?;
-                    };
-                    async {
-                        s.send::<UseStaging>(&arguments).await?;
-                    };
-                    Ok::<(), ShellError>(())
-                }
-                .await?;
+                let mut build = db.recv::<BuildLoan>().await?;
+                build.send::<UseBuild>(&arguments).await?;
+                db.send::<UseStaging>(&arguments).await?;
                 let bytes = db.recv::<MigrationEffect>().await?.to_vec();
+                db.send::<BuildLoan>(build).await?;
                 db.send::<ResultBytes>(&bytes.as_slice()).await?;
                 db.send::<MigrationReport>(&bytes.as_slice()).await?;
             }
@@ -2627,13 +2651,11 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 loop {
                     let next = stage.offer().await?;
                     match next.label() {
-                        UseStaging::LOGICAL_LABEL => {
-                            let received =
-                                ResourceReceipt::retain(next.recv::<UseStaging>().await?);
-                            let args = crate::imp::json::decode(received.as_bytes())?;
-                            let resource = build.recv::<UseBuild>().await?;
-                            let result =
-                                effects.apply_resources([resource.into(), received]).await?;
+                        UseBuild::LOGICAL_LABEL => {
+                            let build = ResourceReceipt::retain(next.recv::<UseBuild>().await?);
+                            let args = crate::imp::json::decode(build.as_bytes())?;
+                            let staging = stage.recv::<UseStaging>().await?;
+                            let result = effects.apply_resources([build, staging.into()]).await?;
                             let bytes = crate::imp::json::encode(&result)?;
                             if args["migration_type"] == "test_migration" {
                                 migration = result;

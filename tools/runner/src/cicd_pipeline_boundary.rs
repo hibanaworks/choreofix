@@ -715,7 +715,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 .await?,
                         )?;
                         assert_eq!(verified["success"], true, "{verified}");
-                        if case != "migration-failure" && !rollout {
+                        if !matches!(case, "migration-failure" | "stage-failed-scan") && !rollout {
                             assert_eq!(
                                 guest.command(agent, "exit 0".into()).await?["exit_status"],
                                 0
@@ -884,6 +884,15 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 assert_eq!(receipt["scans"], scans);
                                 assert_eq!(receipt["artifacts"], images);
                                 assert_eq!(receipt["review"], review);
+                                if case == "stage-failed-scan" {
+                                    for (agent, component) in [("FRONTEND_DEV", "frontend"), ("BACKEND_DEV", "backend")] {
+                                        let command = format!("echo '{{\"component\":\"{component}\"}}' > /service/compile_code; echo status=$?");
+                                        let response = guest.command(agent, command).await?;
+                                        let output = response["stdout"].as_str().ok_or("compile admission response")?;
+                                        assert!(output.contains("close output /service/compile_code: Permission denied") && output.ends_with("status=2\nwash> "), "{response}");
+                                        assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
+                                    }
+                                }
                                 if receipt["status"] == "approved" && case != "exit-unused" {
                                     if case == "retry" {
                                         let response = guest.command("DB_ADMIN", r#"echo '{"migration_type":"test_migration"}' > /service/run_db_migration; echo status=$?"#.into()).await?;
@@ -1596,6 +1605,29 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                 _ => &[],
             };
             assert_eq!(migrations, expected);
+            let master = checked.role("BUILD_MASTER")?;
+            let build =
+                projection::named_id(&checked.projection["compiled"]["roles"], "BUILD_SERVER")?;
+            let db = checked.role("DB_ADMIN")?;
+            let loan =
+                projection::named_id(&checked.projection["compiled"]["labels"], "BuildLoan")?;
+            let grants: Vec<_> = checked.edge(master, db, loan).map(|(_, f)| f).collect();
+            let returns: Vec<_> = checked.edge(db, master, loan).map(|(_, f)| f).collect();
+            assert_eq!(grants.len(), migrations.len());
+            assert_eq!(returns.len(), migrations.len());
+            let mut previous_return = 0;
+            for (call, (grant, handback)) in ordered
+                .iter()
+                .filter(|c| c.tool == "run_db_migration")
+                .zip(grants.iter().zip(&returns))
+            {
+                assert_eq!(grant.payload.endpoint_role(), Some(build));
+                assert_eq!(handback.payload.endpoint_role(), Some(build));
+                assert!(grant.actors(master, db) && handback.actors(db, master));
+                assert!(previous_return < grant.sent && grant.received < call.emitted);
+                assert!(call.result.0 < handback.sent);
+                previous_return = handback.received;
+            }
             let denied = effect_audit["local_denials"]
                 .as_array()
                 .ok_or("local denial records")?
