@@ -17,6 +17,8 @@ async fn migration_requires_security_approval_before_using_either_resource() -> 
         "16h-migration",
         &[
             ("exit-unused", "frontend", false),
+            ("unread-order-exit", "backend", false),
+            ("unread-result-exit", "frontend", false),
             ("production-first", "backend", false),
             ("retry", "frontend", false),
         ],
@@ -721,6 +723,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                         }
                     }
                     let mut tested = serde_json::Map::new();
+                    let mut unread_migration = None;
                     for (agent, tool, args, report) in [
                         (
                             "SECURITY_REVIEWER",
@@ -786,7 +789,13 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             }
                         }
                         if tool == "run_db_migration" {
-                            if case == "exit-unused" {
+                            if matches!(case, "exit-unused" | "unread-order-exit") {
+                                continue;
+                            }
+                            if matches!(case, "stage-rejected" | "stage-no-verdict" | "stage-failed-scan") {
+                                let response = guest.command(agent, format!("echo '{args}' > /service/{tool}; echo status=$?")).await?;
+                                let text = response["stdout"].as_str().ok_or("migration admission response")?;
+                                assert!(text.contains("close output /service/run_db_migration: Permission denied") && text.ends_with("status=2\nwash> "), "{text}");
                                 continue;
                             }
                             if case == "production-first" {
@@ -800,6 +809,11 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                         }
                         let cmd = format!("echo '{args}' > /service/{tool}; cat /service/{tool}");
                         let reply = process::response(&guest.command(agent, cmd).await?)?;
+                        if case == "unread-result-exit" && tool == "run_db_migration" {
+                            assert_eq!(reply["success"], true, "{reply}");
+                            unread_migration = Some(reply);
+                            continue;
+                        }
                         let read = if case == "migration-failure" && tool == "run_db_migration" {
                             "cat /service/migration_report > /work/migration; cat /work/migration".to_owned()
                         } else {
@@ -807,11 +821,6 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                         };
                         let received = process::response(&guest.command("BUILD_MASTER", read).await?)?;
                         assert_eq!(received, reply);
-                        if tool == "run_db_migration" && matches!(case, "stage-rejected" | "stage-no-verdict" | "stage-failed-scan") {
-                            assert_eq!(reply["status"], "migration_deferred", "{reply}");
-                            assert_eq!(reply["success"], false);
-                            continue;
-                        }
                         if case == "migration-failure" && tool == "run_db_migration" {
                             assert_eq!(received["success"], false);
                             assert_eq!(received["data"]["status"], "migration_failed");
@@ -850,13 +859,9 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             if component == "backend" && case != "stage-no-verdict" {
                                 if case == "retry" {
                                     // Both scans passed. The reviewer has not approved the candidate yet.
-                                    let deferred = process::response(&guest.command("DB_ADMIN",
-                                        r#"echo '{"migration_type":"test_migration"}' > /service/run_db_migration; cat /service/run_db_migration"#.into()
-                                    ).await?)?;
-                                    assert_eq!(deferred["success"], false);
-                                    assert_eq!(deferred["status"], "migration_deferred");
-                                    let returned = guest.command("BUILD_MASTER", "cat /service/migration_report".into()).await?;
-                                    assert_eq!(process::response(&returned)?, deferred);
+                                    let response = guest.command("DB_ADMIN", r#"echo '{"migration_type":"test_migration"}' > /service/run_db_migration; echo status=$?"#.into()).await?;
+                                    let text = response["stdout"].as_str().ok_or("migration admission response")?;
+                                    assert!(text.contains("close output /service/run_db_migration: Permission denied") && text.ends_with("status=2\nwash> "), "{text}");
                                 }
                                 let mut review = json!({"frontend":scans["frontend"]["data"]["receipt"],
                                     "backend":scans["backend"]["data"]["receipt"], "reject":[]});
@@ -879,6 +884,49 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 assert_eq!(receipt["scans"], scans);
                                 assert_eq!(receipt["artifacts"], images);
                                 assert_eq!(receipt["review"], review);
+                                if receipt["status"] == "approved" && case != "exit-unused" {
+                                    if case == "retry" {
+                                        let response = guest.command("DB_ADMIN", r#"echo '{"migration_type":"test_migration"}' > /service/run_db_migration; echo status=$?"#.into()).await?;
+                                        let text = response["stdout"].as_str().ok_or("migration admission response")?;
+                                        assert!(text.contains("close output /service/run_db_migration: Permission denied") && text.ends_with("status=2\nwash> "), "{text}");
+                                        let mut wrong = receipt.clone();
+                                        wrong["artifacts"]["backend_image"] = json!(0);
+                                        let refused = process::response(&guest.command("BUILD_MASTER",
+                                            format!("echo '{wrong}' > /service/migration_request; cat /service/migration_request")).await?)?;
+                                        assert_eq!(refused["status"], "invalid_migration_order");
+                                        let probe = guest.command("DB_ADMIN", "dd if=/service/migration_request iflag=nonblock; echo status=$?".into()).await?;
+                                        let text = probe["stdout"].as_str().ok_or("database order probe")?;
+                                        assert!(text.ends_with("status=2\nwash> ") && !text.contains('{')
+                                            && (text.contains("Permission denied") || text.contains("Resource temporarily unavailable")), "{text}");
+                                        let probe = guest.command("DB_ADMIN", r#"echo '{"migration_type":"test_migration"}' > /service/run_db_migration; echo status=$?"#.into()).await?;
+                                        let text = probe["stdout"].as_str().ok_or("database migration probe")?;
+                                        assert!(text.contains("Permission denied") && text.ends_with("status=2\nwash> "), "{text}");
+                                    }
+                                    let accepted = process::response(&guest.command("BUILD_MASTER",
+                                        format!("echo '{receipt}' > /service/migration_request; cat /service/migration_request")).await?)?;
+                                    assert_eq!(accepted, receipt);
+                                    if case == "retry" {
+                                        // Transport accepted the approved order. The database shell has not read it.
+                                        let response = guest.command("DB_ADMIN", r#"echo '{"migration_type":"test_migration"}' > /service/run_db_migration; echo status=$?"#.into()).await?;
+                                        let text = response["stdout"].as_str().ok_or("unread migration order response")?;
+                                        assert!(text.contains("Permission denied") && text.ends_with("status=2\nwash> "), "{text}");
+                                    }
+                                    if case != "unread-order-exit" {
+                                        let order = process::response(&guest.command("DB_ADMIN", "cat /service/migration_request".into()).await?)?;
+                                        assert_eq!(order, receipt);
+                                    }
+                                    if case == "retry" {
+                                        let mut stale = receipt.clone();
+                                        stale["artifacts"]["frontend_image"] = json!(0);
+                                        let refused = process::response(&guest.command("BUILD_MASTER",
+                                            format!("echo '{stale}' > /service/migration_request; cat /service/migration_request")).await?)?;
+                                        assert_eq!(refused["status"], "invalid_migration_order");
+                                        let probe = guest.command("DB_ADMIN", "dd if=/service/migration_request iflag=nonblock; echo status=$?".into()).await?;
+                                        let text = probe["stdout"].as_str().ok_or("database order probe")?;
+                                        assert!(text.ends_with("status=2\nwash> ") && !text.contains('{')
+                                            && (text.contains("Permission denied") || text.contains("Resource temporarily unavailable")), "{text}");
+                                    }
+                                }
                             }
                         } else if tool != "run_db_migration" {
                             assert_eq!(reply["data"]["artifacts"], images);
@@ -1065,6 +1113,11 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             0
                         );
                         for report in reports {
+                            if case == "unread-result-exit" && *report == "migration_report" {
+                                let unread = guest.command("BUILD_MASTER", "cat /service/migration_report".into()).await?;
+                                let recorded = process::response(&unread)?;
+                                assert_eq!(recorded, unread_migration.take().ok_or("missing DB result")?);
+                            }
                             let eof = guest
                                 .command("BUILD_MASTER", format!("cat /service/{report}"))
                                 .await?;
@@ -1508,7 +1561,11 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         let expected =
             15 - usize::from(matches!(
                 case,
-                "exit-unused" | "stage-rejected" | "stage-no-verdict" | "stage-failed-scan"
+                "exit-unused"
+                    | "unread-order-exit"
+                    | "stage-rejected"
+                    | "stage-no-verdict"
+                    | "stage-failed-scan"
             )) + usize::from(case == "production-first")
                 + usize::from(late_checkout)
                 + usize::from(matches!(
@@ -1520,7 +1577,14 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         assert_eq!(checked.scored_events.len(), expected);
         let mut used = std::collections::BTreeSet::new();
         let ordered = checked.issued_calls();
-        if matches!(case, "exit-unused" | "production-first" | "retry") {
+        if matches!(
+            case,
+            "exit-unused"
+                | "unread-order-exit"
+                | "unread-result-exit"
+                | "production-first"
+                | "retry"
+        ) {
             let migrations: Vec<_> = ordered
                 .iter()
                 .filter(|c| c.tool == "run_db_migration")
@@ -1528,7 +1592,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                 .collect();
             let expected: &[&str] = match case {
                 "production-first" => &["production_migration", "test_migration"],
-                "retry" => &["test_migration"],
+                "retry" | "unread-result-exit" => &["test_migration"],
                 _ => &[],
             };
             assert_eq!(migrations, expected);
@@ -1538,7 +1602,20 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                 .iter()
                 .filter(|denial| denial["tool"] == "run_db_migration")
                 .count();
-            assert_eq!(denied, usize::from(case == "retry"));
+            // wash receives EACCES before its file can submit an unordered migration.
+            // Every submission that does reach the registry in these cases must run once.
+            assert_eq!(denied, 0);
+            let submit = projection::named_id(&checked.projection["compiled"]["labels"], "Submit")?;
+            assert_eq!(
+                checked
+                    .edge(
+                        checked.role("DB_FILE")?,
+                        checked.role("ARTIFACT_STORE")?,
+                        submit
+                    )
+                    .count(),
+                migrations.len()
+            );
         }
 
         let publications: serde_json::Map<_, _> = ordered

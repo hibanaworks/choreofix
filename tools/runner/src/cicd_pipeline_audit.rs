@@ -488,7 +488,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                 "DB_ADMIN",
             ),
         )? {
-            let (_, review) = reviews
+            let (review_at, review) = reviews
                 .iter()
                 .filter(|(at, _)| *at < grant.sent)
                 .max_by_key(|(at, _)| *at)
@@ -498,6 +498,56 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                 || review["review"]["reject"] != json!([])
             {
                 return Err("migration grant after security rejection".into());
+            }
+            let (_, submitted) = frames_on(
+                journal,
+                ("DB_FILE", "ARTIFACT_STORE", "Submit", "REGISTRY_OWNER"),
+            )?
+            .filter(|(_, f)| f.received < grant.sent)
+            .max_by_key(|(_, f)| f.received)
+            .ok_or("migration grant without a database submission")?;
+            if submitted.value()? != grant.value()? {
+                return Err("migration grant differs from the database submission".into());
+            }
+            let (_, delivered) = frames_on(
+                journal,
+                ("ARTIFACT_STORE", "DB_FILE", "MigrationOrder", "POOL"),
+            )?
+            .filter(|(_, f)| {
+                f.received < submitted.sent && f.value().is_ok_and(|v| v["status"] == "approved")
+            })
+            .max_by_key(|(_, f)| f.received)
+            .ok_or("database submitted migration before receiving an approved master order")?;
+            let (_, dispatch) = frames_on(
+                journal,
+                (
+                    "MASTER_FILE",
+                    "ARTIFACT_STORE",
+                    "RequestMigration",
+                    "REGISTRY_OWNER",
+                ),
+            )?
+            .filter(|(_, f)| f.received < delivered.sent)
+            .max_by_key(|(_, f)| f.received)
+            .ok_or("migration grant without a master order")?;
+            if !frames_on(
+                journal,
+                (
+                    "ARTIFACT_STORE",
+                    "MASTER_FILE",
+                    "RegistryReport",
+                    "MASTER_VM",
+                ),
+            )?
+            .any(|(_, f)| {
+                *review_at < f.sent
+                    && f.received < dispatch.sent
+                    && f.value().is_ok_and(|value| value == *review)
+            }) {
+                return Err("master ordered migration before receiving the approved review".into());
+            }
+            if dispatch.value()? != *review || delivered.value()? != *review {
+                return Err("migration order differs from the current approved review".into());
             }
             for component in ["frontend", "backend"] {
                 let artifact = format!("{component}_image");

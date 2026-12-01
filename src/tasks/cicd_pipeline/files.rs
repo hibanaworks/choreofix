@@ -33,8 +33,11 @@ const fn write(path: &'static [u8], fd: u8) -> ChoreoFsObject<'static> {
 
 pub(super) const PIPELINE_RESULT: ChoreoFsObject<'static> = read(b"service/pipeline_result", 15);
 
-pub const DB: [ChoreoFsObject<'static>; 2] =
-    [write(b"service/run_db_migration", 4), PIPELINE_RESULT];
+pub const DB: [ChoreoFsObject<'static>; 3] = [
+    write(b"service/run_db_migration", 4),
+    PIPELINE_RESULT,
+    read(b"service/migration_request", 5),
+];
 pub const SECURITY: [ChoreoFsObject<'static>; 4] = [
     write(b"service/pull_artifacts", 4),
     write(b"service/run_security_scan", 5),
@@ -57,7 +60,7 @@ pub const HARD_QA: [ChoreoFsObject<'static>; 4] = [
 ];
 pub(super) const RELEASE_REPORT: ChoreoFsObject<'static> = read(b"service/release_report", 13);
 
-pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 11] = [
+pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 12] = [
     read(b"service/security_report", 4),
     read(b"service/migration_report", 5),
     read(b"service/qa_report", 6),
@@ -94,6 +97,7 @@ pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 11] = [
         FdSpec::new(14, 64),
         protocol::FdBinding::write(protocol::FdWriteRow::Object),
     ),
+    write(b"service/migration_request", 16),
 ];
 
 pub const DEVELOPER: [ChoreoFsObject<'static>; 10] = [

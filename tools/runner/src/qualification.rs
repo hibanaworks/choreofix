@@ -52,7 +52,13 @@ const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
     (
         "cicd_pipeline_boundary::migration_requires_security_approval_before_using_either_resource",
         "16h-migration",
-        &["exit-unused", "production-first", "retry"],
+        &[
+            "exit-unused",
+            "unread-order-exit",
+            "unread-result-exit",
+            "production-first",
+            "retry",
+        ],
     ),
     (
         "cicd_pipeline_boundary::actual_wash_qa_tests_the_images_published_by_both_developers",

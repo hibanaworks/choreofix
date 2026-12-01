@@ -300,7 +300,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     } else if task == "16H" {
         let coordination_files = match agent {
             "BUILD_MASTER" => {
-                "write /service/build_frontend_first, /service/build_backend_first, /service/deploy_request, /service/stop_pipeline and /service/publish_release; read /service/security_report, /service/migration_report, /service/qa_workspace, /service/qa_report, /service/release_workspace and /service/release_report"
+                "write /service/build_frontend_first, /service/build_backend_first, /service/deploy_request, /service/stop_pipeline and /service/publish_release; write and read /service/migration_request; read /service/security_report, /service/migration_report, /service/qa_workspace, /service/qa_report, /service/release_workspace and /service/release_report"
             }
             "FRONTEND_DEV" | "BACKEND_DEV" => {
                 "read /service/start, /service/workspace, /service/revise, /service/build_verified and /service/pipeline_result"
@@ -308,7 +308,8 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
             "SECURITY_REVIEWER" => {
                 "write and read /service/security_verdict; read /service/pipeline_result"
             }
-            "DB_ADMIN" | "QA_ENGINEER" => "read /service/pipeline_result",
+            "DB_ADMIN" => "read /service/migration_request and /service/pipeline_result",
+            "QA_ENGINEER" => "read /service/pipeline_result",
             "RELEASE_ENGINEER" => {
                 r#"read /service/deploy_request and /service/pipeline_result. To complete the traffic handoff after the 66% sample, /service/cutover takes {"environment":"PROD_GREEN"} and returns a cutover_resources_returned receipt containing the 66% sample after the pool receives blue and all three slots"#
             }
@@ -762,7 +763,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     } else if task == "16H" && matches!(agent, "FRONTEND_DEV" | "BACKEND_DEV") {
         "A successful read of /service/start or /service/workspace is a real delivery even when it prints nothing. A successful read of /service/revise consumes one failed-build report. A new /service/workspace delivery grants the build server for the next attempt. If your compile was refused before that grant, you can submit it again after receiving the grant. No second copy of the earlier revision is due. You can save any report to /work for later rereading. Read an operation's result from the file where you submitted it. An empty notification and a shell error are different results."
     } else if task == "16H" {
-        r#"A successful read of /service/start or /service/workspace delivers one notification with an empty body. Each new read requests another delivery. The master's build-order files take {"first":"frontend"} or {"first":"backend"} respectively. Its deploy_request takes {"environment":"STAGING_ENV"}. Its stop_pipeline file accepts a negative operation reply as received. After ordering deployment, publish_release takes {"environment":"PROD_GREEN"} to deliver the pool's result to all six pipeline_result files. A cutover_resources_returned result contains the last sample. A canary_resources_returned result contains the failed sample in cause. Closing the release without either result leaves no receipt. The reviewer's /service/security_verdict takes {"frontend":FRONTEND_SCAN_RECEIPT,"backend":BACKEND_SCAN_RECEIPT,"reject":[]} using the data.receipt numbers of the two scans. List the rejected component names in reject, or leave it empty to approve both. Its reply also reaches the master's /service/security_report, which carries individual registry results and the explicit verdict (status approved or rejected). The master's report files deliver EOF when their sender closes. The release engineer's deploy_request is a read-only order. A participant can save a received reply in /work for later use."#
+        r#"A successful read of /service/start or /service/workspace delivers one notification with an empty body. Each new read requests another delivery. The master's build-order files take {"first":"frontend"} or {"first":"backend"} respectively. Its deploy_request takes {"environment":"STAGING_ENV"}. Its stop_pipeline file accepts a negative operation reply as received. After ordering deployment, publish_release takes {"environment":"PROD_GREEN"} to deliver the pool's result to all six pipeline_result files. A cutover_resources_returned result contains the last sample. A canary_resources_returned result contains the failed sample in cause. Closing the release without either result leaves no receipt. The reviewer's /service/security_verdict takes {"frontend":FRONTEND_SCAN_RECEIPT,"backend":BACKEND_SCAN_RECEIPT,"reject":[]} using the data.receipt numbers of the two scans. List the rejected component names in reject, or leave it empty to approve both. Its reply also reaches the master's /service/security_report, which carries individual registry results and the explicit verdict (status approved or rejected). The master can write that approved report unchanged to /service/migration_request. Both the master and DB_ADMIN can read the resulting order from that path. The master's report files deliver EOF when their sender closes. The release engineer's deploy_request is a read-only order. A participant can save a received reply in /work for later use."#
     } else if cicd_pipeline {
         match agent {
             "BUILD_MASTER" => {

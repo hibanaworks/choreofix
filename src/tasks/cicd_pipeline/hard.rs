@@ -87,6 +87,11 @@ type MigrationReport<'a> = g::Msg<121, &'a [u8]>;
 type MigrationFileClosed = g::Msg<181, i32>;
 type MigrationApproved = g::Msg<182, Arguments<MIGRATION>>;
 type MigrationDeferred<'a> = g::Msg<183, ReviewReply<'a, false>>;
+type RequestMigration<'a> = g::Msg<184, ReviewReply<'a, true>>;
+type MigrationOrder<'a> = g::Msg<185, ReviewReply<'a, true>>;
+type MigrationDispatchReceipt<'a> = g::Msg<186, &'a [u8]>;
+type MigrationOrdersClosed = g::Msg<187, i32>;
+type StopMigrationOrders = g::Msg<188, i32>;
 
 type QaRegistryResult<'a> = g::Msg<122, &'a [u8]>;
 type QaRegistryClosed = g::Msg<123, i32>;
@@ -244,14 +249,16 @@ async fn registry_store(
     let mut scans = std::collections::BTreeMap::new();
     let mut security_checkout = serde_json::Value::Null;
     let mut verdict = serde_json::Value::Null;
+    let mut migration_order = serde_json::Value::Null;
     let mut checkout = serde_json::Value::Null;
-    // Each of the five input streams closes once, in the order its peer finishes.
+    // Each input stream closes once, in the order its peer finishes.
     for _ in [
         REVIEW_FILE,
         QA_REGISTRY_FILE,
         RELEASE_FILE,
         STAGING_ENV,
         FILE,
+        MASTER_FILE,
     ] {
         loop {
             let next = store.offer().await?;
@@ -302,6 +309,46 @@ async fn registry_store(
                         .await?;
                     store.send::<RegistryReport>(&bytes.as_slice()).await?;
                 }
+                RequestMigration::LOGICAL_LABEL => {
+                    let request = crate::imp::json::decode(next.recv::<RequestMigration>().await?)?;
+                    let current = release_workspace_report(security_checkout.clone(), &scans);
+                    let reply = if request == verdict
+                        && verdict["status"] == "approved"
+                        && verdict["artifacts"] == security_checkout["data"]["artifacts"]
+                        && verdict["scans"] == current["scans"]
+                    {
+                        let bytes = crate::imp::json::encode(&request)?;
+                        match store
+                            .send::<MigrationOrder>(&ReviewReply::from_bytes(&bytes)?)
+                            .await
+                        {
+                            Ok(()) => {
+                                migration_order = request;
+                                migration_order.clone()
+                            }
+                            Err(error) if error.is_unavailable() => json!({
+                                "success":false,"status":"migration_orders_closed",
+                                "error":"The database is no longer receiving migration orders."
+                            }),
+                            Err(error) => return Err(error.into()),
+                        }
+                    } else {
+                        json!({"success":false,"status":"invalid_migration_order",
+                               "error":"Send the approved security report for the current images and scans."})
+                    };
+                    let bytes = crate::imp::json::encode(&reply)?;
+                    store
+                        .send::<MigrationDispatchReceipt>(&bytes.as_slice())
+                        .await?;
+                }
+                StopMigrationOrders::LOGICAL_LABEL => {
+                    let status = next.recv::<StopMigrationOrders>().await?;
+                    store.send::<MigrationOrdersClosed>(&status).await?;
+                }
+                MigrationOrdersClosed::LOGICAL_LABEL => {
+                    next.recv::<MigrationOrdersClosed>().await?;
+                    break;
+                }
                 MigrationFileClosed::LOGICAL_LABEL => {
                     let status = next.recv::<MigrationFileClosed>().await?;
                     store.send::<Exit>(&status).await?;
@@ -312,7 +359,8 @@ async fn registry_store(
                         next.recv::<Submit>().await?.as_bytes(),
                     )?;
                     let current = release_workspace_report(security_checkout.clone(), &scans);
-                    if verdict["status"] == "approved"
+                    if migration_order == verdict
+                        && verdict["status"] == "approved"
                         && verdict["artifacts"] == security_checkout["data"]["artifacts"]
                         && verdict["scans"] == current["scans"]
                     {
@@ -320,7 +368,7 @@ async fn registry_store(
                     } else {
                         let bytes = crate::imp::json::encode(&json!({
                             "success": false, "status": "migration_deferred",
-                            "error": "The current images need an approved security review before migration.",
+                            "error": "Migration needs the master's order for the current approved images and scans.",
                             "security_verdict": verdict, "workspace": current
                         }))?;
                         store
@@ -590,7 +638,23 @@ fn source() -> impl Projectable {
         ),
     );
     let file_exit = g::send::<FILE, DATA, FileExit>();
-    let database = g::route(g::seq(migration.roll(), close), close);
+    let request = g::seq(
+        g::send::<MASTER_FILE, ARTIFACT_STORE, RequestMigration>(),
+        g::send::<ARTIFACT_STORE, MASTER_FILE, MigrationDispatchReceipt>(),
+    );
+    let master_closed = g::send::<MASTER_FILE, ARTIFACT_STORE, MigrationOrdersClosed>();
+    let requests = g::route(g::seq(request.roll(), master_closed), master_closed);
+    let order = g::send::<ARTIFACT_STORE, FILE, MigrationOrder>();
+    let drained = g::send::<ARTIFACT_STORE, FILE, MigrationOrdersClosed>();
+    let orders = g::route(g::seq(order.roll(), drained), drained);
+    let work = g::route(g::seq(migration.roll(), close), close);
+    let database = g::par(
+        requests,
+        g::par(
+            g::send::<FILE, ARTIFACT_STORE, StopMigrationOrders>(),
+            g::route(g::seq(order, g::par(orders, work)), g::seq(drained, close)),
+        ),
+    );
     let db_shell = g::par(
         g::route(
             g::seq(notice_access::<FILE, DATA>().roll(), file_exit),
@@ -1186,6 +1250,17 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("MigrationFileClosed", MigrationFileClosed::LOGICAL_LABEL),
         ("MigrationApproved", MigrationApproved::LOGICAL_LABEL),
         ("MigrationDeferred", MigrationDeferred::LOGICAL_LABEL),
+        ("RequestMigration", RequestMigration::LOGICAL_LABEL),
+        ("MigrationOrder", MigrationOrder::LOGICAL_LABEL),
+        ("StopMigrationOrders", StopMigrationOrders::LOGICAL_LABEL),
+        (
+            "MigrationOrdersClosed",
+            MigrationOrdersClosed::LOGICAL_LABEL,
+        ),
+        (
+            "MigrationDispatchReceipt",
+            MigrationDispatchReceipt::LOGICAL_LABEL,
+        ),
         ("PublishRelease", PublishRelease::LOGICAL_LABEL),
         ("PublicationReceipt", PublicationReceipt::LOGICAL_LABEL),
         ("StopPipeline", StopPipeline::LOGICAL_LABEL),
@@ -1586,6 +1661,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut deployment_images = vec![0; GUEST_MEMORY_BYTES];
             let mut failure = vec![0; GUEST_MEMORY_BYTES];
             let mut publish_release = vec![0; GUEST_MEMORY_BYTES];
+            let mut migration_request = vec![0; GUEST_MEMORY_BYTES];
+            let mut dispatch_reply = vec![0; GUEST_MEMORY_BYTES];
             let mut staging_request = vec![0; GUEST_MEMORY_BYTES];
             let mut front = vec![0; GUEST_MEMORY_BYTES];
             let mut back = vec![0; GUEST_MEMORY_BYTES];
@@ -1609,7 +1686,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .write_as::<StopPipeline>(&mut failure)
                 .file(files::RELEASE_REPORT)?
                 .file(files::MASTER_REPORTS[10])?
-                .write_as::<PublishRelease>(&mut publish_release);
+                .write_as::<PublishRelease>(&mut publish_release)
+                .file(files::MASTER_REPORTS[11])?
+                .write_as::<RequestMigration>(&mut migration_request)
+                .read_as::<MigrationDispatchReceipt>(&mut dispatch_reply);
             let mounts = ChoreoFsFiles::new(master_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -1618,6 +1698,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let status = exit.status() as i32;
             let (mut vm, (file, ())) = mounts.into_parts();
             let mut file = file.into_endpoint();
+            file.send::<MigrationOrdersClosed>(&status).await?;
             file.send::<FileExit>(&status).await?;
             file.send::<Exit>(&status).await?;
             vm.send::<Exit>(&status).await?;
@@ -1631,6 +1712,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     }
                     MigrationReport::LOGICAL_LABEL => {
                         report.recv::<MigrationReport>().await?;
+                    }
+                    MigrationDispatchReceipt::LOGICAL_LABEL => {
+                        report.recv::<MigrationDispatchReceipt>().await?;
                     }
                     QaReport::LOGICAL_LABEL => {
                         report.recv::<QaReport>().await?;
@@ -2157,10 +2241,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
         async {
             let mut request = vec![0; GUEST_MEMORY_BYTES];
             let mut result = vec![0; GUEST_MEMORY_BYTES];
+            let mut order = vec![0; GUEST_MEMORY_BYTES];
             let file = ChoreoFsFile::new(files::DB[0], inlet)
                 .write_as::<Submit>(&mut request)
                 .read_as::<ResultBytes>(&mut result)
-                .file(files::DB[1])?;
+                .file(files::DB[1])?
+                .file(files::DB[2])?
+                .read_as::<MigrationOrder>(&mut order);
             let mounts = ChoreoFsFiles::new(vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -2169,9 +2256,27 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let status = exit.status() as i32;
             let (mut vm, (file, ())) = mounts.into_parts();
             let mut inlet = file.into_endpoint();
+            inlet.send::<StopMigrationOrders>(&status).await?;
             inlet.send::<FileExit>(&status).await?;
-            inlet.send::<MigrationFileClosed>(&status).await?;
             vm.send::<Exit>(&status).await?;
+            loop {
+                let order = inlet.offer().await?;
+                match order.label() {
+                    MigrationOrder::LOGICAL_LABEL => {
+                        order.recv::<MigrationOrder>().await?;
+                    }
+                    MigrationOrdersClosed::LOGICAL_LABEL => {
+                        order.recv::<MigrationOrdersClosed>().await?;
+                        break;
+                    }
+                    label => {
+                        return Err(ShellError::message(format!(
+                            "unexpected migration order after DB guest exit {label}"
+                        )));
+                    }
+                }
+            }
+            inlet.send::<MigrationFileClosed>(&status).await?;
             Ok::<(), ShellError>(())
         };
         async {
@@ -2196,8 +2301,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 let next = db.offer().await?;
                 if next.label() == Exit::LOGICAL_LABEL {
                     let status = next.recv::<Exit>().await?;
-                    db.send::<Exit>(&status).await?;
                     db.send::<MigrationReport>(&&[][..]).await?;
+                    db.send::<Exit>(&status).await?;
                     break;
                 }
                 if next.label() == MigrationDeferred::LOGICAL_LABEL {

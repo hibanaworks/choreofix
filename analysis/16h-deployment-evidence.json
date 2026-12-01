@@ -1,5 +1,55 @@
 {
   "task": "16H",
+  "master_dispatch_projection": {
+    "directory": "output/verification/16h-master-migration-20261201",
+    "attempts": [
+      {
+        "log": "dispatch-1/projection.log",
+        "result": "Parallel sends from DB used the same migration-report contract for the result and guest termination."
+      },
+      {
+        "log": "dispatch-2/projection.log",
+        "result": "Reporting guest EOF from its own file removed that send ambiguity. The migration-or-close choice still lacks branch knowledge for the master VM (role 22, scope 213, arms 511..522 and 522..525)."
+      },
+      {
+        "log": "dispatch-3/projection.log",
+        "result": "Projected all attached 16H programs. The registry sends an order only for a current approved request. DB sends migration results and EOF on the same projected stream."
+      }
+    ],
+    "qualification": "The projection built successfully. The seven-guest Wasm test separately exercises delivery, refusal and unread results at guest exit.",
+    "hibana": "d6689b8ac84f93cf457e3e4437524735b3d48f33",
+    "application_base": "17c034130c220a8f1694057c3fea7eaa21deabe0",
+    "application_patch_sha256": "08d4adf84b4857a665dc9b5c93ce837412cc14f70f9176b03872106bfa7d8e1e",
+    "qualifier_patch_sha256": "fada689ac7f64738bb1c9421559655862dc53807549710b0bb26f5b554efc4b2",
+    "projection_sha256": "3b39ba9d4605c8de7cf37b8aea5feef3b108e6060e54b92261540567cfc9b434",
+    "projected_roles": 49,
+    "runtime_sha256": "9862e0da004cceb262375db74efe5e6c167fa3e387914cefc532854d3442f123",
+    "source_manifest_sha256": "af95a6656d1b7549694eb8f4c97a1eafe16f66a45eaff26ac688e0a341613bbb"
+  },
+  "master_dispatch_wasm": {
+    "directory": "output/verification/16h-master-migration-20261201/dispatch-4/qualification",
+    "core": "d6689b8ac84f93cf457e3e4437524735b3d48f33",
+    "test_functions_passed": 10,
+    "source_manifest_sha256": "7e8b0e61d0101bbc016d4eb8093fe3b99e23d596ab5e6eb86d1f119063e2d15b",
+    "runtime_sha256": "9862e0da004cceb262375db74efe5e6c167fa3e387914cefc532854d3442f123",
+    "qualifier_sha256": "49af4f79d8eecc39d5f6116da50e9a03d7f15480267f088b06fc18b203939897",
+    "real_wasm": {
+      "16H": {
+        "conditions": 24,
+        "effects": 390,
+        "epf_records": 162641
+      },
+      "16M": {
+        "conditions": 12,
+        "effects": 207,
+        "epf_records": 65852
+      }
+    },
+    "model_calls": 0,
+    "scored_runs": 0,
+    "observations": "Seven real 16H wash guests exercised a refused stale order, an approved order not yet read by DB, and retry after reading it. Only the valid submission reached the registry and started test migration once. A DB exit with an unread order caused no migration. On exit with an unread result the master received the matching result and then EOF.",
+    "previous_attempt": "dispatch-3 ran all five migration cases. The last post-run assertion still expected a registry denial for a write already denied by the projected shell file. dispatch-4 checks the shell errno, zero registry denials, the count of committed submissions and each actual migration."
+  },
   "parallel_loan_return_core_recheck": {
     "directory": "output/verification/16h-parallel-join-d6689b8a/pipeline",
     "hibana": "d6689b8ac84f93cf457e3e4437524735b3d48f33",
@@ -8,6 +58,19 @@
     "qualifier_sha256": "923b7ea864480fec73524e487f4dadd64c79dbd5e768ab86d89c16c74446d648",
     "passed_test_functions": 10,
     "real_wasm_cases": {"16H": 22, "16M": 12},
+    "master_dispatch_baseline": {
+      "projection_sha256": "2a6b0b34b7af25542ab95298325d0fe61454c4450fecf23d8f8e951e86074918",
+      "cases_with_db_migration": 18,
+      "test_migration_starts": 18,
+      "production_migration_starts": 1,
+      "db_exit_then_master_reads_migration_eof_before_master_exit": 21,
+      "master_exits_before_db": 1,
+      "unused_case_zero_based_rows": {
+        "db_exit": 6496, "master_reads_migration_report": 6497,
+        "master_receives_eof": 6580, "master_exit": 6723
+      },
+      "scope": "Across the 22 archived 16H journals, the simulator started 19 migrations. The compiled protocol and the master's mounted files had no migration order for DB_ADMIN. These runs establish the reviewed-image boundary; they cannot establish dispatch by the master."
+    },
     "model_calls": 0,
     "scored_runs": 0,
     "migration_journals_sha256": {
