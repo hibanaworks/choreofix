@@ -8,7 +8,7 @@
 \lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,keepspaces=true,frame=single}
 \title{ChoreoFix: Enforcing Multi-Agent Coordination from Global Protocols}
 \author{Hayato Ohhashi}
-\date{26 November 2026\\Research draft, comparative evaluation incomplete}
+\date{2 December 2026\\Research draft, comparative evaluation incomplete}
 \begin{document}
 \maketitle
 \begin{abstract}
@@ -697,8 +697,22 @@ their initial instruments. The two physical slots in 15H make this condition
 hold at every reachable state. Across all 18,480 orders the executable model
 agreed with the common simulator on completion or the first refused call
 and its cause, and on peak slot use in 15H.
-Preserving those choices in a projected implementation requires separate
-execution evidence.
+
+We also measured when the depositor could read the stepper's alignment
+sensors while the lithographer was working. Starting after the deposition
+rate reading, we selected one prefix for every reachable progress triple
+with a lithography operation still to run. We launched the two calls in
+both orders under a nonzero simulator delay. Both calls overlapped and
+succeeded without a violation in 8 of 36 trials for 15M and 8 of 24 for
+15H. The four states that permitted overlap were the same in both tasks.
+The lithographer was about to transfer the pattern or measure the etch endpoint, and the etcher
+had either not started or had completed its cross-calibration. At the
+initial lithography state, alignment could finish before exposure, although
+the two calls could not use the stepper concurrently. A protocol that always
+gives the lithographer first use would exclude that legal schedule.
+The sixty observed interval pairs are in
+\path{analysis/wafer-alignment-intervals.jsonl}. Preserving those choices
+in the projected Wasm application remains open.
 See \path{analysis/15m-cross-calibration.json} and \path{analysis/15h-wafer-evidence.json}.
 
 For each proposed mechanism comparison, we will first exercise alternate first
@@ -931,6 +945,20 @@ unchanged peer's original scan. All four controls completed with 26 effects
 and zero violations each. An earlier seven-shell rejection control ended both
 developers before the scans and exercised refusal of deployment. Recovery
 through the projected shell remains a separate experimental obligation.
+
+In a depth-one pilot with seven live agents, security rejected the backend
+image. The build master tried to request another build through the initial
+build-order files. The shell returned errors, and the journal recorded no
+subsequent compilation, migration, or deployment. Five peers read the
+master's stop result. The database administrator still had a migration-order
+read pending when the 1,800-second trial deadline expired. Matching shell
+requests to replies by participant and command ID gave 1,768.64 seconds
+with a blocking read outstanding (98.24\% of elapsed time). Two reads
+returned cancellation and the third was censored at the deadline. This
+measures outstanding I/O time and can overlap work by the other agents.
+The run produced no final producer checkpoint and supplied no qualified
+execution. The run identity, command intervals, and journal hash are in
+\path{analysis/16h-deployment-evidence.json}.
 
 \subsection{Separate shell experiment}
 The shell changes the original tool interface. Its integration results are

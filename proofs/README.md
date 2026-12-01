@@ -31,7 +31,12 @@ already holds it. Both leave the stepper available. The common simulator also
 ran the calls with overlapping time intervals in both launch orders. With a
 representative accepted prefix per reachable set of completed calls, 8 of 36
 overlaps succeeded in 15M and 8 of 24 in 15H. All 60 outcomes matched the
-serial-order criterion. [15M records](../analysis/15m-cross-calibration.json)
+serial-order criterion. The [individual observations](../analysis/wafer-alignment-intervals.jsonl)
+record both calls' start and completion times in monotonic seconds, in launch
+order. The two serial controls always list lithography first, then alignment first.
+Reproduce the interval checks with
+`.venv/bin/python -m unittest benchmark.tests.test_wafer_intervals.MountedInstruments.test_alignment_during_lithography`.
+[15M records](../analysis/15m-cross-calibration.json)
 and [15H records](../analysis/15h-wafer-evidence.json).
 
 ## Grading terminal outcomes in 16H

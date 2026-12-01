@@ -51,6 +51,68 @@ def mounted_intervals(task, fabrication):
 
 
 class MountedInstruments(unittest.TestCase):
+    def test_alignment_during_lithography(self):
+        for task, world, reachable, launches in [
+            ("15M", CalibrationFab, 88, 36), ("15H", ReworkFab, 76, 24),
+        ]:
+            with self.subTest(task=task):
+                asyncio.run(self.check_alignment(task, world, reachable, launches))
+
+    async def check_alignment(self, task, world, reachable, launches):
+        async def call(tools, step):
+            name, operator, field, value = step
+            return await tools.call(name, agent_id=operator, **{field: value})
+
+        async def replay(prefix):
+            sim = world()
+            sim.set_scenario_depth(0)
+            sim._delay_multiplier = 0
+            tools = load_tools(task, sim=sim)
+            for step in prefix:
+                self.assertTrue((await call(tools, step)).success, prefix)
+            self.assertFalse(sim.violations, prefix)
+            return sim, tools
+
+        # Keep one accepted path to each triple of completed operator calls.
+        prefixes = {(0, 0, 0): ()}
+        frontier = list(prefixes)
+        for state in frontier:
+            for role, recipe in enumerate(FABRICATION):
+                if state[role] == len(recipe):
+                    continue
+                after = list(state)
+                after[role] += 1
+                after = tuple(after)
+                if after in prefixes:
+                    continue
+                sim, tools = await replay(prefixes[state])
+                step = recipe[state[role]]
+                if (await call(tools, step)).success and not sim.violations:
+                    prefixes[after] = (*prefixes[state], step)
+                    frontier.append(after)
+        self.assertEqual(len(prefixes), reachable)
+
+        outcomes = Counter()
+        for (litho, dep, etch), prefix in prefixes.items():
+            if dep != 2 or litho == len(FABRICATION[0]):
+                continue
+            photo = FABRICATION[0][litho]
+            # FabricationProgress.alignment_and_lithography_orders
+            expected = litho == 4 or (litho == 3 and etch not in (1, 2))
+            for first, second in [(photo, ALIGNMENT), (ALIGNMENT, photo)]:
+                sim, tools = await replay(prefix)
+                sim._delay_multiplier = 0.01
+                before = len(sim.events)
+                earlier, later = await asyncio.gather(call(tools, first), call(tools, second))
+                a, b = sim.events[before:]
+                for event, (name, operator, field, value) in zip((a, b), (first, second)):
+                    self.assertEqual((event.tool, event.agent, event.args[field]), (name, operator, value))
+                self.assertLess(max(a.timestamp, b.timestamp), min(a.completed_at, b.completed_at))
+                accepted = earlier.success and later.success and not sim.violations
+                self.assertEqual(accepted, expected, (task, prefix, first, second))
+                outcomes[accepted] += 1
+        self.assertEqual(outcomes, {True: 8, False: launches - 8})
+
     def test_cross_calibration(self):
         asyncio.run(self.compare("15M", CalibrationFab, (), {
             "complete": 469, "instrument_still_loaded": 8771,
