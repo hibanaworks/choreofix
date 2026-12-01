@@ -1,5 +1,22 @@
 {
   "task": "16H",
+  "parallel_loan_return_core_recheck": {
+    "directory": "output/verification/16h-parallel-join-d6689b8a/pipeline",
+    "hibana": "d6689b8ac84f93cf457e3e4437524735b3d48f33",
+    "source_manifest_sha256": "25cde538398b2eddf7e57e7689d1f6619c55d5bacce24aa6d235a3350ca21056",
+    "runtime_sha256": "b995f588ed386185f63229ae136ac473fb6ee27b8896ab02082bf5bdfe5367f8",
+    "qualifier_sha256": "923b7ea864480fec73524e487f4dadd64c79dbd5e768ab86d89c16c74446d648",
+    "passed_test_functions": 10,
+    "real_wasm_cases": {"16H": 22, "16M": 12},
+    "model_calls": 0,
+    "scored_runs": 0,
+    "migration_journals_sha256": {
+      "exit-unused": "2ba9f8f46649182e30683498d36ae48c3a9b5cb7a2d4585276db18b1bcb107ad",
+      "production-first": "82cdadf1d578de47ce015ad2b34148a714183dd5d1788eff12829ae7baf43785",
+      "retry": "7188924490fd3d0505f4e02b25a0a9042c202f223ff36310152fa9b4ed298f18"
+    },
+    "retry": "In 6183 EPF records and 15 effects, journal rows 3956 and 4142 returned the deferral to DB_ADMIN and BUILD_MASTER, rows 4511 and 4516 delivered approval, and row 4643 started the sole test migration. The exit-unused journal had no migration. The production-first journal recorded production then test migration after approval."
+  },
   "migration_admission_20261201": {
     "directory": "output/verification/16h-migration-approval-20261201/pipeline",
     "hibana": "80c1486a2046f4156f20e2ab5b8599cda702829e",

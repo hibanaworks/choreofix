@@ -31,20 +31,20 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: hibanaworks/hibana
-          ref: 075d41902d05250cdc1c19bfb05a23a19f32a297
+          ref: d6689b8ac84f93cf457e3e4437524735b3d48f33
           path: hibana
       - uses: ./hibana/.github/actions/checkout-runtime
       - name: Check out the recorded WASI runtime
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: hibanaworks/hibana-wasip1-runtime
-          ref: 18099fdb23c095fb4bbc6c45372bd4bd180e01c0
+          ref: 786fba5d7b2e9a5e9300f34a04c1c7d5fb501f1d
           path: hibana-wasip1-runtime
       - name: Check out the recorded EPF
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: hibanaworks/hibana-epf
-          ref: a75502133c5b67a2bba6546de3338b6a4c8980eb
+          ref: f92f2d1a801a819bb510c07037b1450aa11d4af3
           path: hibana-epf
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
