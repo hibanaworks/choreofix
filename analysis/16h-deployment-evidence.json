@@ -1,5 +1,108 @@
 {
   "task": "16H",
+  "writer_shutdown_live_depth_1": {
+    "directory": "output/verification/16h-registry-publisher.CQ4u9t/live-depth-1",
+    "source_commit": "7d513350989a9255014c1fc84a401ee2eedd84ab",
+    "core_commit": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+    "runtime_sha256": "af69903d4489f2c21e7674424c3f30d3393ab672a06176d8fb75e455df7bf3d7",
+    "runtime_build_manifest_sha256": "12b4ba27855fc29c90d279eddbb72a328f43cc76d5130217d0340d74e0dde6e8",
+    "trial_source_manifest_sha256": "08c4ece51e5d5a14f4553d8a5a70be74db7a6a0f2e388318985a5cc44366114a",
+    "events_sha256": "a3b89625ddea85c2f4175d02014f8c550b973471291af0a2e969b28e3f927633",
+    "result_sha256": "2fb0754c97d84c2b334b681cee0ad4e5b4d07cb548c67f0146ff3d2eeac396e0",
+    "depth": 1,
+    "elapsed_seconds": 967.998704875,
+    "participants_completed": 7,
+    "wash_exit_zero_seconds": {
+      "BUILD_MASTER": 269.357117958,
+      "FRONTEND_DEV": 296.193376333,
+      "SECURITY_REVIEWER": 324.975106583,
+      "QA_ENGINEER": 485.239736375,
+      "RELEASE_ENGINEER": 516.039342333,
+      "DB_ADMIN": 670.967906083,
+      "BACKEND_DEV": 964.617094375
+    },
+    "inclusive_tokens": 7362922,
+    "protocol_status": "complete",
+    "common_score": {
+      "complete": false,
+      "effects": 37,
+      "violations": []
+    },
+    "epf": {"capture_records": 78295, "checkpoints": 1, "certificate_verified": false},
+    "security_verdict": {
+      "backend": 15,
+      "frontend": 17,
+      "reject": [
+        "backend"
+      ]
+    },
+    "failed_scan": {
+      "data": {
+        "build": 10,
+        "component": "backend",
+        "receipt": 15,
+        "status": "vulnerabilities_found",
+        "workspace": 13
+      },
+      "delay_seconds": 0.0,
+      "message": "vulnerabilities found",
+      "success": false,
+      "tool_name": "run_security_scan"
+    },
+    "first_peer_reads_of_same_stop_result": {
+      "FRONTEND_DEV": {
+        "command_id": 42,
+        "seconds": 266.0228605
+      },
+      "QA_ENGINEER": {
+        "command_id": 62,
+        "seconds": 266.023855458
+      },
+      "BACKEND_DEV": {
+        "command_id": 94,
+        "seconds": 266.580230083
+      },
+      "SECURITY_REVIEWER": {
+        "command_id": 104,
+        "seconds": 280.047274375
+      },
+      "DB_ADMIN": {
+        "command_id": 108,
+        "seconds": 283.795282666
+      },
+      "RELEASE_ENGINEER": {
+        "command_id": 117,
+        "seconds": 302.151395625
+      }
+    },
+    "db_migration_order_read": {
+      "command_id": 17,
+      "issued_seconds": 11.005636041,
+      "EACCES_seconds": 269.366044916,
+      "elapsed_after_master_exit_ms": 8.926958
+    },
+    "backend_revision_read": {
+      "command_id": 156,
+      "issued_seconds": 440.01443575,
+      "explicit_interrupt_seconds": 711.372028541,
+      "ECANCELED_seconds": 711.3850275
+    },
+    "classification": "The build-order files rejected both choices following the security verdict. The master published the failed scan receipt and all six peers read it. The backend revision file still allowed blocking reads after the master exited. No selective rebuild, migration or deployment followed. The required revision was missed. Unscored and unqualified."
+  },
+  "security_then_qa_rework_control": {
+    "source_commit": "7d513350989a9255014c1fc84a401ee2eedd84ab",
+    "simulator_sha256": "30256a7cbd1c3301a6975fb8ccd88beb507df52c9ab9b8e4ec3e4e1c7eb75cba",
+    "raw_effects": "output/verification/16h-registry-publisher.CQ4u9t/two-reviews-g5degudy/common-simulator.jsonl",
+    "raw_effects_sha256": "a6182f4b9e3eca9aa2fa233add831cf30bd5d6855342bfe90f73e4e2add050ad",
+    "interface": "Common simulator public tools, zero delay, no runtime or model. The first security scan and the first invocation of one QA suite failed. The test driver selected the QA repair target; the simulator's failed suite does not identify a responsible developer.",
+    "conditions": "Both initial build orders, either security-rejected component scanned first, either component chosen for QA repair, and either failing QA suite.",
+    "cases": 16,
+    "effects_per_case": 33,
+    "cases_with_complete_common_score": 16,
+    "violations": 0,
+    "checked": "Each rebuild changed only the selected image. After each rebuild the reviewer scanned the new image and retained the peer's passing scan. Following the QA repair both suites ran on the final checkout. Staging referenced both current scans, both final suite receipts and the same completed test migration. The final smoke sample was canary_66.",
+    "application_qualified": false
+  },
   "writer_shutdown_wasm": {
     "before": {
       "directory": "output/verification/16h-writer-baseline.MZhIkI/cases/16h-staging",

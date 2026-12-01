@@ -969,8 +969,28 @@ read returned a permission error in 25 milliseconds. The same shell then read
 the rejected component and its scan receipts from the pipeline result and
 exited successfully. Five controls closed the database first. Across the six
 executions, EPF checked 41,012 observations and the effect audit matched
-91 simulator calls. These measurements used scripted shell commands. A live
-rebuild following security rejection remains to be demonstrated.
+91 simulator calls. Across all 24 scripted conditions on that executable,
+EPF checked 164,235 observations and the effect audit matched 390 calls.
+
+Seven live agents then used the same executable at failure depth one.
+The database read had been waiting since second 11.01. It returned a
+permission error 8.93 milliseconds after the build master exited. All six
+peers read the same failed backend scan (receipt 15), and all seven shells
+exited normally. The agents completed in 968 seconds using 7,362,922
+inclusive tokens. The common score recorded 37 effects and zero violations,
+but the required revision and deployment were absent. After the joint
+security verdict, the shell rejected both attempts to use an initial
+build-order file. The backend developer could still block on its initial
+revision file after the master exited. One such read lasted 271.37 seconds
+until the agent interrupted it. We classify this trial as incomplete.
+
+The common simulator admits a selective rebuild at this point. In 16
+simulator-only controls we varied the initial build order, the component
+rejected by security, the component selected for later QA rework, and the
+failing QA suite. Each run preserved the unaffected scan and deployed using
+both current scans and the final QA receipts. All 16 completed with zero
+violations. This establishes that the recovery is feasible under the common
+score. Recovery through the application's endpoints remains open.
 
 \subsection{Separate shell experiment}
 The shell changes the original tool interface. Its integration results are
