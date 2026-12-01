@@ -33,7 +33,11 @@ In the [16H real-agent trials](../analysis/16h-deployment-evidence.json), the
 depth-1 migration failed, all six peers read the same failure receipt, and all
 seven guests exited. Lean graded the 21 supplied terminal observations
 `correctly stopped`. Removing just the backend developer's delivery yielded
-`nonconforming`. The full EPF interpretation for that trial is still open.
+`nonconforming`. EPF replay subsequently checked all 13,245 observations.
+In the December 1 depth-2 trial, all six peers read the same 181-byte failure
+receipt and the seven guests exited normally. Lean graded its 21 terminal
+events `correctly stopped`. The full-run audit checked 15,283 observations
+and 28 effects. The test migration preceded the security verdict.
 At depth 0 the last canary sample passed. The recording did not measure traffic
 transfer or the blue connection drain, so its physical outcome is `unobserved`.
 

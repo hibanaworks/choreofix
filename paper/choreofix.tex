@@ -865,7 +865,17 @@ migration failed. All six peers read the same 181-byte failure receipt
 before exiting, and the seventh shell also exited normally. The Lean
 grader classified the observed terminal actions as a correct stop.
 The controls used scripted input and made no model calls.
-The three live trials and the scripted controls are unscored.
+On a fresh depth-two pilot, we clarified the actual workspace-file
+semantics for the two developers. The application executable, guest Wasm,
+and compiled projection matched the interrupted December 1 pilot.
+Both developers recovered from the injected build failures and published.
+All seven guests exited in 342.57 seconds. The full audit checked 15,283
+observations and matched all 28 effects. The six peers received the same
+181-byte failed-migration reply. The terminal grade passed after that
+failure. The test migration preceded the security scans and verdict,
+which later rejected both images. This execution exposes a missing
+security gate and rebuild continuation in the application choreography.
+These live trials and the scripted controls are unscored.
 See \path{analysis/16h-deployment-evidence.json}
 and \path{proofs/README.md}.
 
