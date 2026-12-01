@@ -1,5 +1,22 @@
 {
   "task": "16H",
+  "depth_2_retry_workspace_20261201": {
+    "directory": "output/verification/16h-depth2-live-20261201/live-2",
+    "status": "interrupted_pilot",
+    "source": "74cb7df18a9d5cb5ad49ece2546b07ee869bacee",
+    "core": "6f58329ad861e575bfba09e4c485b4cd9cc0a83a",
+    "epf": "f92f2d1a801a819bb510c07037b1450aa11d4af3",
+    "runtime_sha256": "85c2ec43a7ffd9e062888979ad72da527339b14d49e69631c5c676a57d505bec",
+    "runner_sha256": "1b54fd11d20cb4396392a1bd834b89821c0cbb7839dd73f12450e59c576fcc2d",
+    "events_sha256": "af032ce3af80a55a398245ca91bb48a2dcd5583507b08cd2b7da327a78390406",
+    "projection_sha256": "8f6458068cf18d1b22d9f535bddd9c97522f99568cf5f90a96f86d6c2e757716",
+    "simulator_effects": 2,
+    "stop_seconds_approx": 679,
+    "frontend_revision": {"command": 44, "commit_record": 4206, "source_event": 440, "failed_compile_receipt": 1},
+    "frontend_early_retry": {"command": 47, "terminal": "Permission denied", "simulator_effect": false},
+    "frontend_retry_workspace": {"command": 48, "commit_record": 4608, "source_event": 442, "terminal": "empty successful read"},
+    "observation": "After the workspace receive the frontend did not resubmit compile_code. It tried the already-consumed revision and start files and later waited on pipeline_result. The controller was stopped while the teams were still waiting. The two simulator effects are the initial injected failures. No final checkpoint was recorded."
+  },
   "live_v42": {
     "directory": "output/verification/16h-effect-audit-20261126",
     "source": "575e858b45ba57c1ba45575873d09a9f20650979",
