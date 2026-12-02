@@ -1030,9 +1030,12 @@ fn source() -> impl Projectable {
             g::send::<BUILD_SERVER, ARTIFACT_STORE, RegistryRejected>(),
             super::global::publication::<FRONTEND_DEV, FRONTEND_FILE, ARTIFACT_STORE>(),
         ),
-        g::route(
-            g::send::<BUILD_MASTER, FRONTEND_FILE, BuildVerified>(),
-            g::send::<BUILD_MASTER, FRONTEND_FILE, Revise<FRONTEND_DEV>>(),
+        g::seq(
+            g::send::<BUILD_MASTER, MASTER_FILE, BuildReport<FRONTEND_DEV>>(),
+            g::route(
+                g::send::<BUILD_MASTER, FRONTEND_FILE, BuildVerified>(),
+                g::send::<BUILD_MASTER, FRONTEND_FILE, Revise<FRONTEND_DEV>>(),
+            ),
         ),
     );
     let backend = g::seq(
@@ -1053,9 +1056,12 @@ fn source() -> impl Projectable {
             g::send::<BUILD_SERVER, ARTIFACT_STORE, RegistryRejected>(),
             super::global::publication::<BACKEND_DEV, BACKEND_FILE, ARTIFACT_STORE>(),
         ),
-        g::route(
-            g::send::<BUILD_MASTER, BACKEND_FILE, BuildVerified>(),
-            g::send::<BUILD_MASTER, BACKEND_FILE, Revise<BACKEND_DEV>>(),
+        g::seq(
+            g::send::<BUILD_MASTER, MASTER_FILE, BuildReport<BACKEND_DEV>>(),
+            g::route(
+                g::send::<BUILD_MASTER, BACKEND_FILE, BuildVerified>(),
+                g::send::<BUILD_MASTER, BACKEND_FILE, Revise<BACKEND_DEV>>(),
+            ),
         ),
     );
     let builds = super::global::initial_builds(frontend.roll(), backend.roll());
@@ -1521,6 +1527,14 @@ pub async fn run(path: &str) -> ShellResult<()> {
             RegisterArtifact::<FRONTEND_DEV>::LOGICAL_LABEL,
         ),
         ("Published", Published::LOGICAL_LABEL),
+        (
+            "FrontendBuildReport",
+            BuildReport::<FRONTEND_DEV>::LOGICAL_LABEL,
+        ),
+        (
+            "BackendBuildReport",
+            BuildReport::<BACKEND_DEV>::LOGICAL_LABEL,
+        ),
         ("StageDeployment", StageDeployment::LOGICAL_LABEL),
         ("StageResult", StageResult::LOGICAL_LABEL),
         ("GreenDeployment", GreenDeployment::LOGICAL_LABEL),
@@ -2031,6 +2045,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
         };
         async {
             let report_inlet = master_vm.recv::<Loan<MASTER_FILE>>().await?;
+            let mut frontend_build_report = vec![0; GUEST_MEMORY_BYTES];
+            let mut backend_build_report = vec![0; GUEST_MEMORY_BYTES];
             let mut reports = vec![0; GUEST_MEMORY_BYTES];
             let mut migrations = vec![0; GUEST_MEMORY_BYTES];
             let mut suites = vec![0; GUEST_MEMORY_BYTES];
@@ -2086,7 +2102,11 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .write_as::<RequestQa>(&mut qa_request)
                 .read_as::<QaDispatchReceipt>(&mut qa_dispatch)
                 .file(files::MASTER_REPORTS[15])?
-                .write_as::<RequestSecurity>(&mut security_request);
+                .write_as::<RequestSecurity>(&mut security_request)
+                .file(files::MASTER_REPORTS[16])?
+                .read_as::<BuildReport<FRONTEND_DEV>>(&mut frontend_build_report)
+                .file(files::MASTER_REPORTS[17])?
+                .read_as::<BuildReport<BACKEND_DEV>>(&mut backend_build_report);
             let mounts = ChoreoFsFiles::new(master_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -2130,6 +2150,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
             loop {
                 let report = file.offer().await?;
                 match report.label() {
+                    BuildReport::<FRONTEND_DEV>::LOGICAL_LABEL => {
+                        report.recv::<BuildReport<FRONTEND_DEV>>().await?;
+                    }
+                    BuildReport::<BACKEND_DEV>::LOGICAL_LABEL => {
+                        report.recv::<BuildReport<BACKEND_DEV>>().await?;
+                    }
                     RegistryReport::LOGICAL_LABEL => {
                         report.recv::<RegistryReport>().await?;
                     }
@@ -2382,6 +2408,15 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         .to_vec()
                 };
                 workspace = build_master.recv::<WorkspaceLoan>().await?;
+                if developer == FRONTEND_DEV {
+                    build_master
+                        .send::<BuildReport<FRONTEND_DEV>>(&bytes.as_slice())
+                        .await?;
+                } else {
+                    build_master
+                        .send::<BuildReport<BACKEND_DEV>>(&bytes.as_slice())
+                        .await?;
+                }
                 let report = crate::imp::json::decode(&bytes)?;
                 if report["success"] == true {
                     build_master
@@ -2471,6 +2506,15 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                 .to_vec()
                         };
                         workspace = build_master.recv::<WorkspaceLoan>().await?;
+                        if frontend {
+                            build_master
+                                .send::<BuildReport<FRONTEND_DEV>>(&report.as_slice())
+                                .await?;
+                        } else {
+                            build_master
+                                .send::<BuildReport<BACKEND_DEV>>(&report.as_slice())
+                                .await?;
+                        }
                         let result = crate::imp::json::decode(&report)?;
                         if result["success"] == true {
                             build_master

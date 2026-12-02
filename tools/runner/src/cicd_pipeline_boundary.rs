@@ -737,6 +737,9 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                         let cmd = format!("echo '{args}' > /service/publish_artifact; cat /service/publish_artifact");
                         let reply = process::response(&guest.command(&agent, cmd).await?)?;
                         assert_eq!(reply["success"], true, "{reply}");
+                        let report = process::response(&guest.command("BUILD_MASTER",
+                            format!("cat /service/{component}_build_report")).await?)?;
+                        assert_eq!(report, reply, "master's report for {component}");
                         reply["data"]["build"].as_u64().ok_or_else(|| "published build occurrence".into())
                     };
                     for component in [first, second] {

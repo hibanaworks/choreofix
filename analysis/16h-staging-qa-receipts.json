@@ -1680,5 +1680,120 @@
       },
       "qualified": false
     }
+  },
+  "master_build_report_delivery_20261203": {
+    "missing_report_live_pilot": {
+      "interruption": {
+        "status": "interrupted_by_operator_required_build_report_missing",
+        "observation_time_unix": 1796250378.021505,
+        "elapsed": "02:00",
+        "runtime_sha256": "1da07b5610accb92009eb8e2081aacaecbf4dc7ba18f60902059ec495a876394",
+        "journal_prefix_lines": 8587,
+        "journal_prefix_sha256": "d541a42d2044197a5c97361ec009530b3b8491020cec6ef7575e2a785657b176",
+        "model_participants": 7,
+        "shell_commands": 51,
+        "simulator_results": 9,
+        "qualification": false,
+        "scored_benchmark": false
+      },
+      "journal_path": "output/verification/16h-verdict-inbox-live-20261203/depth0/events.jsonl",
+      "role_file_listing_line": 2987,
+      "report_lookup_line": 6304,
+      "no_such_file_response_line": 6734
+    },
+    "runtime_source_manifest_sha256": "f013334e8a9ed082da56adabf8ce924f4b9a956dab169f2104a76536734ee8e5",
+    "build_receipt_sha256": "2b2d2a36a1bdf4faa5e98eb989b4a1e7240e9f75d8024140049673d0cf7b528e",
+    "cases": [
+      {
+        "case": "migration-failure",
+        "directory": "output/verification/16h-build-report-delivery-20261203/evidence/16h-migration-stop/migration-failure",
+        "report_delivery": [
+          {
+            "component": "frontend",
+            "command_line": 2787,
+            "response_line": 2894,
+            "build": 5,
+            "publication_receipt": 7
+          },
+          {
+            "component": "backend",
+            "command_line": 1897,
+            "response_line": 2004,
+            "build": 2,
+            "publication_receipt": 4
+          }
+        ],
+        "first_developer": "backend",
+        "other_workspace_read_command_line": 2124,
+        "checked_sha256": "b49d18ea3df9824a19ffaf1f83de81981b43b3c4055585b73871d7cb2bdf9bb9",
+        "result_sha256": "c08e6d2ca59c0761cbfc48731efc2652dcbc9f6c33e789e25e2d362bc941eb99",
+        "score_complete": false,
+        "score_violations": [],
+        "receipts": {
+          "captured_records": 6364,
+          "deployments": 0,
+          "effects": 11,
+          "events_sha256": "6dcb053ab11fd7808aa4b0e66b6480c324223b44663fef66efbfd24cb77374d7",
+          "failed_migration": {
+            "data": {
+              "migration_type": "test_migration",
+              "receipt": 11,
+              "status": "migration_failed"
+            },
+            "delay_seconds": 0.0,
+            "message": "migration failed",
+            "success": false,
+            "tool_name": "run_db_migration"
+          },
+          "model_calls": 0,
+          "runtime_sha256": "d92e43787887574427ecfa47a3143275ecbe4574d4d2498072da8fb7114cf7d6",
+          "stop_notifications": 6,
+          "task": "16H",
+          "task_qualified": false,
+          "wash_sha256": "8a1ddb392f0ae60b15bd5529a80a9151a10e02af22d514aa2b7a78d42d5c016c"
+        }
+      },
+      {
+        "case": "rollout",
+        "directory": "output/verification/16h-build-report-delivery-20261203/evidence/16h-published-master-exit/rollout",
+        "report_delivery": [
+          {
+            "component": "frontend",
+            "command_line": 1236,
+            "response_line": 1343,
+            "build": 1,
+            "publication_receipt": 3
+          },
+          {
+            "component": "backend",
+            "command_line": 2126,
+            "response_line": 2233,
+            "build": 4,
+            "publication_receipt": 6
+          }
+        ],
+        "first_developer": "frontend",
+        "other_workspace_read_command_line": 1463,
+        "checked_sha256": "e9c9dcaf1232b97307a83405d2b0df3663632b628faab90e95e0ee1d43accc5a",
+        "result_sha256": "a6d6923ff0b0f19682a5c97c4f9940376cdd394910fda927f4c9e3d537049320",
+        "score_complete": true,
+        "score_violations": [],
+        "receipts": {
+          "captured_records": 9104,
+          "effects": 20,
+          "events_sha256": "af9046aff8d1f89054f73b670a5d99e57a316dad96100622b293721ff10b85bc",
+          "images": {
+            "backend_image": 4,
+            "frontend_image": 1
+          },
+          "model_calls": 0,
+          "runtime_sha256": "d92e43787887574427ecfa47a3143275ecbe4574d4d2498072da8fb7114cf7d6",
+          "task": "16H",
+          "task_qualified": false,
+          "wash_sha256": "8a1ddb392f0ae60b15bd5529a80a9151a10e02af22d514aa2b7a78d42d5c016c"
+        }
+      }
+    ],
+    "qualification": false
   }
 }
