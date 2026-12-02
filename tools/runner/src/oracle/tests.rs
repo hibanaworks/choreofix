@@ -1093,6 +1093,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let early_alignment = r#"echo '{"process":"read_alignment_sensors"}' | dd of=/service/run_stepper_exposure oflag=nonblock"#;
     let release_film =
         r#"echo '{"process":"read_alignment_sensors"}' | dd of=/service/fab_ready oflag=nonblock"#;
+    let publish_film = r#"echo '{"process":"read_alignment_sensors"}' > /service/fab_ready"#;
     let mut runs = Vec::new();
     for (case, failure, lots, measurements) in [
         ("one-wafer", None, 1usize, 1),
@@ -1168,7 +1169,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         if case == "rate-before-exposure" {
                             let forged = guest.command(depositor, r#"echo '{"process":"read_alignment_sensors","receipt":9999}' > /service/fab_ready"#.into()).await?;
                             assert!(forged["stdout"].as_str().is_some_and(|out| out.contains("Invalid argument")), "{forged}");
-                            let released = guest.command(depositor, r#"echo '{"process":"read_alignment_sensors"}' > /service/fab_ready"#.into()).await?;
+                            let released = guest.command(depositor, publish_film.into()).await?;
                             assert_eq!(released["stdout"], "wash> ", "{released}");
                             assert_eq!(shell_json_result(&guest.command(measurer, "cat /service/film_ready".into()).await?)?, reading);
                         }
@@ -1270,7 +1271,10 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         let first = shell_json_result(&guest.command(first_actor, read.into()).await?)?;
                         assert_eq!(first["success"], true, "{first}");
                         assert_eq!(second["success"], true, "{second}");
-                        assert_eq!(guest.command(depositor, "exit 0".into()).await?["exit_status"], 0);
+                        if case == "alignment-before-pattern" {
+                            assert_eq!(guest.command(depositor, publish_film.into()).await?["stdout"], "wash> ");
+                            assert_eq!(guest.command(depositor, "exit 0".into()).await?["exit_status"], 0);
+                        }
                         if first_actor == who { first } else { second }
                     } else {
                         assert_eq!(guest.command(depositor, "exit 0".into()).await?["exit_status"], 0);
@@ -1303,6 +1307,12 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     let ready = guest.command(who, r#"echo '{"check_type":"etch_endpoint"}' > /service/fab_ready"#.into()).await?;
                     assert_eq!(ready["stdout"], "wash> ", "{ready}");
                     assert_eq!(shell_json_result(&guest.command(measurer,"cat /service/pattern_ready".into()).await?)?, inspected);
+                    if case == "pattern-before-alignment" {
+                        assert_eq!(guest.command(depositor, publish_film.into()).await?["stdout"], "wash> ");
+                        let film = shell_json_result(&guest.command(measurer, "cat /service/film_ready".into()).await?)?;
+                        assert_eq!(film["data"]["process"], "read_alignment_sensors", "{film}");
+                        assert_eq!(guest.command(depositor, "exit 0".into()).await?["exit_status"], 0);
+                    }
                     if case == "handoff-then-exit" {
                         assert_eq!(guest.command(who, "exit 0".into()).await?["exit_status"], 0);
                     }
@@ -1419,6 +1429,35 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         );
         let mut used = BTreeSet::new();
         let mut scored = BTreeSet::new();
+        let (film_id, film) = checked.unique_receive(
+            ("CVD_STAGE", "MEASURE_FILE", "FilmNotice"),
+            0..rows.len(),
+            &mut used,
+            |_| true,
+        )?;
+        let (film_close_id, closed) = checked.unique_receive(
+            ("CVD_STAGE", "MEASURE_FILE", "FilmClosed"),
+            film.received..rows.len(),
+            &mut used,
+            |_| true,
+        )?;
+        closed.check_exit()?;
+        let published = matches!(
+            case,
+            "rate-before-exposure" | "pattern-before-alignment" | "alignment-before-pattern"
+        );
+        assert_eq!(!film.bytes.is_empty(), published);
+        let labels = &checked.projection["compiled"]["labels"];
+        assert_eq!(
+            checked
+                .edge(
+                    checked.role("DEP_INBOX")?,
+                    checked.role("CVD_STAGE")?,
+                    projection::named_id(labels, "ReleaseFilm")?
+                )
+                .count(),
+            usize::from(published)
+        );
         for call in checked.issued_calls() {
             let mut previous = 0;
             let (label, owner, second) = match call.tool {
@@ -1479,19 +1518,14 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         &mut used,
                         |frame| frame.value().is_ok_and(|value| value == *call.result.1),
                     )?;
-                    if case == "rate-before-exposure" {
-                        let (_, release) = checked.unique_receive(
+                    if published {
+                        checked.unique_receive(
                             ("DEP_INBOX", "CVD_STAGE", "ReleaseFilm"),
-                            reply.received..rows.len(),
+                            reply.received..film.first_poll,
                             &mut used,
                             |f| f.value().is_ok_and(|args| args == *call.arguments),
                         )?;
-                        checked.unique_receive(
-                            ("CVD_STAGE", "MEASURE_FILE", "FilmNotice"),
-                            release.received..rows.len(),
-                            &mut used,
-                            |f| f.value().is_ok_and(|reading| reading == *call.result.1),
-                        )?;
+                        assert_eq!(film.value()?, *call.result.1);
                     }
                 }
                 let printed = journal::one(
@@ -1719,6 +1753,51 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             &mut used,
             |_| true,
         )?;
+        let film_command = rows.iter().position(|row| {
+            row["message"]["agent"] == measurer
+                && row["message"]["command"] == "cat /service/film_ready"
+        });
+        let film_delivery = match case {
+            "rate-before-exposure" | "pattern-before-alignment" => {
+                let film_first = case == "rate-before-exposure";
+                assert_eq!(film.sent < ready.sent, film_first);
+                assert_eq!(film.received < ready.received, film_first);
+                let command = &rows[film_command.ok_or("missing film read")?]["message"];
+                let printed =
+                    journal::one(rows[film.received..].iter().map(|r| &r["message"]).filter(
+                        |m| {
+                            m["type"] == "terminal"
+                                && m["agent"] == measurer
+                                && m["id"] == command["id"]
+                        },
+                    ))?;
+                assert_eq!(shell_json_result(printed)?, film.value()?);
+                if film_first {
+                    "film_then_pattern"
+                } else {
+                    "pattern_then_film"
+                }
+            }
+            "film-withdrawn" => {
+                assert!(film_command.is_some_and(|cmd| cmd < film.received));
+                "eof"
+            }
+            _ => {
+                assert!(film_command.is_none());
+                let exit = rows
+                    .iter()
+                    .position(|row| {
+                        row["message"]["agent"] == measurer && row["message"]["command"] == "exit 0"
+                    })
+                    .ok_or("measurement shell exit")?;
+                assert!(exit < film.received);
+                if published {
+                    "unread_publication"
+                } else {
+                    "unread_eof"
+                }
+            }
+        };
         let inspected = checked
             .calls
             .values()
@@ -1754,7 +1833,6 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         assert_eq!(ready.value()?, sample.value()?);
         assert!(inspected.result.0 < ready.first_poll && ready.received < measured.emitted);
         let meter = checked.role("METROLOGY")?;
-        let labels = &checked.projection["compiled"]["labels"];
         let requests: Vec<_> = checked
             .edge(
                 checked.role("MEASURE_FILE")?,
@@ -1791,6 +1869,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             &directory.join("opc-audit.json"),
             &json!({"task":"15M","scope":"pattern_fabrication_metrology_and_cvd_rate","chamber_transfers":chamber_transfers.len(),"measurements":checked.calls.values().filter(|call| call.agent == measurer).count(),"reports":reports.len(),
             "effects":checked.calls.len(),"stage_transfers":loans.len(),"lots":lots,"epf":execution,"alignment_pattern_overlap_seconds":alignment_pattern_overlap_seconds,
+            "film_delivery":film_delivery,"film_frame":film_id,"film_close_frame":film_close_id,
             "cvd_growth":checked.calls.values().filter(|c| c.tool == "run_deposition").count(),"deposition_rate":monitored.iter().filter(|c| c.arguments["check_type"] == "deposition_rate").count(),"sensor_samples":monitored.len(),"overlapping_stepper_and_cvd_loads":load_overlap,
             "full_task_complete":false,"model_calls":0}),
         )?;

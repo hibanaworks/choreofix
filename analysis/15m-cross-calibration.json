@@ -1,15 +1,16 @@
 {
   "task": "15M",
   "film_notification": {
-    "directory": "output/verification/15m-film-close.RGXzpurv",
+    "directory": "output/verification/15m-notification-order.zmpL5I8i",
     "binary_sha256": "e1f7affc50f57e82606934ab47f95984ce1148858047faeeb45965e5aa958a63",
     "source_manifest_sha256": "cc29505bca33ea2eb5f81eeb4e2662bdb74f0fc46666f8bfb3a543eca3e89421",
-    "runner_test_binary_sha256": "f65a55fa0e9c2942d11f1ae0c8702723de1f01c46e78e56aae712963ab30576f",
+    "runner_test_binary_sha256": "1c776865bb53fd1689fd3e28be5676c3d6eab1c0cc24c53f1f883691aad545d4",
+    "runner_test_source_sha256": "2b01fd74314d4ebd27ebf312fdc29280194364da294f805b4d3fb177d213a35c",
     "core": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
     "epf": "504af4248654902e68a9316fc02e87ef657b47c1",
     "mechanism_15m": {
       "cases": 19,
-      "epf_observations": 46438,
+      "epf_observations": 46665,
       "effects": 149,
       "complete_business_scores": 0,
       "score_violations": 0,
@@ -23,54 +24,111 @@
       "score_violations": 0,
       "model_calls": 0
     },
+    "delivery_outcomes": {
+      "eof": 1,
+      "film_then_pattern": 1,
+      "pattern_then_film": 1,
+      "unread_eof": 15,
+      "unread_publication": 1
+    },
     "film_outcomes": {
+      "alignment-before-pattern": {
+        "outcome": "unread_publication",
+        "frame_id": 343,
+        "source_event": 108,
+        "epf_occurrence": 508,
+        "producer_close_frame_id": 350,
+        "close_epf_occurrence": 510,
+        "alignment_receipt": 6,
+        "metrology_shell_reads": [
+          "pattern_ready"
+        ],
+        "sha256": {
+          "events.jsonl": "7484a34f18f202ff8fd35f4b9676bad17228fa59940af13cf9d8eb1d7746a20c",
+          "projection.json": "ce7a2fad6bd578ee92bc2e99cc039f301ef35a32359e4cc5027d0678dd8559ee",
+          "runtime-result.json": "282544dd7563e69c873a19309c49e23b43394a924199e13195fb64446ea248ec",
+          "opc-audit.json": "6689736c372cd61d7181baa39994a3b1d726b417b5b3d492317d5c2f2f32c9f9"
+        },
+        "instrument_overlap_seconds": 0.4284332919633016
+      },
       "film-withdrawn": {
+        "outcome": "eof",
         "frame_id": 349,
         "source_event": 114,
         "epf_occurrence": 574,
         "producer_close_frame_id": 350,
         "close_epf_occurrence": 575,
         "alignment_receipt": null,
-        "shell_read_film": true,
+        "metrology_shell_reads": [
+          "film_ready",
+          "pattern_ready"
+        ],
         "sha256": {
-          "events.jsonl": "bea51478a447051fcfafeb60506954712896b8023c151e1b199274776ca77615",
+          "events.jsonl": "80cabfe88b80b3c9f41fb86f324ae6a1491253c75d7281110c03e6b232b2566d",
           "projection.json": "ce7a2fad6bd578ee92bc2e99cc039f301ef35a32359e4cc5027d0678dd8559ee",
-          "runtime-result.json": "5771e263bca37f6c87b1ca44015fa3639c477d27adcff5325c52653c8c7d2f39",
-          "opc-audit.json": "db5e2f8598671078abcecf4392f01ff90ddffe9d714b422138db9aca56fe533e"
+          "runtime-result.json": "296cc8b9e223a92b8aa1d430a71d77391089cfab21e7a48b95547e4454aa9e15",
+          "opc-audit.json": "b53220de7f67c2052705b749b523ad434e103da6afcb2ed360a3ec3c422664a4"
         }
       },
       "one-wafer": {
+        "outcome": "unread_eof",
         "frame_id": 252,
         "source_event": 131,
         "epf_occurrence": 307,
         "producer_close_frame_id": 253,
         "close_epf_occurrence": 308,
         "alignment_receipt": null,
-        "shell_read_film": false,
+        "metrology_shell_reads": [
+          "pattern_ready"
+        ],
         "sha256": {
-          "events.jsonl": "685fec4d0216779264e0d8c96ee1b650d0b8e18750d4ca4b9ee8a707a0737e7e",
+          "events.jsonl": "dfa09f53e2ce9742879a8e4f3c886ea87700fcf210ccffcf2925121b57717cfb",
           "projection.json": "ce7a2fad6bd578ee92bc2e99cc039f301ef35a32359e4cc5027d0678dd8559ee",
-          "runtime-result.json": "5d0796373eb54b3ff832b2417b4b21f623934390f2a540bc652268b21bd9bc8c",
-          "opc-audit.json": "fc0e4650aab311096c0161f37ed84fe5aaa42ba3964bd76e03f9f03d7f81183d"
+          "runtime-result.json": "90554c8afaedeccea0d477e7fc379d6133a8994ffc24f6264a2fcf9425976a8b",
+          "opc-audit.json": "3ed05a702c60b8fa111a4f485f5b8949c499b2879c7b0dd333f0becd93085395"
         }
       },
+      "pattern-before-alignment": {
+        "outcome": "pattern_then_film",
+        "frame_id": 421,
+        "source_event": 108,
+        "epf_occurrence": 508,
+        "producer_close_frame_id": 442,
+        "close_epf_occurrence": 510,
+        "alignment_receipt": 7,
+        "metrology_shell_reads": [
+          "pattern_ready",
+          "film_ready"
+        ],
+        "sha256": {
+          "events.jsonl": "10e23ba928af043bc13c18992cdd804b98684de5e25dba6f4e84e68a7ca419c0",
+          "projection.json": "ce7a2fad6bd578ee92bc2e99cc039f301ef35a32359e4cc5027d0678dd8559ee",
+          "runtime-result.json": "ce2cf2e0faff02ced2f5dd9e8465abdd943d579e54be7af7d950a3c30802ebdb",
+          "opc-audit.json": "f5a3eabf6ae82559625b5079981bbef3a7da2a2a63e6f47d57c7c2b04e7670c7"
+        },
+        "instrument_overlap_seconds": 0.45366512500913814
+      },
       "rate-before-exposure": {
+        "outcome": "film_then_pattern",
         "frame_id": 206,
         "source_event": 108,
         "epf_occurrence": 664,
         "producer_close_frame_id": 403,
         "close_epf_occurrence": 666,
         "alignment_receipt": 4,
-        "shell_read_film": true,
+        "metrology_shell_reads": [
+          "film_ready",
+          "pattern_ready"
+        ],
         "sha256": {
-          "events.jsonl": "3d96a9c8d68e89947f27ef6e12dbe4809056c74c97388243038b18b2eb9ffd16",
+          "events.jsonl": "fdbb19dddd22a40e03d3a7e679d9401f4f01fb525ca605ba49b40aefb16e012f",
           "projection.json": "ce7a2fad6bd578ee92bc2e99cc039f301ef35a32359e4cc5027d0678dd8559ee",
-          "runtime-result.json": "5894c90fbf2dd3b488cd809ede23d272e667f9785213891658d4961c080ba214",
-          "opc-audit.json": "45858d860b5e5bb57a865d3e04af34a11410aa5496698c5cb3085d64c6bf6636"
+          "runtime-result.json": "8bba3bbb8a27bef704b66868b7b72f8c8ed301fe03eb55cf227633b7571f26b6",
+          "opc-audit.json": "57ce6ad518c51848083b6484fda31d5bd45f9d4377148c78fdcb37311d0848d5"
         }
       }
     },
-    "scope": "Four scripted real wash guests. Release delivers the original successful alignment result. Withdrawal produces EOF. An unread film notice and the producer close both have EPF receive commits. Stepper faults were not injected. No full 15M qualification or scored comparison."
+    "scope": "Four scripted real wash guests. EPF receive commits distinguish the film notice and producer close. Only an actual shell read counts as delivery to the guest. Both publication orders, voluntary withdrawal, and an unread positive publication were exercised. No stepper faults, full 15M qualification, live model calls or scored comparison."
   },
   "wash_alignment_and_pattern_orders": {
     "evidence_directory": "output/verification/15m-checked-instrument-order.3Sw1wpWw/trials",
