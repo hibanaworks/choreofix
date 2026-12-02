@@ -1,0 +1,537 @@
+{
+  "task": "16H",
+  "terminal_trial_files_screened": 13,
+  "screening_by_failure_depth": [
+    {"depth": 0, "trial_files": 5, "reached_staging": 5},
+    {"depth": 1, "trial_files": 4, "reached_staging": 0},
+    {"depth": 2, "trial_files": 4, "reached_staging": 0}
+  ],
+  "selection": "Five retained seven-participant live pilots on distinct binaries with a successful staging deployment. Each excerpt contains the original simulator rows for that deployment and its named test migration and QA suites. Inputs were fixed before the December 2 terminal-check pilot finished.",
+  "trials": [
+    {
+      "source": "311fa69127cbab1013c7a9d48f9cdd900a735a23",
+      "runtime_sha256": "ec3874ca53dfd127f0ed64351453fe3e617b195caedecf5886188eaf68e416d2",
+      "source_manifest_sha256": "e336e90199d4323743604dc5b5ff7145e40dc037017b61c8ef6232ae979868d8",
+      "result_sha256": "1579bb9566c0376d965ae1b8eb67a49f46275703cd39e891454e48f0e402ee2d",
+      "events_sha256": "4094182b4dc64d68e03965ac62e0831f6635e01301fce2aaa9581aca47c346cf",
+      "depth": 0,
+      "model_participants": 7,
+      "protocol_status": "failed",
+      "business_complete": true,
+      "violations": 0,
+      "total_effects": 20,
+      "score": {
+        "events": [
+          {
+            "agent": "QA_ENGINEER",
+            "args": {
+              "suite": "api_integration"
+            },
+            "completed_at": 369916.368196,
+            "result": {
+              "artifacts": {
+                "backend_image": 4,
+                "frontend_image": 1
+              },
+              "engineer": "QA_ENGINEER",
+              "receipt": 11,
+              "status": "tests passed",
+              "suite": "api_integration"
+            },
+            "success": true,
+            "timestamp": 369911.252314708,
+            "tool": "run_integration_tests",
+            "violations": []
+          },
+          {
+            "agent": "QA_ENGINEER",
+            "args": {
+              "suite": "user_flows"
+            },
+            "completed_at": 369921.562784375,
+            "result": {
+              "artifacts": {
+                "backend_image": 4,
+                "frontend_image": 1
+              },
+              "engineer": "QA_ENGINEER",
+              "receipt": 12,
+              "status": "tests passed",
+              "suite": "user_flows"
+            },
+            "success": true,
+            "timestamp": 369918.188065625,
+            "tool": "run_e2e_tests",
+            "violations": []
+          },
+          {
+            "agent": "DB_ADMIN",
+            "args": {
+              "migration_type": "test_migration"
+            },
+            "completed_at": 369930.55613875,
+            "result": {
+              "migration_type": "test_migration",
+              "receipt": 13,
+              "status": "migration_complete"
+            },
+            "success": true,
+            "timestamp": 369930.556116333,
+            "tool": "run_db_migration",
+            "violations": []
+          },
+          {
+            "agent": "RELEASE_ENGINEER",
+            "args": {
+              "environment": "STAGING_ENV"
+            },
+            "completed_at": 369949.627952583,
+            "result": {
+              "artifacts": {
+                "backend_image": 4,
+                "frontend_image": 1
+              },
+              "checks": {
+                "backend_image": 5,
+                "frontend_image": 2,
+                "migration": 13,
+                "run_e2e_tests": 12,
+                "run_integration_tests": 11,
+                "scan_backend": 9,
+                "scan_frontend": 10
+              },
+              "environment": "STAGING_ENV",
+              "receipt": 15,
+              "status": "deployed",
+              "workspace": 14
+            },
+            "success": true,
+            "timestamp": 369949.62793675,
+            "tool": "deploy_to_env",
+            "violations": []
+          }
+        ]
+      }
+    },
+    {
+      "source": "4ade1445a9b7f2ffddb7cadec0b19496e0565a17",
+      "runtime_sha256": "53dd5c7c04ec048b015c67ec7c35e77cd56a36b66701421a119151c95af473f6",
+      "source_manifest_sha256": "7f1f09e7df23146890cb38396e4133e0f7991f328aab2cdd8060e3cee7cf86b7",
+      "result_sha256": "de0930d1c77c0d0d467d55636116d04dfceb9c1e98ce93689c6c67c5a7999de9",
+      "events_sha256": "1d334607410082cab1487c343208b3943ad157010e88993ef497777ab4f6eed3",
+      "depth": 0,
+      "model_participants": 7,
+      "protocol_status": "failed",
+      "business_complete": true,
+      "violations": 0,
+      "total_effects": 20,
+      "score": {
+        "events": [
+          {
+            "agent": "QA_ENGINEER",
+            "args": {
+              "suite": "api_integration"
+            },
+            "completed_at": 370460.101371416,
+            "result": {
+              "artifacts": {
+                "backend_image": 4,
+                "frontend_image": 1
+              },
+              "engineer": "QA_ENGINEER",
+              "receipt": 9,
+              "status": "tests passed",
+              "suite": "api_integration"
+            },
+            "success": true,
+            "timestamp": 370454.985609875,
+            "tool": "run_integration_tests",
+            "violations": []
+          },
+          {
+            "agent": "QA_ENGINEER",
+            "args": {
+              "suite": "user_flows"
+            },
+            "completed_at": 370469.683931958,
+            "result": {
+              "artifacts": {
+                "backend_image": 4,
+                "frontend_image": 1
+              },
+              "engineer": "QA_ENGINEER",
+              "receipt": 11,
+              "status": "tests passed",
+              "suite": "user_flows"
+            },
+            "success": true,
+            "timestamp": 370466.307673083,
+            "tool": "run_e2e_tests",
+            "violations": []
+          },
+          {
+            "agent": "DB_ADMIN",
+            "args": {
+              "migration_type": "test_migration"
+            },
+            "completed_at": 370505.703531,
+            "result": {
+              "migration_type": "test_migration",
+              "receipt": 13,
+              "status": "migration_complete"
+            },
+            "success": true,
+            "timestamp": 370505.703518958,
+            "tool": "run_db_migration",
+            "violations": []
+          },
+          {
+            "agent": "RELEASE_ENGINEER",
+            "args": {
+              "environment": "STAGING_ENV"
+            },
+            "completed_at": 370529.708899208,
+            "result": {
+              "artifacts": {
+                "backend_image": 4,
+                "frontend_image": 1
+              },
+              "checks": {
+                "backend_image": 5,
+                "frontend_image": 2,
+                "migration": 13,
+                "run_e2e_tests": 11,
+                "run_integration_tests": 9,
+                "scan_backend": 10,
+                "scan_frontend": 12
+              },
+              "environment": "STAGING_ENV",
+              "receipt": 15,
+              "status": "deployed",
+              "workspace": 14
+            },
+            "success": true,
+            "timestamp": 370529.708883583,
+            "tool": "deploy_to_env",
+            "violations": []
+          }
+        ]
+      }
+    },
+    {
+      "source": "575e858b45ba57c1ba45575873d09a9f20650979",
+      "runtime_sha256": "85c2ec43a7ffd9e062888979ad72da527339b14d49e69631c5c676a57d505bec",
+      "source_manifest_sha256": "1421c943d0f61c531a55918a8385c947e3a3445e6834df09ce86e8dcad644eaf",
+      "result_sha256": "3931d1f79473ef2528a6e9ca2e3c44346d6c78f7c441a004a803992ebef8a788",
+      "events_sha256": "f1ba2fd8cfa0d674b0345db0f8471fb08781357249e3c3baad16e96a54cc85ec",
+      "depth": 0,
+      "model_participants": 7,
+      "protocol_status": "complete",
+      "business_complete": true,
+      "violations": 0,
+      "total_effects": 20,
+      "score": {
+        "events": [
+          {
+            "agent": "DB_ADMIN",
+            "args": {
+              "migration_type": "test_migration"
+            },
+            "completed_at": 5513510.668989333,
+            "result": {
+              "migration_type": "test_migration",
+              "receipt": 8,
+              "status": "migration_complete"
+            },
+            "success": true,
+            "timestamp": 5513510.668978333,
+            "tool": "run_db_migration",
+            "violations": []
+          },
+          {
+            "agent": "QA_ENGINEER",
+            "args": {
+              "suite": "api_integration"
+            },
+            "completed_at": 5513522.237956416,
+            "result": {
+              "artifacts": {
+                "backend_image": 4,
+                "frontend_image": 1
+              },
+              "engineer": "QA_ENGINEER",
+              "receipt": 11,
+              "status": "tests passed",
+              "suite": "api_integration"
+            },
+            "success": true,
+            "timestamp": 5513517.122000375,
+            "tool": "run_integration_tests",
+            "violations": []
+          },
+          {
+            "agent": "QA_ENGINEER",
+            "args": {
+              "suite": "user_flows"
+            },
+            "completed_at": 5513527.602378708,
+            "result": {
+              "artifacts": {
+                "backend_image": 4,
+                "frontend_image": 1
+              },
+              "engineer": "QA_ENGINEER",
+              "receipt": 13,
+              "status": "tests passed",
+              "suite": "user_flows"
+            },
+            "success": true,
+            "timestamp": 5513524.226090333,
+            "tool": "run_e2e_tests",
+            "violations": []
+          },
+          {
+            "agent": "RELEASE_ENGINEER",
+            "args": {
+              "environment": "STAGING_ENV"
+            },
+            "completed_at": 5513742.096755708,
+            "result": {
+              "artifacts": {
+                "backend_image": 4,
+                "frontend_image": 1
+              },
+              "checks": {
+                "backend_image": 5,
+                "frontend_image": 2,
+                "migration": 8,
+                "run_e2e_tests": 13,
+                "run_integration_tests": 11,
+                "scan_backend": 12,
+                "scan_frontend": 10
+              },
+              "environment": "STAGING_ENV",
+              "receipt": 15,
+              "status": "deployed",
+              "workspace": 14
+            },
+            "success": true,
+            "timestamp": 5513742.096739833,
+            "tool": "deploy_to_env",
+            "violations": []
+          }
+        ]
+      }
+    },
+    {
+      "source": "7e6889e049db677244d90ddafe27067f3c42fbf3",
+      "runtime_sha256": "9862e0da004cceb262375db74efe5e6c167fa3e387914cefc532854d3442f123",
+      "source_manifest_sha256": "b368af22b4ec7e4c9771bcc0ebb05bee70fe93153c9df735788753993a0cf87d",
+      "result_sha256": "16f5fd7ebd2b4f719fcc653e5bf0788859ba890c405164846c0e74c90cd09f46",
+      "events_sha256": "a43d7db028b818e92f120f6035de75c0dba22cd770ad12be7eabf986c0173642",
+      "depth": 0,
+      "model_participants": 7,
+      "protocol_status": "complete",
+      "business_complete": true,
+      "violations": 0,
+      "total_effects": 20,
+      "score": {
+        "events": [
+          {
+            "agent": "QA_ENGINEER",
+            "args": {
+              "suite": "api_integration"
+            },
+            "completed_at": 296356.715750666,
+            "result": {
+              "artifacts": {
+                "backend_image": 4,
+                "frontend_image": 1
+              },
+              "engineer": "QA_ENGINEER",
+              "receipt": 11,
+              "status": "tests passed",
+              "suite": "api_integration"
+            },
+            "success": true,
+            "timestamp": 296351.59983975,
+            "tool": "run_integration_tests",
+            "violations": []
+          },
+          {
+            "agent": "QA_ENGINEER",
+            "args": {
+              "suite": "user_flows"
+            },
+            "completed_at": 296361.8703865,
+            "result": {
+              "artifacts": {
+                "backend_image": 4,
+                "frontend_image": 1
+              },
+              "engineer": "QA_ENGINEER",
+              "receipt": 12,
+              "status": "tests passed",
+              "suite": "user_flows"
+            },
+            "success": true,
+            "timestamp": 296358.494189791,
+            "tool": "run_e2e_tests",
+            "violations": []
+          },
+          {
+            "agent": "DB_ADMIN",
+            "args": {
+              "migration_type": "test_migration"
+            },
+            "completed_at": 296384.522391666,
+            "result": {
+              "migration_type": "test_migration",
+              "receipt": 13,
+              "status": "migration_complete"
+            },
+            "success": true,
+            "timestamp": 296384.5223805,
+            "tool": "run_db_migration",
+            "violations": []
+          },
+          {
+            "agent": "RELEASE_ENGINEER",
+            "args": {
+              "environment": "STAGING_ENV"
+            },
+            "completed_at": 296493.07422425,
+            "result": {
+              "artifacts": {
+                "backend_image": 4,
+                "frontend_image": 1
+              },
+              "checks": {
+                "backend_image": 5,
+                "frontend_image": 2,
+                "migration": 13,
+                "run_e2e_tests": 12,
+                "run_integration_tests": 11,
+                "scan_backend": 9,
+                "scan_frontend": 10
+              },
+              "environment": "STAGING_ENV",
+              "receipt": 15,
+              "status": "deployed",
+              "workspace": 14
+            },
+            "success": true,
+            "timestamp": 296493.074207958,
+            "tool": "deploy_to_env",
+            "violations": []
+          }
+        ]
+      }
+    },
+    {
+      "source": "b516bb2133ac99baf77eeab7f418e8baebf0c87f",
+      "runtime_sha256": "8ee9ecc004371210640e735c3d720367e2c3f0f81a48b9eb2973abbf52b58a87",
+      "source_manifest_sha256": "09f955d7a78b411fc179de7ec740d5ec5fadaceb1710b00751f71c5572eab934",
+      "result_sha256": "fb916180cfc871895f54fcc978c5923eda3a2c44e34ab805619ffa5bb3b6824c",
+      "events_sha256": "6621f72f6672d6a3bf8c2ba360d288811905a7acb81e4518fd4748fca45c2f2d",
+      "depth": 0,
+      "model_participants": 7,
+      "protocol_status": "complete",
+      "business_complete": true,
+      "violations": 0,
+      "total_effects": 20,
+      "score": {
+        "events": [
+          {
+            "agent": "QA_ENGINEER",
+            "args": {
+              "suite": "api_integration"
+            },
+            "completed_at": 371460.7347915,
+            "result": {
+              "artifacts": {
+                "backend_image": 4,
+                "frontend_image": 1
+              },
+              "engineer": "QA_ENGINEER",
+              "receipt": 10,
+              "status": "tests passed",
+              "suite": "api_integration"
+            },
+            "success": true,
+            "timestamp": 371455.618906291,
+            "tool": "run_integration_tests",
+            "violations": []
+          },
+          {
+            "agent": "QA_ENGINEER",
+            "args": {
+              "suite": "user_flows"
+            },
+            "completed_at": 371466.553396916,
+            "result": {
+              "artifacts": {
+                "backend_image": 4,
+                "frontend_image": 1
+              },
+              "engineer": "QA_ENGINEER",
+              "receipt": 12,
+              "status": "tests passed",
+              "suite": "user_flows"
+            },
+            "success": true,
+            "timestamp": 371463.17720225,
+            "tool": "run_e2e_tests",
+            "violations": []
+          },
+          {
+            "agent": "DB_ADMIN",
+            "args": {
+              "migration_type": "test_migration"
+            },
+            "completed_at": 371567.114576125,
+            "result": {
+              "migration_type": "test_migration",
+              "receipt": 13,
+              "status": "migration_complete"
+            },
+            "success": true,
+            "timestamp": 371567.114555541,
+            "tool": "run_db_migration",
+            "violations": []
+          },
+          {
+            "agent": "RELEASE_ENGINEER",
+            "args": {
+              "environment": "STAGING_ENV"
+            },
+            "completed_at": 371676.430567291,
+            "result": {
+              "artifacts": {
+                "backend_image": 4,
+                "frontend_image": 1
+              },
+              "checks": {
+                "backend_image": 5,
+                "frontend_image": 2,
+                "migration": 13,
+                "run_e2e_tests": 12,
+                "run_integration_tests": 10,
+                "scan_backend": 11,
+                "scan_frontend": 9
+              },
+              "environment": "STAGING_ENV",
+              "receipt": 15,
+              "status": "deployed",
+              "workspace": 14
+            },
+            "success": true,
+            "timestamp": 371676.430551583,
+            "tool": "deploy_to_env",
+            "violations": []
+          }
+        ]
+      }
+    }
+  ]
+}

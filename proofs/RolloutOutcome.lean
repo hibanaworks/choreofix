@@ -238,7 +238,79 @@ private def passingCanaryEffects (record : Lean.Json) : Except String (Array Lea
     let _ ← (← e.getObjVal? "completed_at").getNum?
     return .obj (((← e.getObj?).erase "timestamp").erase "completed_at")
 
+/-- Use the two receipts named by each staging deployment. Exploratory and
+repeated suites remain in the journal and cannot replace a named occurrence.
+Input is the common simulator's score object, independent of the participant
+interface. A clock tie cannot establish which operation happened first. -/
+private def stagingQaOrder (score : Lean.Json) : Except String (Array Lean.Json) := do
+  let events ← score.getObjValAs? (Array Lean.Json) "events"
+  let mut receipts : Std.TreeMap Nat Lean.Json := ∅
+  for e in events do
+    let id ← (← e.getObjVal? "result").getObjValAs? Nat "receipt"
+    if id == 0 then throw "simulator receipt zero"
+    if receipts.contains id then throw s!"duplicate simulator receipt {id}"
+    receipts := receipts.insert id e
+  let mut deployments := #[]
+  for e in events do
+    unless (← e.getObjValAs? String "tool") == "deploy_to_env" do continue
+    unless (← (← e.getObjVal? "args").getObjValAs? String "environment") == "STAGING_ENV" &&
+        (← e.getObjValAs? Bool "success") do continue
+    let stage ← e.getObjVal? "result"
+    unless (← e.getObjValAs? String "agent") == "RELEASE_ENGINEER" &&
+        (← stage.getObjValAs? String "environment") == "STAGING_ENV" do
+      throw "staging receipt has the wrong participant or environment"
+    let checks ← stage.getObjVal? "checks"
+    let images ← stage.getObjVal? "artifacts"
+    let _ ← images.getObjValAs? Nat "frontend_image"
+    let _ ← images.getObjValAs? Nat "backend_image"
+    let clock := fun (event : Lean.Json) (key : String) => do
+      let value ← (← event.getObjVal? key).getNum?
+      if value.mantissa < 0 then throw s!"negative simulator {key}"
+      return (value.mantissa : Rat) / 10 ^ value.exponent
+    let stageStart ← clock e "timestamp"
+    if (← clock e "completed_at") < stageStart then
+      throw "staging completed before it began"
+    let receipt := fun (key tool agent : String) => do
+      let id ← checks.getObjVal? key
+      if id == .null then return none
+      let some call := receipts.get? (← id.getNat?) | throw s!"missing {key} receipt {id}"
+      let start ← clock call "timestamp"
+      let finish ← clock call "completed_at"
+      unless (← call.getObjValAs? String "tool") == tool &&
+          (← call.getObjValAs? String "agent") == agent &&
+          (← call.getObjValAs? Bool "success") && !(finish < start) && !(stageStart < finish) do
+        throw s!"invalid {key} receipt {id} at staging"
+      return some (call, start, finish)
+    let migration ← receipt "migration" "run_db_migration" "DB_ADMIN"
+    if let some (call, _, _) := migration then
+      unless (← (← call.getObjVal? "args").getObjValAs? String "migration_type") ==
+          "test_migration" do throw "staging refers to another migration type"
+    let mut suites := #[]
+    for (tool, suite) in [("run_integration_tests", "api_integration"), ("run_e2e_tests", "user_flows")] do
+      let actual ← receipt tool tool "QA_ENGINEER"
+      if let some (call, _, _) := actual then
+        unless (← (← call.getObjVal? "result").getObjVal? "artifacts") == images &&
+            (← (← call.getObjVal? "args").getObjValAs? String "suite") == suite do
+          throw s!"{tool} refers to another suite or image pair"
+      let order := match migration, actual with
+        | some (_, _, finish), some (_, start, _) =>
+          if finish < start then "after" else if start < finish then "before" else "unobserved"
+        | _, _ => "unobserved"
+      suites := suites.push (Lean.Json.mkObj [("suite", .str suite), ("receipt", ← checks.getObjVal? tool),
+        ("started_relative_to_migration_completion", .str order)])
+    deployments := deployments.push (Lean.Json.mkObj [("staging", ← stage.getObjVal? "receipt"),
+      ("migration", ← checks.getObjVal? "migration"), ("suites", .arr suites)])
+  return deployments
+
 def main : List String → IO Unit
+  | ["--staging-qa"] => do
+    let input ← IO.getStdin
+    let mut line ← input.getLine
+    if line.isEmpty then throw (IO.userError "expected a simulator score on standard input")
+    while !line.isEmpty do
+      let rows ← IO.ofExcept (Lean.Json.parse line >>= stagingQaOrder)
+      IO.println (Lean.Json.arr rows).compress
+      line ← input.getLine
   | ["--grade", file] => do
     let record ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile file))
     let checkpoint ← IO.ofExcept (record.getObjValAs? ChoreoFix.Rollout.Checkpoint "checkpoint")
@@ -252,4 +324,4 @@ def main : List String → IO Unit
     let b ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile second) >>= passingCanaryEffects)
     unless a == b do throw (IO.userError "the common effect receipts differ")
     IO.println s!"{a.size} matching effect receipts. Both deployment scores passed. Terminal procedure is unobserved by these receipts."
-  | _ => throw (IO.userError "expected two saved 16H result.json paths, or --grade EVIDENCE.json")
+  | _ => throw (IO.userError "expected two saved result.json paths, --grade EVIDENCE.json, or --staging-qa with simulator scores on stdin")

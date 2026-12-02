@@ -88,6 +88,29 @@ lean +leanprover/lean4:v4.30.0 --run proofs/RolloutOutcome.lean --grade "$input"
 rm "$input"
 ```
 
+To identify which QA suites ran after the test migration, extract the common
+simulator score from the same trial. Each successful staging deployment names
+the exact migration and suite receipts it used. The command checks their
+participants, arguments, tested image pair and timestamps. Equal timestamps or
+a missing receipt in the deployment's checks give `unobserved`. The report
+measures the start of each suite against migration completion. The master's
+QA request needs its own observation. Each line of input is one trial's score.
+
+```sh
+jq -ec '.outcomes[] | select(.kind == "guest_runtime") | .result.score' "$trial/result.json" |
+  lean +leanprover/lean4:v4.30.0 --run proofs/RolloutOutcome.lean --staging-qa
+```
+
+The [five live 16H excerpts](../analysis/16h-staging-qa-receipts.json) retain
+the original four score rows for each staging decision. Four runs used two
+early suites each. One used two suites started after migration. All five
+passed the common business score. Two failed during protocol shutdown.
+
+```sh
+jq -c '.trials[].score' analysis/16h-staging-qa-receipts.json |
+  lean +leanprover/lean4:v4.30.0 --run proofs/RolloutOutcome.lean --staging-qa
+```
+
 The same observation limit applies to the lot dispositions in
 [15M](../benchmark/descriptions/15M/description.md) and
 [15H](../benchmark/descriptions/15H/description.md). After the integrator's

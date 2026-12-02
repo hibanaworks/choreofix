@@ -1061,9 +1061,20 @@ Its receive committed at observation 10,492, after the shell exit command
 and before the close send at 10,494. All six peers read the cutover result.
 EPF checked 10,932 observations, and the effect audit matched all 20
 simulator calls. Both QA suites used for staging had started before the
-test migration finished. This run therefore supplies no evidence of testing
-the migrated database.
-See \path{analysis/16h-deployment-evidence.json}.
+test migration finished.
+
+Five retained seven-agent pilots reached staging, each on a different
+binary and with failure injection disabled. All five passed the common
+business score. In four pilots, both suites named by the staging receipt
+started before migration finished. In the fifth, both started afterward.
+Two of the four early-QA pilots subsequently failed during protocol
+shutdown. Thus the same business score covered different QA schedules and
+different protocol outcomes. Timing establishes when the suites ran;
+the master's QA request requires separate evidence. These development
+pilots provide individual observations across revisions.
+The twenty original score rows and the source, binary and journal hashes are
+in \path{analysis/16h-staging-qa-receipts.json}. The full rollout record is
+described in \path{analysis/16h-deployment-evidence.json}.
 
 \subsection{Separate shell experiment}
 The shell changes the original tool interface. Its integration results are
