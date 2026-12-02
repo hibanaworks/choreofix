@@ -1500,8 +1500,88 @@
         "deployments": 0,
         "violations": [],
         "business_score_complete": false,
-        "epf_effect_audit": "pending"
+        "epf_effect_audit": "interrupted during source interpretation"
       }
     ]
+  }
+,
+  "one_security_verdict_per_order_20261203": {
+    "previous_unread_reissue": {
+      "source_revision": "f4784838",
+      "runtime_sha256": "c792573a61113a9491da0ff1bf8b3b398d9c66be2e42d4f6f242992c93da9af6",
+      "events_sha256": "9ee098ea002c309b5726c3fb1bbb86ad4710297101e80b8806b0233789a84e3c",
+      "events_path": "output/verification/16h-security-requests-20261203/unread-reissue/16h-security-rebuild-frontend/rebuild-frontend/events.jsonl",
+      "jsonl_line": {
+        "order_sent": 8320,
+        "submission_sent": 8387,
+        "approved_sent_to_reviewer": 8405,
+        "approved_sent_to_master": 8408
+      },
+      "replacement_order_received_before_submission": false,
+      "approved_images": {
+        "backend_image": 2,
+        "frontend_image": 11
+      },
+      "wash_write_status": 0
+    },
+    "corrected_unread_reissue": {
+      "runtime_sha256": "1da07b5610accb92009eb8e2081aacaecbf4dc7ba18f60902059ec495a876394",
+      "events_path": "output/verification/16h-one-submission-per-order-20261203/evidence/16h-security-rebuild-frontend/rebuild-frontend/events.jsonl",
+      "events_sha256": "38e39da86a066670ca53716d3ae026aef96aad46bfeafe0666dffe060908da64",
+      "result_sha256": "309467c8d06cfee54ef8dd534633c7718ae048b5247a6669784d141e1f6cfce4",
+      "build_receipt_sha256": "a46f66f924848c4395ed79674e461e192ea645bb9724b0dec2f32cba65e7498e",
+      "probes": [
+        {
+          "command_id": 38,
+          "command_line": 7975,
+          "response_line": 8093,
+          "stdout": "wash: nonblocking output /service/security_verdict: Permission denied (os error 2)\nstatus=2\nwash> "
+        },
+        {
+          "command_id": 40,
+          "command_line": 8191,
+          "response_line": 8309,
+          "stdout": "wash: nonblocking output /service/security_verdict: Permission denied (os error 2)\nstatus=2\nwash> "
+        }
+      ],
+      "replacement_order_sent_line": 8170,
+      "replacement_order_receive_commit": {
+        "line": 8357,
+        "ordinal": 6928
+      },
+      "approval_sent_to_master_line": 8550,
+      "approved_builds": {
+        "backend_image": 2,
+        "frontend_image": 11
+      },
+      "guest_exit_codes": {
+        "FRONTEND_DEV": 0,
+        "BACKEND_DEV": 0,
+        "SECURITY_REVIEWER": 0,
+        "QA_ENGINEER": 0,
+        "DB_ADMIN": 0,
+        "RELEASE_ENGINEER": 0,
+        "BUILD_MASTER": 0
+      },
+      "producer_checkpoint": 10210,
+      "simulator_calls": 16,
+      "deployments": 0,
+      "violations": []
+    },
+    "source_manifest_sha256": "a7366c83f277160efa73c387ca3c7c3b70ae6604aa70303bf0719469b520aca5",
+    "initial_review_then_failed_migration": {
+      "checked_path": "output/verification/16h-one-submission-per-order-20261203/evidence/16h-migration-stop/migration-failure/checked.json",
+      "checked_sha256": "eb7f49a8b8a7ba186dee5099cd576ec888694cbfc86109c64c524ccdebca63d9",
+      "captured_records": 6180,
+      "effect_count": 11,
+      "failed_migration_receipt": 11,
+      "stop_notifications": 6,
+      "deployments": 0,
+      "epf_effect_audit": "passed"
+    },
+    "rework_epf_effect_audit": "interrupted after guest completion during source interpretation",
+    "interrupted_audit_receipt_sha256": "d814a21d56b2ceaa8f9194a73a03150264e91116124bb29175fe15872ddb0a19",
+    "scripted_wasm_model_calls": 0,
+    "task_qualified": false
   }
 }

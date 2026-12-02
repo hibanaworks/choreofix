@@ -949,6 +949,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                         format!("echo '{invalid}' > /service/security_verdict; cat /service/security_verdict")).await?)?;
                                     assert_eq!(response["status"], "invalid_review", "{response}");
                                     assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?)?, response);
+                                    assert_eq!(process::response(&guest.command("SECURITY_REVIEWER", "cat /service/security_request".into()).await?)?, order);
                                 }
                                 if matches!(case, "stage-rejected" | "stage-failed-scan") { review["reject"] = json!(["frontend"]); }
                                 if let Some(target) = rebuild { review["reject"] = json!([target]); }
@@ -973,7 +974,9 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 if case == "stage-rejected" {
                                     // Both original scans passed. Approving the same frontend,
                                     // or naming only the backend, cannot withdraw its rejection.
+                                    assert_eq!(guest.command("BUILD_MASTER", request.into()).await?["stdout"], "wash> ");
                                     for rejected in [json!([]), json!(["backend"])] {
+                                        assert_eq!(process::response(&guest.command("SECURITY_REVIEWER", "cat /service/security_request".into()).await?)?, order);
                                         let reconsider = json!({"frontend":review["frontend"],
                                             "backend":review["backend"],"reject":rejected});
                                         let response = guest.command("SECURITY_REVIEWER",
@@ -1038,11 +1041,17 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                     scans[target] = scan;
                                     let approve = json!({"frontend":scans["frontend"]["data"]["receipt"],
                                         "backend":scans["backend"]["data"]["receipt"], "reject":[]});
-                                    let obsolete = process::response(&guest.command("SECURITY_REVIEWER",
-                                        format!("echo '{approve}' > /service/security_verdict; cat /service/security_verdict")).await?)?;
-                                    assert_eq!(obsolete["status"], "invalid_review");
-                                    assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?)?, obsolete);
-                                    assert_eq!(guest.command("BUILD_MASTER", request.into()).await?["stdout"], "wash> ");
+                                    for dispatched in [false, true] {
+                                        if dispatched {
+                                            assert_eq!(guest.command("BUILD_MASTER", request.into()).await?["stdout"], "wash> ");
+                                        }
+                                        let attempt = guest.command("SECURITY_REVIEWER", format!(
+                                            "printf '%s' '{approve}' | dd of=/service/security_verdict oflag=nonblock; echo status=$?"
+                                        )).await?;
+                                        let output = attempt["stdout"].as_str().ok_or("unread review request probe")?;
+                                        assert!(output.ends_with("status=2\nwash> ") && (output.contains("Permission denied")
+                                            || output.contains("Resource temporarily unavailable")), "verdict before reading the new order: {output}");
+                                    }
                                     let resubmitted = process::response(&guest.command("SECURITY_REVIEWER", "cat /service/security_request".into()).await?)?;
                                     assert_ne!(order, resubmitted);
                                     for component in ["frontend","backend"] {

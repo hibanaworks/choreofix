@@ -315,7 +315,10 @@ where
         assert_eq!(build_master.recv::<RequestSecurity>().await?.as_bytes(), pull.as_bytes());
         let candidate = br#"{"success":true,"publications":{"frontend":{"data":{"build":1}},"backend":{"data":{"build":2}}}}"#;
         build_master.send::<ReviewCandidate>(&ReviewReply::from_bytes(candidate)?).await?;
-        assert_eq!(review_file.recv::<SecurityOrder>().await?, candidate);
+        assert_eq!(
+            crate::imp::json::decode(review_file.recv::<SecurityOrder>().await?)?,
+            crate::imp::json::decode(candidate)?
+        );
         review_file
             .send::<SubmitSecurityVerdict>(&submission)
             .await?;
@@ -330,6 +333,10 @@ where
         review_file.send::<Pull>(&pull).await?;
         let again = crate::imp::json::decode(review_file.recv::<Pulled>().await?)?;
         assert_eq!(again["arguments"], pulled["arguments"]);
+        assert_eq!(
+            crate::imp::json::decode(review_file.recv::<SecurityOrder>().await?)?,
+            crate::imp::json::decode(candidate)?
+        );
         review_file
             .send::<SubmitSecurityVerdict>(&submission)
             .await?;
@@ -339,6 +346,15 @@ where
         assert_eq!(
             crate::imp::json::decode(report_file.recv::<RegistryReport>().await?)?,
             resubmitted
+        );
+        assert_eq!(
+            crate::imp::json::decode(review_file.recv::<SecurityOrder>().await?)?,
+            crate::imp::json::decode(candidate)?
+        );
+        review_file.send::<WithdrawReview>(&0).await?;
+        assert_eq!(
+            crate::imp::json::decode(report_file.recv::<RegistryReport>().await?)?["status"],
+            "review_withdrawn"
         );
         review_file.send::<Exit>(&0).await?;
         assert!(report_file.recv::<RegistryReport>().await?.is_empty());

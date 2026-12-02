@@ -579,16 +579,13 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
         .map(|(_, f)| f)
         .collect();
         candidates.sort_unstable_by_key(|f| f.sent);
-        if dispatches.len() != candidates.len() || orders.len() != candidates.len() {
-            return Err("security request, candidate and delivery counts differ".into());
+        if dispatches.len() != candidates.len() {
+            return Err("security request and candidate counts differ".into());
         }
-        for ((request, candidate), order) in dispatches.iter().zip(&candidates).zip(&orders) {
-            let delivery = order.value()?;
-            if request.received >= candidate.sent
-                || candidate.received >= order.sent
-                || request.value()? != delivery["request"]
-                || candidate.value()? != delivery
-            {
+        let mut issued = Vec::new();
+        for (request, candidate) in dispatches.iter().zip(&candidates) {
+            let delivery = candidate.value()?;
+            if request.received >= candidate.sent || request.value()? != delivery["request"] {
                 return Err("security request was changed or delivered out of order".into());
             }
             for (component, developer) in [("frontend", "FRONTEND_DEV"), ("backend", "BACKEND_DEV")]
@@ -604,21 +601,9 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                         && c.result.1 == published
                 }))?;
             }
+            issued.push((candidate.received, delivery));
         }
-        let mut submissions: Vec<_> = frames_on(
-            journal,
-            (
-                "REVIEW_FILE",
-                "ARTIFACT_STORE",
-                "SubmitSecurityVerdict",
-                "REGISTRY_OWNER",
-            ),
-        )?
-        .map(|(_, frame)| frame)
-        .collect();
-        submissions.sort_unstable_by_key(|frame| frame.received);
-        let mut reviews = Vec::new();
-        for (_, receipt) in frames_on(
+        let mut receipts: Vec<_> = frames_on(
             journal,
             (
                 "ARTIFACT_STORE",
@@ -626,26 +611,69 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                 "SecurityVerdictReceipt",
                 "REGISTRY_SERVICE",
             ),
-        )? {
+        )?
+        .map(|(_, frame)| frame)
+        .collect();
+        receipts.sort_unstable_by_key(|frame| frame.sent);
+        for &receipt in &receipts {
+            let result = receipt.value()?;
+            if result["status"] == "invalid_review" {
+                issued.push((receipt.sent, result["request"].clone()));
+            }
+        }
+        issued.sort_unstable_by_key(|(at, _)| *at);
+        if issued.len() != orders.len() {
+            return Err(
+                "security order deliveries differ from master requests and corrections".into(),
+            );
+        }
+        for ((at, expected), order) in issued.iter().zip(&orders) {
+            if *at >= order.sent || *expected != order.value()? {
+                return Err("security order was changed or delivered before its issuer".into());
+            }
+        }
+        let mut answers = Vec::new();
+        for label in ["SubmitSecurityVerdict", "WithdrawReview"] {
+            answers.extend(
+                frames_on(
+                    journal,
+                    ("REVIEW_FILE", "ARTIFACT_STORE", label, "REGISTRY_OWNER"),
+                )?
+                .map(|(_, frame)| (frame, label)),
+            );
+        }
+        answers.sort_unstable_by_key(|(frame, _)| frame.sent);
+        if answers.len() != orders.len() {
+            return Err("each security order requires one submission or withdrawal".into());
+        }
+        let mut submissions = Vec::new();
+        for (order, (answer, label)) in orders.iter().zip(answers) {
+            if order.received >= answer.sent {
+                return Err("security answer preceded receipt of its own order".into());
+            }
+            if label == "SubmitSecurityVerdict" {
+                submissions.push((answer, order));
+            }
+        }
+        if submissions.len() != receipts.len() {
+            return Err("security submission and receipt counts differ".into());
+        }
+        let mut reviews = Vec::new();
+        for (index, ((submission, order), receipt)) in submissions.iter().zip(receipts).enumerate()
+        {
             let value = receipt.value()?;
+            let order = order.value()?;
+            if submission.received >= receipt.sent || value["request"] != order {
+                return Err("security result differs from its received order".into());
+            }
             if matches!(value["status"].as_str(), Some("approved" | "rejected")) {
-                let end = submissions.partition_point(|frame| frame.received < receipt.sent);
-                let (prior, later) = submissions.split_at(end);
-                let submission = prior.last().ok_or("verdict without a review submission")?;
                 if submission.value()? != value["review"] {
                     return Err("verdict differs from the reviewer's submission".into());
                 }
-                let order = orders
-                    .iter()
-                    .rfind(|order| order.received < submission.sent)
-                    .ok_or("formal verdict preceded delivery of the security request")?
-                    .value()?;
-                if order != value["request"]
-                    || ["frontend", "backend"].iter().any(|component| {
-                        order["publications"][*component]["data"]["build"]
-                            != value["artifacts"][format!("{component}_image")]
-                    })
-                {
+                if ["frontend", "backend"].iter().any(|component| {
+                    order["publications"][*component]["data"]["build"]
+                        != value["artifacts"][format!("{component}_image")]
+                }) {
                     return Err(
                         "formal verdict is for different builds than the reviewer's request".into(),
                     );
@@ -661,7 +689,9 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                 )?
                 .filter(|(_, frame)| {
                     receipt.sent < frame.sent
-                        && later.first().is_none_or(|next| frame.sent < next.received)
+                        && submissions
+                            .get(index + 1)
+                            .is_none_or(|(next, _)| frame.sent < next.received)
                         && frame.value().is_ok_and(|report| report == value)
                 });
                 let (_, report) = one(reports)?;

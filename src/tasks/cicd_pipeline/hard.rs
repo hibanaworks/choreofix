@@ -221,8 +221,10 @@ fn registry_access() -> impl Projectable + Copy {
         g::send::<MASTER_FILE, BUILD_MASTER, RequestSecurity>(),
         g::send::<BUILD_MASTER, ARTIFACT_STORE, ReviewCandidate>(),
     );
+    // Each delivered order authorizes one submission or withdrawal. The
+    // registry can deliver the original order again to correct invalid data.
     let answer = g::route(
-        verdict.roll(),
+        verdict,
         g::seq(
             g::send::<REVIEW_FILE, ARTIFACT_STORE, WithdrawReview>(),
             g::send::<ARTIFACT_STORE, MASTER_FILE, RegistryReport>(),
@@ -404,10 +406,10 @@ async fn registry_store<'run>(
                     });
                     &verdict
                 } else if !current {
-                    &json!({"status":"invalid_review", "success":false,
+                    &json!({"status":"invalid_review", "success":false, "request":review_candidate,
                                 "error":"Use the scan receipts for both builds in the master's security request and include every failed component in reject."})
                 } else {
-                    &json!({"status":"invalid_review", "success":false,
+                    &json!({"status":"invalid_review", "success":false, "request":review_candidate,
                                 "error":"A rejected image needs a replacement build and a passing scan before approval."})
                 };
                 let bytes = crate::imp::json::encode(report)?;
@@ -415,6 +417,12 @@ async fn registry_store<'run>(
                     .send::<SecurityVerdictReceipt>(&bytes.as_slice())
                     .await?;
                 store.send::<RegistryReport>(&bytes.as_slice()).await?;
+                if !current || !replaces_rejections {
+                    let order = crate::imp::json::encode(&review_candidate)?;
+                    store
+                        .send::<SecurityOrder>(&ReviewReply::from_bytes(&order)?)
+                        .await?;
+                }
             }
             label @ (RequestFrontendRebuild::LOGICAL_LABEL
             | RequestBackendRebuild::LOGICAL_LABEL) => {
