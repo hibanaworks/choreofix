@@ -28,7 +28,19 @@
       "effects": 37,
       "violations": []
     },
-    "epf": {"capture_records": 78295, "checkpoints": 1, "certificate_verified": false},
+    "epf": {
+      "capture_records": 78295,
+      "checkpoints": 1,
+      "certificate_verified": true,
+      "audit_file": "../hibana-epf/output/verification/observed-overlap-final.yRfA37/audit.json",
+      "audit_sha256": "f79b48399cb2dade0926201dd5af5468cb1881d1e98d0fbb6089cc9f2218a628",
+      "auditor_sha256": "31054aad502d8a0c50413bbbcd27cc266671bf18afdee239a84a1ce5d92b9448",
+      "events_sha256": "a3b89625ddea85c2f4175d02014f8c550b973471291af0a2e969b28e3f927633",
+      "compiled_projection_sha256": "efd74e8ca818c23ceb6e11963ee17f3b535a55a22a7f9125f1306271d6f1bc49",
+      "matched_effects": 37,
+      "local_denials": 1,
+      "violations": 0
+    },
     "security_verdict": {
       "backend": 15,
       "frontend": 17,
