@@ -120,6 +120,10 @@ type PullForProduction = g::Msg<125, Arguments<PRODUCTION_WORKSPACE>>;
 type ProductionWorkspace<'a> = g::Msg<126, &'a [u8]>;
 type ReleaseWorkspaceReport<'a> = g::Msg<128, &'a [u8]>;
 type ReleaseRegistryClosed = g::Msg<127, i32>;
+type RequestQa<'a> = g::Msg<211, ReviewReply<'a, true>>;
+type QaOrder<'a> = g::Msg<212, ReviewReply<'a, true>>;
+type QaDispatchReceipt<'a> = g::Msg<213, &'a [u8]>;
+type QaOrdersClosed = g::Msg<214, i32>;
 type RequestStaging = g::Msg<129, Arguments<STAGING_ENVIRONMENT>>;
 type ReleaseCandidate<'a> = g::Msg<130, ReviewReply<'a, true>>;
 type QaRejectedCandidate<'a> = g::Msg<145, ReviewReply<'a, false>>;
@@ -1023,6 +1027,26 @@ fn source() -> impl Projectable {
             ),
         ),
     );
+    let qa_request = g::seq(
+        g::send::<MASTER_FILE, STAGING_ENV, RequestQa>(),
+        g::send::<STAGING_ENV, MASTER_FILE, QaDispatchReceipt>(),
+    );
+    let master_qa_closed = g::send::<MASTER_FILE, STAGING_ENV, QaOrdersClosed>();
+    let qa_order = g::seq(
+        g::send::<STAGING_ENV, QA, QaOrder>(),
+        g::send::<QA, QA_FILE, QaOrder>(),
+    );
+    let qa_closed = g::seq(
+        g::send::<STAGING_ENV, QA, QaOrdersClosed>(),
+        g::send::<QA, QA_FILE, QaOrdersClosed>(),
+    );
+    let qa_requests = g::par(
+        g::route(
+            g::seq(qa_request.roll(), master_qa_closed),
+            master_qa_closed,
+        ),
+        g::route(g::seq(qa_order.roll(), qa_closed), qa_closed),
+    );
     let master_done = g::send::<MASTER_FILE, BUILD_MASTER, Exit>();
     let notices = g::par(
         g::par(
@@ -1236,7 +1260,7 @@ fn source() -> impl Projectable {
             g::par(
                 g::seq(
                     g::send::<POOL, DB, StagingLoan>(),
-                    g::par(g::par(database, revisions), deployment),
+                    g::par(g::par(database, revisions), g::par(deployment, qa_requests)),
                 ),
                 registry_access(),
             ),
@@ -1554,6 +1578,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
             "BackendRevisionsClosed",
             BackendRevisionsClosed::LOGICAL_LABEL,
         ),
+        ("RequestQa", RequestQa::LOGICAL_LABEL),
+        ("QaOrder", QaOrder::LOGICAL_LABEL),
+        ("QaDispatchReceipt", QaDispatchReceipt::LOGICAL_LABEL),
+        ("QaOrdersClosed", QaOrdersClosed::LOGICAL_LABEL),
         ("RequestStaging", RequestStaging::LOGICAL_LABEL),
         ("ReleaseCandidate", ReleaseCandidate::LOGICAL_LABEL),
         ("QaRejectedCandidate", QaRejectedCandidate::LOGICAL_LABEL),
@@ -1746,7 +1774,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
             qa_data.send::<Loan<QA_FILE>>(qa_file).await?;
             notification_files::<QA_FILE, QA_DATA, _>(
                 &mut qa_data.par()?,
-                [files::HARD_QA[0], files::HARD_QA[1], files::HARD_QA[3]],
+                [
+                    files::HARD_QA[0],
+                    files::HARD_QA[1],
+                    files::HARD_QA[3],
+                    files::HARD_QA[4],
+                ],
                 files::PIPELINE_RESULT,
                 qa_data_interrupt,
             )
@@ -1759,16 +1792,31 @@ pub async fn run(path: &str) -> ShellResult<()> {
         async {
             let mut tests = std::collections::BTreeMap::<_, serde_json::Map<_, _>>::new();
             let mut order = serde_json::Value::Null;
-            // The QA shell, master and release shell close independently.
-            for _ in 0..3 {
+            let mut requested_migration = serde_json::Value::Null;
+            // The suite, QA order, release assessment and final notice streams close independently.
+            for _ in 0..4 {
                 loop {
                     let branch = qa.offer().await?;
                     let reply = match branch.label() {
+                        QaOrder::LOGICAL_LABEL => {
+                            let bytes = branch.recv::<QaOrder>().await?.to_vec();
+                            requested_migration = crate::imp::json::decode(&bytes)?;
+                            tests.clear();
+                            order = serde_json::Value::Null;
+                            qa.send::<QaOrder>(&ReviewReply::from_bytes(&bytes)?)
+                                .await?;
+                            continue;
+                        }
+                        QaOrdersClosed::LOGICAL_LABEL => {
+                            let status = branch.recv::<QaOrdersClosed>().await?;
+                            qa.send::<QaOrdersClosed>(&status).await?;
+                            break;
+                        }
                         StageWorkspace::LOGICAL_LABEL => {
                             let workspace =
                                 crate::imp::json::decode(branch.recv::<StageWorkspace>().await?)?;
                             let checkout = &workspace["checkout"]["data"];
-                            let mut assessment = json!({"order":order, "workspace":workspace});
+                            let mut assessment = json!({"order":order, "workspace":workspace, "test_request":requested_migration});
                             let pair = (
                                 checkout["artifacts"]["frontend_image"].as_u64(),
                                 checkout["artifacts"]["backend_image"].as_u64(),
@@ -1777,6 +1825,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                 assessment["qa"] = json!(tests.get(&(front, back)));
                             }
                             let approved = order["success"] == true
+                                && order["test_request"] == requested_migration
+                                && requested_migration["success"] == true
                                 && workspace["security_verdict"]["status"] == "approved"
                                 && workspace["security_verdict"]["artifacts"]
                                     == checkout["artifacts"]
@@ -1814,6 +1864,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             let mut candidate = crate::imp::json::decode(
                                 branch.recv::<PublishedCandidate>().await?,
                             )?;
+                            candidate["test_request"] = requested_migration.clone();
                             let published = &candidate["publications"];
                             let pair = (
                                 published["frontend"]["data"]["build"].as_u64(),
@@ -1827,7 +1878,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                     ));
                                 }
                             };
-                            let passed = candidate["qa"]["api_integration"]["success"] == true
+                            let passed = requested_migration["success"] == true
+                                && candidate["qa"]["api_integration"]["success"] == true
                                 && candidate["qa"]["user_flows"]["success"] == true;
                             candidate["success"] = json!(passed);
                             order = candidate.clone();
@@ -1942,6 +1994,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut migration_request = vec![0; GUEST_MEMORY_BYTES];
             let mut dispatch_reply = vec![0; GUEST_MEMORY_BYTES];
             let mut staging_request = vec![0; GUEST_MEMORY_BYTES];
+            let mut qa_request = vec![0; GUEST_MEMORY_BYTES];
+            let mut qa_dispatch = vec![0; GUEST_MEMORY_BYTES];
             let [
                 mut rebuild_front,
                 mut rebuild_back,
@@ -1979,7 +2033,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .read_as::<FrontendDispatchReceipt>(&mut front_reply)
                 .file(files::MASTER_REPORTS[13])?
                 .write_as::<RequestBackendRebuild>(&mut rebuild_back)
-                .read_as::<BackendDispatchReceipt>(&mut back_reply);
+                .read_as::<BackendDispatchReceipt>(&mut back_reply)
+                .file(files::MASTER_REPORTS[14])?
+                .write_as::<RequestQa>(&mut qa_request)
+                .read_as::<QaDispatchReceipt>(&mut qa_dispatch);
             let mounts = ChoreoFsFiles::new(master_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -2008,6 +2065,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 return Err(error.into());
             }
             file.send::<MigrationOrdersClosed>(&status).await?;
+            if let Err(error) = file.recv::<QaDispatchReceipt>().await
+                && !error.is_unavailable()
+            {
+                return Err(error.into());
+            }
+            file.send::<QaOrdersClosed>(&status).await?;
             file.send::<FileExit>(&status).await?;
             file.send::<Exit>(&status).await?;
             vm.send::<Exit>(&status).await?;
@@ -2642,13 +2705,16 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut integrated = vec![0; GUEST_MEMORY_BYTES];
             let mut e2e = vec![0; GUEST_MEMORY_BYTES];
             let mut tested = vec![0; GUEST_MEMORY_BYTES];
+            let mut test_request = vec![0; GUEST_MEMORY_BYTES];
             let file = ChoreoFsFile::new(files::HARD_QA[0], inlet)
                 .write_as::<Integration>(&mut integration)
                 .read_as::<Integrated>(&mut integrated)
                 .file(files::HARD_QA[1])?
                 .write_as::<E2e>(&mut e2e)
                 .read_as::<E2eTested>(&mut tested)
-                .file(files::HARD_QA[3])?;
+                .file(files::HARD_QA[3])?
+                .file(files::HARD_QA[4])?
+                .read_as::<QaOrder>(&mut test_request);
             let mut checkout = vec![0; GUEST_MEMORY_BYTES];
             let mut manifest = vec![0; GUEST_MEMORY_BYTES];
             let workspace = ChoreoFsFile::new(files::HARD_QA[2], qa_registry_inlet)
@@ -2668,6 +2734,23 @@ pub async fn run(path: &str) -> ShellResult<()> {
             file.send::<FileExit>(&status).await?;
             file.send::<Exit>(&status).await?;
             vm.send::<Exit>(&status).await?;
+            loop {
+                let next = file.offer().await?;
+                match next.label() {
+                    QaOrder::LOGICAL_LABEL => {
+                        next.recv::<QaOrder>().await?;
+                    }
+                    QaOrdersClosed::LOGICAL_LABEL => {
+                        next.recv::<QaOrdersClosed>().await?;
+                        break;
+                    }
+                    label => {
+                        return Err(ShellError::message(format!(
+                            "unexpected closing QA order {label}"
+                        )));
+                    }
+                }
+            }
             Ok::<(), ShellError>(())
         };
         async {
@@ -3088,7 +3171,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut migration = serde_json::Value::Null;
             let mut staging_sample = serde_json::Value::Null;
             let mut deployed_receipt = None;
-            for _ in 0..2 {
+            for _ in 0..3 {
                 loop {
                     let next = stage.offer().await?;
                     match next.label() {
@@ -3103,13 +3186,37 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             }
                             stage.send::<MigrationEffect>(&bytes.as_slice()).await?;
                         }
+                        RequestQa::LOGICAL_LABEL => {
+                            let bytes = next.recv::<RequestQa>().await?.to_vec();
+                            let request = crate::imp::json::decode(&bytes)?;
+                            if migration["success"] == true && request == migration {
+                                stage
+                                    .send::<QaOrder>(&ReviewReply::from_bytes(&bytes)?)
+                                    .await?;
+                                stage.send::<QaDispatchReceipt>(&bytes.as_slice()).await?;
+                            } else {
+                                let refused = crate::imp::json::encode(
+                                    &json!({"success":false,"error":"test request requires the current successful test migration"}),
+                                )?;
+                                stage.send::<QaDispatchReceipt>(&refused.as_slice()).await?;
+                            }
+                        }
+                        QaOrdersClosed::LOGICAL_LABEL => {
+                            let status = next.recv::<QaOrdersClosed>().await?;
+                            stage.send::<QaOrdersClosed>(&status).await?;
+                            break;
+                        }
                         StageDeployment::LOGICAL_LABEL => {
                             let deployment = effects.apply(next.recv::<StageDeployment>().await?);
                             stage.send::<StageImages>(&()).await?;
                             let verdict = stage.offer().await?;
                             let result = if verdict.label() == StageApproved::LOGICAL_LABEL {
-                                verdict.recv::<StageApproved>().await?;
-                                if migration["success"] == true {
+                                let assessment = crate::imp::json::decode(
+                                    verdict.recv::<StageApproved>().await?,
+                                )?;
+                                if migration["success"] == true
+                                    && assessment["test_request"] == migration
+                                {
                                     let result = deployment.await?;
                                     if result["success"] == true {
                                         deployed_receipt =
@@ -3144,6 +3251,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             };
                             let ready = assessment["success"] == true
                                 && migration["success"] == true
+                                && assessment["test_request"] == migration
                                 && staging_sample["success"] == true
                                 && deployed_receipt.is_some()
                                 && staging_sample["data"]["deployment"].as_u64()

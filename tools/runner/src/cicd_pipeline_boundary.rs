@@ -518,6 +518,7 @@ async fn staging_uses_current_evidence_at_the_actual_deployment() -> Result<()> 
         &[
             ("stage", "frontend", false),
             ("stage-retest", "backend", false),
+            ("stage-late-qa-order", "frontend", false),
             ("stage-rejected", "frontend", false),
             ("stage-no-verdict", "backend", false),
             ("stage-rescanned", "backend", false),
@@ -758,6 +759,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                         }
                     }
                     let mut tested = serde_json::Map::new();
+                    let mut qa_request = Value::Null;
                     let mut unread_migration = None;
                     for (agent, tool, args, report) in [
                         (
@@ -857,6 +859,24 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             };
                             let received = process::response(&guest.command("BUILD_MASTER", read).await?)?;
                             assert_eq!(received, reply);
+                        }
+                        if tool == "run_db_migration" && reply["success"] == true && case == "stage-late-qa-order" {
+                            qa_request = reply.clone();
+                        } else if tool == "run_db_migration" && reply["success"] == true {
+                            if case == "stage" {
+                                let mut changed = reply.clone();
+                                changed["data"]["receipt"] = json!(0);
+                                let denied = guest.command("BUILD_MASTER",
+                                    format!("echo '{changed}' > /service/test_request; cat /service/test_request")).await?;
+                                let denied = process::response(&denied)?;
+                                assert_eq!(denied["success"], false, "{denied}");
+                            }
+                            let accepted = guest.command("BUILD_MASTER",
+                                format!("echo '{reply}' > /service/test_request; cat /service/test_request")).await?;
+                            assert_eq!(process::response(&accepted)?, reply);
+                            let delivered = guest.command("QA_ENGINEER", "cat /service/test_request".into()).await?;
+                            qa_request = process::response(&delivered)?;
+                            assert_eq!(qa_request, reply);
                         }
                         if migration_stops && tool == "run_db_migration" {
                             assert_eq!(reply["success"], false);
@@ -1078,6 +1098,15 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             }
                         }
                     }
+                    if case == "stage-late-qa-order" {
+                        assert_eq!(tested.len(), 2);
+                        assert!(tested.values().all(|receipt| receipt["success"] == true));
+                        let accepted = guest.command("BUILD_MASTER",
+                            format!("echo '{qa_request}' > /service/test_request; cat /service/test_request")).await?;
+                        assert_eq!(process::response(&accepted)?, qa_request);
+                        let delivered = guest.command("QA_ENGINEER", "cat /service/test_request".into()).await?;
+                        assert_eq!(process::response(&delivered)?, qa_request);
+                    }
                     if case == "failed-retest" {
                         let latest = process::response(&guest.command("QA_ENGINEER",
                             r#"echo '{"suite":"user_flows"}' > /service/run_e2e_tests; cat /service/run_e2e_tests"#.into()).await?)?;
@@ -1094,8 +1123,13 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     let order = process::response(&guest.command("RELEASE_ENGINEER", "cat /service/deploy_request".into()).await?)?;
                     assert_eq!(order["request"], json!({"environment":"STAGING_ENV"}));
                     assert_eq!(tested.len(), 2);
-                    assert_eq!(order["qa"], Value::Object(tested));
-                    assert_eq!(order["success"], case != "failed-retest");
+                    if case == "stage-late-qa-order" {
+                        assert!(order["qa"].is_null(), "{order}");
+                    } else {
+                        assert_eq!(order["qa"], Value::Object(tested));
+                    }
+                    assert_eq!(order["test_request"], qa_request);
+                    assert_eq!(order["success"], qa_request["success"] == true && !matches!(case, "failed-retest" | "stage-late-qa-order"));
                     for component in ["frontend", "backend"] {
                         let publication = &order["publications"][component];
                         let image = format!("{component}_image");
@@ -1136,6 +1170,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                         } else {
                             let evaluated = &result["assessment"]["workspace"];
                             match case {
+                                "stage-late-qa-order" => assert!(result["assessment"]["qa"].is_null(), "{result}"),
                                 "stage-no-verdict" => assert!(evaluated["security_verdict"].is_null()),
                                 "stage-rescanned" => assert_ne!(evaluated["security_verdict"]["scans"], evaluated["scans"]),
                                 _ => assert_eq!(evaluated["security_verdict"]["status"], "rejected"),
@@ -1920,11 +1955,20 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             &mut used,
             |frame| frame.value().is_ok_and(|v| v == expected_order),
         )?;
+        let test_order = checked
+            .edge(
+                checked.role("QA_ENGINEER")?,
+                checked.role("QA_FILE")?,
+                projection::named_id(&checked.projection["compiled"]["labels"], "QaOrder")?,
+            )
+            .filter(|(_, f)| f.received < admitted.received)
+            .max_by_key(|(_, f)| f.received);
         let suites: serde_json::Map<_, _> = ordered
             .iter()
             .filter(|call| {
                 matches!(call.tool, "run_integration_tests" | "run_e2e_tests")
                     && call.result.0 < admitted.received
+                    && test_order.is_none_or(|(_, f)| f.received < call.emitted)
                     && call.result.1["data"]["artifacts"] == images
             })
             .map(|call| {
@@ -1932,11 +1976,38 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                 Ok((suite.to_owned(), call.result.1.clone()))
             })
             .collect::<Result<_>>()?;
-        assert_eq!(suites.len(), 2);
-        let accepted = suites.values().all(|result| result["success"] == true);
-        assert_eq!(accepted, case != "failed-retest");
+        assert_eq!(
+            suites.len(),
+            if case == "stage-late-qa-order" { 0 } else { 2 }
+        );
+        let migration = test_order
+            .map(|(_, f)| f.value())
+            .transpose()?
+            .unwrap_or(Value::Null);
+        let accepted = migration["success"] == true
+            && suites.len() == 2
+            && suites.values().all(|result| result["success"] == true);
+        assert_eq!(
+            accepted,
+            !matches!(
+                case,
+                "failed-retest"
+                    | "stage-late-qa-order"
+                    | "stage-rejected"
+                    | "stage-no-verdict"
+                    | "stage-failed-scan"
+                    | "unread-result-exit"
+                    | "exit-unused"
+                    | "unread-order-exit"
+            )
+        );
+        expected_order["test_request"] = migration;
         expected_order["success"] = json!(accepted);
-        expected_order["qa"] = Value::Object(suites);
+        expected_order["qa"] = if suites.is_empty() {
+            Value::Null
+        } else {
+            Value::Object(suites)
+        };
         let outcome = if accepted {
             "ReleaseCandidate"
         } else {

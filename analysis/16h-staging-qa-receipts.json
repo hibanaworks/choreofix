@@ -2,9 +2,21 @@
   "task": "16H",
   "terminal_trial_files_screened": 13,
   "screening_by_failure_depth": [
-    {"depth": 0, "trial_files": 5, "reached_staging": 5},
-    {"depth": 1, "trial_files": 4, "reached_staging": 0},
-    {"depth": 2, "trial_files": 4, "reached_staging": 0}
+    {
+      "depth": 0,
+      "trial_files": 5,
+      "reached_staging": 5
+    },
+    {
+      "depth": 1,
+      "trial_files": 4,
+      "reached_staging": 0
+    },
+    {
+      "depth": 2,
+      "trial_files": 4,
+      "reached_staging": 0
+    }
   ],
   "selection": "Five retained seven-participant live pilots on distinct binaries with a successful staging deployment. Each excerpt contains the original simulator rows for that deployment and its named test migration and QA suites. Inputs were fixed before the December 2 terminal-check pilot finished.",
   "trials": [
@@ -533,5 +545,106 @@
         ]
       }
     }
-  ]
+  ],
+  "formal_test_request_20261203": {
+    "method": "Seven scripted conditions, each running seven actual wash guests. The changed runner independently matches the migration result, master submission, QA file delivery and both suite receipts selected by the staging effect. The application binary was built before the final audit and test edits. The auditor and test source hashes below identify the versions used for these seven cases.",
+    "build_receipt_sha256": "7f7a89980da9d6dc7c6a765b987c496537bdb339cc841dd63a77104fe28add4f",
+    "application_binary_sha256": "6daca8a5c8823c195fcbea560077650247852777b98977ce5abc5e68a56d7e21",
+    "runner_sources_sha256": {
+      "tools/runner/src/cicd_pipeline_audit.rs": "e8b5c0af4365e1f18c40c9483875d03668c0c5a838b43481915a6f9c76765fac",
+      "tools/runner/src/cicd_pipeline_boundary.rs": "ed4259d642e4f9d8bc46c700e8b13f0a0811638ae6092ca5acb9c8203d3e920e"
+    },
+    "local_directory": "output/verification/16h-formal-qa.7AP8hV/order-timing/16h-staging",
+    "cases": {
+      "stage": {
+        "observations": 7179,
+        "matched_effects": 17,
+        "protocol_status": "complete",
+        "score_violations": [],
+        "staging_deployments": [
+          {
+            "artifacts": {
+              "backend_image": 5,
+              "frontend_image": 2
+            },
+            "checks": {
+              "backend_image": 6,
+              "frontend_image": 3,
+              "migration": 11,
+              "run_e2e_tests": 14,
+              "run_integration_tests": 13,
+              "scan_backend": 10,
+              "scan_frontend": 9
+            },
+            "environment": "STAGING_ENV",
+            "receipt": 16,
+            "status": "deployed",
+            "workspace": 15
+          }
+        ],
+        "events_sha256": "96b0bb8fd75423188f16735d7ff45fefcece57e74efb60f58219a87e7822354e",
+        "checked_sha256": "b99241f4abe399c6d54642f0179b46cbd823fb799c9da071e183be5ad16ecf65"
+      },
+      "stage-failed-scan": {
+        "observations": 7621,
+        "matched_effects": 14,
+        "protocol_status": "complete",
+        "score_violations": [],
+        "staging_deployments": [],
+        "events_sha256": "e949d759b2f160d916d5cae1bfc7bb9f90c788b47445e6a8c0afa750aabed201",
+        "checked_sha256": "7e2b7c9f5d528e3557d0099e757220fb965bb97f2e3a003e309b148b19ff8aeb"
+      },
+      "stage-late-qa-order": {
+        "observations": 6813,
+        "matched_effects": 15,
+        "protocol_status": "complete",
+        "score_violations": [],
+        "staging_deployments": [],
+        "events_sha256": "3d05b7851b1e50e0698287891b7062eba5c4c22207789d4877fef1a6263c122a",
+        "checked_sha256": "3a960bbc481cb9368676209ac4df333b8c0939f87af1e51f8733d896f1110c9f"
+      },
+      "stage-no-verdict": {
+        "observations": 5787,
+        "matched_effects": 14,
+        "protocol_status": "complete",
+        "score_violations": [],
+        "staging_deployments": [],
+        "events_sha256": "51a71405d8b939c4d75768ac345bfde6e528c8f47f53fa7d0067f9aea9244f8a",
+        "checked_sha256": "d57bd09203bb894b59dca4811f057b87c4f810485012790a5ed86e56c596b620"
+      },
+      "stage-rejected": {
+        "observations": 6610,
+        "matched_effects": 14,
+        "protocol_status": "complete",
+        "score_violations": [],
+        "staging_deployments": [],
+        "events_sha256": "a69ee1bc47720065fadf6089948d0bcf26f515c7d8f42b5b5fe9d025df0c2b71",
+        "checked_sha256": "d9033597e221ebd6c9aca42a38da457278f83cdee6420ed6f3f91eb500186812"
+      },
+      "stage-rescanned": {
+        "observations": 7176,
+        "matched_effects": 16,
+        "protocol_status": "complete",
+        "score_violations": [],
+        "staging_deployments": [],
+        "events_sha256": "736eacd34af5df94fa54b005a9a3edbebc2519ae1a1f39886e9011019e09c022",
+        "checked_sha256": "b5225d9c49f2e9ddbfc2c8397947859e31c49a9adf86b35123b5089ced2682a2"
+      },
+      "stage-retest": {
+        "observations": 7292,
+        "matched_effects": 16,
+        "protocol_status": "complete",
+        "score_violations": [],
+        "staging_deployments": [],
+        "events_sha256": "becf85cea3cdc250247b8d1f638db47cd42a202b25cd6450eb302628f3d3bc0b",
+        "checked_sha256": "c783a6084afae3159030d1d3e1b0c7b48f1607f971229299cee6fe4bf45b2765"
+      }
+    },
+    "result": "Both exploratory suites succeeded before the accepted QA request in stage-late-qa-order. The guest read the approved request, supplied no fresh suites, and the release received a denial; the simulator recorded no deployment. In stage the changed migration receipt was refused, the genuine request was delivered, and the subsequent suites were used in a real staging deployment.",
+    "observations": 48478,
+    "matched_effects": 106,
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "task_qualified": false
+  }
 }

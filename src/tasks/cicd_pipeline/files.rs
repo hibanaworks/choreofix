@@ -52,15 +52,16 @@ pub const HARD_RELEASE: [ChoreoFsObject<'static>; 6] = [
     write(b"service/run_smoke_tests", 7),
     write(b"service/cutover", 8),
 ];
-pub const HARD_QA: [ChoreoFsObject<'static>; 4] = [
+pub const HARD_QA: [ChoreoFsObject<'static>; 5] = [
     write(b"service/run_integration_tests", 4),
     write(b"service/run_e2e_tests", 5),
     write(b"service/pull_artifacts", 6),
     PIPELINE_RESULT,
+    read(b"service/test_request", 7),
 ];
 pub(super) const RELEASE_REPORT: ChoreoFsObject<'static> = read(b"service/release_report", 13);
 
-pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 14] = [
+pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 15] = [
     read(b"service/security_report", 4),
     read(b"service/migration_report", 5),
     read(b"service/qa_report", 6),
@@ -100,6 +101,7 @@ pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 14] = [
     write(b"service/migration_request", 16),
     write(b"service/rebuild_frontend", 17),
     write(b"service/rebuild_backend", 18),
+    write(b"service/test_request", 19),
 ];
 
 pub const DEVELOPER: [ChoreoFsObject<'static>; 10] = [

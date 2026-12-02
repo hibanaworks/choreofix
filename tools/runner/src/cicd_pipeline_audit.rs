@@ -362,7 +362,9 @@ fn refusals(journal: &Journal, used: &mut BTreeSet<u64>) -> Result<Vec<Value>> {
                         "test_migration",
                         false,
                     );
-                    if approved["success"] != true || migration["success"] == true {
+                    if approved["success"] != true
+                        || (migration["success"] == true && approved["test_request"] == *migration)
+                    {
                         return Err("stage migration denial conflicts with evidence".into());
                     }
                     json!({"success":false,"error":"test migration has not passed","migration":migration})
@@ -478,6 +480,68 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
     };
     if task == "16H" {
         let calls = journal.issued_calls();
+        for deployment in calls
+            .iter()
+            .filter(|c| c.tool == "deploy_to_env" && c.arguments["environment"] == "STAGING_ENV")
+        {
+            let checks = &deployment.result.1["data"]["checks"];
+            let effect = |name| {
+                one(calls.iter().copied().filter(|c| {
+                    c.tool == name
+                        && checks[name].is_u64()
+                        && c.result.1["data"]["receipt"] == checks[name]
+                        && c.result.1["success"] == true
+                        && c.result.0 < deployment.emitted
+                }))
+            };
+            let migration = one(calls.iter().copied().filter(|c| {
+                c.tool == "run_db_migration"
+                    && c.arguments["migration_type"] == "test_migration"
+                    && checks["migration"].is_u64()
+                    && c.result.1["data"]["receipt"] == checks["migration"]
+                    && c.result.1["success"] == true
+            }))?;
+            let integration = effect("run_integration_tests")?;
+            let e2e = effect("run_e2e_tests")?;
+            let first_suite = integration.emitted.min(e2e.emitted);
+            let (_, authorized) = frames_on(
+                journal,
+                ("STAGING_ENV", "QA_ENGINEER", "QaOrder", "QA_ENGINEER"),
+            )?
+            .filter(|(_, f)| f.received < deployment.emitted)
+            .max_by_key(|(_, f)| f.received)
+            .ok_or("staging has no accepted QA order")?;
+            if authorized.value()? != *migration.result.1 {
+                return Err("staging QA order does not name its test migration".into());
+            }
+            let (_, submitted) = frames_on(
+                journal,
+                ("MASTER_FILE", "STAGING_ENV", "RequestQa", "DB_ADMIN"),
+            )?
+            .filter(|(_, f)| f.received < authorized.sent)
+            .max_by_key(|(_, f)| f.received)
+            .ok_or("staging has no master test request")?;
+            if submitted.value()? != *migration.result.1 {
+                return Err("staging QA order differs from the master's submission".into());
+            }
+            let matches_migration = |f: &Frame| f.value().is_ok_and(|v| v == *migration.result.1);
+            one(frames_on(
+                journal,
+                ("DB_ADMIN", "MASTER_FILE", "MigrationReport", "MASTER_VM"),
+            )?
+            .filter(|(_, f)| {
+                migration.result.0 < f.sent && f.received < submitted.sent && matches_migration(f)
+            }))?;
+            one(
+                frames_on(journal, ("QA_ENGINEER", "QA_FILE", "QaOrder", "TEST_OWNER"))?.filter(
+                    |(_, f)| {
+                        authorized.received < f.sent
+                            && f.received < first_suite
+                            && matches_migration(f)
+                    },
+                ),
+            )?;
+        }
         let mut submissions: Vec<_> = frames_on(
             journal,
             (
