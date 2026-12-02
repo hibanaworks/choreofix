@@ -65,6 +65,14 @@
     "protocol_complete": true,
     "producer_records": 7830,
     "final_checkpoint": 7830,
+    "offline_replay": {
+      "epf_revision": "e2260ac",
+      "compiled_projection_sha256": "62267469955019629beb3adcd18ed909cb5ceba77c6e0821753b28107ea49202",
+      "capture_sha256": "af7fcf9db5b30fedea57f9f1d3e44a45e5d439c3d80d15a14210c1a118d47cf2",
+      "session": 163,
+      "observation": "A diagnostic run of the observed candidate preserved visits completed before the continuation and constructed a selectable source path. Its first unmatched record was producer ordinal 3808, SEND_POLL at source event 374, the second build-server loan to the backend.",
+      "complete_witness_checked": false
+    },
     "comparison_with_earlier_scripted_backend_rebuild": {
       "prior_directory": "output/verification/16h-ordinary-repoll.TGp2JH/cases/16h-security-rebuild-backend/rebuild-backend",
       "matched_channels": "ARTIFACT_STORE to MASTER_FILE, logical label RegistryReport, decoded separately from each executable's projection",
