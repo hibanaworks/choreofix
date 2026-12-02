@@ -542,6 +542,69 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                 ),
             )?;
         }
+        let mut orders = Vec::new();
+        let mut dispatches = Vec::new();
+        for (edges, frames) in [
+            (
+                (
+                    "MASTER_FILE",
+                    "BUILD_MASTER",
+                    "RequestSecurity",
+                    "BUILD_MASTER",
+                ),
+                &mut dispatches,
+            ),
+            (
+                (
+                    "ARTIFACT_STORE",
+                    "REVIEW_FILE",
+                    "SecurityOrder",
+                    "REGISTRY_SERVICE",
+                ),
+                &mut orders,
+            ),
+        ] {
+            frames.extend(frames_on(journal, edges)?.map(|(_, f)| f));
+            frames.sort_unstable_by_key(|f| f.sent);
+        }
+        let mut candidates: Vec<_> = frames_on(
+            journal,
+            (
+                "BUILD_MASTER",
+                "ARTIFACT_STORE",
+                "ReviewCandidate",
+                "REGISTRY_OWNER",
+            ),
+        )?
+        .map(|(_, f)| f)
+        .collect();
+        candidates.sort_unstable_by_key(|f| f.sent);
+        if dispatches.len() != candidates.len() || orders.len() != candidates.len() {
+            return Err("security request, candidate and delivery counts differ".into());
+        }
+        for ((request, candidate), order) in dispatches.iter().zip(&candidates).zip(&orders) {
+            let delivery = order.value()?;
+            if request.received >= candidate.sent
+                || candidate.received >= order.sent
+                || request.value()? != delivery["request"]
+                || candidate.value()? != delivery
+            {
+                return Err("security request was changed or delivered out of order".into());
+            }
+            for (component, developer) in [("frontend", "FRONTEND_DEV"), ("backend", "BACKEND_DEV")]
+            {
+                let published = &delivery["publications"][component];
+                if published["success"] != true || published["data"]["build"].as_u64().is_none() {
+                    return Err("security request lacks a successful publication".into());
+                }
+                one(calls.iter().filter(|c| {
+                    c.agent == developer
+                        && c.tool == "publish_artifact"
+                        && c.result.0 < candidate.sent
+                        && c.result.1 == published
+                }))?;
+            }
+        }
         let mut submissions: Vec<_> = frames_on(
             journal,
             (
@@ -571,6 +634,21 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                 let submission = prior.last().ok_or("verdict without a review submission")?;
                 if submission.value()? != value["review"] {
                     return Err("verdict differs from the reviewer's submission".into());
+                }
+                let order = orders
+                    .iter()
+                    .rfind(|order| order.received < submission.sent)
+                    .ok_or("formal verdict preceded delivery of the security request")?
+                    .value()?;
+                if order != value["request"]
+                    || ["frontend", "backend"].iter().any(|component| {
+                        order["publications"][*component]["data"]["build"]
+                            != value["artifacts"][format!("{component}_image")]
+                    })
+                {
+                    return Err(
+                        "formal verdict is for different builds than the reviewer's request".into(),
+                    );
                 }
                 let reports = frames_on(
                     journal,

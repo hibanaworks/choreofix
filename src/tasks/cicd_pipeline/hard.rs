@@ -87,6 +87,11 @@ type Pulled<'a> = g::Msg<118, &'a [u8]>;
 type Scanned<'a> = g::Msg<119, &'a [u8]>;
 type SubmitSecurityVerdict = g::Msg<170, Arguments<{ super::arguments::REVIEW_RECEIPTS }>>;
 type SecurityVerdictReceipt<'a> = g::Msg<171, &'a [u8]>;
+type RequestSecurity = g::Msg<215, Arguments<SECURITY_WORKSPACE>>;
+type ReviewCandidate<'a> = g::Msg<216, ReviewReply<'a, true>>;
+type SecurityOrder<'a> = g::Msg<217, ReviewReply<'a, true>>;
+type SecurityOrdersClosed = g::Msg<218, i32>;
+type WithdrawReview = g::Msg<219, i32>;
 type RegistryReport<'a> = g::Msg<120, &'a [u8]>;
 type MigrationReport<'a> = g::Msg<121, &'a [u8]>;
 type MigrationFileClosed = g::Msg<181, i32>;
@@ -181,10 +186,7 @@ fn registry_access() -> impl Projectable + Copy {
         ),
     )
     .roll();
-    let close_review = g::seq(
-        g::send::<REVIEW_FILE, ARTIFACT_STORE, Exit>(),
-        g::send::<ARTIFACT_STORE, MASTER_FILE, RegistryReport>(),
-    );
+    let close_review = g::send::<REVIEW_FILE, ARTIFACT_STORE, Exit>();
     let verdict = g::seq(
         g::send::<REVIEW_FILE, ARTIFACT_STORE, SubmitSecurityVerdict>(),
         g::seq(
@@ -214,24 +216,34 @@ fn registry_access() -> impl Projectable + Copy {
         g::send::<RELEASE_FILE, ARTIFACT_STORE, ReleaseRegistryClosed>(),
         g::send::<ARTIFACT_STORE, MASTER_FILE, ReleaseWorkspaceReport>(),
     );
-    // Either operation can start the conversation. Its roll remains available
-    // while the other operation runs; the shell has one close on either path.
-    let verdicts = verdict.roll();
-    let review = g::route(
+    let inspect = g::route(g::seq(inspections, close_review), close_review);
+    let request = g::seq(
+        g::send::<MASTER_FILE, BUILD_MASTER, RequestSecurity>(),
+        g::send::<BUILD_MASTER, ARTIFACT_STORE, ReviewCandidate>(),
+    );
+    let answer = g::route(
+        verdict.roll(),
         g::seq(
-            inspections,
-            g::route(g::seq(verdicts, close_review), close_review),
-        ),
-        g::route(
-            g::seq(
-                verdicts,
-                g::route(g::seq(inspections, close_review), close_review),
-            ),
-            close_review,
+            g::send::<REVIEW_FILE, ARTIFACT_STORE, WithdrawReview>(),
+            g::send::<ARTIFACT_STORE, MASTER_FILE, RegistryReport>(),
         ),
     );
+    let master_closed = g::seq(
+        g::send::<MASTER_FILE, BUILD_MASTER, SecurityOrdersClosed>(),
+        g::send::<BUILD_MASTER, ARTIFACT_STORE, SecurityOrdersClosed>(),
+    );
+    let requests = g::route(g::seq(request.roll(), master_closed), master_closed);
+    let round = g::seq(
+        g::send::<ARTIFACT_STORE, REVIEW_FILE, SecurityOrder>(),
+        answer,
+    );
+    let reviewer_closed = g::seq(
+        g::send::<ARTIFACT_STORE, REVIEW_FILE, SecurityOrdersClosed>(),
+        g::send::<ARTIFACT_STORE, MASTER_FILE, RegistryReport>(),
+    );
+    let review = g::route(g::seq(round.roll(), reviewer_closed), reviewer_closed);
     g::par(
-        review,
+        g::par(requests, g::par(inspect, review)),
         g::par(
             g::route(g::seq(pull.roll(), close_pull), close_pull),
             g::route(g::seq(checkout.roll(), close_checkout), close_checkout),
@@ -247,6 +259,7 @@ async fn registry_store<'run>(
 ) -> ShellResult<()> {
     let mut scans = std::collections::BTreeMap::new();
     let mut security_checkout = serde_json::Value::Null;
+    let mut review_candidate = serde_json::Value::Null;
     let mut verdict = serde_json::Value::Null;
     let mut migration_order = serde_json::Value::Null;
     let mut checkout = serde_json::Value::Null;
@@ -333,6 +346,23 @@ async fn registry_store<'run>(
                 }
                 store.send::<Scanned>(&bytes.as_slice()).await?;
             }
+            ReviewCandidate::LOGICAL_LABEL => {
+                let bytes = next.recv::<ReviewCandidate>().await?.to_vec();
+                review_candidate = crate::imp::json::decode(&bytes)?;
+                store
+                    .send::<SecurityOrder>(&ReviewReply::from_bytes(&bytes)?)
+                    .await?;
+            }
+            SecurityOrdersClosed::LOGICAL_LABEL => {
+                next.recv::<SecurityOrdersClosed>().await?;
+            }
+            WithdrawReview::LOGICAL_LABEL => {
+                next.recv::<WithdrawReview>().await?;
+                let bytes = crate::imp::json::encode(&json!({
+                    "success":false, "status":"review_withdrawn", "request":review_candidate,
+                }))?;
+                store.send::<RegistryReport>(&bytes.as_slice()).await?;
+            }
             SubmitSecurityVerdict::LOGICAL_LABEL => {
                 let request = crate::imp::json::decode(
                     next.recv::<SubmitSecurityVerdict>().await?.as_bytes(),
@@ -344,7 +374,10 @@ async fn registry_store<'run>(
                 let current = security_checkout["success"] == true
                     && ["frontend", "backend"].into_iter().all(|c| {
                         let scan = &observed["scans"][c];
-                        scan["data"]["receipt"] == request[c]
+                        let build = review_candidate["publications"][c]["data"]["build"].as_u64();
+                        build.is_some()
+                            && scan["data"]["build"].as_u64() == build
+                            && scan["data"]["receipt"] == request[c]
                             && (scan["success"] == true || rejected.iter().any(|v| v == c))
                     });
                 // A passing scan can still be rejected by the reviewer.
@@ -367,12 +400,12 @@ async fn registry_store<'run>(
                     verdict = json!({
                         "status": if rejected.is_empty() { "approved" } else { "rejected" },
                         "success": rejected.is_empty(), "review": request, "scans": observed["scans"],
-                        "artifacts": security_checkout["data"]["artifacts"]
+                        "artifacts": security_checkout["data"]["artifacts"], "request": review_candidate
                     });
                     &verdict
                 } else if !current {
                     &json!({"status":"invalid_review", "success":false,
-                                "error":"Use the current scan receipts for both checked-out images and include every failed component in reject."})
+                                "error":"Use the scan receipts for both builds in the master's security request and include every failed component in reject."})
                 } else {
                     &json!({"status":"invalid_review", "success":false,
                                 "error":"A rejected image needs a replacement build and a passing scan before approval."})
@@ -542,7 +575,8 @@ async fn registry_store<'run>(
                 store.send::<QaWorkspaceReport>(&&[][..]).await?;
             }
             label if label == <Exit as g::Message>::LOGICAL_LABEL => {
-                next.recv::<Exit>().await?;
+                let status = next.recv::<Exit>().await?;
+                store.send::<SecurityOrdersClosed>(&status).await?;
                 store.send::<RegistryReport>(&&[][..]).await?;
             }
             RegistryClosed::LOGICAL_LABEL => {
@@ -1579,6 +1613,11 @@ pub async fn run(path: &str) -> ShellResult<()> {
             BackendRevisionsClosed::LOGICAL_LABEL,
         ),
         ("RequestQa", RequestQa::LOGICAL_LABEL),
+        ("RequestSecurity", RequestSecurity::LOGICAL_LABEL),
+        ("ReviewCandidate", ReviewCandidate::LOGICAL_LABEL),
+        ("SecurityOrder", SecurityOrder::LOGICAL_LABEL),
+        ("SecurityOrdersClosed", SecurityOrdersClosed::LOGICAL_LABEL),
+        ("WithdrawReview", WithdrawReview::LOGICAL_LABEL),
         ("QaOrder", QaOrder::LOGICAL_LABEL),
         ("QaDispatchReceipt", QaDispatchReceipt::LOGICAL_LABEL),
         ("QaOrdersClosed", QaOrdersClosed::LOGICAL_LABEL),
@@ -1995,6 +2034,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut dispatch_reply = vec![0; GUEST_MEMORY_BYTES];
             let mut staging_request = vec![0; GUEST_MEMORY_BYTES];
             let mut qa_request = vec![0; GUEST_MEMORY_BYTES];
+            let mut security_request = vec![0; GUEST_MEMORY_BYTES];
             let mut qa_dispatch = vec![0; GUEST_MEMORY_BYTES];
             let [
                 mut rebuild_front,
@@ -2036,7 +2076,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .read_as::<BackendDispatchReceipt>(&mut back_reply)
                 .file(files::MASTER_REPORTS[14])?
                 .write_as::<RequestQa>(&mut qa_request)
-                .read_as::<QaDispatchReceipt>(&mut qa_dispatch);
+                .read_as::<QaDispatchReceipt>(&mut qa_dispatch)
+                .file(files::MASTER_REPORTS[15])?
+                .write_as::<RequestSecurity>(&mut security_request);
             let mounts = ChoreoFsFiles::new(master_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -2071,6 +2113,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 return Err(error.into());
             }
             file.send::<QaOrdersClosed>(&status).await?;
+            file.send::<SecurityOrdersClosed>(&status).await?;
             file.send::<FileExit>(&status).await?;
             file.send::<Exit>(&status).await?;
             vm.send::<Exit>(&status).await?;
@@ -2478,6 +2521,20 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         build_master.send::<BuildLoan>(workspace).await?;
                         workspace = build_master.recv::<BuildLoan>().await?;
                     }
+                    RequestSecurity::LOGICAL_LABEL => {
+                        let request = build_master.recv::<RequestSecurity>().await?;
+                        let bytes = crate::imp::json::encode(&json!({
+                            "success":true, "request":crate::imp::json::decode(request.as_bytes())?,
+                            "publications":publications
+                        }))?;
+                        build_master
+                            .send::<ReviewCandidate>(&ReviewReply::from_bytes(&bytes)?)
+                            .await?;
+                    }
+                    SecurityOrdersClosed::LOGICAL_LABEL => {
+                        let status = build_master.recv::<SecurityOrdersClosed>().await?;
+                        build_master.send::<SecurityOrdersClosed>(&status).await?;
+                    }
                     RequestStaging::LOGICAL_LABEL => {
                         let request = build_master.recv::<RequestStaging>().await?;
                         let bytes = crate::imp::json::encode(&json!({
@@ -2562,6 +2619,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
             loop {
                 let next = resources.offer().await?;
                 match next.label() {
+                    SecurityOrdersClosed::LOGICAL_LABEL => {
+                        let status = next.recv::<SecurityOrdersClosed>().await?;
+                        resources.send::<SecurityOrdersClosed>(&status).await?;
+                    }
                     FrontendRevisionsClosed::LOGICAL_LABEL => {
                         let status = next.recv::<FrontendRevisionsClosed>().await?;
                         resources.send::<FrontendRevisionsClosed>(&status).await?;
@@ -2773,6 +2834,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut scanned = vec![0; GUEST_MEMORY_BYTES];
             let mut verdict_request = vec![0; GUEST_MEMORY_BYTES];
             let mut verdict_reply = vec![0; GUEST_MEMORY_BYTES];
+            let mut security_order = vec![0; GUEST_MEMORY_BYTES];
             let file = ChoreoFsFile::new(files::SECURITY[0], review_inlet)
                 .write_as::<Pull>(&mut pull)
                 .read_as::<Pulled>(&mut pulled)
@@ -2782,7 +2844,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .file(files::SECURITY[2])?
                 .file(files::SECURITY[3])?
                 .write_as::<SubmitSecurityVerdict>(&mut verdict_request)
-                .read_as::<SecurityVerdictReceipt>(&mut verdict_reply);
+                .read_as::<SecurityVerdictReceipt>(&mut verdict_reply)
+                .file(files::SECURITY[4])?
+                .read_as::<SecurityOrder>(&mut security_order);
             let mounts = ChoreoFsFiles::new(review_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -2794,6 +2858,27 @@ pub async fn run(path: &str) -> ShellResult<()> {
             inlet.send::<FileExit>(&status).await?;
             inlet.send::<Exit>(&status).await?;
             vm.send::<Exit>(&status).await?;
+            loop {
+                let next = inlet.offer().await?;
+                match next.label() {
+                    SecurityOrder::LOGICAL_LABEL => {
+                        next.recv::<SecurityOrder>().await?;
+                        inlet.send::<WithdrawReview>(&status).await?;
+                    }
+                    WithdrawReview::LOGICAL_LABEL => {
+                        next.send::<WithdrawReview>(&status).await?;
+                    }
+                    SecurityOrdersClosed::LOGICAL_LABEL => {
+                        next.recv::<SecurityOrdersClosed>().await?;
+                        break;
+                    }
+                    label => {
+                        return Err(ShellError::message(format!(
+                            "unexpected closing security review {label}"
+                        )));
+                    }
+                }
+            }
             Ok::<(), ShellError>(())
         };
         let inlet = pool.recv::<Loan<FILE>>().await?;

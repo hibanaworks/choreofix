@@ -279,16 +279,11 @@ where
         }
         let submission = Arguments::from_bytes(br#"{"frontend":1,"backend":2,"reject":[]}"#)?;
         if FIRST == BACKEND_DEV {
-            review_file
-                .send::<SubmitSecurityVerdict>(&submission)
-                .await?;
-            let response =
-                crate::imp::json::decode(review_file.recv::<SecurityVerdictReceipt>().await?)?;
-            assert_eq!(response["status"], "invalid_review");
-            assert_eq!(
-                crate::imp::json::decode(report_file.recv::<RegistryReport>().await?)?,
-                response
-            );
+            let mut premature = core::pin::pin!(review_file.send::<SubmitSecurityVerdict>(&submission));
+            let admitted = core::future::poll_fn(|cx| core::task::Poll::Ready(
+                matches!(premature.as_mut().poll(cx), core::task::Poll::Ready(Ok(())))
+            )).await;
+            assert!(!admitted, "the reviewer has not received a security request");
         }
         let qa_checkout = if FIRST == FRONTEND_DEV {
             let request = Arguments::from_bytes(br#"{"target":"test_harness"}"#)?;
@@ -316,6 +311,11 @@ where
             scanned["arguments"],
             crate::imp::json::decode(inspected_component)?
         );
+        report_file.send::<RequestSecurity>(&pull).await?;
+        assert_eq!(build_master.recv::<RequestSecurity>().await?.as_bytes(), pull.as_bytes());
+        let candidate = br#"{"success":true,"publications":{"frontend":{"data":{"build":1}},"backend":{"data":{"build":2}}}}"#;
+        build_master.send::<ReviewCandidate>(&ReviewReply::from_bytes(candidate)?).await?;
+        assert_eq!(review_file.recv::<SecurityOrder>().await?, candidate);
         review_file
             .send::<SubmitSecurityVerdict>(&submission)
             .await?;
@@ -342,6 +342,10 @@ where
         );
         review_file.send::<Exit>(&0).await?;
         assert!(report_file.recv::<RegistryReport>().await?.is_empty());
+        report_file.send::<SecurityOrdersClosed>(&0).await?;
+        let closed = build_master.recv::<SecurityOrdersClosed>().await?;
+        build_master.send::<SecurityOrdersClosed>(&closed).await?;
+        assert_eq!(review_file.recv::<SecurityOrdersClosed>().await?, 0);
         if let Some(pulled) = qa_checkout {
             assert_eq!(
                 crate::imp::json::decode(report_file.recv::<QaWorkspaceReport>().await?)?,

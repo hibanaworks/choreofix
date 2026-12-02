@@ -932,6 +932,12 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 }
                                 let mut review = json!({"frontend":scans["frontend"]["data"]["receipt"],
                                     "backend":scans["backend"]["data"]["receipt"], "reject":[]});
+                                let request = r#"echo '{"target":"security_scan"}' > /service/security_request"#;
+                                assert_eq!(guest.command("BUILD_MASTER", request.into()).await?["stdout"], "wash> ");
+                                let order = process::response(&guest.command("SECURITY_REVIEWER", "cat /service/security_request".into()).await?)?;
+                                for component in ["frontend", "backend"] {
+                                    assert_eq!(order["publications"][component]["data"]["build"], images[format!("{component}_image")]);
+                                }
                                 if matches!(case, "stage" | "stage-failed-scan") {
                                     let probe = guest.command("BUILD_MASTER", "dd if=/service/security_report iflag=nonblock; echo status=$?".into()).await?;
                                     let text = probe["stdout"].as_str().ok_or("master verdict probe")?;
@@ -956,6 +962,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 assert_eq!(receipt["scans"], scans);
                                 assert_eq!(receipt["artifacts"], images);
                                 assert_eq!(receipt["review"], review);
+                                assert_eq!(receipt["request"], order);
                                 if rebuild.is_some() {
                                     let early = guest.command("BUILD_MASTER",
                                         format!("echo '{receipt}' > /service/stop_pipeline; echo status=$?")).await?;
@@ -1031,12 +1038,23 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                     scans[target] = scan;
                                     let approve = json!({"frontend":scans["frontend"]["data"]["receipt"],
                                         "backend":scans["backend"]["data"]["receipt"], "reject":[]});
+                                    let obsolete = process::response(&guest.command("SECURITY_REVIEWER",
+                                        format!("echo '{approve}' > /service/security_verdict; cat /service/security_verdict")).await?)?;
+                                    assert_eq!(obsolete["status"], "invalid_review");
+                                    assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?)?, obsolete);
+                                    assert_eq!(guest.command("BUILD_MASTER", request.into()).await?["stdout"], "wash> ");
+                                    let resubmitted = process::response(&guest.command("SECURITY_REVIEWER", "cat /service/security_request".into()).await?)?;
+                                    assert_ne!(order, resubmitted);
+                                    for component in ["frontend","backend"] {
+                                        assert_eq!(resubmitted["publications"][component]["data"]["build"], images[format!("{component}_image")]);
+                                    }
                                     let cmd = format!("echo '{approve}' > /service/security_verdict; cat /service/security_verdict");
                                     let current = process::response(&guest.command("SECURITY_REVIEWER", cmd).await?)?;
                                     assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?)?, current);
                                     assert_eq!(current["status"], "approved", "{current}");
                                     assert_eq!(current["scans"], scans);
                                     assert_eq!(current["artifacts"], images);
+                                    assert_eq!(current["request"], resubmitted);
                                     current
                                 } else {
                                     receipt

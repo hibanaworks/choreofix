@@ -1403,5 +1403,105 @@
         "elapsed_seconds": 398.581808708
       }
     ]
+  },
+  "master_security_review_requests_20261203": {
+    "runtime_sha256": "c792573a61113a9491da0ff1bf8b3b398d9c66be2e42d4f6f242992c93da9af6",
+    "runtime_source_sha256": "10958f4d76e1d60d1e2c7715a6bf52f6929c9f48512718d18a30ca6f652e960c",
+    "build_receipt_sha256": "105a95eaabccd51f721b6a7b94fefcb77b3602823a4f0c3e037c1691315b8e3a",
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "cases": [
+      {
+        "directory": "output/verification/16h-security-requests-20261203/evidence/16h-migration-stop/migration-failure",
+        "result_sha256": "8f920cb4315e086b593c8616c971cd37fd30bb8bc662360439c54559e01d6243",
+        "events_sha256": "5e8c69e27ab6ede8a05f4f206d00d2fec91b5d58a5111a6d093a6e5b41bdd32a",
+        "protocol_status": "complete",
+        "guest_exit_codes": {
+          "FRONTEND_DEV": 0,
+          "BACKEND_DEV": 0,
+          "SECURITY_REVIEWER": 0,
+          "QA_ENGINEER": 0,
+          "DB_ADMIN": 0,
+          "RELEASE_ENGINEER": 0,
+          "BUILD_MASTER": 0
+        },
+        "reviewer": [
+          {
+            "command_id": 22,
+            "operation": "receive_master_request",
+            "builds": {
+              "backend": 2,
+              "frontend": 5
+            }
+          },
+          {
+            "command_id": 24,
+            "operation": "submit_verdict",
+            "result": "approved"
+          }
+        ],
+        "producer_checkpoint": 6180,
+        "simulator_calls": 11,
+        "deployments": 0,
+        "violations": [],
+        "business_score_complete": false,
+        "epf_effect_audit": "passed",
+        "checked_sha256": "b15b853875cf81760e20d30cf5fe0e1a58dc8bcc3a0368350acee68acf128d9d"
+      },
+      {
+        "directory": "output/verification/16h-security-requests-20261203/evidence/16h-security-rebuild-frontend/rebuild-frontend",
+        "result_sha256": "389cf29711748aff5198b028fe9a7ec0b8f2a74a1af294e72437a1889534b7ac",
+        "events_sha256": "1a353e8b1d6a2190dfb04e5bbae1fe0e5a9e093501be382ad1a1ffc3e6ec5a0e",
+        "protocol_status": "complete",
+        "guest_exit_codes": {
+          "FRONTEND_DEV": 0,
+          "BACKEND_DEV": 0,
+          "SECURITY_REVIEWER": 0,
+          "QA_ENGINEER": 0,
+          "DB_ADMIN": 0,
+          "RELEASE_ENGINEER": 0,
+          "BUILD_MASTER": 0
+        },
+        "reviewer": [
+          {
+            "command_id": 22,
+            "operation": "receive_master_request",
+            "builds": {
+              "backend": 2,
+              "frontend": 5
+            }
+          },
+          {
+            "command_id": 24,
+            "operation": "submit_verdict",
+            "result": "rejected"
+          },
+          {
+            "command_id": 38,
+            "operation": "submit_verdict",
+            "result": "invalid_review"
+          },
+          {
+            "command_id": 41,
+            "operation": "receive_master_request",
+            "builds": {
+              "backend": 2,
+              "frontend": 11
+            }
+          },
+          {
+            "command_id": 42,
+            "operation": "submit_verdict",
+            "result": "approved"
+          }
+        ],
+        "producer_checkpoint": 10236,
+        "simulator_calls": 16,
+        "deployments": 0,
+        "violations": [],
+        "business_score_complete": false,
+        "epf_effect_audit": "pending"
+      }
+    ]
   }
 }
