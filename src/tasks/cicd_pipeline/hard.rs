@@ -162,7 +162,7 @@ type ReleaseReport<'a> = g::Msg<177, &'a [u8]>;
 
 type PublicationReceipt<'a> = g::Msg<179, &'a [u8]>;
 type PublishRelease = g::Msg<178, Arguments<{ super::arguments::GREEN_ENVIRONMENT }>>;
-type StopPipeline<'a> = g::Msg<143, ReviewReply<'a, false>>;
+type StopPipeline = g::Msg<143, Arguments<{ super::arguments::FAILED_CHECK }>>;
 type PipelineResult<'a, const RECIPIENT: u8> = g::Msg<RECIPIENT, &'a [u8]>;
 
 fn registry_access() -> impl Projectable + Copy {
@@ -2437,7 +2437,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         });
                     }
                     StopPipeline::LOGICAL_LABEL => {
-                        break Some(build_master.recv::<StopPipeline>().await?.to_vec());
+                        break Some(
+                            build_master
+                                .recv::<StopPipeline>()
+                                .await?
+                                .as_bytes()
+                                .to_vec(),
+                        );
                     }
                     Exit::LOGICAL_LABEL => {
                         build_master.recv::<Exit>().await?;

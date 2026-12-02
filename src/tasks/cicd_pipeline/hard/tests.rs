@@ -8,6 +8,44 @@ use crate::pipeline::{
 };
 
 #[test]
+fn only_terminal_checks_can_request_a_pipeline_stop() {
+    use crate::pipeline::arguments::FAILED_CHECK;
+    let migration = json!({"success":false,"tool_name":"run_db_migration",
+        "data":{"receipt":7,"status":"migration_failed","migration_type":"test_migration"}});
+    let smoke = json!({"success":false,"tool_name":"run_smoke_tests",
+        "data":{"receipt":9,"deployment":8,"status":"smoke_failed","target":"staging"}});
+    let accepts = |value: &serde_json::Value| {
+        Arguments::<FAILED_CHECK>::from_bytes(&serde_json::to_vec(value).unwrap()).is_ok()
+    };
+    assert!(accepts(&migration));
+    assert!(accepts(&smoke));
+    let mut green = smoke.clone();
+    green["data"]["target"] = json!("PROD_GREEN");
+    assert!(accepts(&green));
+    for (original, pointer, replacement) in [
+        (&migration, "/success", json!(true)),
+        (&migration, "/data/receipt", json!(0)),
+        (
+            &migration,
+            "/data/migration_type",
+            json!("production_migration"),
+        ),
+        (&migration, "/data/status", json!("invalid_request")),
+        (&smoke, "/data/deployment", json!(0)),
+        (&smoke, "/data/target", json!("canary_33")),
+        (&smoke, "/data/target", json!("canary_66")),
+        (&smoke, "/tool_name", json!("run_security_scan")),
+    ] {
+        let mut input = original.clone();
+        *input.pointer_mut(pointer).unwrap() = replacement;
+        assert!(!accepts(&input), "{input}");
+    }
+    assert!(!accepts(
+        &json!({"success":false,"status":"rejected","review":{"reject":["frontend"]}})
+    ));
+}
+
+#[test]
 fn checkout_uses_the_scan_of_each_retrieved_build_including_a_rejection() {
     let previous = json!({"success":true,"data":{"build":2,"component":"frontend","receipt":7}});
     let rejected = json!({"success":false,"data":{"build":5,"component":"backend","receipt":9}});

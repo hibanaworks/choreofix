@@ -25,6 +25,7 @@ pub const GREEN_TARGET: u8 = 32;
 pub const CANARY_33: u8 = 33;
 pub const CANARY_66: u8 = 34;
 pub const REVIEW_RECEIPTS: u8 = 35;
+pub const FAILED_CHECK: u8 = 36;
 
 // Distinguish operations that accept identical JSON on different projected edges.
 pub const COMPILE: u8 = 91;
@@ -66,6 +67,26 @@ impl<const INPUT: u8, const OP: u8> WirePayload for Arguments<INPUT, OP> {
             serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
         let object = value.as_object().ok_or(CodecError::Malformed)?;
         let (key, argument) = match INPUT {
+            FAILED_CHECK => {
+                let data = &value["data"];
+                let failed =
+                    value["success"] == false && data["receipt"].as_u64().is_some_and(|id| id > 0);
+                let terminal = match value["tool_name"].as_str() {
+                    Some("run_db_migration") => {
+                        data["migration_type"] == "test_migration"
+                            && data["status"] == "migration_failed"
+                    }
+                    Some("run_smoke_tests") => {
+                        matches!(data["target"].as_str(), Some("staging" | "PROD_GREEN"))
+                            && data["status"] == "smoke_failed"
+                            && data["deployment"].as_u64().is_some_and(|id| id > 0)
+                    }
+                    _ => false,
+                };
+                return (failed && terminal)
+                    .then_some(())
+                    .ok_or(CodecError::Malformed);
+            }
             REVIEW_RECEIPTS => {
                 let valid = object.len() == 3
                     && ["frontend", "backend"]

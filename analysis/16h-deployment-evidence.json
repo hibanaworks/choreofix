@@ -1,5 +1,80 @@
 {
   "task": "16H",
+  "terminal_check_schema": {
+    "directory": "output/verification/16h-terminal-check.LJjYPe",
+    "source_manifest_sha256": "cfab9938f60e0c656403cc0dd1f8c80838957e71f26c7c9dbdbd12ca5ba6ba60",
+    "runtime_sha256": "267fd51ee24756e76dee255c108070dc75cd05a0d2b76305c430f6690ffcf2fc",
+    "model_calls": 0,
+    "task_qualified": false,
+    "audited_wash_cases": {
+      "migration-failure": {
+        "captured_records": 5521,
+        "effects": 11,
+        "events_sha256": "491709c42fc9ecdc473f05b7eb95086cdde68b1c018ecd476ad48c375b83763f",
+        "checked_sha256": "73c89244c73c443857eb7d11211c4bc8c3a0f5d8dd108c651dc49ddf1158152c"
+      },
+      "stage": {
+        "captured_records": 6699,
+        "effects": 17,
+        "events_sha256": "1bfba6b6599f0fcd71a50ddd2de21a0e988d506515622836cf66dcb702135f6e",
+        "checked_sha256": "024a5ca9efa653988d1b786083d163ccb2603e18f520764ea7e0e6393f80459a"
+      },
+      "stage-failed-scan": {
+        "captured_records": 7584,
+        "effects": 14,
+        "events_sha256": "1b55c8155b0fa4906abaa8167a4a91b0d3045f212e31705f04c33db3cc5efc61",
+        "checked_sha256": "c5857ee0470c9a3f17b4b08ad1f2e5a4c7ba09b2023f086c9b1a1fbb9d71b429"
+      },
+      "stage-no-verdict": {
+        "captured_records": 5750,
+        "effects": 14,
+        "events_sha256": "7bd8d97c3c6b0d78b6dee4d93d08ecd8da930a51bb9d0a69c1e823dbd9622876",
+        "checked_sha256": "a19a94d4479a219af81fdbfbfaa8e4b6f153808eea34c3d8be3566406dc4a061"
+      },
+      "stage-rejected": {
+        "captured_records": 6562,
+        "effects": 14,
+        "events_sha256": "b7a422eca7a901b25912a5aa4d50beaacbb07654c0ab953a7f0a9605945706ea",
+        "checked_sha256": "3a12b221666da8aad00bb1751ff98e1a76b4c80bf8765ca62321356839e57f70"
+      },
+      "stage-rescanned": {
+        "captured_records": 6805,
+        "effects": 16,
+        "events_sha256": "7149a9ab023163a3ade165769b22b0d3d2220df2b55aaa5ed2114cfcaf880692",
+        "checked_sha256": "d825130cbad232023e833da598424f73e16bd49f28dd3b0c149fe2943d1c5677"
+      },
+      "stage-retest": {
+        "captured_records": 6921,
+        "effects": 16,
+        "events_sha256": "ebcf186f7ebaefa71222fc196fec214830c25e29ffc92b120cb4fb81ada4c02b",
+        "checked_sha256": "6bafd5685778877477999310ce95574c9997d47027a3e378f919901a7ec2ce9d"
+      }
+    },
+    "rejected_stop": "The original security rejection produced EINVAL at close in the same wash. The stage-failed-scan journal contains no StopPipeline delivery; the master subsequently exited and DB read EOF on the result.",
+    "permitted_stop": "The failed test migration produced receipt 11. The master and six other shells received the original result, with zero deployments.",
+    "frontend_republication": {
+      "events_sha256": "69484a5f1987f274cd214c465c1db5b850b13f28237617468a8e12fef8901655",
+      "result_sha256": "9373b9eccfbf64400af0f7ad7da784ed757312f1575a8c5cfea2f8126c7c7971",
+      "protocol": "complete",
+      "effects": 16,
+      "builds": [
+        [
+          "FRONTEND_DEV",
+          2
+        ],
+        [
+          "BACKEND_DEV",
+          5
+        ],
+        [
+          "FRONTEND_DEV",
+          11
+        ]
+      ],
+      "epf_checked": false
+    },
+    "scope": "The stop message validates the failure payload shape. The migration trial correlates a real failure with six deliveries; the codec alone cannot attest the origin of an arbitrary submitter-provided receipt. No live model qualification on this binary is included."
+  },
   "rejected_frontend_live_republication": {
     "directory": "output/verification/16h-unread-dispatch.4wIx7u/live-depth1",
     "source_revision": "b516bb2133ac99baf77eeab7f418e8baebf0c87f",

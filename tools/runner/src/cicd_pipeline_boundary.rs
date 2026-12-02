@@ -614,6 +614,20 @@ async fn security_rejection_rebuilds_only_the_backend_publication() -> Result<()
     .await
 }
 
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires seven wash guests and a source-bound 16H runtime"]
+async fn security_rejection_can_republish_the_first_developer() -> Result<()> {
+    published_images(
+        "16h-rebuild-first-publisher",
+        &[
+            ("rebuild-frontend", "frontend", false),
+            ("rebuild-backend", "backend", false),
+        ],
+    )
+    .await
+}
+
 #[hibana_runtime::scope]
 async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()> {
     use crate::journal;
@@ -922,6 +936,13 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 assert_eq!(receipt["scans"], scans);
                                 assert_eq!(receipt["artifacts"], images);
                                 assert_eq!(receipt["review"], review);
+                                if rebuild.is_some() {
+                                    let early = guest.command("BUILD_MASTER",
+                                        format!("echo '{receipt}' > /service/stop_pipeline; echo status=$?")).await?;
+                                    let text = early["stdout"].as_str().ok_or("security stop attempt")?;
+                                    assert!(text.contains("close output /service/stop_pipeline: Invalid argument")
+                                        && text.ends_with("status=2\nwash> "), "{text}");
+                                }
                                 if case == "stage-rejected" {
                                     // Both original scans passed. Approving the same frontend,
                                     // or naming only the backend, cannot withdraw its rejection.
@@ -1239,17 +1260,17 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     ] {
                         if case == "stage-failed-scan" && agent == "DB_ADMIN" {
                             let stop = guest.command("BUILD_MASTER",
-                                "cat /work/rejected-review > /service/stop_pipeline".into()).await?;
-                            assert_eq!(stop["stdout"], "wash> ", "{stop}");
+                                "cat /work/rejected-review > /service/stop_pipeline; echo status=$?".into()).await?;
+                            let text = stop["stdout"].as_str().ok_or("failed scan stop attempt")?;
+                            assert!(text.contains("close output /service/stop_pipeline: Invalid argument")
+                                && text.ends_with("status=2\nwash> "), "{text}");
                             assert_eq!(guest.command("BUILD_MASTER", "exit 0".into()).await?["exit_status"], 0);
                             // A blocking read must finish once its only writer has closed.
                             let closed = guest.command(agent, "cat /service/migration_request".into()).await?;
                             let text = closed["stdout"].as_str().ok_or("closed migration stream")?;
                             assert!(text == "wash> " || text.contains("Permission denied"), "{closed}");
-                            let final_result = process::response(&guest.command(agent, "cat /service/pipeline_result".into()).await?)?;
-                            assert_eq!(final_result["status"], "rejected");
-                            assert_eq!(final_result["scans"], scans);
-                            assert_eq!(final_result["artifacts"], images);
+                            let final_result = guest.command(agent, "cat /service/pipeline_result".into()).await?;
+                            assert_eq!(final_result["stdout"], "wash> ", "{final_result}");
                             assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
                             return Ok::<_, Box<dyn std::error::Error + Send + Sync>>(images);
                         }
@@ -1312,19 +1333,34 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         assert_eq!(effect_audit["domain_calls"], checked.scored_events.len());
         if case == "stage-failed-scan" {
             let mut used = std::collections::BTreeSet::new();
-            let (_, stop) = checked.unique_receive(
-                ("MASTER_FILE", "BUILD_MASTER", "StopPipeline"),
-                0..rows.len(),
-                &mut used,
-                |f| f.value().is_ok_and(|v| v["status"] == "rejected"),
-            )?;
+            let stop =
+                projection::named_id(&checked.projection["compiled"]["labels"], "StopPipeline")?;
+            assert!(
+                checked
+                    .edge(
+                        checked.role("MASTER_FILE")?,
+                        checked.role("BUILD_MASTER")?,
+                        stop
+                    )
+                    .next()
+                    .is_none()
+            );
+            let master_exit = rows
+                .iter()
+                .position(|row| {
+                    row["direction"] == "to_runtime"
+                        && row["message"]["type"] == "command"
+                        && row["message"]["agent"] == "BUILD_MASTER"
+                        && row["message"]["command"] == "exit 0"
+                })
+                .ok_or("missing master exit command")?;
             for (receipt, close) in [
                 ("FrontendDispatchReceipt", "FrontendRevisionsClosed"),
                 ("BackendDispatchReceipt", "BackendRevisionsClosed"),
             ] {
                 let (_, reply) = checked.unique_receive(
                     ("BUILD_MASTER", "MASTER_FILE", receipt),
-                    stop.received + 1..rows.len(),
+                    master_exit + 1..rows.len(),
                     &mut used,
                     |f| {
                         f.value()
@@ -1337,7 +1373,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     &mut used,
                     |f| f.bytes == 0_i32.to_be_bytes(),
                 )?;
-                assert!(reply.sent < stop.received && reply.received < closed.first_poll);
+                assert!(reply.sent < master_exit && reply.received < closed.first_poll);
             }
         }
         if matches!(
