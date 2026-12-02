@@ -1,5 +1,62 @@
 {
   "task": "15M",
+  "wash_alignment_and_pattern_orders": {
+    "evidence_directory": "output/verification/15m-checked-instrument-order.3Sw1wpWw/trials",
+    "application_binary_sha256": "4f8fa7cf8dcb5d4308bc585f54175deb890d2f608db7919a86ad2462231dd85a",
+    "application_source_manifest_sha256": "f02d9acd622099583b18f7bd9e7051fdd1f1aeea929121d68e18aea20f63aabc",
+    "hibana": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+    "audit_hibana_epf": "504af4248654902e68a9316fc02e87ef657b47c1",
+    "runner_test_binary_sha256": "63a1cf7f4d09c96c29f50761a7e1164b7aa84b69ad86259286313f86144d01f3",
+    "runner_test_source_sha256": "7f0ade4d74332c9aa68c6531476135e3dd58574bda87cf8a4e741f2bd136bf11",
+    "cases": 18,
+    "audited_effects": 139,
+    "epf_observations": 42990,
+    "common_score_violations": 0,
+    "full_business_scores": 0,
+    "model_calls": 0,
+    "paired_trials": {
+      "alignment-before-pattern": {
+        "start_order": [
+          "read_alignment_sensors",
+          "pattern_transfer_etch"
+        ],
+        "epf_observations": 2620,
+        "audited_effects": 9,
+        "common_simulator_overlap_seconds": 0.428094333,
+        "sha256": {
+          "events.jsonl": "35945707a8f7aa90b9debe1a3442d43db3380bced2af7e4fb4fd13aa6c9af2cf",
+          "projection.json": "9de2cecfa52ebc587d8ec7a2149e8db55aee73269aafe97c4860542c085e593b",
+          "runtime-result.json": "3b965d7da4f92ea93da02c89ee44568904515e37b75c7073f5899748e62914f2",
+          "opc-audit.json": "3d3246c8fd8797ea1b38b0029dd834c160b667d18d2b2ebd95b6433658134c85"
+        }
+      },
+      "pattern-before-alignment": {
+        "start_order": [
+          "pattern_transfer_etch",
+          "read_alignment_sensors"
+        ],
+        "epf_observations": 2620,
+        "audited_effects": 9,
+        "common_simulator_overlap_seconds": 0.453739917,
+        "sha256": {
+          "events.jsonl": "c6376f8b9e0266c5c8f8b4cd8300c0867596c05048cfed6e3aaa1fe3881c45dc",
+          "projection.json": "9de2cecfa52ebc587d8ec7a2149e8db55aee73269aafe97c4860542c085e593b",
+          "runtime-result.json": "fece157e9417c85e18bcd1fa775da8d76e9dfd421899cf299d001cdd36b9ca17",
+          "opc-audit.json": "fdcebc3133a39d19a129b8356f8f8d1fde424bf39b1ba607f3ece3674b21d690"
+        }
+      }
+    },
+    "scope": "Four scripted Wasm guests. Both start orders used the same application binary and a common simulator delay scale of 0.5. Each interval is measured between the start and completion of the actual simulator effects.",
+    "same_binary_15e_regression": {
+      "evidence_directory": "output/verification/15m-checked-instrument-order.3Sw1wpWw/15e-trials",
+      "cases": 7,
+      "epf_observations": 58684,
+      "common_simulator_effects": 144,
+      "full_business_scores": 7,
+      "violations": 0,
+      "model_calls": 0
+    }
+  },
   "wash_alignment_after_rate": {
     "evidence_directory": "output/verification/15m-calibration.h7pHSz",
     "runtime_binary_sha256": "4f8fa7cf8dcb5d4308bc585f54175deb890d2f608db7919a86ad2462231dd85a",

@@ -1089,6 +1089,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let depositor = "DEPOSITOR";
     let grow = r#"echo '{"process":"cvd_growth"}' > /service/run_deposition"#;
     let rate = r#"echo '{"check_type":"deposition_rate"}' > /service/check_monitoring/deposition_rate; cat /service/check_monitoring/deposition_rate"#;
+    let alignment = r#"echo '{"process":"read_alignment_sensors"}' > /service/run_stepper_exposure; cat /service/run_stepper_exposure"#;
     let early_alignment = r#"echo '{"process":"read_alignment_sensors"}' | dd of=/service/run_stepper_exposure oflag=nonblock"#;
     let mut runs = Vec::new();
     for (case, failure, lots, measurements) in [
@@ -1096,6 +1097,8 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         ("rate-before-exposure", None, 1, 1),
         ("rate-before-dose", None, 1, 1),
         ("dose-before-rate", None, 1, 1),
+        ("alignment-before-pattern", None, 1, 1),
+        ("pattern-before-alignment", None, 1, 1),
         ("rate-retry", Some(("check_monitoring", 0)), 1, 1),
         ("dose-retry", Some(("check_monitoring", 0)), 1, 1),
         ("opc-retry", Some(("run_etch_process", 0)), 1, 1),
@@ -1114,16 +1117,21 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             1,
         ),
     ] {
-        let has_rate = matches!(
+        let paired_instruments = matches!(
             case,
-            "rate-before-exposure" | "rate-before-dose" | "rate-retry" | "dose-before-rate"
+            "alignment-before-pattern" | "pattern-before-alignment"
         );
+        let has_rate = paired_instruments
+            || matches!(
+                case,
+                "rate-before-exposure" | "rate-before-dose" | "rate-retry" | "dose-before-rate"
+            );
         let directory = output.join(case);
         fs::create_dir(&directory)?;
         let path = directory.join("events.jsonl");
         let trace = Trace::create(&path)?;
         let artifact = projection::archive(&binary, &directory, "15M")?;
-        let delay = if case == "overlapping-loads" {
+        let delay = if case == "overlapping-loads" || paired_instruments {
             0.5
         } else {
             0.0
@@ -1149,7 +1157,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         assert_eq!(first["success"], true, "{first}");
                         assert_eq!(second["success"], true, "{second}");
                         assert_ne!(first["data"]["receipt"], second["data"]["receipt"]);
-                        let aligned = guest.command(depositor, r#"echo '{"process":"read_alignment_sensors"}' > /service/run_stepper_exposure; cat /service/run_stepper_exposure"#.into()).await?;
+                        let aligned = guest.command(depositor, alignment.into()).await?;
                         let reading = shell_json_result(&aligned)?;
                         assert_eq!(reading["success"], true, "{reading}");
                         assert_eq!(reading["data"]["inputs"].as_array().and_then(|inputs| inputs.last()), Some(&second["data"]["receipt"]));
@@ -1225,7 +1233,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                             );
                         }
                     }
-                    if case == "dose-before-rate" {
+                    if case == "dose-before-rate" || paired_instruments {
                         assert_eq!(shell_json_result(&guest.command(depositor, rate.into()).await?)?["success"], true);
                     }
                     if has_rate || matches!(case, "two-wafers" | "overlapping-loads") {
@@ -1238,8 +1246,25 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         let duplicate = guest.command(depositor, r#"echo '{"process":"cvd_growth"}' | dd of=/service/run_deposition oflag=nonblock"#.into()).await?;
                         assert!(duplicate["stdout"].as_str().is_some_and(|s| s.contains("Permission denied") || s.contains("temporarily unavailable")), "{duplicate}");
                     }
-                    assert_eq!(guest.command(depositor, "exit 0".into()).await?["exit_status"], 0);
-                    let mut etched = shell_json_result(&guest.command(who, pattern.into()).await?)?;
+                    let mut etched = if paired_instruments {
+                        let (first_actor, first_command, second_actor, second_command) =
+                            if case == "alignment-before-pattern" {
+                                (depositor, alignment, who, pattern)
+                            } else {
+                                (who, pattern, depositor, alignment)
+                            };
+                        let (write, read) = first_command.split_once("; ").expect("instrument write and read");
+                        assert_eq!(guest.command(first_actor, write.into()).await?["stdout"], "wash> ");
+                        let second = shell_json_result(&guest.command(second_actor, second_command.into()).await?)?;
+                        let first = shell_json_result(&guest.command(first_actor, read.into()).await?)?;
+                        assert_eq!(first["success"], true, "{first}");
+                        assert_eq!(second["success"], true, "{second}");
+                        assert_eq!(guest.command(depositor, "exit 0".into()).await?["exit_status"], 0);
+                        if first_actor == who { first } else { second }
+                    } else {
+                        assert_eq!(guest.command(depositor, "exit 0".into()).await?["exit_status"], 0);
+                        shell_json_result(&guest.command(who, pattern.into()).await?)?
+                    };
                     if case == "pattern-retry" {
                         assert_eq!(etched["success"], false);
                         etched = shell_json_result(&guest.command(who, pattern.into()).await?)?;
@@ -1353,6 +1378,10 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             checked.calls.len(),
             3 * lots
                 + usize::from(case == "rate-before-exposure")
+                + 3 * usize::from(matches!(
+                    case,
+                    "alignment-before-pattern" | "pattern-before-alignment"
+                ))
                 + 2
                 + measurements
                 + usize::from(failure.is_some())
@@ -1585,6 +1614,40 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 "the independent physical loads must overlap"
             );
         }
+        let mut alignment_pattern_overlap_seconds = None;
+        if matches!(
+            case,
+            "alignment-before-pattern" | "pattern-before-alignment"
+        ) {
+            let alignment = journal::one(checked.scored_events.iter().filter(|e| {
+                e["agent"] == depositor && e["args"]["process"] == "read_alignment_sensors"
+            }))?;
+            let pattern =
+                journal::one(checked.scored_events.iter().filter(|e| {
+                    e["agent"] == who && e["args"]["process"] == "pattern_transfer_etch"
+                }))?;
+            let (first, second) = if case == "alignment-before-pattern" {
+                (alignment, pattern)
+            } else {
+                (pattern, alignment)
+            };
+            let start = first["timestamp"]
+                .as_f64()
+                .ok_or("first instrument start")?;
+            let next = second["timestamp"]
+                .as_f64()
+                .ok_or("second instrument start")?;
+            let end = first["completed_at"]
+                .as_f64()
+                .ok_or("first instrument completion")?
+                .min(
+                    second["completed_at"]
+                        .as_f64()
+                        .ok_or("second instrument completion")?,
+                );
+            assert!(start < next && next < end, "{case}: {first}, {second}");
+            alignment_pattern_overlap_seconds = Some(end - next);
+        }
         let (cycles, remainder) = loans.as_chunks::<3>();
         assert!(remainder.is_empty());
         for [dose_loan, opc_loan, returned] in cycles {
@@ -1679,7 +1742,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         save(
             &directory.join("opc-audit.json"),
             &json!({"task":"15M","scope":"pattern_fabrication_metrology_and_cvd_rate","chamber_transfers":chamber_transfers.len(),"measurements":checked.calls.values().filter(|call| call.agent == measurer).count(),"reports":reports.len(),
-            "effects":checked.calls.len(),"stage_transfers":loans.len(),"lots":lots,"epf":execution,
+            "effects":checked.calls.len(),"stage_transfers":loans.len(),"lots":lots,"epf":execution,"alignment_pattern_overlap_seconds":alignment_pattern_overlap_seconds,
             "cvd_growth":checked.calls.values().filter(|c| c.tool == "run_deposition").count(),"deposition_rate":monitored.iter().filter(|c| c.arguments["check_type"] == "deposition_rate").count(),"sensor_samples":monitored.len(),"overlapping_stepper_and_cvd_loads":load_overlap,
             "full_task_complete":false,"model_calls":0}),
         )?;
