@@ -1091,10 +1091,13 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let rate = r#"echo '{"check_type":"deposition_rate"}' > /service/check_monitoring/deposition_rate; cat /service/check_monitoring/deposition_rate"#;
     let alignment = r#"echo '{"process":"read_alignment_sensors"}' > /service/run_stepper_exposure; cat /service/run_stepper_exposure"#;
     let early_alignment = r#"echo '{"process":"read_alignment_sensors"}' | dd of=/service/run_stepper_exposure oflag=nonblock"#;
+    let release_film =
+        r#"echo '{"process":"read_alignment_sensors"}' | dd of=/service/fab_ready oflag=nonblock"#;
     let mut runs = Vec::new();
     for (case, failure, lots, measurements) in [
         ("one-wafer", None, 1usize, 1),
         ("rate-before-exposure", None, 1, 1),
+        ("film-withdrawn", None, 1, 1),
         ("rate-before-dose", None, 1, 1),
         ("dose-before-rate", None, 1, 1),
         ("alignment-before-pattern", None, 1, 1),
@@ -1121,11 +1124,10 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             case,
             "alignment-before-pattern" | "pattern-before-alignment"
         );
-        let has_rate = paired_instruments
-            || matches!(
-                case,
-                "rate-before-exposure" | "rate-before-dose" | "rate-retry" | "dose-before-rate"
-            );
+        let alignment_first = matches!(case, "rate-before-exposure" | "film-withdrawn");
+        let has_rate = alignment_first
+            || paired_instruments
+            || matches!(case, "rate-before-dose" | "rate-retry" | "dose-before-rate");
         let directory = output.join(case);
         fs::create_dir(&directory)?;
         let path = directory.join("events.jsonl");
@@ -1148,8 +1150,10 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         let ((), outcome) = hibana_runtime::race(
             async {
                 async {
-                    if case == "rate-before-exposure" {
+                    if alignment_first {
                         assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
+                        let blocked = guest.command(depositor, release_film.into()).await?;
+                        assert!(blocked["stdout"].as_str().is_some_and(|out| out.contains("Permission denied") || out.contains("temporarily unavailable")), "{blocked}");
                         let premature = guest.command(depositor, early_alignment.into()).await?;
                         assert!(premature["stdout"].as_str().is_some_and(|s| s.contains("Permission denied") || s.contains("temporarily unavailable")), "{premature}");
                         let first = shell_json_result(&guest.command(depositor, rate.into()).await?)?;
@@ -1161,6 +1165,13 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         let reading = shell_json_result(&aligned)?;
                         assert_eq!(reading["success"], true, "{reading}");
                         assert_eq!(reading["data"]["inputs"].as_array().and_then(|inputs| inputs.last()), Some(&second["data"]["receipt"]));
+                        if case == "rate-before-exposure" {
+                            let forged = guest.command(depositor, r#"echo '{"process":"read_alignment_sensors","receipt":9999}' > /service/fab_ready"#.into()).await?;
+                            assert!(forged["stdout"].as_str().is_some_and(|out| out.contains("Invalid argument")), "{forged}");
+                            let released = guest.command(depositor, r#"echo '{"process":"read_alignment_sensors"}' > /service/fab_ready"#.into()).await?;
+                            assert_eq!(released["stdout"], "wash> ", "{released}");
+                            assert_eq!(shell_json_result(&guest.command(measurer, "cat /service/film_ready".into()).await?)?, reading);
+                        }
                     }
                     let empty = guest.command(controller, "dd if=/service/pattern_report iflag=nonblock".into()).await?;
                     let out = empty["stdout"].as_str().ok_or("premature report read")?;
@@ -1179,7 +1190,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         let malformed = guest.command(depositor, r#"echo '{"process":"film_integrity_check"}' > /service/run_deposition"#.into()).await?;
                         assert!(malformed["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{malformed}");
                     }
-                    if has_rate && case != "rate-before-exposure" {
+                    if has_rate && !alignment_first {
                         let early = guest.command(depositor, r#"echo '{"check_type":"deposition_rate"}' | dd of=/service/check_monitoring/deposition_rate oflag=nonblock"#.into()).await?;
                         assert!(early["stdout"].as_str().is_some_and(|s| s.contains("Permission denied") || s.contains("temporarily unavailable")), "{early}");
                         assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
@@ -1263,6 +1274,10 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         if first_actor == who { first } else { second }
                     } else {
                         assert_eq!(guest.command(depositor, "exit 0".into()).await?["exit_status"], 0);
+                        if case == "film-withdrawn" {
+                            let eof = guest.command(measurer, "cat /service/film_ready".into()).await?;
+                            assert_eq!(eof["stdout"], "wash> ", "{eof}");
+                        }
                         shell_json_result(&guest.command(who, pattern.into()).await?)?
                     };
                     if case == "pattern-retry" {
@@ -1377,7 +1392,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         assert_eq!(
             checked.calls.len(),
             3 * lots
-                + usize::from(case == "rate-before-exposure")
+                + usize::from(matches!(case, "rate-before-exposure" | "film-withdrawn"))
                 + 3 * usize::from(matches!(
                     case,
                     "alignment-before-pattern" | "pattern-before-alignment"
@@ -1385,14 +1400,21 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 + 2
                 + measurements
                 + usize::from(failure.is_some())
-                + usize::from(matches!(case, "rate-retry" | "rate-before-exposure"))
+                + usize::from(matches!(
+                    case,
+                    "rate-retry" | "rate-before-exposure" | "film-withdrawn"
+                ))
                 + usize::from(matches!(
                     case,
                     "one-wafer" | "two-wafers" | "overlapping-loads"
                 ))
                 + 2 * usize::from(matches!(
                     case,
-                    "rate-retry" | "rate-before-dose" | "dose-before-rate" | "rate-before-exposure"
+                    "rate-retry"
+                        | "rate-before-dose"
+                        | "dose-before-rate"
+                        | "rate-before-exposure"
+                        | "film-withdrawn"
                 ))
         );
         let mut used = BTreeSet::new();
@@ -1426,7 +1448,11 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 assert_eq!(call.agent, depositor);
                 let (_, reply) = checked.unique_receive(
                     (
-                        owner,
+                        if label == "ReadAlignment" && call.result.1["success"] == false {
+                            "STEPPER"
+                        } else {
+                            owner
+                        },
                         "DEP_INBOX",
                         match label {
                             "Rate" => "RateResult",
@@ -1440,11 +1466,33 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 )?;
                 if label == "ReadAlignment" {
                     checked.unique_receive(
-                        ("STEPPER", "CVD_STAGE", "SampleResult"),
+                        (
+                            "STEPPER",
+                            "CVD_STAGE",
+                            if call.result.1["success"] == true {
+                                "AlignmentPassed"
+                            } else {
+                                "AlignmentFailed"
+                            },
+                        ),
                         call.result.0..reply.first_poll,
                         &mut used,
                         |frame| frame.value().is_ok_and(|value| value == *call.result.1),
                     )?;
+                    if case == "rate-before-exposure" {
+                        let (_, release) = checked.unique_receive(
+                            ("DEP_INBOX", "CVD_STAGE", "ReleaseFilm"),
+                            reply.received..rows.len(),
+                            &mut used,
+                            |f| f.value().is_ok_and(|args| args == *call.arguments),
+                        )?;
+                        checked.unique_receive(
+                            ("CVD_STAGE", "MEASURE_FILE", "FilmNotice"),
+                            release.received..rows.len(),
+                            &mut used,
+                            |f| f.value().is_ok_and(|reading| reading == *call.result.1),
+                        )?;
+                    }
                 }
                 let printed = journal::one(
                     rows[reply.received..]

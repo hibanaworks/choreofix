@@ -52,6 +52,11 @@ type ReleasePattern = g::Msg<100, InstrumentRequest<ETCH_ENDPOINT>>;
 type MountedEtch<'a> = g::Msg<96, hibana::Endpoint<'a, ETCH_CHAMBER>>;
 type ReadAlignment = g::Msg<DEPOSITOR_ALIGNMENT, InstrumentRequest<DEPOSITOR_ALIGNMENT>>;
 type AlignmentReading<'a> = g::Msg<102, &'a [u8]>;
+type AlignmentPassed<'a> = g::Msg<103, ReviewReply<'a, true>>;
+type AlignmentFailed<'a> = g::Msg<104, ReviewReply<'a, false>>;
+type FilmNotice<'a> = g::Msg<106, &'a [u8]>;
+type FilmClosed = g::Msg<107, i32>;
+type ReleaseFilm = g::Msg<105, InstrumentRequest<DEPOSITOR_ALIGNMENT>>;
 const FAB_FILES: u8 = 49;
 
 fn source() -> impl Projectable {
@@ -191,29 +196,44 @@ fn source() -> impl Projectable {
     let read_rate = g::send::<CVD_STAGE, DEP_INBOX, RateResult>();
     let passed_rate = g::seq(g::send::<PROBE, MONITOR_INPUT, RatePassed>(), read_rate);
     let failed_rate = g::seq(g::send::<PROBE, MONITOR_INPUT, RateFailed>(), read_rate);
-    let alignment = g::seq(
+    let alignment_request = g::seq(
         g::send::<DEP_INBOX, CVD_STAGE, ReadAlignment>(),
-        g::seq(
-            g::send::<CVD_STAGE, STEPPER, ReadAlignment>(),
-            g::seq(
-                g::send::<STEPPER, CVD_STAGE, SampleResult>(),
-                g::send::<CVD_STAGE, DEP_INBOX, AlignmentReading>(),
-            ),
-        ),
+        g::send::<CVD_STAGE, STEPPER, ReadAlignment>(),
     );
+    let alignment_reading = g::send::<CVD_STAGE, DEP_INBOX, AlignmentReading>();
     let retry_rate = g::seq(failed_rate, sample);
     let stable_rate = g::seq(
         sample,
         g::route(passed_rate, g::seq(retry_rate.roll(), passed_rate)),
     );
-    let close = g::seq(
-        g::send::<DEP_INBOX, CVD_STAGE, Exit>(),
-        g::par(
-            g::send::<CVD_STAGE, STEPPER, Exit>(),
-            g::send::<PROBE, MONITOR_INPUT, FileExit>(),
+    let exit = g::send::<DEP_INBOX, CVD_STAGE, Exit>();
+    let released = g::par(
+        g::send::<CVD_STAGE, STEPPER, Exit>(),
+        g::send::<PROBE, MONITOR_INPUT, FileExit>(),
+    );
+    let film = g::send::<CVD_STAGE, MEASURE_FILE, FilmNotice>();
+    let film_closed = g::send::<CVD_STAGE, MEASURE_FILE, FilmClosed>();
+    let close = g::seq(exit, g::par(g::seq(film, film_closed), released));
+    let film_ready = g::seq(g::send::<DEP_INBOX, CVD_STAGE, ReleaseFilm>(), film);
+    let passed_alignment = g::seq(
+        g::send::<STEPPER, CVD_STAGE, AlignmentPassed>(),
+        g::seq(
+            alignment_reading,
+            g::route(
+                g::seq(film_ready, g::seq(exit, g::par(film_closed, released))),
+                close,
+            ),
         ),
     );
-    let unload = g::route(g::seq(alignment, close), close);
+    let failed_alignment = g::seq(
+        g::send::<STEPPER, CVD_STAGE, AlignmentFailed>(),
+        g::send::<STEPPER, DEP_INBOX, AlignmentReading>(),
+    );
+    let alignment = g::seq(
+        alignment_request,
+        g::route(passed_alignment, g::seq(failed_alignment, close)),
+    );
+    let unload = g::route(alignment, close);
     let measurements = g::route(g::seq(stable_rate.roll(), unload), close);
     let deposition = g::par(
         metadata,
@@ -330,6 +350,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         "CONTROL":CONTROL,"CONTROL_FILE":CONTROL_FILE,"CONTROL_FILES":CONTROL_FILES,"CONTROL_TERM":CONTROL_TERM},
         "labels":{"Expose":Expose::LOGICAL_LABEL,"Exposed":Exposed::LOGICAL_LABEL,"Dose":EXPOSURE_DOSE,"Profile":ETCH_PROFILE,"ProfileReading":ProfileReading::LOGICAL_LABEL,
         "Rate":DEPOSITION_RATE,"RateResult":RateResult::LOGICAL_LABEL,"RatePassed":RatePassed::LOGICAL_LABEL,"RateFailed":RateFailed::LOGICAL_LABEL,"Permit":SensorPermit::<DEPOSITION_RATE>::LOGICAL_LABEL,"SampleResult":SampleResult::LOGICAL_LABEL,"Growth":Growth::LOGICAL_LABEL,"Grown":Grown::LOGICAL_LABEL,"ReadAlignment":DEPOSITOR_ALIGNMENT,"AlignmentReading":AlignmentReading::LOGICAL_LABEL,
+        "AlignmentPassed":AlignmentPassed::LOGICAL_LABEL,"AlignmentFailed":AlignmentFailed::LOGICAL_LABEL,"ReleaseFilm":ReleaseFilm::LOGICAL_LABEL,"FilmNotice":FilmNotice::LOGICAL_LABEL,"FilmClosed":FilmClosed::LOGICAL_LABEL,
         "Pattern":PatternEtch::LOGICAL_LABEL,"Endpoint":ETCH_ENDPOINT,"ClearedPattern":ClearedPattern::LOGICAL_LABEL,"ReleasePattern":ReleasePattern::LOGICAL_LABEL,"PatternReady":FabReady::<LITHO_INBOX>::LOGICAL_LABEL,"CD":CD,"RequestReport":RequestReport::LOGICAL_LABEL,"PatternReport":PatternReport::LOGICAL_LABEL},
         "programs":[rows(&fab_files_p),rows(&vm_p),rows(&file_p),rows(&meta_p),rows(&term_p),rows(&stepper_p),rows(&stage_p),rows(&monitor_p),rows(&etch_p),
         rows(&dep_p),rows(&dep_file_p),rows(&dep_meta_p),rows(&dep_term_p),rows(&cvd_p),rows(&sensor_p),rows(&meter_p),rows(&input_p),rows(&probe_p),
@@ -415,6 +436,17 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             },
         )
     });
+    let deposition_files = [
+        deposition_files[0],
+        deposition_files[1],
+        deposition_files[2],
+        ChoreoFsObject::writable(
+            b"service/fab_ready",
+            ObjectId(7),
+            FdSpec::new(7, 64),
+            FdBinding::write(FdWriteRow::Object),
+        ),
+    ];
     let measure_files = [
         ChoreoFsObject::readable(
             b"service/pattern_ready",
@@ -439,6 +471,13 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             ObjectId(6),
             FdSpec::new(6, 64),
             FdBinding::write(FdWriteRow::Object),
+        ),
+        ChoreoFsObject::readable(
+            b"service/film_ready",
+            ObjectId(7),
+            FdSpec::new(7, 2),
+            b"",
+            FdBinding::read(FdReadRow::Base),
         ),
     ];
     let report_file = ChoreoFsObject::readable(
@@ -523,7 +562,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 mut reading,
                 mut alignment,
                 mut aligned,
-            ] = [(); 6].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                mut release,
+            ] = [(); 7].map(|_| vec![0; GUEST_MEMORY_BYTES]);
             let file = ChoreoFsFile::new(deposition_files[0], inbox)
                 .write_as::<Growth>(&mut request)
                 .read_as::<Grown>(&mut result)
@@ -532,7 +572,9 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 .read_as::<RateResult>(&mut reading)
                 .file(deposition_files[2])?
                 .write_as::<ReadAlignment>(&mut alignment)
-                .read_as::<AlignmentReading>(&mut aligned);
+                .read_as::<AlignmentReading>(&mut aligned)
+                .file(deposition_files[3])?
+                .write_as::<ReleaseFilm>(&mut release);
             let mounts = ChoreoFsFiles::new(depositor).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -560,15 +602,17 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         };
         async {
             let inbox = measurer.recv::<Loan<MEASURE_FILE>>().await?;
-            let [mut ready, mut cd, mut measured, mut report] =
-                [(); 4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+            let [mut ready, mut cd, mut measured, mut report, mut film] =
+                [(); 5].map(|_| vec![0; GUEST_MEMORY_BYTES]);
             let file = ChoreoFsFile::new(measure_files[0], inbox)
                 .read_as::<FabReady<LITHO_INBOX>>(&mut ready)
                 .file(measure_files[1])?
                 .write_as::<Dimension<CD>>(&mut cd)
                 .read_as::<Reading<CD>>(&mut measured)
                 .file(measure_files[2])?
-                .write_as::<RequestReport>(&mut report);
+                .write_as::<RequestReport>(&mut report)
+                .file(measure_files[3])?
+                .read_as::<FilmNotice>(&mut film);
             let mounts = ChoreoFsFiles::new(measurer).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -576,8 +620,21 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             let (exit, mounts) = guest.run().await?;
             let status = exit.status() as i32;
             let (mut vm, (file, ())) = mounts.into_parts();
-            file.into_endpoint().send::<FileExit>(&status).await?;
+            let mut inbox = file.into_endpoint();
+            inbox.send::<FileExit>(&status).await?;
             vm.send::<Exit>(&status).await?;
+            let last = inbox.offer().await?;
+            let film_status = if last.label() == FilmNotice::LOGICAL_LABEL {
+                last.recv::<FilmNotice>().await?;
+                inbox.recv::<FilmClosed>().await?
+            } else {
+                last.recv::<FilmClosed>().await?
+            };
+            if film_status != 0 {
+                return Err(ShellError::message(format!(
+                    "film producer exited with {film_status}"
+                )));
+            }
             Ok::<(), ShellError>(())
         };
         let mut controller = rv.enter(session, &controller_p)?;
@@ -756,50 +813,64 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         async {
             let mut stage = rv.enter(session, &cvd_p)?;
             let mut meter = stage.recv::<Loan<PROBE>>().await?;
-            if stage.offer().await?.label() == Growth::LOGICAL_LABEL {
-                let result = effects.apply(stage.recv::<Growth>().await?).await?;
-                stage.send::<Grown>(&encode(&result)?.as_slice()).await?;
-                loop {
-                    let next = stage.offer().await?;
-                    if next.label() == Exit::LOGICAL_LABEL {
-                        break;
-                    }
-                    if next.label() == ReadAlignment::LOGICAL_LABEL {
-                        let args = InstrumentRequest::<DEPOSITOR_ALIGNMENT>::try_from(
-                            next.recv::<ReadAlignment>().await?.as_bytes(),
-                        )?;
-                        stage.send::<ReadAlignment>(&args).await?;
-                        let bytes = stage.recv::<SampleResult>().await?.to_vec();
-                        stage.send::<AlignmentReading>(&bytes.as_slice()).await?;
+            let status = loop {
+                let next = stage.offer().await?;
+                if next.label() == Exit::LOGICAL_LABEL {
+                    let status = next.recv::<Exit>().await?;
+                    stage.send::<FilmNotice>(&&[][..]).await?;
+                    break status;
+                }
+                if next.label() == Growth::LOGICAL_LABEL {
+                    let result = effects.apply(next.recv::<Growth>().await?).await?;
+                    stage.send::<Grown>(&encode(&result)?.as_slice()).await?;
+                    continue;
+                }
+                if next.label() == ReadAlignment::LOGICAL_LABEL {
+                    let args = InstrumentRequest::<DEPOSITOR_ALIGNMENT>::try_from(
+                        next.recv::<ReadAlignment>().await?.as_bytes(),
+                    )?;
+                    stage.send::<ReadAlignment>(&args).await?;
+                    let outcome = stage.offer().await?;
+                    if outcome.label() == AlignmentFailed::LOGICAL_LABEL {
+                        outcome.recv::<AlignmentFailed>().await?;
                         continue;
                     }
-                    let sample = next.recv::<Rate>().await?;
-                    let args = InstrumentRequest::<DEPOSITION_RATE>::try_from(sample.as_bytes())?;
-                    meter.send::<Rate>(&args).await?;
-                    let permit = meter.recv::<SensorPermit<DEPOSITION_RATE>>().await?;
-                    let result = effects
-                        .apply_resources([sample.into(), permit.into()])
-                        .await?;
-                    let bytes = encode(&result)?;
-                    if result["success"] == true {
-                        meter
-                            .send::<RatePassed>(&ReviewReply::from_bytes(&bytes)?)
-                            .await?;
-                    } else {
-                        meter
-                            .send::<RateFailed>(&ReviewReply::from_bytes(&bytes)?)
-                            .await?;
+                    let bytes = outcome.recv::<AlignmentPassed>().await?.to_vec();
+                    stage.send::<AlignmentReading>(&bytes.as_slice()).await?;
+                    let next = stage.offer().await?;
+                    if next.label() == ReleaseFilm::LOGICAL_LABEL {
+                        next.recv::<ReleaseFilm>().await?;
+                        stage.send::<FilmNotice>(&bytes.as_slice()).await?;
+                        break stage.recv::<Exit>().await?;
                     }
-                    stage.send::<RateResult>(&bytes.as_slice()).await?;
+                    continue;
                 }
-            }
-            let status = stage.recv::<Exit>().await?;
+                let sample = next.recv::<Rate>().await?;
+                let args = InstrumentRequest::<DEPOSITION_RATE>::try_from(sample.as_bytes())?;
+                meter.send::<Rate>(&args).await?;
+                let permit = meter.recv::<SensorPermit<DEPOSITION_RATE>>().await?;
+                let result = effects
+                    .apply_resources([sample.into(), permit.into()])
+                    .await?;
+                let bytes = encode(&result)?;
+                if result["success"] == true {
+                    meter
+                        .send::<RatePassed>(&ReviewReply::from_bytes(&bytes)?)
+                        .await?;
+                } else {
+                    meter
+                        .send::<RateFailed>(&ReviewReply::from_bytes(&bytes)?)
+                        .await?;
+                }
+                stage.send::<RateResult>(&bytes.as_slice()).await?;
+            };
             if status != 0 {
                 return Err(ShellError::message(format!(
                     "depositor exited with {status}"
                 )));
             }
             async {
+                stage.send::<FilmClosed>(&status).await?;
                 stage.send::<Exit>(&status).await?;
             };
             async {
@@ -866,8 +937,18 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                         .send::<SensorPermit<DEPOSITOR_ALIGNMENT>>(&args)
                         .await?;
                     let permit = stepper.recv::<SensorPermit<DEPOSITOR_ALIGNMENT>>().await?;
-                    let bytes = encode(&effects.apply_resources([chamber, permit.into()]).await?)?;
-                    stepper.send::<SampleResult>(&bytes.as_slice()).await?;
+                    let reading = effects.apply_resources([chamber, permit.into()]).await?;
+                    let bytes = encode(&reading)?;
+                    if reading["success"] == true {
+                        stepper
+                            .send::<AlignmentPassed>(&ReviewReply::from_bytes(&bytes)?)
+                            .await?;
+                    } else {
+                        stepper
+                            .send::<AlignmentFailed>(&ReviewReply::from_bytes(&bytes)?)
+                            .await?;
+                        stepper.send::<AlignmentReading>(&bytes.as_slice()).await?;
+                    }
                     continue;
                 }
                 let request = ResourceReceipt::retain(next.recv::<Expose>().await?);
