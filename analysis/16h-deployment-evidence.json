@@ -1,5 +1,35 @@
 {
   "task": "16H",
+  "live_cutover_receipt_before_publication": {
+    "directory": "output/verification/16h-wash-break-live.Sf7wdL/live-depth0",
+    "source": "311fa69127cbab1013c7a9d48f9cdd900a735a23",
+    "events_sha256": "4094182b4dc64d68e03965ac62e0831f6635e01301fce2aaa9581aca47c346cf",
+    "result_sha256": "1579bb9566c0376d965ae1b8eb67a49f46275703cd39e891454e48f0e402ee2d",
+    "versions_sha256": "a311e394142232854da7540701ae7f29cac8ba6b5b1e0522fa409c8061cb9b91",
+    "model": "gpt-6-luna",
+    "effort": "xhigh",
+    "participants": 7,
+    "depth": 0,
+    "elapsed_seconds": 119.482027916,
+    "reported_inclusive_tokens": 1645314,
+    "simulator_effects_completed": 20,
+    "common_score_complete": true,
+    "common_score_violations": [],
+    "protocol_checkpoint": 8852,
+    "protocol_error": "unexpected build master input 179",
+    "observed": "With the master shell waiting to read /service/release_report, the release engineer requested cutover. The pool sent the same resource-return report to MASTER_DATA and BUILD_MASTER (frames 1629 and 1630). BUILD_MASTER offered PublicationReceipt before its shell submitted PublishRelease and its localside returned an error. All seven participant outcomes recorded the harness failure.",
+    "corrected_wasm_controls": {
+      "directory": "output/verification/16h-wash-break-live.Sf7wdL/cases",
+      "runtime_sha256": "53dd5c7c04ec048b015c67ec7c35e77cd56a36b66701421a119151c95af473f6",
+      "guest_sha256": "8a1ddb392f0ae60b15bd5529a80a9151a10e02af22d514aa2b7a78d42d5c016c",
+      "publish_request_received_first": {"case":"16h-published-master-exit/rollout","epf_records":8125,"common_score_complete":true},
+      "pool_receipt_received_first": {"case":"16h-rollout/rollout","epf_records":8555,"common_score_complete":true},
+      "rollback": {"case":"16h-rollout/rollout-failed","epf_records":8045,"common_score_complete":false},
+      "release_closed_without_cutover": {"case":"16h-rollout/rollout-without-cutover","epf_records":7023,"common_score_complete":true},
+      "scope": "All four controls completed the protocol with 20 effects and zero simulator violations each. The first two check opposite receive-commit orders with EPF and all six peers read the genuine cutover report. The common score also passes the omitted cutover control; its master gets an empty report. Zero model calls."
+    },
+    "task_qualified": false
+  },
   "live_explicit_security_review": {
     "directory": "output/verification/16h-review-delivery.WmkVmY/live-depth2",
     "binaries_sha256": {

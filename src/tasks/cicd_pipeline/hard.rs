@@ -2284,6 +2284,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     break;
                 }
             }
+            // The traffic pool and the master's shell publish independently.
+            // Keep the pool's actual report if it arrives before the command.
+            let mut release_receipt = None;
             let publication = loop {
                 let label = build_master.offer().await?.label();
                 match label {
@@ -2416,9 +2419,16 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             .send::<PublishedCandidate>(&bytes.as_slice())
                             .await?;
                     }
+                    PublicationReceipt::LOGICAL_LABEL => {
+                        release_receipt =
+                            Some(build_master.recv::<PublicationReceipt>().await?.to_vec());
+                    }
                     PublishRelease::LOGICAL_LABEL => {
                         build_master.recv::<PublishRelease>().await?;
-                        break Some(build_master.recv::<PublicationReceipt>().await?.to_vec());
+                        break Some(match release_receipt {
+                            Some(receipt) => receipt,
+                            None => build_master.recv::<PublicationReceipt>().await?.to_vec(),
+                        });
                     }
                     StopPipeline::LOGICAL_LABEL => {
                         break Some(build_master.recv::<StopPipeline>().await?.to_vec());

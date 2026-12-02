@@ -1175,17 +1175,25 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 } else {
                                     json!({"success":false,"status":"canary_resources_returned","cause":result})
                                 };
+                                let publish = r#"echo '{"environment":"PROD_GREEN"}' > /service/publish_release"#;
+                                let request_first = cutover && name == "16h-published-master-exit";
+                                if request_first {
+                                    let reply = guest.command("BUILD_MASTER", publish.into()).await?;
+                                    assert_eq!(reply["stdout"], "wash> ", "{reply}");
+                                }
                                 if cutover {
-                                let confirmation = guest.command("RELEASE_ENGINEER",
-                                    r#"echo '{"environment":"PROD_GREEN"}' > /service/cutover; cat /service/cutover"#.into()).await?;
+                                    let confirmation = guest.command("RELEASE_ENGINEER",
+                                        r#"echo '{"environment":"PROD_GREEN"}' > /service/cutover; cat /service/cutover"#.into()).await?;
                                     assert_eq!(process::response(&confirmation)?, expected);
                                 }
                                 let report = guest.command("BUILD_MASTER", "cat /service/release_report".into()).await?;
                                 assert_eq!(process::response(&report)?, expected);
-                                let forged = guest.command("BUILD_MASTER", r#"echo '{"success":true}' > /service/publish_release"#.into()).await?;
-                                assert!(forged["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{forged}");
-                                let publish = guest.command("BUILD_MASTER", r#"echo '{"environment":"PROD_GREEN"}' > /service/publish_release"#.into()).await?;
-                                assert_eq!(publish["stdout"], "wash> ", "{publish}");
+                                if !request_first {
+                                    let forged = guest.command("BUILD_MASTER", r#"echo '{"success":true}' > /service/publish_release"#.into()).await?;
+                                    assert!(forged["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{forged}");
+                                    let reply = guest.command("BUILD_MASTER", publish.into()).await?;
+                                    assert_eq!(reply["stdout"], "wash> ", "{reply}");
+                                }
                                 for peer in ["QA_ENGINEER", "BACKEND_DEV", "RELEASE_ENGINEER", "DB_ADMIN", "SECURITY_REVIEWER", "FRONTEND_DEV"] {
                                     let read = guest.command(peer, "cat /service/pipeline_result".into()).await?;
                                     assert_eq!(process::response(&read)?, expected, "{peer}");
@@ -1594,6 +1602,25 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             &mut used,
                             |f| f.value().is_ok_and(|v| v == json!({"success":true,"status":"cutover_resources_returned","sample":second.result.1})),
                         )?;
+                        let (_, publication) = checked.unique_receive(
+                            ("MASTER_FILE", "BUILD_MASTER", "PublishRelease"),
+                            0..rows.len(),
+                            &mut used,
+                            |f| {
+                                f.value()
+                                    .is_ok_and(|v| v == json!({"environment":"PROD_GREEN"}))
+                            },
+                        )?;
+                        let (_, receipt) = checked.unique_receive(
+                            ("CANARY_SLOTS", "BUILD_MASTER", "PublicationReceipt"),
+                            returned.received + 1..rows.len(), &mut used,
+                            |f| f.value().is_ok_and(|v| v == json!({"success":true,"status":"cutover_resources_returned","sample":second.result.1})),
+                        )?;
+                        assert_eq!(
+                            publication.received < receipt.received,
+                            name == "16h-published-master-exit",
+                            "the two schedules must consume the independent inputs in opposite orders"
+                        );
                     } else {
                         assert!(!checked.frames.values().any(|f| matches!(f.payload.endpoint_role(), Some(role) if role == third_slot || role == blue)));
                     }
