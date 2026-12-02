@@ -2077,6 +2077,10 @@
         "leaves": [
           17483,
           17516
+        ],
+        "source_events": [
+          346,
+          379
         ]
       },
       "count_seed_path_error": {
@@ -2085,6 +2089,10 @@
         "leaves": [
           17606,
           17649
+        ],
+        "source_events": [
+          504,
+          346
         ]
       },
       "observed_rework_workspace_return_commit": {
@@ -2095,7 +2103,71 @@
         "source": 504,
         "ordinal": 8260
       },
-      "scope": "Both initial candidates place operations on the same resource in parallel. The observed first-publisher rebuild returned the workspace before the migration loan. This diagnoses the two candidate paths and supplies no complete source certificate."
+      "scope": "Both initial candidates place operations on the same resource in parallel. The observed first-publisher rebuild returned the workspace before the migration loan. This diagnoses the two candidate paths and supplies no complete source certificate.",
+      "source_edge_diagnostic_sha256": "46b9b3287119902ae8c2dd4e3f94f50dc192b49bd4ac977902bef2973fae3eef",
+      "insertion_range_diagnostic_sha256": "8c527d8402cff0d3f8a654b5de4b73448f76069c56d3131d3dc858e1913fd2b9",
+      "earlier_rework_placement": {
+        "artifact_store_conflicts": [
+          {
+            "range": [
+              161,
+              162
+            ],
+            "source_events": [
+              486,
+              356
+            ]
+          },
+          {
+            "range": [
+              143,
+              194
+            ],
+            "source_events": [
+              356,
+              537
+            ]
+          },
+          {
+            "range": [
+              143,
+              222
+            ],
+            "source_events": [
+              356,
+              675
+            ]
+          },
+          {
+            "range": [
+              143,
+              355
+            ],
+            "source_events": [
+              356,
+              691
+            ]
+          }
+        ],
+        "eligible_paths_without_matching_execution": [
+          [
+            142,
+            415
+          ],
+          [
+            142,
+            418
+          ],
+          [
+            142,
+            465
+          ],
+          [
+            142,
+            467
+          ]
+        ]
+      }
     }
   }
 }
