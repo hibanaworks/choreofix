@@ -1089,6 +1089,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let depositor = "DEPOSITOR";
     let grow = r#"echo '{"process":"cvd_growth"}' > /service/run_deposition"#;
     let rate = r#"echo '{"check_type":"deposition_rate"}' > /service/check_monitoring/deposition_rate; cat /service/check_monitoring/deposition_rate"#;
+    let early_alignment = r#"echo '{"process":"read_alignment_sensors"}' | dd of=/service/run_stepper_exposure oflag=nonblock"#;
     let mut runs = Vec::new();
     for (case, failure, lots, measurements) in [
         ("one-wafer", None, 1usize, 1),
@@ -1141,11 +1142,17 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 async {
                     if case == "rate-before-exposure" {
                         assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
+                        let premature = guest.command(depositor, early_alignment.into()).await?;
+                        assert!(premature["stdout"].as_str().is_some_and(|s| s.contains("Permission denied") || s.contains("temporarily unavailable")), "{premature}");
                         let first = shell_json_result(&guest.command(depositor, rate.into()).await?)?;
                         let second = shell_json_result(&guest.command(depositor, rate.into()).await?)?;
                         assert_eq!(first["success"], true, "{first}");
                         assert_eq!(second["success"], true, "{second}");
                         assert_ne!(first["data"]["receipt"], second["data"]["receipt"]);
+                        let aligned = guest.command(depositor, r#"echo '{"process":"read_alignment_sensors"}' > /service/run_stepper_exposure; cat /service/run_stepper_exposure"#.into()).await?;
+                        let reading = shell_json_result(&aligned)?;
+                        assert_eq!(reading["success"], true, "{reading}");
+                        assert_eq!(reading["data"]["inputs"].as_array().and_then(|inputs| inputs.last()), Some(&second["data"]["receipt"]));
                     }
                     let empty = guest.command(controller, "dd if=/service/pattern_report iflag=nonblock".into()).await?;
                     let out = empty["stdout"].as_str().ok_or("premature report read")?;
@@ -1192,6 +1199,8 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                             let mut result = shell_json_result(&guest.command(depositor, rate.into()).await?)?;
                             if case == "rate-retry" {
                                 assert_eq!(result["success"], false, "{result}");
+                                let denied = guest.command(depositor, early_alignment.into()).await?;
+                                assert!(denied["stdout"].as_str().is_some_and(|s| s.contains("Permission denied") || s.contains("temporarily unavailable")), "{denied}");
                                 result = shell_json_result(&guest.command(depositor, rate.into()).await?)?;
                             }
                             assert_eq!(result["success"], true, "{result}");
@@ -1343,6 +1352,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         assert_eq!(
             checked.calls.len(),
             3 * lots
+                + usize::from(case == "rate-before-exposure")
                 + 2
                 + measurements
                 + usize::from(failure.is_some())
@@ -1372,7 +1382,10 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     ("Pattern", "ETCH_CHAMBER", Some("PLASMA_INPUT"))
                 }
                 "run_etch_process" => ("Profile", "STAGE", Some("ETCH_CHAMBER")),
-                "run_stepper_exposure" => ("Expose", "STAGE", None),
+                "run_stepper_exposure" if call.agent == depositor => {
+                    ("ReadAlignment", "CVD_STAGE", Some("STEPPER"))
+                }
+                "run_stepper_exposure" => ("Expose", "STEPPER", None),
                 "run_deposition" => ("Growth", "CVD_STAGE", None),
                 "run_metrology_measurement" => ("CD", "METROLOGY", None),
                 _ => return Err(format!("unexpected instrument {}", call.tool).into()),
@@ -1380,22 +1393,30 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             let source = if label == "CD" {
                 assert_eq!(call.agent, measurer);
                 "MEASURE_FILE"
-            } else if matches!(label, "Growth" | "Rate") {
+            } else if matches!(label, "Growth" | "Rate" | "ReadAlignment") {
                 assert_eq!(call.agent, depositor);
                 let (_, reply) = checked.unique_receive(
                     (
-                        "CVD_STAGE",
+                        owner,
                         "DEP_INBOX",
-                        if label == "Rate" {
-                            "RateResult"
-                        } else {
-                            "Grown"
+                        match label {
+                            "Rate" => "RateResult",
+                            "ReadAlignment" => "AlignmentReading",
+                            _ => "Grown",
                         },
                     ),
                     call.result.0..rows.len(),
                     &mut used,
                     |frame| frame.value().is_ok_and(|v| v == *call.result.1),
                 )?;
+                if label == "ReadAlignment" {
+                    checked.unique_receive(
+                        ("STEPPER", "CVD_STAGE", "SampleResult"),
+                        call.result.0..reply.first_poll,
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                    )?;
+                }
                 let printed = journal::one(
                     rows[reply.received..]
                         .iter()
@@ -1431,6 +1452,14 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 )?;
                 previous = frame.received;
             }
+            if matches!(label, "ReadAlignment" | "Expose") {
+                checked.unique_receive(
+                    ("STAGE", "STEPPER", "Permit"),
+                    previous + 1..call.emitted,
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.arguments),
+                )?;
+            }
             if call.tool == "check_monitoring" {
                 if label == "Rate" {
                     let (_, frame) = checked.unique_receive(
@@ -1458,7 +1487,15 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         |frame| frame.value().is_ok_and(|value| value == *call.arguments),
                     )?;
                     checked.unique_receive(
-                        ("PROBE", "MONITOR_INPUT", "SampleResult"),
+                        (
+                            "PROBE",
+                            "MONITOR_INPUT",
+                            if call.result.1["success"] == true {
+                                "RatePassed"
+                            } else {
+                                "RateFailed"
+                            },
+                        ),
                         call.result.0..rows.len(),
                         &mut used,
                         |frame| frame.value().is_ok_and(|value| value == *call.result.1),
@@ -1516,7 +1553,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         checked
                             .calls
                             .values()
-                            .filter(|c| c.tool == "run_stepper_exposure"),
+                            .filter(|c| c.agent == who && c.tool == "run_stepper_exposure"),
                     )?;
                     assert!(monitored[1].result.0 < exposure.emitted);
                     vec![

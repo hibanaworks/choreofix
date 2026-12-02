@@ -26,6 +26,7 @@ pub type RateResult<'a> = g::Msg<63, &'a [u8]>;
 pub type RatePassed<'a> = g::Msg<64, ReviewReply<'a, true>>;
 pub type RateFailed<'a> = g::Msg<65, ReviewReply<'a, false>>;
 pub const ETCH_PROFILE: u8 = 92;
+pub const DEPOSITOR_ALIGNMENT: u8 = 101;
 pub const PHOTO_EXPOSURE: u8 = 66;
 pub type Expose = g::Msg<PHOTO_EXPOSURE, InstrumentRequest<PHOTO_EXPOSURE>>;
 pub type Exposed<'a> = g::Msg<67, &'a [u8]>;
@@ -174,6 +175,7 @@ impl<const CHAMBER: u8> WirePayload for InstrumentRequest<CHAMBER> {
             DEPOSITION_CHAMBER => ("process", "film_integrity_check"),
             ETCH_CHAMBER => ("process", "etch_uniformity_check"),
             PHOTO_EXPOSURE => ("process", "photo_exposure"),
+            DEPOSITOR_ALIGNMENT => ("process", "read_alignment_sensors"),
             ETCH_PROFILE => ("process", "read_etch_profile_sensors"),
             REACTIVE_ION_ETCH => ("process", "reactive_ion_etch"),
             PATTERN_ETCH => ("process", "pattern_transfer_etch"),
@@ -231,6 +233,14 @@ impl SimulatorOperation<2> for InstrumentRequest<DEPOSITION_RATE> {
 
 impl SimulatorOperation for InstrumentRequest<PHOTO_EXPOSURE> {
     const RPC: (&'static str, &'static str) = ("LITHOGRAPHER", "run_stepper_exposure");
+}
+
+impl SimulatorOperation<2> for InstrumentRequest<PHOTO_EXPOSURE> {
+    const RPC: (&'static str, &'static str) = <Self as SimulatorOperation>::RPC;
+}
+
+impl SimulatorOperation<2> for InstrumentRequest<DEPOSITOR_ALIGNMENT> {
+    const RPC: (&'static str, &'static str) = ("DEPOSITOR", "run_stepper_exposure");
 }
 
 impl SimulatorOperation<2> for InstrumentRequest<REACTIVE_ION_ETCH> {

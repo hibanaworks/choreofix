@@ -1,5 +1,44 @@
 {
   "task": "15M",
+  "wash_alignment_after_rate": {
+    "evidence_directory": "output/verification/15m-calibration.h7pHSz",
+    "runtime_binary_sha256": "4f8fa7cf8dcb5d4308bc585f54175deb890d2f608db7919a86ad2462231dd85a",
+    "source_manifest_sha256": "f02d9acd622099583b18f7bd9e7051fdd1f1aeea929121d68e18aea20f63aabc",
+    "hibana": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+    "hibana_epf": "7878f8f73d6f083093eb44781cab9f033e3fc60d",
+    "same_binary_runs": {
+      "15M": {
+        "cases": 16,
+        "passed_epf_observations": 37750,
+        "audited_effects": 121,
+        "full_business_scores": 0,
+        "violations": 0
+      },
+      "15E": {
+        "cases": 7,
+        "passed_epf_observations": 58684,
+        "audited_effects": 144,
+        "full_business_scores": 7,
+        "violations": 0
+      }
+    },
+    "rate_before_exposure": {
+      "cvd_growth": 1,
+      "first_rate": 2,
+      "repeated_rate": 3,
+      "alignment": 4,
+      "alignment_inputs": [
+        1,
+        3
+      ],
+      "sha256": {
+        "events.jsonl": "2f847b8e4306452844f045756c2f0ec35aff51ce5abc45fc8bfb0a9ffc84b129",
+        "opc-audit.json": "63604b8ee16fb20e08df9e8cc5c6d6935058a12f4a64fc7db38096a1ae72008d",
+        "runtime-result.json": "1840decafc2f227c7f1447a9f7d72b01c41d4c3f466469da6cbc7d1e396995c4"
+      }
+    },
+    "scope": "Four real wash guests in the 15M fabrication segment. The depositor can read the stepper alignment after a successful rate reading. Premature attempts before a rate reading or after a failed reading return a shell error and allow retry. 15E includes the full business score. Zero model calls or scored comparisons."
+  },
   "depositor_alignment_overlap": {
     "domain": "Depth zero, first fabrication pass. Depositor has finished growth and its rate read. One public serial prefix per reachable progress triple, with both launch orders for the next lithography and alignment calls. Nonzero synthetic simulator delay.",
     "reachable_progress_triples": 88,
