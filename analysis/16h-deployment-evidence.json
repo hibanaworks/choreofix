@@ -1,6 +1,45 @@
 {
   "task": "16H",
   "unread_migration_dispatch_receipt_at_exit": {
+    "corrected_live_depth_0": {
+      "directory": "output/verification/16h-unread-dispatch.4wIx7u/live-depth0",
+      "source_revision": "b516bb2133ac99baf77eeab7f418e8baebf0c87f",
+      "events_sha256": "6621f72f6672d6a3bf8c2ba360d288811905a7acb81e4518fd4748fca45c2f2d",
+      "result_sha256": "fb916180cfc871895f54fcc978c5923eda3a2c44e34ab805619ffa5bb3b6824c",
+      "versions_sha256": "1a0aa17f5947eabbff4ebc871f45df5c4fd5046509c1ef015abe8a6a154be771",
+      "audit_sha256": "9fdd6c7a1c9e76065794b78508f1e5270e014112d7d87c7ba2f5f152c2f53b1b",
+      "source_manifest_sha256": "6c75de4de8639d3a60d32747bfa7861b0724a58f3de05116810434bfa3d3dcaf",
+      "binaries_sha256": {
+        "runner": "23a76b929ee395322319a8b1d01e6d9789d04743d2584bae00352d520b21e98f",
+        "runtime": "8ee9ecc004371210640e735c3d720367e2c3f0f81a48b9eb2973abbf52b58a87",
+        "wash.wasm": "8a1ddb392f0ae60b15bd5529a80a9151a10e02af22d514aa2b7a78d42d5c016c"
+      },
+      "participants": 7,
+      "elapsed_seconds": 346.624571375,
+      "inclusive_tokens": 3508164,
+      "shell_exits_zero": 7,
+      "peer_shells_reading_cutover": 6,
+      "master_exit_command_seconds": 310.176242916,
+      "dispatch_receive_commit_ordinal": 10492,
+      "migration_orders_close_send_commit_ordinal": 10494,
+      "epf_records": 10932,
+      "effect_receipts_checked": 20,
+      "deployment_score_complete": true,
+      "violations": 0,
+      "qa_order": {
+        "staging_receipt": 15,
+        "migration_receipt": 13,
+        "migration_end_seconds": 170.206652291,
+        "integration_receipt": 10,
+        "e2e_receipt": 12,
+        "suite_start_seconds": {
+          "run_integration_tests": 58.710736666,
+          "run_e2e_tests": 66.269018083
+        },
+        "suites_started_after_migration": 0
+      },
+      "scored_comparison": false
+    },
     "live_directory": "output/verification/16h-wash-break-live.Sf7wdL/qualified-attempt-0",
     "live_events_sha256": "1d334607410082cab1487c343208b3943ad157010e88993ef497777ab4f6eed3",
     "live_result_sha256": "de0930d1c77c0d0d467d55636116d04dfceb9c1e98ce93689c6c67c5a7999de9",

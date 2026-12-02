@@ -1055,6 +1055,14 @@ After correcting the shutdown order, EPF checked all 8,015 observations
 in the unread-receipt control. The actual receive followed the shell's
 exit command and preceded the stream close. Both live failures received
 the same passing business score.
+On the corrected binary, seven live agents completed the no-failure pilot
+in 346.62 seconds. Again the master left the dispatch receipt unread.
+Its receive committed at observation 10,492, after the shell exit command
+and before the close send at 10,494. All six peers read the cutover result.
+EPF checked 10,932 observations, and the effect audit matched all 20
+simulator calls. Both QA suites used for staging had started before the
+test migration finished. This run therefore supplies no evidence of testing
+the migrated database.
 See \path{analysis/16h-deployment-evidence.json}.
 
 \subsection{Separate shell experiment}
