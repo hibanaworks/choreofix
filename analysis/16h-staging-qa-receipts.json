@@ -1582,6 +1582,36 @@
     "rework_epf_effect_audit": "interrupted after guest completion during source interpretation",
     "interrupted_audit_receipt_sha256": "d814a21d56b2ceaa8f9194a73a03150264e91116124bb29175fe15872ddb0a19",
     "scripted_wasm_model_calls": 0,
-    "task_qualified": false
+    "task_qualified": false,
+    "rework_epf_candidate_diagnosis": {
+      "capture_records": 10210,
+      "epf_revision": "671a148",
+      "audit_status": "open",
+      "observed_candidate": {
+        "first_missing_prerequisite": {
+          "source": 474,
+          "message": "MigrationApproved",
+          "sender_publication_ordinal": 8241,
+          "receive_commit_ordinal": 8261
+        },
+        "blocked_operation": {
+          "source": 431,
+          "message": "FrontendRebuildWorkspace",
+          "send_poll_ordinal": 4912,
+          "send_commit_ordinal": 4914
+        }
+      },
+      "alternate_focus": {
+        "description": "Insert the build again before the next observed revision receipt in the expanded continuation",
+        "first_path_error": {
+          "kind": "ParallelResource",
+          "logical_role": 2,
+          "logical_role_name": "BUILD_SERVER",
+          "first_expanded_leaf": 17578,
+          "second_expanded_leaf": 17624
+        }
+      },
+      "verified_result": "A leaf insertion into the revisions branch leaves the repeated build parallel with a migration borrowing the same BUILD_SERVER. The original candidate places migration too early. The alternative was rolled back; no version certified this capture."
+    }
   }
 }
