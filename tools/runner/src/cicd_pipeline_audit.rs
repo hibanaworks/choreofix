@@ -478,6 +478,18 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
     };
     if task == "16H" {
         let calls = journal.issued_calls();
+        let mut submissions: Vec<_> = frames_on(
+            journal,
+            (
+                "REVIEW_FILE",
+                "ARTIFACT_STORE",
+                "SubmitSecurityVerdict",
+                "REGISTRY_OWNER",
+            ),
+        )?
+        .map(|(_, frame)| frame)
+        .collect();
+        submissions.sort_unstable_by_key(|frame| frame.received);
         let mut reviews = Vec::new();
         for (_, receipt) in frames_on(
             journal,
@@ -490,7 +502,28 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
         )? {
             let value = receipt.value()?;
             if matches!(value["status"].as_str(), Some("approved" | "rejected")) {
-                reviews.push((receipt.sent, value));
+                let end = submissions.partition_point(|frame| frame.received < receipt.sent);
+                let (prior, later) = submissions.split_at(end);
+                let submission = prior.last().ok_or("verdict without a review submission")?;
+                if submission.value()? != value["review"] {
+                    return Err("verdict differs from the reviewer's submission".into());
+                }
+                let reports = frames_on(
+                    journal,
+                    (
+                        "ARTIFACT_STORE",
+                        "MASTER_FILE",
+                        "RegistryReport",
+                        "MASTER_VM",
+                    ),
+                )?
+                .filter(|(_, frame)| {
+                    receipt.sent < frame.sent
+                        && later.first().is_none_or(|next| frame.sent < next.received)
+                        && frame.value().is_ok_and(|report| report == value)
+                });
+                let (_, report) = one(reports)?;
+                reviews.push((receipt.sent, report.received, value));
             }
         }
         for (_, grant) in frames_on(
@@ -502,10 +535,10 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                 "BUILD_MASTER",
             ),
         )? {
-            let (review_at, review) = reviews
+            let (_, report_received, review) = reviews
                 .iter()
-                .filter(|(at, _)| *at < grant.sent)
-                .max_by_key(|(at, _)| *at)
+                .filter(|(at, _, _)| *at < grant.sent)
+                .max_by_key(|(at, _, _)| *at)
                 .ok_or("migration grant before security review")?;
             if review["success"] != true
                 || review["status"] != "approved"
@@ -544,20 +577,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
             .filter(|(_, f)| f.received < delivered.sent)
             .max_by_key(|(_, f)| f.received)
             .ok_or("migration grant without a master order")?;
-            if !frames_on(
-                journal,
-                (
-                    "ARTIFACT_STORE",
-                    "MASTER_FILE",
-                    "RegistryReport",
-                    "MASTER_VM",
-                ),
-            )?
-            .any(|(_, f)| {
-                *review_at < f.sent
-                    && f.received < dispatch.sent
-                    && f.value().is_ok_and(|value| value == *review)
-            }) {
+            if *report_received >= dispatch.sent {
                 return Err("master ordered migration before receiving the approved review".into());
             }
             if dispatch.value()? != *review || delivered.value()? != *review {

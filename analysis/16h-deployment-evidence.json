@@ -1,5 +1,269 @@
 {
   "task": "16H",
+  "live_explicit_security_review": {
+    "directory": "output/verification/16h-review-delivery.WmkVmY/live-depth2",
+    "binaries_sha256": {
+      "runtime": "ec3874ca53dfd127f0ed64351453fe3e617b195caedecf5886188eaf68e416d2",
+      "runner": "8489801efb6d99590b7cfd9a1167758f56075a1b5dc5067d4a2fbf965eb99c68",
+      "wash.wasm": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca"
+    },
+    "events_sha256": "21c9468b6a523c1232b7f87a3ad1d70fbdf71606c661288247378b6765d3e3f9",
+    "result_sha256": "ca4ad67c32a384a2197ef5d47af065505ca2fad4ea7f0319c839708e03a5cfc8",
+    "versions_sha256": "640a9cd54cf25c6c5c9c8e666a1a81d47b64359c322031861177c5a6d8fa7674",
+    "model": "gpt-6-luna",
+    "effort": "xhigh",
+    "depth": 2,
+    "participants_completed": 7,
+    "inclusive_tokens": 5524360,
+    "elapsed_seconds": 443.68174375,
+    "rejected_builds": {"frontend": 54, "backend": 69},
+    "replacement_builds": {"frontend": 206, "backend": 240},
+    "replacement_passing_scans": {"frontend": 270, "backend": 266},
+    "test_migration_failure_receipt": 284,
+    "terminal_receipt_seen_in_shell_output_for_all_six_peers": true,
+    "completed_simulator_effects": 308,
+    "artifact_checkouts": 275,
+    "deployments": 0,
+    "business_complete": false,
+    "violations": [],
+    "shell_exits_zero": 7,
+    "protocol_complete": true,
+    "producer_records": 110828,
+    "final_checkpoint": 110828,
+    "release_shell_command_169": {
+      "start_seconds": 414.147502625,
+      "terminal_seconds": 424.967720083,
+      "unknown_break_diagnostics": 227,
+      "producer_records_in_command_interval": 44979,
+      "termination": "The guest reported shell command budget exhausted. The release engineer subsequently read the saved result and exited."
+    },
+    "subsequent_shell_check": {
+      "wash_commit": "7436f49",
+      "guest_sha256": "8a1ddb392f0ae60b15bd5529a80a9151a10e02af22d514aa2b7a78d42d5c016c",
+      "receipt": "../wash-loop-checks.json",
+      "real_wasi_scripts_passed": 8,
+      "migration_fixture": "../wash-loop-migration/16h-migration-stop/migration-failure/checked.json",
+      "migration_fixture_sha256": "1b220ce5b52cdcdd692c00004e8eed98d349365b1ac0c115abe0240c737836ea",
+      "migration_fixture_epf_records": 5521,
+      "migration_fixture_simulator_effects": 11,
+      "migration_fixture_stop_notifications": 6,
+      "scope": "A separate RELEASE_ENGINEER shell on the same 16H runtime. The scripts exercised loop exit, nested loops, sourced commands, recoverable errors and a nonblocking read into a work file. No live tokens or business outcome are attributed to this shell build."
+    },
+    "qualification": "Unscored live pilot. The protocol completed and the simulator recorded the failed migration. Offline EPF conformance has not been established for this trace."
+  },
+  "review_submission_delivery": {
+    "directory": "output/verification/16h-review-delivery.WmkVmY",
+    "case": "cases/16h-security-rebuild-backend/rebuild-backend",
+    "binary_sha256": "ec3874ca53dfd127f0ed64351453fe3e617b195caedecf5886188eaf68e416d2",
+    "source_manifest_sha256": "598a20278719207bea2b2886c36be923b7aa2c97157e4e4a2bb3838f3e2895fb",
+    "events_sha256": "f37ea38bdd60a47355c6ca91153a249f59f55fd2bd7f2a29525233a4d30387a0",
+    "result_sha256": "ae08481b1b72fa58886e2581599d9483b26c5134ebed77f87c59980dd26dc35e",
+    "model_calls": 0,
+    "application_tests_passed": 5,
+    "runner_ordinary_tests_passed": 77,
+    "shell_exits_zero": 7,
+    "protocol_complete": true,
+    "producer_records": 7830,
+    "final_checkpoint": 7830,
+    "comparison_with_earlier_scripted_backend_rebuild": {
+      "prior_directory": "output/verification/16h-ordinary-repoll.TGp2JH/cases/16h-security-rebuild-backend/rebuild-backend",
+      "matched_channels": "ARTIFACT_STORE to MASTER_FILE, logical label RegistryReport, decoded separately from each executable's projection",
+      "prior_frame_ids": [460, 503, 542, 590, 983, 1030, 1067, 1430],
+      "prior_payloads": ["pulled", "scan_passed", "vulnerabilities_found", "rejected", "pulled", "scan_passed", "approved", "EOF"],
+      "prior_receive_commit_ordinals": [2557, 2782, 3007, 3182, 5414, 5650, 5919, 7772],
+      "current_frame_ids": [541, 984, 1347],
+      "current_payloads": ["rejected", "approved", "EOF"],
+      "current_receive_commit_ordinals": [2909, 5459, 7312],
+      "effect_agreement": "The ordered simulator sequences match on all 16 agent, tool, argument, result, success and violation records. Timestamps were excluded."
+    },
+    "compile_order": ["FRONTEND_DEV", "BACKEND_DEV", "BACKEND_DEV"],
+    "completed_simulator_effects": 16,
+    "final_effect_status": "migration_failed",
+    "business_complete": false,
+    "violations": [],
+    "qualification": "The scripted backend rejection reached the injected migration failure. The offline EPF route search was interrupted after scoring. No dynamic witness or full qualification is reported."
+  },
+  "live_rebuild_depth_two": {
+    "directory": "output/verification/16h-rebuild-live.oVcOuN/current-run",
+    "depth": 2,
+    "binaries_sha256": {
+      "runner": "eb44e7949ff4582c615b78d47287d741b371598158471fdcb6673a8b1617708b",
+      "runtime": "091e569ca79b7713b08f59d668aae300f0622a31c6c0a87f749396c45c9be1c6",
+      "wash.wasm": "18f7b4135842d8e85d073cb640691e1d8a815fb0ba149015fe8b2ed290634fca"
+    },
+    "source_manifest_sha256": "e676f1b8fca816a0495c389cfa245d0c61fc8c94727b68631f877689e298f17f",
+    "versions_sha256": "38b8e75f016b0dc37ab9c5cc1bfd16fe951134f4614678b0566601ac3aa1d29e",
+    "events_sha256": "f0490a3b00787ab47684f48b17e3530c224db0495ffaa91954bf428b277129d8",
+    "result_sha256": "32e3878784e738bc28488ea5e4f54db4e1b33e34934b9773e5f0b3c2a4bbdf85",
+    "operator_stop": "../operator-stop.json",
+    "operator_stop_sha256": "5f483a13593655f2e953dc7f6aa5cde89a88c264dd7a2d6ca6402e713b405f54",
+    "participants_completed": 7,
+    "inclusive_tokens": 9719918,
+    "shell_exits_zero": 6,
+    "missing_shell_exit": "DB_ADMIN",
+    "observed_decisions": [
+      "At 135.17 s SECURITY_REVIEWER received a rejection of both images, backend 32 and frontend 27, citing scan receipts 39 and 34.",
+      "At 195.00 s BUILD_MASTER wrote receipt 15 to stop_pipeline. It described a previous pull_artifacts failure (missing_artifacts). Neither rebuild was requested."
+    ],
+    "completed_simulator_effects": 86,
+    "business_complete": false,
+    "violations": [],
+    "backend_errors": [],
+    "protocol_checkpoint": null,
+    "termination": "The operator stopped the guest after all seven model turns completed. DB_ADMIN had issued no shell exit. The runner drained simulator replies and recorded guest runtime closed before verdict.",
+    "qualified": false
+  },
+  "shutdown_ordinary_receive": {
+    "directory": "output/verification/16h-ordinary-repoll.TGp2JH",
+    "hibana_base": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+    "hibana_patch_sha256": "279d524d40c2b8424405a5e888162ba3d7b777454747c3411f45937ac2b3b725",
+    "binary_sha256": "091e569ca79b7713b08f59d668aae300f0622a31c6c0a87f749396c45c9be1c6",
+    "source_manifest_sha256": "7190f40b295bc4cb1d5883fcb98e10e97017132c452dfe4950f840b9bd0e1f3c",
+    "build_receipt": "build/cicd_pipeline-build-receipt.json",
+    "build_receipt_sha256": "620fc75ba582f2692b4d4dea5041e9dec2805bbf3ee375a3807f966f424e6147",
+    "cases": [
+      {
+        "case": "rebuild-backend",
+        "events": "cases/16h-security-rebuild-backend/rebuild-backend/events.jsonl",
+        "events_sha256": "428e6ff5a6cd7e38e9b49af519fae02c695e0673b13f53470931fc62aee40b76",
+        "result": "cases/16h-security-rebuild-backend/rebuild-backend/result.json",
+        "result_sha256": "972c4af8ff19c3d373ba34ed24956ecd661b7d85452b6b13ba1978fc96a63c2e",
+        "score_elapsed_seconds": 6.677687334,
+        "checkpoint": 8291,
+        "captured_records": 8291,
+        "shell_exits_zero": 7,
+        "simulator_effects": {
+          "run_integration_tests": 1,
+          "compile_code": 3,
+          "run_unit_tests": 3,
+          "publish_artifact": 3,
+          "pull_artifacts": 2,
+          "run_security_scan": 3,
+          "run_db_migration": 1
+        },
+        "protocol": "complete",
+        "business_complete": false,
+        "violations": []
+      },
+      {
+        "case": "rebuild-frontend",
+        "events": "cases/16h-security-rebuild-frontend/rebuild-frontend/events.jsonl",
+        "events_sha256": "dd3422c3d01da1b987d878d3cf2f80a9d273d42b58cf11616c812ddf04aea258",
+        "result": "cases/16h-security-rebuild-frontend/rebuild-frontend/result.json",
+        "result_sha256": "e0d03ce98202387737e805c60efa9340c453b640c9ddb8c4eeb5c6722bd251ac",
+        "score_elapsed_seconds": 6.553883667,
+        "checkpoint": 8291,
+        "captured_records": 8291,
+        "shell_exits_zero": 7,
+        "simulator_effects": {
+          "run_integration_tests": 1,
+          "compile_code": 3,
+          "run_unit_tests": 3,
+          "publish_artifact": 3,
+          "pull_artifacts": 2,
+          "run_security_scan": 3,
+          "run_db_migration": 1
+        },
+        "protocol": "complete",
+        "business_complete": false,
+        "violations": []
+      }
+    ],
+    "model_calls": 0,
+    "task_qualified": false,
+    "audit": "Both EPF searches were stopped during route enumeration after protocol completion. In the backend journal the first candidate attributed the origin-382 receive at ordinal 2100 to event 13880, then required a second origin-382 receive (event 13908) before the origin-653 send poll at ordinal 2462. The next origin-382 receive was recorded at ordinal 4764. This rules out that candidate only. Neither journal has an EPF or effect audit verdict."
+  },
+  "selective_rebuild_regrant": {
+    "directory": "output/verification/16h-selective-loans.qvzewE",
+    "source_base": "8b264b9b51d1e694067f1346355a9d6f5a1e3b34",
+    "hibana": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+    "build_receipt": "build/cicd_pipeline-build-receipt.json",
+    "build_receipt_sha256": "87f752094a90ece3c7203113230f11f8d4ae2b03f908ffd59bb4431ce5ad5003",
+    "runtime_source_manifest_sha256": "c73b8db2837b47619fa059968d4579bb15c3b60329be00055007ad7a78ba93cc",
+    "binary_sha256": "04ba5752b47e707476e4ee1d0d0def180f53541ae78bfed2a1702321fdad7462",
+    "frontend": {
+      "events": "cases/16h-security-rebuild-frontend/rebuild-frontend/events.jsonl",
+      "sha256": "939bc14134646ba88d2d647394621f09d03e945e31a6f377b32f8d7130ec2296"
+    },
+    "backend": {
+      "events": "cases/16h-security-rebuild-backend/rebuild-backend/events.jsonl",
+      "sha256": "f97fabb42c3c44f0e57162ddf5d8389540a3d049f8a2b54594bdf45c98125bbd"
+    },
+    "observed_in_each_case": "Seven real wash guests exercised wrong-component, altered-review and stale rebuild requests. Only the rejected component was rebuilt, republished and rescanned. The other component retained its original publication. After the approved migration failed, all six peers read the terminal result and all seven shells exited 0. The simulator journal contains 16 effects and no deployment.",
+    "termination": "Both tests timed out after 60 seconds. Wire labels 515, 525 and 777 had been sent without a corresponding receive commit. Neither case produced a final producer checkpoint.",
+    "same_binary_16m_regression": {
+      "receipt": "output/verification/16h-restored.JyFG4s/cases/cicd-pipeline-wasi/boundary.json",
+      "sha256": "e7fc508a78c2444a1f5b75a1291da3584a8ced723063eb26b966b9c1c83033e3",
+      "cases_passed": 12,
+      "epf_records": 65852,
+      "effects": 207,
+      "model_calls": 0
+    },
+    "wake_diagnostic": {
+      "directory": "output/verification/16h-offer-wakes.blb558/cases/16h-security-rebuild-backend/rebuild-backend",
+      "events_sha256": "229f825c4e25d38e1265eb734d0356ccc2774a3f4d222414255c5066fed621e9",
+      "stderr_sha256": "433679e119a41b42edac9156e52f98ff7735d89bac607b3f061e3f7ae7f812cc",
+      "result_sha256": "19cdd1ef5fe1b0efeff4f7ba57055a24eb24a2ca0836046482a7eee0d66f28d5",
+      "observed": "A diagnostic-only host timer woke the same pending master offer after 1.009 seconds. That poll returned logical label 209. The run produced checkpoint 8291 and protocol completion, with the injected migration failure. No offer was cancelled or replaced. The diagnostic audit was stopped after capture. The canonical source contains no diagnostic timer."
+    },
+    "shutdown_offer_diagnosis": {
+      "transport_log": "output/verification/16h-last-poll.l9Iwrs/cases/16h-security-rebuild-backend/rebuild-backend/runtime-stderr.log",
+      "transport_log_sha256": "9c80a4ccba0df37ba5a22b4bc2b002deda15df554fa78abc0d711291d1da91f3",
+      "stack_log": "output/verification/16h-requeue-stack.6T2Had/lldb.log",
+      "stack_log_sha256": "a72336d25f714d40a60718d90854b88fd8997aca5923f1a8c3e872bd9defee4f",
+      "direction_only_trial": "output/verification/16h-offer-readiness.yq2PT5/security.log",
+      "candidate_log": "output/verification/16h-offer-candidate.Ay1Xn6/locator.log",
+      "candidate_log_sha256": "a1b9e2c37bca033343789014264ead5ddb89b633c66ba323cf10714df9fd99fd",
+      "observed": "Both developer offers returned their shutdown headers. The master's offer polled the delivered ReportsClosed frame (wire 777, lane 5) twice and requeued it from the ordinary receive priority check. Excluding only incoming choice candidates still timed out for both components. In the debugger, the selected local rows were 58 and 62 on actor 22, logical MASTER_FILE, matching RequestFrontendRebuild and RequestBackendRebuild in that binary's compiled projection. Debugger runs are diagnostic only."
+    },
+    "epf_audit_completed": false,
+    "model_calls": 0,
+    "task_qualified": false
+  },
+  "repeatable_build_publication": {
+    "directory": "output/verification/16h-publication-intake.Z70ERf",
+    "source_base": "8b264b9b51d1e694067f1346355a9d6f5a1e3b34",
+    "hibana": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+    "source_manifest_sha256": "263085534e4b2847e209a21d73e51ab9a7560abd56997c8c78cefcdf0815013a",
+    "binary_sha256": "9c11b822da97e4528caff21c1d7c9e5fff6bb5705adc61a01fed625b50ac166d",
+    "frontend_events": "cases/16h-security-rebuild-frontend/rebuild-frontend/events.jsonl",
+    "frontend_events_sha256": "38313608aa31c9e4d1bd21d57ccff782e5b48e11949b4d6cec133e7f3497e0fb",
+    "backend_events": "cases/16h-security-rebuild-backend/rebuild-backend/events.jsonl",
+    "backend_events_sha256": "f1a3faba5b4a1bc6c7261c52be16bbb3a47fc2d8ee7b2714cd6807a2b025c87d",
+    "previous_attempt": "Both seven-wash cases in output/verification/16h-repeatable-build.WSHU7d timed out at the first publication. The build workspace sent its passing result to the registry owner while the registry store was awaiting the developer's publication intent.",
+    "observed": "Both initial publication orders completed after the actual publish request began the registry exchange. Each case recorded two compile_code, two run_unit_tests and two publish_artifact effects. The selected developer read the master's exact rejected review at command 27. Its /service/workspace read at command 28 had no reply before the 60-second case deadline. The master did not grant the build server again.",
+    "native_tests_passed": 5,
+    "same_binary_16m_regression": {
+      "receipt": "regression/cicd-pipeline-wasi/boundary.json",
+      "sha256": "cd574bd3fe95e19f4295471223ad54f8134b71c08560a0c2e23dba013c3c9400",
+      "cases_passed": 12,
+      "epf_records": 65852,
+      "model_calls": 0
+    },
+    "completed_rebuild_cases": 0,
+    "model_calls": 0,
+    "task_qualified": false
+  },
+  "selective_rebuild_order_delivery": {
+    "directory": "output/verification/16h-direct-orders.FPklVQ",
+    "source_base": "8b264b9b51d1e694067f1346355a9d6f5a1e3b34",
+    "hibana": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+    "runtime_source_manifest_sha256": "688e503563622cad1f96db747db619bfde86e7c51e32ae4a912a3c6c9cbb8a3d",
+    "binary_sha256": "089134ac6853003fa8a3018c2cae7eddf651d9d91d366aba1737cfd0447df71c",
+    "frontend": {
+      "events": "cases/16h-security-rebuild/rebuild-frontend/events.jsonl",
+      "sha256": "42876d15386aa47172e0de32ec3e9ccc48e89df593fbce45b5ed9334f07e0ccd",
+      "runner_test_source_sha256": "411f32b92af058d83239e4bcd6b43bd3dc2658cee7c2f3caf78ddd129092cc21"
+    },
+    "backend": {
+      "events": "cases/16h-security-rebuild-backend/rebuild-backend/events.jsonl",
+      "sha256": "77452f65d0384eaa7e9002f8e8a5670684aad9dd8c0dce423aa420c048b2c157",
+      "runner_test_source_sha256": "35902beccd520cf6cf2f0b41e53b12e0dd0e2a1573433a41d9c09f5ad5b7aeca"
+    },
+    "observed": "In each seven-wash trial, command 26 wrote the master's order successfully. Command 27 on the selected developer returned the same rejected review as the master's security report. Command 28 on that developer read /service/workspace and returned Permission denied, shell status 2. Only the two original builds were compiled and published. Both integration tests failed at this read.",
+    "model_calls": 0,
+    "task_qualified": false
+  },
   "writer_shutdown_live_depth_1": {
     "directory": "output/verification/16h-registry-publisher.CQ4u9t/live-depth-1",
     "source_commit": "7d513350989a9255014c1fc84a401ee2eedd84ab",

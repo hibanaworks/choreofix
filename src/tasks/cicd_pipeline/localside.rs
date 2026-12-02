@@ -24,6 +24,18 @@ pub async fn developer<const DEVELOPER: u8, const COMPONENT: u8>(
                 next.recv::<crate::shell::global::Exit>().await?;
                 return Ok(());
             }
+            super::hard::FrontendWorkspace::LOGICAL_LABEL => {
+                next.recv::<super::hard::FrontendWorkspace>().await?
+            }
+            super::hard::BackendWorkspace::LOGICAL_LABEL => {
+                next.recv::<super::hard::BackendWorkspace>().await?
+            }
+            super::hard::FrontendRebuildWorkspace::LOGICAL_LABEL => {
+                next.recv::<super::hard::FrontendRebuildWorkspace>().await?
+            }
+            super::hard::BackendRebuildWorkspace::LOGICAL_LABEL => {
+                next.recv::<super::hard::BackendRebuildWorkspace>().await?
+            }
             WorkspaceLoan::LOGICAL_LABEL => next.recv::<WorkspaceLoan>().await?,
             label if label == BuildVerified::LOGICAL_LABEL => {
                 let published = next.recv::<BuildVerified>().await?.to_vec();
@@ -78,12 +90,11 @@ pub async fn developer<const DEVELOPER: u8, const COMPONENT: u8>(
             continue;
         }
         workspace.send::<UnitTested>(&bytes.as_slice()).await?;
+        let admitted =
+            Arguments::from_bytes(endpoint.recv::<Publish<DEVELOPER>>().await?.as_bytes())?;
         workspace
             .send::<RegistryAccepted<DEVELOPER>>(&ReviewReply::from_bytes(&bytes)?)
             .await?;
-
-        let admitted =
-            Arguments::from_bytes(endpoint.recv::<Publish<DEVELOPER>>().await?.as_bytes())?;
         endpoint
             .send::<RegistryIntent<DEVELOPER>>(&admitted)
             .await?;
@@ -191,13 +202,6 @@ pub async fn registry_owner<'run>(
                     .send::<BuildVerified>(&ReviewReply::from_bytes(&published)?)
                     .await?;
                 continue;
-            }
-            ReadyForSecurity::LOGICAL_LABEL => {
-                let published = next.recv::<ReadyForSecurity>().await?.to_vec();
-                endpoint
-                    .send::<BuildVerified>(&ReviewReply::from_bytes(&published)?)
-                    .await?;
-                return Ok(registry);
             }
             QaSnapshot::LOGICAL_LABEL => {
                 next.recv::<QaSnapshot>().await?;

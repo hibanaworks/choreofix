@@ -711,8 +711,14 @@ initial lithography state, alignment could finish before exposure, although
 the two calls could not use the stepper concurrently. A protocol that always
 gives the lithographer first use would exclude that legal schedule.
 The sixty observed interval pairs are in
-\path{analysis/wafer-alignment-intervals.jsonl}. Preserving those choices
-in the projected Wasm application remains open.
+\path{analysis/wafer-alignment-intervals.jsonl}. Two subsequent 15M
+trials exercised alignment and pattern transfer through the projected
+instrument endpoints. Four scripted wash guests ran the same executable.
+The common simulator recorded 0.428 seconds of overlap when alignment
+started first and 0.454 seconds when pattern transfer started first.
+In each trial EPF checked 2,620 observations and the effect audit matched
+all nine simulator calls. These measurements cover one pair of operations
+in the four-participant port. The six-engineer fabrication task remains open.
 See \path{analysis/15m-cross-calibration.json} and \path{analysis/15h-wafer-evidence.json}.
 
 For each proposed mechanism comparison, we will first exercise alternate first
@@ -990,7 +996,43 @@ rejected by security, the component selected for later QA rework, and the
 failing QA suite. Each run preserved the unaffected scan and deployed using
 both current scans and the final QA receipts. All 16 completed with zero
 violations. This establishes that the recovery is feasible under the common
-score. Recovery through the application's endpoints remains open.
+score. We then exercised a selective rebuild through the application's
+endpoints. In a depth-two live pilot the reviewer rejected both current
+images. The master requested a stop using a receipt from an earlier
+unsuccessful checkout. The common simulator recorded 86 effects and no
+deployment. Six shells exited and the database shell still awaited input
+when the trial was stopped. On that executable, the master's security
+report file carried intermediate checkouts and scans as well as submitted
+verdicts.
+
+We changed the choreography so that individual inspection results return
+to the reviewer and the master receives the result of each explicit review
+submission. In a seven-shell scripted trial the reviewer rejected the
+backend image. The frontend compiled once, the backend compiled twice,
+and all seven shells exited after the injected database migration failure.
+The common simulator recorded 16 effects and zero violations. In the earlier
+scripted backend rebuild, the master's report endpoint received five
+inspection results, the rejection, the approval and EOF, for eight messages
+in total. It received just the rejection, approval and EOF on
+the revised executable. The 16 simulator calls agreed in order, arguments,
+results and participants across the two runs. The producer
+checkpoint matched all 7,830 recorded observations. We stopped the offline
+EPF search before it returned a witness, so this trial establishes the
+observed rebuild and shutdown only. See
+\path{analysis/16h-deployment-evidence.json}.
+
+On the same executable, seven live model participants rebuilt both images
+after a security rejection. The reviewer approved the replacement builds
+(206 and 240) using their new scan receipts (270 and 266). The test
+database migration then failed. All six peers observed that failure in
+shell output and all seven guests exited successfully. The simulator
+recorded 308 calls, including 275 artifact checkouts, zero deployments
+and zero violations. This unscored trial lasted 443.68 seconds and used
+5,524,360 inclusive tokens. One release-engineer polling loop accounted
+for 44,979 of the 110,828 producer records. The guest read the terminal
+receipt, then reported an unknown \texttt{break} command 227 times before
+exhausting its shell command budget. The final checkpoint matches the
+record count. Dynamic EPF conformance for this trace remains unverified.
 
 \subsection{Separate shell experiment}
 The shell changes the original tool interface. Its integration results are

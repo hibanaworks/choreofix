@@ -60,7 +60,7 @@ pub const HARD_QA: [ChoreoFsObject<'static>; 4] = [
 ];
 pub(super) const RELEASE_REPORT: ChoreoFsObject<'static> = read(b"service/release_report", 13);
 
-pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 12] = [
+pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 14] = [
     read(b"service/security_report", 4),
     read(b"service/migration_report", 5),
     read(b"service/qa_report", 6),
@@ -98,6 +98,8 @@ pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 12] = [
         protocol::FdBinding::write(protocol::FdWriteRow::Object),
     ),
     write(b"service/migration_request", 16),
+    write(b"service/rebuild_frontend", 17),
+    write(b"service/rebuild_backend", 18),
 ];
 
 pub const DEVELOPER: [ChoreoFsObject<'static>; 10] = [

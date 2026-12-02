@@ -1,4 +1,5 @@
 //! The registry checks the reviewed images before releasing a migration to the database resources.
+use super::global::{RegistryAccepted, RegistryIntent, RegistryLoan, RegistryRejected};
 use super::{
     arguments::{
         Arguments, BACKEND_COMPONENT, FRONTEND_COMPONENT, MIGRATION, PRODUCTION_WORKSPACE,
@@ -9,11 +10,11 @@ use super::{
         ARTIFACT_STORE, BACKEND_DATA, BACKEND_DEV, BACKEND_FILE, BACKEND_IO, BACKEND_VM,
         BUILD_MASTER, BUILD_SERVER, BeginBackend, BeginFrontend, BuildReport, BuildVerified,
         ChooseBackend, ChooseFrontend, Compile, Compiled, E2e, E2eTested, FRONTEND_DATA,
-        FRONTEND_DEV, FRONTEND_FILE, FRONTEND_IO, FRONTEND_VM, FrontendVerified, Integrated,
-        Integration, MASTER_DATA, MASTER_FILE, MASTER_IO, MASTER_VM, Publish, Published, PullForQa,
-        QA, QA_DATA, QA_FILE, QA_IO, QA_VM, QaReport, REGISTRY_OWNER, RELEASE_DATA, RELEASE_FILE,
-        RELEASE_IO, RELEASE_VM, ReadBuild, RegisterArtifact, Revise, TEST_ENV, UnitTest,
-        UnitTested, WorkspaceAvailable, WorkspaceLoan, build_recovery, initial_builds,
+        FRONTEND_DEV, FRONTEND_FILE, FRONTEND_IO, FRONTEND_VM, Integrated, Integration,
+        MASTER_DATA, MASTER_FILE, MASTER_IO, MASTER_VM, Publish, Published, PullForQa, QA, QA_DATA,
+        QA_FILE, QA_IO, QA_VM, QaReport, REGISTRY_OWNER, RELEASE_DATA, RELEASE_FILE, RELEASE_IO,
+        RELEASE_VM, ReadBuild, RegisterArtifact, Revise, TEST_ENV, UnitTest, UnitTested,
+        WorkspaceAvailable, WorkspaceLoan,
     },
 };
 use crate::{
@@ -75,6 +76,10 @@ type UseBuild = g::Msg<111, Arguments<MIGRATION>>;
 type UseStaging = g::Msg<112, Arguments<MIGRATION>>;
 type ResultBytes<'a> = g::Msg<113, &'a [u8]>;
 type BuildLoan<'a> = g::Msg<114, hibana::Endpoint<'a, BUILD_SERVER>>;
+pub(super) type FrontendWorkspace<'a> = g::Msg<196, hibana::Endpoint<'a, BUILD_SERVER>>;
+pub(super) type BackendWorkspace<'a> = g::Msg<197, hibana::Endpoint<'a, BUILD_SERVER>>;
+pub(super) type FrontendRebuildWorkspace<'a> = g::Msg<205, hibana::Endpoint<'a, BUILD_SERVER>>;
+pub(super) type BackendRebuildWorkspace<'a> = g::Msg<206, hibana::Endpoint<'a, BUILD_SERVER>>;
 type StagingLoan<'a> = g::Msg<115, hibana::Endpoint<'a, STAGING_ENV>>;
 type Pull = g::Msg<116, Arguments<SECURITY_WORKSPACE>>;
 type Scan = g::Msg<117, Arguments<SECURITY_COMPONENT>>;
@@ -93,6 +98,19 @@ type MigrationDispatchReceipt<'a> = g::Msg<186, &'a [u8]>;
 type MigrationOrdersClosed = g::Msg<187, i32>;
 type StopMigrationOrders = g::Msg<188, i32>;
 type MigrationReaderStopped = g::Msg<189, i32>;
+type RequestFrontendRebuild<'a> = g::Msg<198, ReviewReply<'a, false>>;
+type RequestBackendRebuild<'a> = g::Msg<199, ReviewReply<'a, false>>;
+type FrontendDispatched<'a> = g::Msg<200, ReviewReply<'a, true>>;
+type BackendDispatched<'a> = g::Msg<202, ReviewReply<'a, true>>;
+type FrontendRefused<'a> = g::Msg<203, ReviewReply<'a, false>>;
+type BackendRefused<'a> = g::Msg<204, ReviewReply<'a, false>>;
+type FrontendDispatchReceipt<'a> = g::Msg<207, &'a [u8]>;
+type BackendDispatchReceipt<'a> = g::Msg<208, &'a [u8]>;
+type ReportsClosed = g::Msg<209, i32>;
+type RegistryClosed = g::Msg<210, i32>;
+type WorkspaceClosed = g::Msg<201, i32>;
+type FrontendRevisionsClosed = g::Msg<194, i32>;
+type BackendRevisionsClosed = g::Msg<195, i32>;
 
 type QaRegistryResult<'a> = g::Msg<122, &'a [u8]>;
 type QaRegistryClosed = g::Msg<123, i32>;
@@ -147,37 +165,29 @@ type PublishRelease = g::Msg<178, Arguments<{ super::arguments::GREEN_ENVIRONMEN
 type StopPipeline<'a> = g::Msg<143, ReviewReply<'a, false>>;
 type PipelineResult<'a, const RECIPIENT: u8> = g::Msg<RECIPIENT, &'a [u8]>;
 
-fn registry_inspection() -> impl Projectable + Copy {
-    g::seq(
-        g::route(
-            g::seq(
-                g::send::<REVIEW_FILE, ARTIFACT_STORE, Pull>(),
-                g::send::<ARTIFACT_STORE, REVIEW_FILE, Pulled>(),
-            ),
-            g::route(
-                g::seq(
-                    g::send::<REVIEW_FILE, ARTIFACT_STORE, Scan>(),
-                    g::send::<ARTIFACT_STORE, REVIEW_FILE, Scanned>(),
-                ),
-                g::seq(
-                    g::send::<REVIEW_FILE, ARTIFACT_STORE, SubmitSecurityVerdict>(),
-                    g::send::<ARTIFACT_STORE, REVIEW_FILE, SecurityVerdictReceipt>(),
-                ),
-            ),
+fn registry_access() -> impl Projectable + Copy {
+    let inspections = g::route(
+        g::seq(
+            g::send::<REVIEW_FILE, ARTIFACT_STORE, Pull>(),
+            g::send::<ARTIFACT_STORE, REVIEW_FILE, Pulled>(),
         ),
-        g::send::<ARTIFACT_STORE, MASTER_FILE, RegistryReport>(),
+        g::seq(
+            g::send::<REVIEW_FILE, ARTIFACT_STORE, Scan>(),
+            g::send::<ARTIFACT_STORE, REVIEW_FILE, Scanned>(),
+        ),
     )
-}
-
-fn close_review() -> impl Projectable + Copy {
-    g::seq(
+    .roll();
+    let close_review = g::seq(
         g::send::<REVIEW_FILE, ARTIFACT_STORE, Exit>(),
         g::send::<ARTIFACT_STORE, MASTER_FILE, RegistryReport>(),
-    )
-}
-
-fn registry_access() -> impl Projectable + Copy {
-    let inspection = registry_inspection();
+    );
+    let verdict = g::seq(
+        g::send::<REVIEW_FILE, ARTIFACT_STORE, SubmitSecurityVerdict>(),
+        g::seq(
+            g::send::<ARTIFACT_STORE, REVIEW_FILE, SecurityVerdictReceipt>(),
+            g::send::<ARTIFACT_STORE, MASTER_FILE, RegistryReport>(),
+        ),
+    );
     let pull = g::seq(
         g::send::<QA_REGISTRY_FILE, ARTIFACT_STORE, PullForQa>(),
         g::seq(
@@ -189,7 +199,6 @@ fn registry_access() -> impl Projectable + Copy {
         g::send::<QA_REGISTRY_FILE, ARTIFACT_STORE, QaRegistryClosed>(),
         g::send::<ARTIFACT_STORE, MASTER_FILE, QaWorkspaceReport>(),
     );
-    let close_review = close_review();
     let checkout = g::seq(
         g::send::<RELEASE_FILE, ARTIFACT_STORE, PullForProduction>(),
         g::seq(
@@ -201,263 +210,349 @@ fn registry_access() -> impl Projectable + Copy {
         g::send::<RELEASE_FILE, ARTIFACT_STORE, ReleaseRegistryClosed>(),
         g::send::<ARTIFACT_STORE, MASTER_FILE, ReleaseWorkspaceReport>(),
     );
-    let first_close = g::route(
+    // Either operation can start the conversation. Its roll remains available
+    // while the other operation runs; the shell has one close on either path.
+    let verdicts = verdict.roll();
+    let review = g::route(
         g::seq(
-            close_review,
-            two_registry_files(pull, close_pull, checkout, close_checkout),
+            inspections,
+            g::route(g::seq(verdicts, close_review), close_review),
         ),
         g::route(
             g::seq(
-                close_pull,
-                two_registry_files(inspection, close_review, checkout, close_checkout),
+                verdicts,
+                g::route(g::seq(inspections, close_review), close_review),
             ),
-            g::seq(
-                close_checkout,
-                two_registry_files(inspection, close_review, pull, close_pull),
-            ),
+            close_review,
         ),
     );
-    let work = g::route(inspection, g::route(pull, checkout));
-    g::route(
-        g::seq(
-            work.roll(),
-            g::par(close_review, g::par(close_pull, close_checkout)),
+    g::par(
+        review,
+        g::par(
+            g::route(g::seq(pull.roll(), close_pull), close_pull),
+            g::route(g::seq(checkout.roll(), close_checkout), close_checkout),
         ),
-        first_close,
     )
 }
 
-fn two_registry_files(
-    a: impl Projectable + Copy,
-    close_a: impl Projectable + Copy,
-    b: impl Projectable + Copy,
-    close_b: impl Projectable + Copy,
-) -> impl Projectable + Copy {
-    let close = g::route(
-        g::seq(close_a, g::route(g::seq(b.roll(), close_b), close_b)),
-        g::seq(close_b, g::route(g::seq(a.roll(), close_a), close_a)),
-    );
-    g::route(
-        g::seq(g::route(a, b).roll(), g::par(close_a, close_b)),
-        close,
-    )
-}
-
-async fn registry_store(
-    mut store: hibana::Endpoint<'_, ARTIFACT_STORE>,
-    publisher: &mut hibana::Endpoint<'_, REGISTRY_OWNER>,
-    effects: &impl ReceivedEffects,
+#[hibana_runtime::scope]
+async fn registry_store<'run>(
+    mut store: hibana::Endpoint<'run, ARTIFACT_STORE>,
+    publisher: &mut hibana::Endpoint<'run, REGISTRY_OWNER>,
+    effects: &impl ResourceEffects<2>,
 ) -> ShellResult<()> {
     let mut scans = std::collections::BTreeMap::new();
     let mut security_checkout = serde_json::Value::Null;
     let mut verdict = serde_json::Value::Null;
     let mut migration_order = serde_json::Value::Null;
     let mut checkout = serde_json::Value::Null;
-    // Each input stream closes once, in the order its peer finishes.
-    for _ in [
-        REVIEW_FILE,
-        QA_REGISTRY_FILE,
-        RELEASE_FILE,
-        STAGING_ENV,
-        FILE,
-        MASTER_FILE,
-    ] {
-        loop {
-            let next = store.offer().await?;
-            match next.label() {
-                label if label == <Pull as g::Message>::LOGICAL_LABEL => {
-                    security_checkout = effects.apply(next.recv::<Pull>().await?).await?;
-                    let bytes = crate::imp::json::encode(&security_checkout)?;
-                    store.send::<Pulled>(&bytes.as_slice()).await?;
-                    store.send::<RegistryReport>(&bytes.as_slice()).await?;
-                }
-                label if label == <Scan as g::Message>::LOGICAL_LABEL => {
-                    let result = effects.apply(next.recv::<Scan>().await?).await?;
-                    let bytes = crate::imp::json::encode(&result)?;
-                    if let Some(build) = result["data"]["build"].as_u64() {
-                        scans.insert(build, result);
+    loop {
+        let next = store.offer().await?;
+        match next.label() {
+            RegistryAccepted::<FRONTEND_DEV>::LOGICAL_LABEL => {
+                let tested =
+                    crate::imp::json::decode(next.recv::<RegistryAccepted<FRONTEND_DEV>>().await?)?;
+                let admitted = crate::imp::json::decode(
+                    store
+                        .recv::<RegistryIntent<FRONTEND_DEV>>()
+                        .await?
+                        .as_bytes(),
+                )?;
+                publisher.send::<RegistryLoan>(store).await?;
+                let result = async {
+                    let [mut workspace, mut artifact] = publisher.par()?;
+                    let (build, entry) = async {
+                        async { workspace.recv::<ReadBuild<FRONTEND_DEV>>().await };
+                        async { artifact.recv::<RegisterArtifact<FRONTEND_DEV>>().await };
                     }
-                    store.send::<Scanned>(&bytes.as_slice()).await?;
-                    store.send::<RegistryReport>(&bytes.as_slice()).await?;
+                    .await?;
+                    if tested["data"]["component"] != "frontend"
+                        || tested["data"]["developer"] != "FRONTEND_DEV"
+                        || crate::imp::json::decode(build.as_bytes())? != admitted
+                    {
+                        return Err(ShellError::message(
+                            "publish requirements differ from the admitted artifact",
+                        ));
+                    }
+                    effects.apply_resources([build.into(), entry.into()]).await
                 }
-                SubmitSecurityVerdict::LOGICAL_LABEL => {
-                    let request = crate::imp::json::decode(
-                        next.recv::<SubmitSecurityVerdict>().await?.as_bytes(),
-                    )?;
-                    let observed = release_workspace_report(security_checkout.clone(), &scans);
-                    let rejected = request["reject"].as_array().ok_or_else(|| {
-                        ShellError::message("invalid security verdict components")
-                    })?;
-                    let current = security_checkout["success"] == true
-                        && ["frontend", "backend"].into_iter().all(|c| {
-                            let scan = &observed["scans"][c];
-                            scan["data"]["receipt"] == request[c]
-                                && (scan["success"] == true || rejected.iter().any(|v| v == c))
-                        });
-                    // A passing scan can still be rejected by the reviewer.
-                    // Reconsider that component only after a replacement build.
-                    let replaces_rejections = verdict["review"]["reject"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .all(|component| {
-                            let image = if component == "frontend" {
-                                "frontend_image"
-                            } else {
-                                "backend_image"
-                            };
-                            rejected.contains(component)
-                                || observed["checkout"]["data"]["artifacts"][image]
-                                    != verdict["artifacts"][image]
-                        });
-                    let report = if current && replaces_rejections {
-                        verdict = json!({
-                            "status": if rejected.is_empty() { "approved" } else { "rejected" },
-                            "success": rejected.is_empty(), "review": request, "scans": observed["scans"],
-                            "artifacts": security_checkout["data"]["artifacts"]
-                        });
-                        &verdict
-                    } else if !current {
-                        &json!({"status":"invalid_review", "success":false,
+                .await?;
+                let bytes = crate::imp::json::encode(&result)?;
+                publisher.send::<Published>(&bytes.as_slice()).await?;
+                store = publisher.recv::<RegistryLoan>().await?;
+            }
+            RegistryAccepted::<BACKEND_DEV>::LOGICAL_LABEL => {
+                let tested =
+                    crate::imp::json::decode(next.recv::<RegistryAccepted<BACKEND_DEV>>().await?)?;
+                let admitted = crate::imp::json::decode(
+                    store
+                        .recv::<RegistryIntent<BACKEND_DEV>>()
+                        .await?
+                        .as_bytes(),
+                )?;
+                publisher.send::<RegistryLoan>(store).await?;
+                let result = async {
+                    let [mut workspace, mut artifact] = publisher.par()?;
+                    let (build, entry) = async {
+                        async { workspace.recv::<ReadBuild<BACKEND_DEV>>().await };
+                        async { artifact.recv::<RegisterArtifact<BACKEND_DEV>>().await };
+                    }
+                    .await?;
+                    if tested["data"]["component"] != "backend"
+                        || tested["data"]["developer"] != "BACKEND_DEV"
+                        || crate::imp::json::decode(build.as_bytes())? != admitted
+                    {
+                        return Err(ShellError::message(
+                            "publish requirements differ from the admitted artifact",
+                        ));
+                    }
+                    effects.apply_resources([build.into(), entry.into()]).await
+                }
+                .await?;
+                let bytes = crate::imp::json::encode(&result)?;
+                publisher.send::<Published>(&bytes.as_slice()).await?;
+                store = publisher.recv::<RegistryLoan>().await?;
+            }
+            RegistryRejected::LOGICAL_LABEL => {
+                next.recv::<RegistryRejected>().await?;
+            }
+            label if label == <Pull as g::Message>::LOGICAL_LABEL => {
+                security_checkout = effects.apply(next.recv::<Pull>().await?).await?;
+                let bytes = crate::imp::json::encode(&security_checkout)?;
+                store.send::<Pulled>(&bytes.as_slice()).await?;
+            }
+            label if label == <Scan as g::Message>::LOGICAL_LABEL => {
+                let result = effects.apply(next.recv::<Scan>().await?).await?;
+                let bytes = crate::imp::json::encode(&result)?;
+                if let Some(build) = result["data"]["build"].as_u64() {
+                    scans.insert(build, result);
+                }
+                store.send::<Scanned>(&bytes.as_slice()).await?;
+            }
+            SubmitSecurityVerdict::LOGICAL_LABEL => {
+                let request = crate::imp::json::decode(
+                    next.recv::<SubmitSecurityVerdict>().await?.as_bytes(),
+                )?;
+                let observed = release_workspace_report(security_checkout.clone(), &scans);
+                let rejected = request["reject"]
+                    .as_array()
+                    .ok_or_else(|| ShellError::message("invalid security verdict components"))?;
+                let current = security_checkout["success"] == true
+                    && ["frontend", "backend"].into_iter().all(|c| {
+                        let scan = &observed["scans"][c];
+                        scan["data"]["receipt"] == request[c]
+                            && (scan["success"] == true || rejected.iter().any(|v| v == c))
+                    });
+                // A passing scan can still be rejected by the reviewer.
+                // Reconsider that component only after a replacement build.
+                let replaces_rejections = verdict["review"]["reject"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .all(|component| {
+                        let image = if component == "frontend" {
+                            "frontend_image"
+                        } else {
+                            "backend_image"
+                        };
+                        rejected.contains(component)
+                            || observed["checkout"]["data"]["artifacts"][image]
+                                != verdict["artifacts"][image]
+                    });
+                let report = if current && replaces_rejections {
+                    verdict = json!({
+                        "status": if rejected.is_empty() { "approved" } else { "rejected" },
+                        "success": rejected.is_empty(), "review": request, "scans": observed["scans"],
+                        "artifacts": security_checkout["data"]["artifacts"]
+                    });
+                    &verdict
+                } else if !current {
+                    &json!({"status":"invalid_review", "success":false,
                                 "error":"Use the current scan receipts for both checked-out images and include every failed component in reject."})
-                    } else {
-                        &json!({"status":"invalid_review", "success":false,
+                } else {
+                    &json!({"status":"invalid_review", "success":false,
                                 "error":"A rejected image needs a replacement build and a passing scan before approval."})
-                    };
-                    let bytes = crate::imp::json::encode(report)?;
-                    store
-                        .send::<SecurityVerdictReceipt>(&bytes.as_slice())
-                        .await?;
-                    store.send::<RegistryReport>(&bytes.as_slice()).await?;
-                }
-                RequestMigration::LOGICAL_LABEL => {
-                    let request = crate::imp::json::decode(next.recv::<RequestMigration>().await?)?;
-                    let current = release_workspace_report(security_checkout.clone(), &scans);
-                    let reply = if request == verdict
-                        && verdict["status"] == "approved"
-                        && verdict["artifacts"] == security_checkout["data"]["artifacts"]
-                        && verdict["scans"] == current["scans"]
-                    {
-                        let bytes = crate::imp::json::encode(&request)?;
-                        match publisher
-                            .send::<MigrationOrder>(&ReviewReply::from_bytes(&bytes)?)
-                            .await
-                        {
-                            Ok(()) => {
-                                migration_order = request;
-                                migration_order.clone()
-                            }
-                            Err(error) if error.is_unavailable() => json!({
-                                "success":false,"status":"migration_orders_closed",
-                                "error":"The database is no longer receiving migration orders."
-                            }),
-                            Err(error) => return Err(error.into()),
-                        }
-                    } else {
-                        json!({"success":false,"status":"invalid_migration_order",
-                               "error":"Send the approved security report for the current images and scans."})
-                    };
-                    let bytes = crate::imp::json::encode(&reply)?;
-                    store
-                        .send::<MigrationDispatchReceipt>(&bytes.as_slice())
-                        .await?;
-                }
-                StopMigrationOrders::LOGICAL_LABEL => {
-                    let status = next.recv::<StopMigrationOrders>().await?;
-                    publisher.send::<MigrationReaderStopped>(&status).await?;
-                }
-                MigrationOrdersClosed::LOGICAL_LABEL => {
-                    let status = next.recv::<MigrationOrdersClosed>().await?;
-                    publisher.send::<MigrationOrdersClosed>(&status).await?;
-                    break;
-                }
-                MigrationFileClosed::LOGICAL_LABEL => {
-                    let status = next.recv::<MigrationFileClosed>().await?;
-                    store.send::<Exit>(&status).await?;
-                    break;
-                }
-                Submit::LOGICAL_LABEL => {
-                    let request = Arguments::<MIGRATION>::from_bytes(
-                        next.recv::<Submit>().await?.as_bytes(),
-                    )?;
-                    let current = release_workspace_report(security_checkout.clone(), &scans);
-                    if migration_order == verdict
-                        && verdict["status"] == "approved"
-                        && verdict["artifacts"] == security_checkout["data"]["artifacts"]
-                        && verdict["scans"] == current["scans"]
-                    {
-                        store.send::<MigrationApproved>(&request).await?;
-                    } else {
-                        let bytes = crate::imp::json::encode(&json!({
-                            "success": false, "status": "migration_deferred",
-                            "error": "Migration needs the master's order for the current approved images and scans.",
-                            "security_verdict": verdict, "workspace": current
-                        }))?;
-                        store
-                            .send::<MigrationDeferred>(&ReviewReply::from_bytes(&bytes)?)
-                            .await?;
-                    }
-                }
-                label if label == <PullForQa as g::Message>::LOGICAL_LABEL => {
+                };
+                let bytes = crate::imp::json::encode(report)?;
+                store
+                    .send::<SecurityVerdictReceipt>(&bytes.as_slice())
+                    .await?;
+                store.send::<RegistryReport>(&bytes.as_slice()).await?;
+            }
+            label @ (RequestFrontendRebuild::LOGICAL_LABEL
+            | RequestBackendRebuild::LOGICAL_LABEL) => {
+                let (component, request) = if label == RequestFrontendRebuild::LOGICAL_LABEL {
+                    (
+                        "frontend",
+                        crate::imp::json::decode(next.recv::<RequestFrontendRebuild>().await?)?,
+                    )
+                } else {
+                    (
+                        "backend",
+                        crate::imp::json::decode(next.recv::<RequestBackendRebuild>().await?)?,
+                    )
+                };
+                let observed = release_workspace_report(security_checkout.clone(), &scans);
+                let current = request == verdict
+                    && verdict["status"] == "rejected"
+                    && verdict["review"]["reject"]
+                        .as_array()
+                        .is_some_and(|r| r.iter().any(|v| v == component))
+                    && verdict["scans"][component] == observed["scans"][component];
+                if current {
                     let bytes = crate::imp::json::encode(
-                        &effects.apply(next.recv::<PullForQa>().await?).await?,
+                        &json!({"success":true,"status":"rebuild_dispatched","review":verdict}),
                     )?;
-                    store.send::<QaRegistryResult>(&bytes.as_slice()).await?;
-                    store.send::<QaWorkspaceReport>(&bytes.as_slice()).await?;
-                }
-                label if label == PullForProduction::LOGICAL_LABEL => {
-                    let result = effects
-                        .apply(next.recv::<PullForProduction>().await?)
-                        .await?;
-                    let bytes = crate::imp::json::encode(&result)?;
-                    store.send::<ProductionWorkspace>(&bytes.as_slice()).await?;
-                    if result["success"] == true {
-                        checkout = result.clone();
+                    let reply = ReviewReply::from_bytes(&bytes)?;
+                    if label == RequestFrontendRebuild::LOGICAL_LABEL {
+                        store.send::<FrontendDispatched>(&reply).await?;
+                    } else {
+                        store.send::<BackendDispatched>(&reply).await?;
                     }
-                    let report =
-                        crate::imp::json::encode(&release_workspace_report(result, &scans))?;
+                } else {
+                    let bytes = crate::imp::json::encode(
+                        &json!({"success":false,"status":"invalid_rebuild_order",
+                        "error":"This component needs a rejection for the current published images and scans."}),
+                    )?;
+                    let reply = ReviewReply::from_bytes(&bytes)?;
+                    if label == RequestFrontendRebuild::LOGICAL_LABEL {
+                        store.send::<FrontendRefused>(&reply).await?;
+                    } else {
+                        store.send::<BackendRefused>(&reply).await?;
+                    }
+                }
+            }
+            FrontendRevisionsClosed::LOGICAL_LABEL => {
+                let status = next.recv::<FrontendRevisionsClosed>().await?;
+                store.send::<FrontendRevisionsClosed>(&status).await?;
+            }
+            BackendRevisionsClosed::LOGICAL_LABEL => {
+                let status = next.recv::<BackendRevisionsClosed>().await?;
+                store.send::<BackendRevisionsClosed>(&status).await?;
+            }
+            RequestMigration::LOGICAL_LABEL => {
+                let request = crate::imp::json::decode(next.recv::<RequestMigration>().await?)?;
+                let current = release_workspace_report(security_checkout.clone(), &scans);
+                let reply = if request == verdict
+                    && verdict["status"] == "approved"
+                    && verdict["artifacts"] == security_checkout["data"]["artifacts"]
+                    && verdict["scans"] == current["scans"]
+                {
+                    let bytes = crate::imp::json::encode(&request)?;
+                    match publisher
+                        .send::<MigrationOrder>(&ReviewReply::from_bytes(&bytes)?)
+                        .await
+                    {
+                        Ok(()) => {
+                            migration_order = request;
+                            migration_order.clone()
+                        }
+                        Err(error) if error.is_unavailable() => json!({
+                            "success":false,"status":"migration_orders_closed",
+                            "error":"The database is no longer receiving migration orders."
+                        }),
+                        Err(error) => return Err(error.into()),
+                    }
+                } else {
+                    json!({"success":false,"status":"invalid_migration_order",
+                               "error":"Send the approved security report for the current images and scans."})
+                };
+                let bytes = crate::imp::json::encode(&reply)?;
+                store
+                    .send::<MigrationDispatchReceipt>(&bytes.as_slice())
+                    .await?;
+            }
+            StopMigrationOrders::LOGICAL_LABEL => {
+                let status = next.recv::<StopMigrationOrders>().await?;
+                publisher.send::<MigrationReaderStopped>(&status).await?;
+            }
+            MigrationOrdersClosed::LOGICAL_LABEL => {
+                let status = next.recv::<MigrationOrdersClosed>().await?;
+                publisher.send::<MigrationOrdersClosed>(&status).await?;
+            }
+            MigrationFileClosed::LOGICAL_LABEL => {
+                let status = next.recv::<MigrationFileClosed>().await?;
+                store.send::<Exit>(&status).await?;
+            }
+            Submit::LOGICAL_LABEL => {
+                let request =
+                    Arguments::<MIGRATION>::from_bytes(next.recv::<Submit>().await?.as_bytes())?;
+                let current = release_workspace_report(security_checkout.clone(), &scans);
+                if migration_order == verdict
+                    && verdict["status"] == "approved"
+                    && verdict["artifacts"] == security_checkout["data"]["artifacts"]
+                    && verdict["scans"] == current["scans"]
+                {
+                    store.send::<MigrationApproved>(&request).await?;
+                } else {
+                    let bytes = crate::imp::json::encode(&json!({
+                        "success": false, "status": "migration_deferred",
+                        "error": "Migration needs the master's order for the current approved images and scans.",
+                        "security_verdict": verdict, "workspace": current
+                    }))?;
                     store
-                        .send::<ReleaseWorkspaceReport>(&report.as_slice())
+                        .send::<MigrationDeferred>(&ReviewReply::from_bytes(&bytes)?)
                         .await?;
                 }
-                StageClosed::LOGICAL_LABEL => {
-                    let status = next.recv::<StageClosed>().await?;
-                    store.send::<StageClosed>(&status).await?;
-                    break;
+            }
+            label if label == <PullForQa as g::Message>::LOGICAL_LABEL => {
+                let bytes = crate::imp::json::encode(
+                    &effects.apply(next.recv::<PullForQa>().await?).await?,
+                )?;
+                store.send::<QaRegistryResult>(&bytes.as_slice()).await?;
+                store.send::<QaWorkspaceReport>(&bytes.as_slice()).await?;
+            }
+            label if label == PullForProduction::LOGICAL_LABEL => {
+                let result = effects
+                    .apply(next.recv::<PullForProduction>().await?)
+                    .await?;
+                let bytes = crate::imp::json::encode(&result)?;
+                store.send::<ProductionWorkspace>(&bytes.as_slice()).await?;
+                if result["success"] == true {
+                    checkout = result.clone();
                 }
-                StageImages::LOGICAL_LABEL => {
-                    next.recv::<StageImages>().await?;
-                    let mut report = release_workspace_report(checkout.clone(), &scans);
-                    report["security_verdict"] = verdict.clone();
-                    let report = crate::imp::json::encode(&report)?;
-                    store.send::<StageWorkspace>(&report.as_slice()).await?;
-                    let result = store.recv::<StageResult>().await?.to_vec();
-                    store.send::<StageResult>(&result.as_slice()).await?;
-                }
-                label if label == ReleaseRegistryClosed::LOGICAL_LABEL => {
-                    next.recv::<ReleaseRegistryClosed>().await?;
-                    store.send::<ReleaseWorkspaceReport>(&&[][..]).await?;
-                    break;
-                }
-                label if label == <QaRegistryClosed as g::Message>::LOGICAL_LABEL => {
-                    next.recv::<QaRegistryClosed>().await?;
-                    store.send::<QaWorkspaceReport>(&&[][..]).await?;
-                    break;
-                }
-                label if label == <Exit as g::Message>::LOGICAL_LABEL => {
-                    next.recv::<Exit>().await?;
-                    store.send::<RegistryReport>(&&[][..]).await?;
-                    break;
-                }
-                label => {
-                    return Err(ShellError::message(format!(
-                        "unexpected registry operation {label}"
-                    )));
-                }
+                let report = crate::imp::json::encode(&release_workspace_report(result, &scans))?;
+                store
+                    .send::<ReleaseWorkspaceReport>(&report.as_slice())
+                    .await?;
+            }
+            StageClosed::LOGICAL_LABEL => {
+                let status = next.recv::<StageClosed>().await?;
+                store.send::<StageClosed>(&status).await?;
+            }
+            StageImages::LOGICAL_LABEL => {
+                next.recv::<StageImages>().await?;
+                let mut report = release_workspace_report(checkout.clone(), &scans);
+                report["security_verdict"] = verdict.clone();
+                let report = crate::imp::json::encode(&report)?;
+                store.send::<StageWorkspace>(&report.as_slice()).await?;
+                let result = store.recv::<StageResult>().await?.to_vec();
+                store.send::<StageResult>(&result.as_slice()).await?;
+            }
+            label if label == ReleaseRegistryClosed::LOGICAL_LABEL => {
+                next.recv::<ReleaseRegistryClosed>().await?;
+                store.send::<ReleaseWorkspaceReport>(&&[][..]).await?;
+            }
+            label if label == <QaRegistryClosed as g::Message>::LOGICAL_LABEL => {
+                next.recv::<QaRegistryClosed>().await?;
+                store.send::<QaWorkspaceReport>(&&[][..]).await?;
+            }
+            label if label == <Exit as g::Message>::LOGICAL_LABEL => {
+                next.recv::<Exit>().await?;
+                store.send::<RegistryReport>(&&[][..]).await?;
+            }
+            RegistryClosed::LOGICAL_LABEL => {
+                let status = next.recv::<RegistryClosed>().await?;
+                store.send::<WorkspaceClosed>(&status).await?;
+                return Ok(());
+            }
+            label => {
+                return Err(ShellError::message(format!(
+                    "unexpected registry operation {label}"
+                )));
             }
         }
     }
-    Ok::<(), ShellError>(())
 }
 
 fn release_workspace_report(
@@ -488,12 +583,11 @@ fn notice_access<const FILE: u8, const DATA: u8>() -> impl Projectable + Copy {
 }
 
 async fn notification_files<const LABEL: u8, const DATA: u8, const N: usize>(
-    owner: &mut hibana::Endpoint<'_, DATA>,
+    [io, delivery]: &mut [hibana::EndpointBorrow<'_, '_, DATA>; 2],
     objects: [ChoreoFsObject<'static>; N],
     published_file: ChoreoFsObject<'static>,
     mut interrupted: impl AsyncFnMut(),
 ) -> ShellResult<()> {
-    let [mut io, mut delivery] = owner.par()?;
     let mut files = objects.map(FileData::new);
     let notice = objects
         .iter()
@@ -598,7 +692,7 @@ async fn notification_files<const LABEL: u8, const DATA: u8, const N: usize>(
                     break;
                 }
             }
-            _ => localside::file_metadata::reply(&mut io, label, &mut files).await?,
+            _ => localside::file_metadata::reply(io, label, &mut files).await?,
         }
     };
     if let Some((index, request)) = waiting {
@@ -624,7 +718,7 @@ async fn notification_files<const LABEL: u8, const DATA: u8, const N: usize>(
                 }
                 return Ok(());
             }
-            _ => localside::file_metadata::reply(&mut io, label, &mut files).await?,
+            _ => localside::file_metadata::reply(io, label, &mut files).await?,
         }
     }
 }
@@ -641,25 +735,26 @@ fn source() -> impl Projectable {
         ),
     );
     let migration_report = g::send::<DB, MASTER_FILE, MigrationReport>();
+    let database_loan = g::route(
+        g::seq(
+            g::send::<ARTIFACT_STORE, BUILD_MASTER, MigrationApproved>(),
+            g::seq(
+                uses,
+                g::seq(
+                    g::send::<STAGING_ENV, DB, MigrationEffect>(),
+                    g::send::<DB, BUILD_MASTER, BuildLoan>(),
+                ),
+            ),
+        ),
+        g::seq(
+            g::send::<ARTIFACT_STORE, BUILD_MASTER, MigrationDeferred>(),
+            g::send::<BUILD_MASTER, DB, MigrationDeferred>(),
+        ),
+    );
     let migration = g::seq(
         g::send::<FILE, ARTIFACT_STORE, Submit>(),
         g::seq(
-            g::route(
-                g::seq(
-                    g::send::<ARTIFACT_STORE, BUILD_MASTER, MigrationApproved>(),
-                    g::seq(
-                        uses,
-                        g::seq(
-                            g::send::<STAGING_ENV, DB, MigrationEffect>(),
-                            g::send::<DB, BUILD_MASTER, BuildLoan>(),
-                        ),
-                    ),
-                ),
-                g::seq(
-                    g::send::<ARTIFACT_STORE, BUILD_MASTER, MigrationDeferred>(),
-                    g::send::<BUILD_MASTER, DB, MigrationDeferred>(),
-                ),
-            ),
+            database_loan,
             g::seq(g::send::<DB, FILE, ResultBytes>(), migration_report),
         ),
     );
@@ -682,7 +777,45 @@ fn source() -> impl Projectable {
         g::send::<ARTIFACT_STORE, MASTER_FILE, MigrationDispatchReceipt>(),
     );
     let master_closed = g::send::<MASTER_FILE, ARTIFACT_STORE, MigrationOrdersClosed>();
-    let requests = g::route(g::seq(request.roll(), master_closed), master_closed);
+
+    let front = g::seq(
+        g::send::<MASTER_FILE, ARTIFACT_STORE, RequestFrontendRebuild>(),
+        g::seq(
+            g::route(
+                g::send::<ARTIFACT_STORE, BUILD_MASTER, FrontendDispatched>(),
+                g::send::<ARTIFACT_STORE, BUILD_MASTER, FrontendRefused>(),
+            ),
+            g::send::<BUILD_MASTER, MASTER_FILE, FrontendDispatchReceipt>(),
+        ),
+    );
+    let back = g::seq(
+        g::send::<MASTER_FILE, ARTIFACT_STORE, RequestBackendRebuild>(),
+        g::seq(
+            g::route(
+                g::send::<ARTIFACT_STORE, BUILD_MASTER, BackendDispatched>(),
+                g::send::<ARTIFACT_STORE, BUILD_MASTER, BackendRefused>(),
+            ),
+            g::send::<BUILD_MASTER, MASTER_FILE, BackendDispatchReceipt>(),
+        ),
+    );
+    let close_frontend = g::seq(
+        g::send::<MASTER_FILE, ARTIFACT_STORE, FrontendRevisionsClosed>(),
+        g::seq(
+            g::send::<ARTIFACT_STORE, BUILD_MASTER, FrontendRevisionsClosed>(),
+            g::send::<BUILD_MASTER, FRONTEND_FILE, FrontendRevisionsClosed>(),
+        ),
+    );
+    let close_backend = g::seq(
+        g::send::<MASTER_FILE, ARTIFACT_STORE, BackendRevisionsClosed>(),
+        g::seq(
+            g::send::<ARTIFACT_STORE, BUILD_MASTER, BackendRevisionsClosed>(),
+            g::send::<BUILD_MASTER, BACKEND_FILE, BackendRevisionsClosed>(),
+        ),
+    );
+    let revisions = g::par(
+        g::route(g::seq(front.roll(), close_frontend), close_frontend),
+        g::route(g::seq(back.roll(), close_backend), close_backend),
+    );
     let order = g::send::<REGISTRY_OWNER, FILE, MigrationOrder>();
     let writer_closed = g::send::<REGISTRY_OWNER, FILE, MigrationOrdersClosed>();
     let reader_stopped = g::send::<REGISTRY_OWNER, FILE, MigrationReaderStopped>();
@@ -698,6 +831,8 @@ fn source() -> impl Projectable {
         g::seq(writer_closed, g::par(reader_stopped, close)),
         g::seq(reader_stopped, g::par(writer_closed, close)),
     );
+
+    let requests = g::route(g::seq(request.roll(), master_closed), master_closed);
     let database = g::par(
         requests,
         g::par(
@@ -831,16 +966,53 @@ fn source() -> impl Projectable {
             g::send::<RELEASE_VM, RELEASE_IO, Exit>(),
         ),
     );
-    let builds = g::seq(
-        initial_builds(),
-        build_recovery(g::seq(
-            g::send::<BUILD_MASTER, REGISTRY_OWNER, super::global::ReadyForSecurity>(),
-            g::seq(
-                g::send::<REGISTRY_OWNER, BACKEND_DEV, BuildVerified>(),
-                g::send::<BACKEND_DEV, BACKEND_FILE, BuildVerified>(),
+    let frontend = g::seq(
+        super::global::build_attempt::<FRONTEND_DEV, FRONTEND_FILE, FRONTEND_COMPONENT>(
+            g::route(
+                g::seq(
+                    g::send::<BUILD_MASTER, FRONTEND_DEV, FrontendWorkspace>(),
+                    g::send::<BUILD_SERVER, FRONTEND_FILE, WorkspaceAvailable>(),
+                ),
+                g::seq(
+                    g::send::<BUILD_MASTER, FRONTEND_DEV, FrontendRebuildWorkspace>(),
+                    g::seq(
+                        g::send::<BUILD_MASTER, FRONTEND_FILE, Revise<FRONTEND_DEV>>(),
+                        g::send::<BUILD_SERVER, FRONTEND_FILE, WorkspaceAvailable>(),
+                    ),
+                ),
             ),
-        )),
+            g::send::<BUILD_SERVER, ARTIFACT_STORE, RegistryRejected>(),
+            super::global::publication::<FRONTEND_DEV, FRONTEND_FILE, ARTIFACT_STORE>(),
+        ),
+        g::route(
+            g::send::<BUILD_MASTER, FRONTEND_FILE, BuildVerified>(),
+            g::send::<BUILD_MASTER, FRONTEND_FILE, Revise<FRONTEND_DEV>>(),
+        ),
     );
+    let backend = g::seq(
+        super::global::build_attempt::<BACKEND_DEV, BACKEND_FILE, BACKEND_COMPONENT>(
+            g::route(
+                g::seq(
+                    g::send::<BUILD_MASTER, BACKEND_DEV, BackendWorkspace>(),
+                    g::send::<BUILD_SERVER, BACKEND_FILE, WorkspaceAvailable>(),
+                ),
+                g::seq(
+                    g::send::<BUILD_MASTER, BACKEND_DEV, BackendRebuildWorkspace>(),
+                    g::seq(
+                        g::send::<BUILD_MASTER, BACKEND_FILE, Revise<BACKEND_DEV>>(),
+                        g::send::<BUILD_SERVER, BACKEND_FILE, WorkspaceAvailable>(),
+                    ),
+                ),
+            ),
+            g::send::<BUILD_SERVER, ARTIFACT_STORE, RegistryRejected>(),
+            super::global::publication::<BACKEND_DEV, BACKEND_FILE, ARTIFACT_STORE>(),
+        ),
+        g::route(
+            g::send::<BUILD_MASTER, BACKEND_FILE, BuildVerified>(),
+            g::send::<BUILD_MASTER, BACKEND_FILE, Revise<BACKEND_DEV>>(),
+        ),
+    );
+    let builds = super::global::initial_builds(frontend.roll(), backend.roll());
     let order = g::seq(
         g::send::<MASTER_FILE, BUILD_MASTER, RequestStaging>(),
         g::seq(
@@ -1052,14 +1224,27 @@ fn source() -> impl Projectable {
         ),
         close_stage,
     );
+    let resource_close = g::seq(
+        g::send::<MASTER_DATA, MASTER_FILE, ReportsClosed>(),
+        g::seq(
+            g::send::<MASTER_FILE, ARTIFACT_STORE, RegistryClosed>(),
+            g::send::<ARTIFACT_STORE, BUILD_MASTER, WorkspaceClosed>(),
+        ),
+    );
     let access = g::par(
         g::seq(
-            g::send::<POOL, DB, StagingLoan>(),
-            g::par(database, deployment),
+            g::par(
+                g::seq(
+                    g::send::<POOL, DB, StagingLoan>(),
+                    g::par(g::par(database, revisions), deployment),
+                ),
+                registry_access(),
+            ),
+            resource_close,
         ),
-        g::par(registry_access(), release_orders),
+        release_orders,
     );
-    let session = g::seq(
+    g::seq(
         g::par(
             g::par(
                 g::send::<MASTER_DATA, MASTER_VM, Loan<MASTER_FILE>>(),
@@ -1101,9 +1286,7 @@ fn source() -> impl Projectable {
                 ),
             ),
         ),
-    );
-    // The projected report file closes after its producers have sent their final reports.
-    g::seq(session, g::send::<MASTER_DATA, MASTER_FILE, FileExit>())
+    )
 }
 
 #[hibana_runtime::scope]
@@ -1333,6 +1516,44 @@ pub async fn run(path: &str) -> ShellResult<()> {
             "ReleaseResult",
             PipelineResult::<RELEASE_FILE>::LOGICAL_LABEL,
         ),
+        (
+            "FrontendRebuildWorkspace",
+            FrontendRebuildWorkspace::LOGICAL_LABEL,
+        ),
+        ("FrontendRefused", FrontendRefused::LOGICAL_LABEL),
+        ("FrontendDispatched", FrontendDispatched::LOGICAL_LABEL),
+        (
+            "RequestFrontendRebuild",
+            RequestFrontendRebuild::LOGICAL_LABEL,
+        ),
+        (
+            "FrontendDispatchReceipt",
+            FrontendDispatchReceipt::LOGICAL_LABEL,
+        ),
+        (
+            "BackendRebuildWorkspace",
+            BackendRebuildWorkspace::LOGICAL_LABEL,
+        ),
+        ("BackendRefused", BackendRefused::LOGICAL_LABEL),
+        ("BackendDispatched", BackendDispatched::LOGICAL_LABEL),
+        (
+            "RequestBackendRebuild",
+            RequestBackendRebuild::LOGICAL_LABEL,
+        ),
+        (
+            "BackendDispatchReceipt",
+            BackendDispatchReceipt::LOGICAL_LABEL,
+        ),
+        ("RebuildFrontend", Revise::<FRONTEND_DEV>::LOGICAL_LABEL),
+        ("RebuildBackend", Revise::<BACKEND_DEV>::LOGICAL_LABEL),
+        (
+            "FrontendRevisionsClosed",
+            FrontendRevisionsClosed::LOGICAL_LABEL,
+        ),
+        (
+            "BackendRevisionsClosed",
+            BackendRevisionsClosed::LOGICAL_LABEL,
+        ),
         ("RequestStaging", RequestStaging::LOGICAL_LABEL),
         ("ReleaseCandidate", ReleaseCandidate::LOGICAL_LABEL),
         ("QaRejectedCandidate", QaRejectedCandidate::LOGICAL_LABEL),
@@ -1524,7 +1745,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         async {
             qa_data.send::<Loan<QA_FILE>>(qa_file).await?;
             notification_files::<QA_FILE, QA_DATA, _>(
-                &mut qa_data,
+                &mut qa_data.par()?,
                 [files::HARD_QA[0], files::HARD_QA[1], files::HARD_QA[3]],
                 files::PIPELINE_RESULT,
                 qa_data_interrupt,
@@ -1690,14 +1911,16 @@ pub async fn run(path: &str) -> ShellResult<()> {
         };
         async {
             master_data.send::<Loan<MASTER_FILE>>(master_file).await?;
+            let mut reports = master_data.par()?;
             notification_files::<{ ReleaseReport::LOGICAL_LABEL }, MASTER_DATA, _>(
-                &mut master_data,
+                &mut reports,
                 files::MASTER_REPORTS,
                 files::RELEASE_REPORT,
                 master_data_interrupt,
             )
             .await?;
-            master_data.send::<FileExit>(&0).await?;
+            let [_, delivery] = &mut reports;
+            delivery.send::<ReportsClosed>(&0).await?;
             Ok::<(), ShellError>(())
         };
         async {
@@ -1719,6 +1942,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut migration_request = vec![0; GUEST_MEMORY_BYTES];
             let mut dispatch_reply = vec![0; GUEST_MEMORY_BYTES];
             let mut staging_request = vec![0; GUEST_MEMORY_BYTES];
+            let [
+                mut rebuild_front,
+                mut rebuild_back,
+                mut front_reply,
+                mut back_reply,
+            ] = std::array::from_fn(|_| vec![0; GUEST_MEMORY_BYTES]);
             let mut front = vec![0; GUEST_MEMORY_BYTES];
             let mut back = vec![0; GUEST_MEMORY_BYTES];
             let file = ChoreoFsFile::new(files::MASTER_REPORTS[0], report_inlet)
@@ -1744,7 +1973,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .write_as::<PublishRelease>(&mut publish_release)
                 .file(files::MASTER_REPORTS[11])?
                 .write_as::<RequestMigration>(&mut migration_request)
-                .read_as::<MigrationDispatchReceipt>(&mut dispatch_reply);
+                .read_as::<MigrationDispatchReceipt>(&mut dispatch_reply)
+                .file(files::MASTER_REPORTS[12])?
+                .write_as::<RequestFrontendRebuild>(&mut rebuild_front)
+                .read_as::<FrontendDispatchReceipt>(&mut front_reply)
+                .file(files::MASTER_REPORTS[13])?
+                .write_as::<RequestBackendRebuild>(&mut rebuild_back)
+                .read_as::<BackendDispatchReceipt>(&mut back_reply);
             let mounts = ChoreoFsFiles::new(master_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -1753,6 +1988,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let status = exit.status() as i32;
             let (mut vm, (file, ())) = mounts.into_parts();
             let mut file = file.into_endpoint();
+            file.send::<FrontendRevisionsClosed>(&status).await?;
+            file.send::<BackendRevisionsClosed>(&status).await?;
             file.send::<MigrationOrdersClosed>(&status).await?;
             file.send::<FileExit>(&status).await?;
             file.send::<Exit>(&status).await?;
@@ -1771,6 +2008,14 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     MigrationDispatchReceipt::LOGICAL_LABEL => {
                         report.recv::<MigrationDispatchReceipt>().await?;
                     }
+
+                    FrontendDispatchReceipt::LOGICAL_LABEL => {
+                        report.recv::<FrontendDispatchReceipt>().await?;
+                    }
+
+                    BackendDispatchReceipt::LOGICAL_LABEL => {
+                        report.recv::<BackendDispatchReceipt>().await?;
+                    }
                     QaReport::LOGICAL_LABEL => {
                         report.recv::<QaReport>().await?;
                     }
@@ -1780,8 +2025,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     ReleaseWorkspaceReport::LOGICAL_LABEL => {
                         report.recv::<ReleaseWorkspaceReport>().await?;
                     }
-                    FileExit::LOGICAL_LABEL => {
-                        report.recv::<FileExit>().await?;
+                    ReportsClosed::LOGICAL_LABEL => {
+                        let status = report.recv::<ReportsClosed>().await?;
+                        file.send::<RegistryClosed>(&status).await?;
                         break;
                     }
                     label => {
@@ -1799,7 +2045,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .send::<Loan<FRONTEND_FILE>>(frontend_file)
                 .await?;
             notification_files::<FRONTEND_FILE, FRONTEND_DATA, _>(
-                &mut frontend_data,
+                &mut frontend_data.par()?,
                 files::HARD_DEVELOPER,
                 files::PIPELINE_RESULT,
                 frontend_data_interrupt,
@@ -1860,9 +2106,19 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let status = exit.status() as i32;
             let (mut vm, (file, ())) = mounts.into_parts();
             let mut file = file.into_endpoint();
+            async {
+                vm.send::<Exit>(&status).await?;
+            };
             file.send::<FileExit>(&status).await?;
             file.send::<Exit>(&status).await?;
-            vm.send::<Exit>(&status).await?;
+            loop {
+                let order = file.offer().await?;
+                if order.label() == FrontendRevisionsClosed::LOGICAL_LABEL {
+                    order.recv::<FrontendRevisionsClosed>().await?;
+                    break;
+                }
+                order.recv::<Revise<FRONTEND_DEV>>().await?;
+            }
             Ok::<(), ShellError>(())
         };
 
@@ -1871,7 +2127,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .send::<Loan<BACKEND_FILE>>(backend_file)
                 .await?;
             notification_files::<BACKEND_FILE, BACKEND_DATA, _>(
-                &mut backend_data,
+                &mut backend_data.par()?,
                 files::HARD_DEVELOPER,
                 files::PIPELINE_RESULT,
                 backend_data_interrupt,
@@ -1932,9 +2188,19 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let status = exit.status() as i32;
             let (mut vm, (file, ())) = mounts.into_parts();
             let mut file = file.into_endpoint();
+            async {
+                vm.send::<Exit>(&status).await?;
+            };
             file.send::<FileExit>(&status).await?;
             file.send::<Exit>(&status).await?;
-            vm.send::<Exit>(&status).await?;
+            loop {
+                let order = file.offer().await?;
+                if order.label() == BackendRevisionsClosed::LOGICAL_LABEL {
+                    order.recv::<BackendRevisionsClosed>().await?;
+                    break;
+                }
+                order.recv::<Revise<BACKEND_DEV>>().await?;
+            }
             Ok::<(), ShellError>(())
         };
         async {
@@ -1953,44 +2219,16 @@ pub async fn run(path: &str) -> ShellResult<()> {
             .await?;
 
             let first = build_master.offer().await?;
-            let (mut workspace, mut frontend, mut backend) = match first.label() {
+            let mut workspace = workspace;
+            let mut publications = serde_json::Map::new();
+            let order = match first.label() {
                 ChooseFrontend::LOGICAL_LABEL => {
                     first.recv::<ChooseFrontend>().await?;
-                    build_master.send::<WorkspaceLoan>(workspace).await?;
-                    let frontend = build_master
-                        .recv::<BuildReport<FRONTEND_DEV>>()
-                        .await?
-                        .to_vec();
-                    let workspace = build_master.recv::<WorkspaceLoan>().await?;
-                    build_master.send::<WorkspaceLoan>(workspace).await?;
-                    let backend = build_master
-                        .recv::<BuildReport<BACKEND_DEV>>()
-                        .await?
-                        .to_vec();
-                    (
-                        build_master.recv::<WorkspaceLoan>().await?,
-                        frontend,
-                        backend,
-                    )
+                    [FRONTEND_DEV, BACKEND_DEV]
                 }
                 ChooseBackend::LOGICAL_LABEL => {
                     first.recv::<ChooseBackend>().await?;
-                    build_master.send::<WorkspaceLoan>(workspace).await?;
-                    let backend = build_master
-                        .recv::<BuildReport<BACKEND_DEV>>()
-                        .await?
-                        .to_vec();
-                    let workspace = build_master.recv::<WorkspaceLoan>().await?;
-                    build_master.send::<WorkspaceLoan>(workspace).await?;
-                    let frontend = build_master
-                        .recv::<BuildReport<FRONTEND_DEV>>()
-                        .await?
-                        .to_vec();
-                    (
-                        build_master.recv::<WorkspaceLoan>().await?,
-                        frontend,
-                        backend,
-                    )
+                    [BACKEND_DEV, FRONTEND_DEV]
                 }
                 label => {
                     return Err(ShellError::message(format!(
@@ -1998,152 +2236,292 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     )));
                 }
             };
-
-            while crate::imp::json::decode(&frontend)?["success"] == false {
-                build_master
-                    .send::<Revise<FRONTEND_DEV>>(
-                        &crate::shell::imp::review_reply::ReviewReply::from_bytes(&frontend)?,
-                    )
-                    .await?;
-                build_master.send::<WorkspaceLoan>(workspace).await?;
-                frontend = build_master
-                    .recv::<BuildReport<FRONTEND_DEV>>()
-                    .await?
-                    .to_vec();
-                workspace = build_master.recv::<WorkspaceLoan>().await?;
-            }
-            build_master
-                .send::<FrontendVerified>(
-                    &crate::shell::imp::review_reply::ReviewReply::from_bytes(&frontend)?,
-                )
-                .await?;
-            while crate::imp::json::decode(&backend)?["success"] == false {
-                build_master
-                    .send::<Revise<BACKEND_DEV>>(
-                        &crate::shell::imp::review_reply::ReviewReply::from_bytes(&backend)?,
-                    )
-                    .await?;
-                build_master.send::<WorkspaceLoan>(workspace).await?;
-                backend = build_master
-                    .recv::<BuildReport<BACKEND_DEV>>()
-                    .await?
-                    .to_vec();
-                workspace = build_master.recv::<WorkspaceLoan>().await?;
-            }
-            build_master
-                .send::<super::global::ReadyForSecurity>(
-                    &crate::shell::imp::review_reply::ReviewReply::from_bytes(&backend)?,
-                )
-                .await?;
-            let [mut resources, mut orders] = build_master.par()?;
-            let [mut loans, mut publication_receipt] = resources.par()?;
-            async {
-                loop {
-                    let next = loans.offer().await?;
-                    if next.label() == MigrationFileClosed::LOGICAL_LABEL {
-                        next.recv::<MigrationFileClosed>().await?;
-                        break;
-                    }
-                    if next.label() == MigrationDeferred::LOGICAL_LABEL {
-                        let reason = next.recv::<MigrationDeferred>().await?.to_vec();
-                        loans
-                            .send::<MigrationDeferred>(&ReviewReply::from_bytes(&reason)?)
-                            .await?;
-                        continue;
-                    }
-                    let request = Arguments::<MIGRATION>::from_bytes(
-                        next.recv::<MigrationApproved>().await?.as_bytes(),
-                    )?;
-                    loans.send::<MigrationApproved>(&request).await?;
-                    loans.send::<BuildLoan>(workspace).await?;
-                    workspace = loans.recv::<BuildLoan>().await?;
+            for developer in order.into_iter().cycle() {
+                let component = if developer == FRONTEND_DEV {
+                    "frontend"
+                } else {
+                    "backend"
+                };
+                if publications
+                    .get(component)
+                    .is_some_and(|v: &serde_json::Value| v["success"] == true)
+                {
+                    continue;
                 }
-                Ok::<(), ShellError>(())
-            };
-            let choice = orders.offer().await?;
-            let end = if choice.label() == RequestStaging::LOGICAL_LABEL {
-                let request = choice.recv::<RequestStaging>().await?;
-                let candidate = crate::imp::json::encode(&json!({
-                    "request": crate::imp::json::decode(request.as_bytes())?,
-                    "publications": {
-                        "frontend": crate::imp::json::decode(&frontend)?,
-                        "backend": crate::imp::json::decode(&backend)?,
-                    },
-                }))?;
-                orders
-                    .send::<PublishedCandidate>(&candidate.as_slice())
-                    .await?;
-                orders.offer().await?
-            } else {
-                choice
-            };
-            let (publication, unread) = match end.label() {
-                PublishRelease::LOGICAL_LABEL => {
-                    end.recv::<PublishRelease>().await?;
-                    (
-                        Some(
-                            publication_receipt
-                                .recv::<PublicationReceipt>()
+                let bytes = if developer == FRONTEND_DEV {
+                    build_master.send::<FrontendWorkspace>(workspace).await?;
+                    build_master
+                        .recv::<BuildReport<FRONTEND_DEV>>()
+                        .await?
+                        .to_vec()
+                } else {
+                    build_master.send::<BackendWorkspace>(workspace).await?;
+                    build_master
+                        .recv::<BuildReport<BACKEND_DEV>>()
+                        .await?
+                        .to_vec()
+                };
+                workspace = build_master.recv::<WorkspaceLoan>().await?;
+                let report = crate::imp::json::decode(&bytes)?;
+                if report["success"] == true {
+                    build_master
+                        .send::<BuildVerified>(&ReviewReply::from_bytes(&bytes)?)
+                        .await?;
+                } else if developer == FRONTEND_DEV {
+                    build_master
+                        .send::<Revise<FRONTEND_DEV>>(&ReviewReply::from_bytes(&bytes)?)
+                        .await?;
+                } else {
+                    build_master
+                        .send::<Revise<BACKEND_DEV>>(&ReviewReply::from_bytes(&bytes)?)
+                        .await?;
+                }
+                publications.insert(component.into(), report);
+                if ["frontend", "backend"]
+                    .iter()
+                    .all(|k| publications.get(*k).is_some_and(|v| v["success"] == true))
+                {
+                    break;
+                }
+            }
+            let publication = loop {
+                let label = build_master.offer().await?.label();
+                match label {
+                    FrontendDispatched::LOGICAL_LABEL | BackendDispatched::LOGICAL_LABEL => {
+                        let frontend = label == FrontendDispatched::LOGICAL_LABEL;
+                        let (dispatch, component, image) = if frontend {
+                            (
+                                build_master.recv::<FrontendDispatched>().await?.to_vec(),
+                                "frontend",
+                                "frontend_image",
+                            )
+                        } else {
+                            (
+                                build_master.recv::<BackendDispatched>().await?.to_vec(),
+                                "backend",
+                                "backend_image",
+                            )
+                        };
+                        let review = crate::imp::json::decode(&dispatch)?;
+                        let expected = review["review"]["artifacts"][image].as_u64();
+                        let current = expected.is_some()
+                            && expected == publications[component]["data"]["build"].as_u64();
+                        let response = if current {
+                            dispatch
+                        } else {
+                            crate::imp::json::encode(
+                                &json!({"success":false,"status":"invalid_rebuild_order",
+                            "error":"The rejected build has already been replaced."}),
+                            )?
+                        };
+                        if frontend {
+                            build_master
+                                .send::<FrontendDispatchReceipt>(&response.as_slice())
+                                .await?;
+                        } else {
+                            build_master
+                                .send::<BackendDispatchReceipt>(&response.as_slice())
+                                .await?;
+                        }
+                        if !current {
+                            continue;
+                        }
+                        let original = crate::imp::json::encode(&review["review"])?;
+                        let rejected = ReviewReply::from_bytes(&original)?;
+                        let report = if frontend {
+                            build_master
+                                .send::<FrontendRebuildWorkspace>(workspace)
+                                .await?;
+                            build_master.send::<Revise<FRONTEND_DEV>>(&rejected).await?;
+                            build_master
+                                .recv::<BuildReport<FRONTEND_DEV>>()
                                 .await?
-                                .to_vec(),
-                        ),
-                        None,
-                    )
-                }
-                StopPipeline::LOGICAL_LABEL => (
-                    Some(end.recv::<StopPipeline>().await?.to_vec()),
-                    Some(publication_receipt),
-                ),
-                _ => {
-                    end.recv::<Exit>().await?;
-                    (None, Some(publication_receipt))
+                                .to_vec()
+                        } else {
+                            build_master
+                                .send::<BackendRebuildWorkspace>(workspace)
+                                .await?;
+                            build_master.send::<Revise<BACKEND_DEV>>(&rejected).await?;
+                            build_master
+                                .recv::<BuildReport<BACKEND_DEV>>()
+                                .await?
+                                .to_vec()
+                        };
+                        workspace = build_master.recv::<WorkspaceLoan>().await?;
+                        let result = crate::imp::json::decode(&report)?;
+                        if result["success"] == true {
+                            build_master
+                                .send::<BuildVerified>(&ReviewReply::from_bytes(&report)?)
+                                .await?;
+                            publications.insert(
+                                if frontend { "frontend" } else { "backend" }.into(),
+                                result,
+                            );
+                        } else if frontend {
+                            build_master
+                                .send::<Revise<FRONTEND_DEV>>(&ReviewReply::from_bytes(&report)?)
+                                .await?;
+                        } else {
+                            build_master
+                                .send::<Revise<BACKEND_DEV>>(&ReviewReply::from_bytes(&report)?)
+                                .await?;
+                        }
+                    }
+                    FrontendRefused::LOGICAL_LABEL => {
+                        let bytes = build_master.recv::<FrontendRefused>().await?.to_vec();
+                        build_master
+                            .send::<FrontendDispatchReceipt>(&bytes.as_slice())
+                            .await?;
+                    }
+                    BackendRefused::LOGICAL_LABEL => {
+                        let bytes = build_master.recv::<BackendRefused>().await?.to_vec();
+                        build_master
+                            .send::<BackendDispatchReceipt>(&bytes.as_slice())
+                            .await?;
+                    }
+                    FrontendRevisionsClosed::LOGICAL_LABEL => {
+                        let status = build_master.recv::<FrontendRevisionsClosed>().await?;
+                        build_master
+                            .send::<FrontendRevisionsClosed>(&status)
+                            .await?;
+                    }
+                    BackendRevisionsClosed::LOGICAL_LABEL => {
+                        let status = build_master.recv::<BackendRevisionsClosed>().await?;
+                        build_master.send::<BackendRevisionsClosed>(&status).await?;
+                    }
+                    MigrationFileClosed::LOGICAL_LABEL => {
+                        build_master.recv::<MigrationFileClosed>().await?;
+                    }
+                    MigrationDeferred::LOGICAL_LABEL => {
+                        let bytes = build_master.recv::<MigrationDeferred>().await?.to_vec();
+                        build_master
+                            .send::<MigrationDeferred>(&ReviewReply::from_bytes(&bytes)?)
+                            .await?;
+                    }
+                    MigrationApproved::LOGICAL_LABEL => {
+                        let request = Arguments::<MIGRATION>::from_bytes(
+                            build_master.recv::<MigrationApproved>().await?.as_bytes(),
+                        )?;
+                        build_master.send::<MigrationApproved>(&request).await?;
+                        build_master.send::<BuildLoan>(workspace).await?;
+                        workspace = build_master.recv::<BuildLoan>().await?;
+                    }
+                    RequestStaging::LOGICAL_LABEL => {
+                        let request = build_master.recv::<RequestStaging>().await?;
+                        let bytes = crate::imp::json::encode(&json!({
+                            "request":crate::imp::json::decode(request.as_bytes())?,
+                            "publications":publications
+                        }))?;
+                        build_master
+                            .send::<PublishedCandidate>(&bytes.as_slice())
+                            .await?;
+                    }
+                    PublishRelease::LOGICAL_LABEL => {
+                        build_master.recv::<PublishRelease>().await?;
+                        break Some(build_master.recv::<PublicationReceipt>().await?.to_vec());
+                    }
+                    StopPipeline::LOGICAL_LABEL => {
+                        break Some(build_master.recv::<StopPipeline>().await?.to_vec());
+                    }
+                    Exit::LOGICAL_LABEL => {
+                        build_master.recv::<Exit>().await?;
+                        break None;
+                    }
+                    label => {
+                        return Err(ShellError::message(format!(
+                            "unexpected build master input {label}"
+                        )));
+                    }
                 }
             };
             let notice = publication.as_deref().unwrap_or_default();
+            let [mut resources, mut orders] = build_master.par()?;
             async {
-                let [
-                    mut front,
-                    mut back,
-                    mut review,
-                    mut database,
-                    mut qa,
-                    mut release,
-                ] = orders.par()?;
                 async {
-                    front.send::<PipelineResult<FRONTEND_FILE>>(&notice).await?;
-                };
-                async {
-                    back.send::<PipelineResult<BACKEND_FILE>>(&notice).await?;
-                };
-                async {
-                    review.send::<PipelineResult<REVIEW_FILE>>(&notice).await?;
-                };
-                async {
-                    database.send::<PipelineResult<FILE>>(&notice).await?;
-                };
-                async {
-                    qa.send::<PipelineResult<QA_FILE>>(&notice).await?;
-                };
-                async {
-                    release
-                        .send::<PipelineResult<RELEASE_FILE>>(&notice)
-                        .await?;
-                };
+                    let [
+                        mut front,
+                        mut back,
+                        mut review,
+                        mut database,
+                        mut qa,
+                        mut release,
+                    ] = orders.par()?;
+                    async {
+                        front.send::<PipelineResult<FRONTEND_FILE>>(&notice).await?;
+                    };
+                    async {
+                        back.send::<PipelineResult<BACKEND_FILE>>(&notice).await?;
+                    };
+                    async {
+                        review.send::<PipelineResult<REVIEW_FILE>>(&notice).await?;
+                    };
+                    async {
+                        database.send::<PipelineResult<FILE>>(&notice).await?;
+                    };
+                    async {
+                        qa.send::<PipelineResult<QA_FILE>>(&notice).await?;
+                    };
+                    async {
+                        release
+                            .send::<PipelineResult<RELEASE_FILE>>(&notice)
+                            .await?;
+                    };
+                    Ok::<(), ShellError>(())
+                }
+                .await?;
+                if publication.is_some() {
+                    orders.recv::<Exit>().await?;
+                }
                 Ok::<(), ShellError>(())
-            }
-            .await?;
-            if publication.is_some() {
-                orders.recv::<Exit>().await?;
-            }
-            if let Some(mut pool) = unread {
-                pool.recv::<PublicationReceipt>().await?;
+            };
+            loop {
+                let next = resources.offer().await?;
+                match next.label() {
+                    FrontendRevisionsClosed::LOGICAL_LABEL => {
+                        let status = next.recv::<FrontendRevisionsClosed>().await?;
+                        resources.send::<FrontendRevisionsClosed>(&status).await?;
+                    }
+                    BackendRevisionsClosed::LOGICAL_LABEL => {
+                        let status = next.recv::<BackendRevisionsClosed>().await?;
+                        resources.send::<BackendRevisionsClosed>(&status).await?;
+                    }
+                    MigrationFileClosed::LOGICAL_LABEL => {
+                        next.recv::<MigrationFileClosed>().await?;
+                    }
+                    PublicationReceipt::LOGICAL_LABEL => {
+                        next.recv::<PublicationReceipt>().await?;
+                    }
+                    MigrationDeferred::LOGICAL_LABEL => {
+                        let reason = next.recv::<MigrationDeferred>().await?.to_vec();
+                        resources
+                            .send::<MigrationDeferred>(&ReviewReply::from_bytes(&reason)?)
+                            .await?;
+                    }
+                    MigrationApproved::LOGICAL_LABEL => {
+                        let request = Arguments::<MIGRATION>::from_bytes(
+                            next.recv::<MigrationApproved>().await?.as_bytes(),
+                        )?;
+                        resources.send::<MigrationApproved>(&request).await?;
+                        resources.send::<BuildLoan>(workspace).await?;
+                        workspace = resources.recv::<BuildLoan>().await?;
+                    }
+                    WorkspaceClosed::LOGICAL_LABEL => {
+                        next.recv::<WorkspaceClosed>().await?;
+                        break;
+                    }
+                    label => {
+                        return Err(ShellError::message(format!(
+                            "unexpected closing build master input {label}"
+                        )));
+                    }
+                }
             }
             Ok::<(), ShellError>(())
         };
         async {
             review_data.send::<Loan<REVIEW_FILE>>(review_file).await?;
             notification_files::<REVIEW_FILE, REVIEW_DATA, _>(
-                &mut review_data,
+                &mut review_data.par()?,
                 files::SECURITY,
                 files::PIPELINE_RESULT,
                 review_data_interrupt,
@@ -2157,17 +2535,14 @@ pub async fn run(path: &str) -> ShellResult<()> {
             )
             .await
         };
-        async {
-            let store = super::localside::registry_owner(&mut registry, asset, &effects).await?;
-            registry_store(store, &mut registry, &effects).await
-        };
+        async { registry_store(asset, &mut registry, &effects).await };
         let inlet = test_owner.recv::<Loan<QA_FILE>>().await?;
         async {
             release_data
                 .send::<Loan<RELEASE_FILE>>(release_file)
                 .await?;
             notification_files::<RELEASE_FILE, RELEASE_DATA, _>(
-                &mut release_data,
+                &mut release_data.par()?,
                 files::HARD_RELEASE,
                 files::PIPELINE_RESULT,
                 release_data_interrupt,
@@ -2276,7 +2651,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         async {
             data.send::<Loan<FILE>>(file).await?;
             notification_files::<FILE, DATA, _>(
-                &mut data,
+                &mut data.par()?,
                 files::DB,
                 files::PIPELINE_RESULT,
                 data_interrupt,

@@ -80,6 +80,16 @@ const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
         "16h-migration-stop",
         &["migration-failure"],
     ),
+    (
+        "cicd_pipeline_boundary::security_rejection_rebuilds_only_the_frontend_publication",
+        "16h-security-rebuild-frontend",
+        &["rebuild-frontend"],
+    ),
+    (
+        "cicd_pipeline_boundary::security_rejection_rebuilds_only_the_backend_publication",
+        "16h-security-rebuild-backend",
+        &["rebuild-backend"],
+    ),
 ];
 
 const LARGE_DOCUMENT_GROUPS: [(&str, usize); 4] = [

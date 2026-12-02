@@ -19,11 +19,15 @@ pub type WorkspaceLoan<'run> = g::Msg<86, Endpoint<'run, BUILD_SERVER>>;
 pub type RegistryLoan<'run> = g::Msg<87, Endpoint<'run, ARTIFACT_STORE>>;
 
 /// Publication consumes evidence from both delegated resources.
-pub(super) fn publication<const DEVELOPER: u8, const FILE: u8>() -> impl Projectable + Copy {
+pub(super) fn publication<const DEVELOPER: u8, const FILE: u8, const INTENT_TO: u8>()
+-> impl Projectable + Copy {
     g::seq(
         g::send::<FILE, DEVELOPER, Publish<DEVELOPER>>(),
         g::seq(
-            g::send::<DEVELOPER, REGISTRY_OWNER, RegistryIntent<DEVELOPER>>(),
+            g::seq(
+                g::send::<BUILD_SERVER, INTENT_TO, RegistryAccepted<DEVELOPER>>(),
+                g::send::<DEVELOPER, INTENT_TO, RegistryIntent<DEVELOPER>>(),
+            ),
             g::seq(
                 g::send::<REGISTRY_OWNER, DEVELOPER, RegistryLoan>(),
                 g::seq(
@@ -114,7 +118,6 @@ pub type FrontendFinished<'a> = g::Msg<121, &'a [u8]>;
 pub type BackendFinished<'a> = g::Msg<122, &'a [u8]>;
 pub type BuildVerified<'a> = g::Msg<139, ReviewReply<'a, true>>;
 pub type FrontendVerified<'a> = g::Msg<125, ReviewReply<'a, true>>;
-pub type ReadyForSecurity<'a> = g::Msg<142, ReviewReply<'a, true>>;
 pub type BackendVerified<'a> = g::Msg<126, ReviewReply<'a, true>>;
 pub type QaFinished<'a> = g::Msg<123, &'a [u8]>;
 pub type ReleaseFinished<'a> = g::Msg<124, &'a [u8]>;
@@ -137,45 +140,45 @@ pub type QaReviseBackend<'a> = g::Msg<141, ReviewReply<'a, false>>;
 pub type ReconsiderQa = g::Msg<137, ()>;
 
 fn build<const DEVELOPER: u8, const FILE: u8, const COMPONENT: u8>() -> impl Projectable + Copy {
-    let report = || g::send::<BUILD_SERVER, BUILD_MASTER, BuildReport<DEVELOPER>>();
-    let failed = || {
+    build_attempt::<DEVELOPER, FILE, COMPONENT>(
         g::seq(
-            g::send::<BUILD_SERVER, REGISTRY_OWNER, RegistryRejected>(),
-            report(),
-        )
-    };
-    g::seq(
-        g::send::<BUILD_MASTER, DEVELOPER, WorkspaceLoan>(),
-        g::seq(
+            g::send::<BUILD_MASTER, DEVELOPER, WorkspaceLoan>(),
             g::send::<BUILD_SERVER, FILE, WorkspaceAvailable>(),
+        ),
+        g::send::<BUILD_SERVER, REGISTRY_OWNER, RegistryRejected>(),
+        publication::<DEVELOPER, FILE, REGISTRY_OWNER>(),
+    )
+}
+
+pub(super) fn build_attempt<const DEVELOPER: u8, const FILE: u8, const COMPONENT: u8>(
+    grant: impl Projectable + Copy,
+    rejected: impl Projectable + Copy,
+    publish: impl Projectable + Copy,
+) -> impl Projectable + Copy {
+    let report = || g::send::<BUILD_SERVER, BUILD_MASTER, BuildReport<DEVELOPER>>();
+    let failed = || g::seq(rejected, report());
+    g::seq(
+        grant,
+        g::seq(
+            g::send::<FILE, BUILD_SERVER, Compile<COMPONENT>>(),
             g::seq(
-                g::send::<FILE, BUILD_SERVER, Compile<COMPONENT>>(),
-                g::seq(
-                    g::route(
+                g::route(
+                    g::seq(
+                        g::send::<BUILD_SERVER, FILE, Compiled>(),
                         g::seq(
-                            g::send::<BUILD_SERVER, FILE, Compiled>(),
-                            g::seq(
-                                g::send::<FILE, BUILD_SERVER, UnitTest<COMPONENT>>(),
-                                g::route(
-                                    g::seq(
-                                        g::send::<BUILD_SERVER, FILE, UnitTested>(),
-                                        g::seq(
-                                            g::send::<
-                                                BUILD_SERVER,
-                                                REGISTRY_OWNER,
-                                                RegistryAccepted<DEVELOPER>,
-                                            >(),
-                                            g::seq(publication::<DEVELOPER, FILE>(), report()),
-                                        ),
-                                    ),
-                                    g::seq(failed(), g::send::<BUILD_SERVER, FILE, UnitTested>()),
+                            g::send::<FILE, BUILD_SERVER, UnitTest<COMPONENT>>(),
+                            g::route(
+                                g::seq(
+                                    g::send::<BUILD_SERVER, FILE, UnitTested>(),
+                                    g::seq(publish, report()),
                                 ),
+                                g::seq(failed(), g::send::<BUILD_SERVER, FILE, UnitTested>()),
                             ),
                         ),
-                        g::seq(failed(), g::send::<BUILD_SERVER, FILE, Compiled>()),
                     ),
-                    g::send::<DEVELOPER, BUILD_MASTER, WorkspaceLoan>(),
+                    g::seq(failed(), g::send::<BUILD_SERVER, FILE, Compiled>()),
                 ),
+                g::send::<DEVELOPER, BUILD_MASTER, WorkspaceLoan>(),
             ),
         ),
     )
@@ -201,9 +204,10 @@ fn verified_backend() -> impl Projectable + Copy {
     )
 }
 
-pub(super) fn initial_builds() -> impl Projectable + Copy {
-    let frontend = || build::<FRONTEND_DEV, FRONTEND_FILE, FRONTEND_COMPONENT>();
-    let backend = || build::<BACKEND_DEV, BACKEND_FILE, BACKEND_COMPONENT>();
+pub(super) fn initial_builds(
+    frontend: impl Projectable + Copy,
+    backend: impl Projectable + Copy,
+) -> impl Projectable + Copy {
     g::seq(
         g::par(
             g::send::<BUILD_MASTER, FRONTEND_FILE, BeginFrontend>(),
@@ -212,11 +216,11 @@ pub(super) fn initial_builds() -> impl Projectable + Copy {
         g::route(
             g::seq(
                 g::send::<MASTER_FILE, BUILD_MASTER, ChooseFrontend>(),
-                g::seq(frontend(), backend()),
+                g::seq(frontend, backend),
             ),
             g::seq(
                 g::send::<MASTER_FILE, BUILD_MASTER, ChooseBackend>(),
-                g::seq(backend(), frontend()),
+                g::seq(backend, frontend),
             ),
         ),
     )
@@ -486,7 +490,7 @@ pub fn pipeline() -> impl Projectable {
         ),
     );
     g::seq(
-        initial_builds(),
+        initial_builds(frontend(), backend()),
         g::seq(
             build_recovery(verified_backend()),
             g::seq(qa_and_recovery, finished),

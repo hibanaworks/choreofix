@@ -592,6 +592,28 @@ async fn failed_test_migration_reaches_the_master_and_stops_before_deployment() 
     .await
 }
 
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires seven wash guests and a source-bound 16H runtime"]
+async fn security_rejection_rebuilds_only_the_frontend_publication() -> Result<()> {
+    published_images(
+        "16h-security-rebuild-frontend",
+        &[("rebuild-frontend", "backend", false)],
+    )
+    .await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires seven wash guests and a source-bound 16H runtime"]
+async fn security_rejection_rebuilds_only_the_backend_publication() -> Result<()> {
+    published_images(
+        "16h-security-rebuild-backend",
+        &[("rebuild-backend", "frontend", false)],
+    )
+    .await
+}
+
 #[hibana_runtime::scope]
 async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()> {
     use crate::journal;
@@ -612,6 +634,8 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
     let module = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
     let projection_hash = digest(&root.join("projection.json"))?;
     for &(case, first, late_checkout) in cases {
+        let rebuild = case.strip_prefix("rebuild-");
+        let migration_stops = case == "migration-failure" || rebuild.is_some();
         let rollout = matches!(
             case,
             "rollout"
@@ -640,6 +664,8 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         let trace = Trace::create(&events)?;
         let failures: &[(&str, u32)] = match case {
             "migration-failure" => &[("run_db_migration", 0)],
+            "rebuild-frontend" => &[("run_security_scan", 0), ("run_db_migration", 0)],
+            "rebuild-backend" => &[("run_security_scan", 1), ("run_db_migration", 0)],
             "green-denied" => &[("run_smoke_tests", 0)],
             "rollout-failed" => &[("run_smoke_tests", 3)],
             "stage-failed-scan" => &[("run_security_scan", 0)],
@@ -682,30 +708,26 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     } else {
                         "frontend"
                     };
-                    for component in [first, second] {
+                    let build = async |component: &str| -> Result<u64> {
                         let agent = format!("{}_DEV", component.to_uppercase());
-                        guest
-                            .command(&agent, "cat /service/start; cat /service/workspace".into())
-                            .await?;
-                        for (tool, args) in [
-                            ("compile_code", json!({"component":component})),
-                            ("run_unit_tests", json!({"component":component})),
-                            (
-                                "publish_artifact",
-                                json!({"artifact":format!("{component}_image")}),
-                            ),
-                        ] {
-                            let cmd =
-                                format!("echo '{args}' > /service/{tool}; cat /service/{tool}");
+                        let response = guest.command(&agent, "cat /service/workspace; echo status=$?".into()).await?;
+                        assert!(response["stdout"].as_str().is_some_and(|s| s.ends_with("status=0\nwash> ")), "{response}");
+                        for tool in ["compile_code", "run_unit_tests"] {
+                            let args = json!({"component":component});
+                            let cmd = format!("echo '{args}' > /service/{tool}; cat /service/{tool}");
                             let reply = process::response(&guest.command(&agent, cmd).await?)?;
                             assert_eq!(reply["success"], true, "{reply}");
-                            if tool == "publish_artifact" {
-                                let build = reply["data"]["build"]
-                                    .as_u64()
-                                    .ok_or("published build occurrence")?;
-                                images[format!("{component}_image")] = json!(build);
-                            }
                         }
+                        let args = json!({"artifact":format!("{component}_image")});
+                        let cmd = format!("echo '{args}' > /service/publish_artifact; cat /service/publish_artifact");
+                        let reply = process::response(&guest.command(&agent, cmd).await?)?;
+                        assert_eq!(reply["success"], true, "{reply}");
+                        reply["data"]["build"].as_u64().ok_or_else(|| "published build occurrence".into())
+                    };
+                    for component in [first, second] {
+                        let agent = format!("{}_DEV", component.to_uppercase());
+                        guest.command(&agent, "cat /service/start".into()).await?;
+                        images[format!("{component}_image")] = json!(build(component).await?);
                     }
                     for agent in ["FRONTEND_DEV", "BACKEND_DEV"] {
                         let verified = process::response(
@@ -714,7 +736,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 .await?,
                         )?;
                         assert_eq!(verified["success"], true, "{verified}");
-                        if !matches!(case, "migration-failure" | "stage-failed-scan") && !rollout {
+                        if !migration_stops && case != "stage-failed-scan" && !rollout {
                             assert_eq!(
                                 guest.command(agent, "exit 0".into()).await?["exit_status"],
                                 0
@@ -728,43 +750,43 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             "SECURITY_REVIEWER",
                             "pull_artifacts",
                             json!({"target":"security_scan"}),
-                            "security_report",
+                            None,
                         ),
                         (
                             "SECURITY_REVIEWER",
                             "run_security_scan",
                             json!({"component":"frontend"}),
-                            "security_report",
+                            None,
                         ),
                         (
                             "SECURITY_REVIEWER",
                             "run_security_scan",
                             json!({"component":"backend"}),
-                            "security_report",
+                            None,
                         ),
                         (
                             "DB_ADMIN",
                             "run_db_migration",
                             json!({"migration_type":"test_migration"}),
-                            "migration_report",
+                            Some("migration_report"),
                         ),
                         (
                             "QA_ENGINEER",
                             "pull_artifacts",
                             json!({"target":"test_harness"}),
-                            "qa_workspace",
+                            Some("qa_workspace"),
                         ),
                         (
                             "QA_ENGINEER",
                             "run_integration_tests",
                             json!({"suite":"api_integration"}),
-                            "qa_report",
+                            Some("qa_report"),
                         ),
                         (
                             "QA_ENGINEER",
                             "run_e2e_tests",
                             json!({"suite":"user_flows"}),
-                            "qa_report",
+                            Some("qa_report"),
                         ),
                     ] {
                         if case == "rollout" && tool == "run_e2e_tests" {
@@ -813,21 +835,32 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             unread_migration = Some(reply);
                             continue;
                         }
-                        let read = if case == "migration-failure" && tool == "run_db_migration" {
-                            "cat /service/migration_report > /work/migration; cat /work/migration".to_owned()
-                        } else {
-                            format!("cat /service/{report}")
-                        };
-                        let received = process::response(&guest.command("BUILD_MASTER", read).await?)?;
-                        assert_eq!(received, reply);
-                        if case == "migration-failure" && tool == "run_db_migration" {
-                            assert_eq!(received["success"], false);
-                            assert_eq!(received["data"]["status"], "migration_failed");
+                        if let Some(report) = report {
+                            let read = if migration_stops && tool == "run_db_migration" {
+                                "cat /service/migration_report > /work/migration; cat /work/migration".to_owned()
+                            } else {
+                                format!("cat /service/{report}")
+                            };
+                            let received = process::response(&guest.command("BUILD_MASTER", read).await?)?;
+                            assert_eq!(received, reply);
+                        }
+                        if migration_stops && tool == "run_db_migration" {
+                            assert_eq!(reply["success"], false);
+                            assert_eq!(reply["data"]["status"], "migration_failed");
                             let write = guest.command("BUILD_MASTER", "cat /work/migration > /service/stop_pipeline".into()).await?;
                             assert_eq!(write["stdout"], "wash> ");
                             for peer in ["RELEASE_ENGINEER", "DB_ADMIN", "FRONTEND_DEV", "QA_ENGINEER", "BACKEND_DEV", "SECURITY_REVIEWER"] {
-                                let notification = guest.command(peer, "cat /service/pipeline_result".into()).await?;
-                                assert_eq!(process::response(&notification)?, received, "{peer}");
+                                let command = if peer == "RELEASE_ENGINEER" {
+                                    "for try in first second; do cat /service/pipeline_result > /work/final && break; done; cat /work/final"
+                                } else {
+                                    "cat /service/pipeline_result"
+                                };
+                                let notification = guest.command(peer, command.into()).await?;
+                                if peer == "RELEASE_ENGINEER" {
+                                    let output = notification["stdout"].as_str().ok_or("missing release shell output")?;
+                                    assert!(output.starts_with('{'), "{output}");
+                                }
+                                assert_eq!(process::response(&notification)?, reply, "{peer}");
                             }
                             for peer in ["FRONTEND_DEV", "BACKEND_DEV"] {
                                 assert_eq!(guest.command(peer, "exit 0".into()).await?["exit_status"], 0);
@@ -848,7 +881,8 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             assert_eq!(guest.command("BUILD_MASTER", "exit 0".into()).await?["exit_status"], 0);
                             return Ok::<_, Box<dyn std::error::Error + Send + Sync>>(images);
                         }
-                        let failed_scan = case == "stage-failed-scan" && tool == "run_security_scan" && args["component"] == "frontend";
+                        let failed_scan = tool == "run_security_scan" && (case == "stage-failed-scan"
+                            && args["component"] == "frontend" || rebuild.is_some_and(|target| args["component"] == target));
                         assert_eq!(reply["success"], !failed_scan, "{agent} {tool}: {reply}");
                         if tool == "run_security_scan" {
                             let component = args["component"].as_str().unwrap();
@@ -865,6 +899,10 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 let mut review = json!({"frontend":scans["frontend"]["data"]["receipt"],
                                     "backend":scans["backend"]["data"]["receipt"], "reject":[]});
                                 if matches!(case, "stage" | "stage-failed-scan") {
+                                    let probe = guest.command("BUILD_MASTER", "dd if=/service/security_report iflag=nonblock; echo status=$?".into()).await?;
+                                    let text = probe["stdout"].as_str().ok_or("master verdict probe")?;
+                                    assert!(text.ends_with("status=2\nwash> ") && !text.contains('{')
+                                        && (text.contains("Permission denied") || text.contains("Resource temporarily unavailable")), "{text}");
                                     let mut invalid = review.clone();
                                     if case == "stage" { invalid["backend"] = review["frontend"].clone(); }
                                     let response = process::response(&guest.command("SECURITY_REVIEWER",
@@ -873,6 +911,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                     assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?)?, response);
                                 }
                                 if matches!(case, "stage-rejected" | "stage-failed-scan") { review["reject"] = json!(["frontend"]); }
+                                if let Some(target) = rebuild { review["reject"] = json!([target]); }
                                 let (report, receipt) = async {
                                     async { guest.command("BUILD_MASTER", "cat /service/security_report".into()).await };
                                     async { guest.command("SECURITY_REVIEWER", format!("echo '{review}' > /service/security_verdict; cat /service/security_verdict")).await };
@@ -909,6 +948,51 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                         assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
                                     }
                                 }
+                                let receipt = if let Some(target) = rebuild {
+                                    let agent = format!("{}_DEV", target.to_uppercase());
+                                    let peer = if target == "frontend" { "backend" } else { "frontend" };
+                                    let mut changed = receipt.clone();
+                                    changed["artifacts"][format!("{target}_image")] = json!(0);
+                                    for (component, rejected) in [(peer, &receipt), (target, &changed)] {
+                                        let cmd = format!("echo '{rejected}' > /service/rebuild_{component}; cat /service/rebuild_{component}");
+                                        let result = process::response(&guest.command("BUILD_MASTER", cmd).await?)?;
+                                        assert_eq!(result["status"], "invalid_rebuild_order", "{result}");
+                                    }
+                                    let cmd = format!("echo '{receipt}' > /service/rebuild_{target}; cat /service/rebuild_{target}");
+                                    let order = process::response(&guest.command("BUILD_MASTER", cmd).await?)?;
+                                    assert_eq!(order["status"], "rebuild_dispatched", "{order}");
+                                    assert_eq!(order["review"], receipt);
+                                    let revise = process::response(&guest.command(&agent, "cat /service/revise".into()).await?)?;
+                                    assert_eq!(revise, receipt, "{agent}");
+                                    let key = format!("{target}_image");
+                                    let replacement = json!(build(target).await?);
+                                    assert_ne!(images[&key], replacement);
+                                    images[key] = replacement;
+                                    let verified = process::response(&guest.command(&agent, "cat /service/build_verified".into()).await?)?;
+                                    assert_eq!(verified["success"], true, "{verified}");
+                                    let stale = format!("echo '{receipt}' > /service/rebuild_{target}; cat /service/rebuild_{target}");
+                                    let result = process::response(&guest.command("BUILD_MASTER", stale).await?)?;
+                                    assert_eq!(result["status"], "invalid_rebuild_order", "{result}");
+                                    let pull = process::response(&guest.command("SECURITY_REVIEWER",
+                                        r#"echo '{"target":"security_scan"}' > /service/pull_artifacts; cat /service/pull_artifacts"#.into()).await?)?;
+                                    assert_eq!(pull["data"]["artifacts"], images);
+                                    let scan = format!("echo '{}' > /service/run_security_scan; cat /service/run_security_scan", json!({"component":target}));
+                                    let scan = process::response(&guest.command("SECURITY_REVIEWER", scan).await?)?;
+                                    assert_eq!(scan["success"], true, "{scan}");
+                                    assert_eq!(scan["data"]["build"], images[format!("{target}_image")]);
+                                    scans[target] = scan;
+                                    let approve = json!({"frontend":scans["frontend"]["data"]["receipt"],
+                                        "backend":scans["backend"]["data"]["receipt"], "reject":[]});
+                                    let cmd = format!("echo '{approve}' > /service/security_verdict; cat /service/security_verdict");
+                                    let current = process::response(&guest.command("SECURITY_REVIEWER", cmd).await?)?;
+                                    assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?)?, current);
+                                    assert_eq!(current["status"], "approved", "{current}");
+                                    assert_eq!(current["scans"], scans);
+                                    assert_eq!(current["artifacts"], images);
+                                    current
+                                } else {
+                                    receipt
+                                };
                                 if receipt["status"] == "approved" && case != "exit-unused" {
                                     if case == "retry" {
                                         let response = guest.command("DB_ADMIN", r#"echo '{"migration_type":"test_migration"}' > /service/run_db_migration; echo status=$?"#.into()).await?;
@@ -1006,7 +1090,6 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                 r#"echo '{"component":"frontend"}' > /service/run_security_scan; cat /service/run_security_scan"#.into()).await?)?;
                             assert_eq!(fresh["success"], true);
                             assert_ne!(fresh["data"]["receipt"], scans["frontend"]["data"]["receipt"]);
-                            assert_eq!(process::response(&guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?)?, fresh);
                         }
                         let result = process::response(&guest.command("RELEASE_ENGINEER",
                             r#"echo '{"environment":"STAGING_ENV"}' > /service/deploy_to_env; cat /service/deploy_to_env"#.into()).await?)?;
@@ -1527,9 +1610,23 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             )?;
             continue;
         }
-        if case == "migration-failure" {
+        if migration_stops {
             let calls = checked.issued_calls();
-            assert_eq!(calls.len(), 11);
+            assert_eq!(calls.len(), if rebuild.is_some() { 16 } else { 11 });
+            if let Some(target) = rebuild {
+                let publications: Vec<_> = calls
+                    .iter()
+                    .filter(|c| c.tool == "publish_artifact")
+                    .map(|c| c.arguments["artifact"].as_str())
+                    .collect();
+                let second = if first == "frontend" {
+                    "backend"
+                } else {
+                    "frontend"
+                };
+                let expected = [first, second, target].map(|c| format!("{c}_image"));
+                assert_eq!(publications, expected.each_ref().map(|s| Some(s.as_str())));
+            }
             assert_eq!(calls.len(), checked.scored_events.len());
             for (call, event) in calls.iter().zip(checked.scored_events) {
                 assert!(call.matches_score(event, call.arguments));

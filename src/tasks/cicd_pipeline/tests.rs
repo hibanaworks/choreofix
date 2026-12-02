@@ -110,10 +110,7 @@ async fn one_valid_request_cannot_publish_and_a_substituted_second_is_rejected()
 {
     let source = g::seq(
         g::send::<BUILD_MASTER, FRONTEND_DEV, WorkspaceLoan>(),
-        g::seq(
-            g::send::<BUILD_SERVER, REGISTRY_OWNER, RegistryAccepted<FRONTEND_DEV>>(),
-            publication::<FRONTEND_DEV, FRONTEND_FILE>(),
-        ),
+        publication::<FRONTEND_DEV, FRONTEND_FILE, REGISTRY_OWNER>(),
     );
     let session = SessionId::new(16_102);
     let (bus, _, _) = Bus::open([], [(session, BUILD_SERVER), (session, ARTIFACT_STORE)]);
@@ -157,10 +154,10 @@ async fn one_valid_request_cannot_publish_and_a_substituted_second_is_rejected()
                 };
                 async {
                     let mut build = developer.recv::<WorkspaceLoan>().await?;
+                    let admitted = Arguments::from_bytes(developer.recv::<Publish<FRONTEND_DEV>>().await?.as_bytes())?;
                     build.send::<RegistryAccepted<FRONTEND_DEV>>(&crate::shell::imp::review_reply::ReviewReply::from_bytes(
                         br#"{"success":true,"data":{"component":"frontend","developer":"FRONTEND_DEV"}}"#,
                     )?).await?;
-                    let admitted = Arguments::from_bytes(developer.recv::<Publish<FRONTEND_DEV>>().await?.as_bytes())?;
                     developer.send::<RegistryIntent<FRONTEND_DEV>>(&admitted).await?;
                     let mut store = developer.recv::<RegistryLoan>().await?;
                     build.send::<ReadBuild<FRONTEND_DEV>>(&admitted.into()).await?;

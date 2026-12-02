@@ -57,7 +57,7 @@ where
     let publish = g::seq(
         g::send::<POOL, FIRST, BuildLoan>(),
         g::seq(
-            publication::<FIRST, FIRST_FILE>(),
+            publication::<FIRST, FIRST_FILE, REGISTRY_OWNER>(),
             g::send::<FIRST, POOL, BuildLoan>(),
         ),
     );
@@ -88,11 +88,17 @@ where
                 compile,
                 g::seq(
                     g::send::<REGISTRY_OWNER, REGISTRY_SERVICE, RegistryLoan>(),
-                    g::par(
-                        registry_access(),
+                    g::seq(
+                        g::par(
+                            registry_access(),
+                            g::seq(
+                                g::send::<STAGING_ENV, ARTIFACT_STORE, StageClosed>(),
+                                g::send::<ARTIFACT_STORE, QA, StageClosed>(),
+                            ),
+                        ),
                         g::seq(
-                            g::send::<STAGING_ENV, ARTIFACT_STORE, StageClosed>(),
-                            g::send::<ARTIFACT_STORE, QA, StageClosed>(),
+                            g::send::<MASTER_FILE, ARTIFACT_STORE, RegistryClosed>(),
+                            g::send::<ARTIFACT_STORE, BUILD_MASTER, WorkspaceClosed>(),
                         ),
                     ),
                 ),
@@ -132,6 +138,7 @@ where
     let release_file = rv.enter(session, &project::<RELEASE_FILE>(&source))?;
     let mut data = rv.enter(session, &project::<REVIEW_DATA>(&source))?;
     let file = rv.enter(session, &project::<REVIEW_FILE>(&source))?;
+    let mut build_master = rv.enter(session, &project::<BUILD_MASTER>(&source))?;
     let mut master = rv.enter(session, &project::<MASTER_VM>(&source))?;
     let mut master_data = rv.enter(session, &project::<MASTER_DATA>(&source))?;
     let master_file = rv.enter(session, &project::<MASTER_FILE>(&source))?;
@@ -157,6 +164,11 @@ where
         .await?;
     let admitted =
         Arguments::<FIRST>::from_bytes(first.recv::<Publish<FIRST>>().await?.as_bytes())?;
+    let tested = br#"{"success":true}"#;
+    workspace
+        .send::<RegistryAccepted<FIRST>>(&ReviewReply::from_bytes(tested)?)
+        .await?;
+    assert_eq!(registry.recv::<RegistryAccepted<FIRST>>().await?, tested);
     first.send::<RegistryIntent<FIRST>>(&admitted).await?;
     assert_eq!(
         registry.recv::<RegistryIntent<FIRST>>().await?.as_bytes(),
@@ -210,7 +222,7 @@ where
     registry.send::<RegistryLoan>(store).await?;
     let store = service.recv::<RegistryLoan>().await?;
     async {
-        async { registry_store(store, &effects).await };
+        async { registry_store(store, &mut registry, &effects).await };
         async {
             stage.send::<StageClosed>(&0).await?;
             assert_eq!(qa.recv::<StageClosed>().await?, 0);
@@ -227,13 +239,32 @@ where
             qa_file.send::<QaRegistryClosed>(&0).await?;
             assert!(report_file.recv::<QaWorkspaceReport>().await?.is_empty());
         }
+        let submission = Arguments::from_bytes(br#"{"frontend":1,"backend":2,"reject":[]}"#)?;
+        if FIRST == BACKEND_DEV {
+            review_file
+                .send::<SubmitSecurityVerdict>(&submission)
+                .await?;
+            let response =
+                crate::imp::json::decode(review_file.recv::<SecurityVerdictReceipt>().await?)?;
+            assert_eq!(response["status"], "invalid_review");
+            assert_eq!(
+                crate::imp::json::decode(report_file.recv::<RegistryReport>().await?)?,
+                response
+            );
+        }
+        let qa_checkout = if FIRST == FRONTEND_DEV {
+            let request = Arguments::from_bytes(br#"{"target":"test_harness"}"#)?;
+            qa_file.send::<PullForQa>(&request).await?;
+            let pulled = crate::imp::json::decode(qa_file.recv::<QaRegistryResult>().await?)?;
+            assert_eq!(pulled["agent"], "QA_ENGINEER");
+            assert_eq!(pulled["tool"], "pull_artifacts");
+            Some(pulled)
+        } else {
+            None
+        };
         let pull = Arguments::<SECURITY_WORKSPACE>::from_bytes(br#"{"target":"security_scan"}"#)?;
         review_file.send::<Pull>(&pull).await?;
         let pulled = crate::imp::json::decode(review_file.recv::<Pulled>().await?)?;
-        assert_eq!(
-            crate::imp::json::decode(report_file.recv::<RegistryReport>().await?)?,
-            pulled
-        );
         assert_eq!(pulled["agent"], "SECURITY_REVIEWER");
         assert_eq!(pulled["tool"], "pull_artifacts");
         assert_eq!(pulled["arguments"]["target"], "security_scan");
@@ -241,24 +272,39 @@ where
             .send::<Scan>(&Arguments::from_bytes(inspected_component)?)
             .await?;
         let scanned = crate::imp::json::decode(review_file.recv::<Scanned>().await?)?;
-        assert_eq!(
-            crate::imp::json::decode(report_file.recv::<RegistryReport>().await?)?,
-            scanned
-        );
         assert_eq!(scanned["agent"], "SECURITY_REVIEWER");
         assert_eq!(scanned["tool"], "run_security_scan");
         assert_eq!(
             scanned["arguments"],
             crate::imp::json::decode(inspected_component)?
         );
+        review_file
+            .send::<SubmitSecurityVerdict>(&submission)
+            .await?;
+        let invalid =
+            crate::imp::json::decode(review_file.recv::<SecurityVerdictReceipt>().await?)?;
+        assert_eq!(invalid["status"], "invalid_review");
+        // No prior pull, scan, or unread QA checkout occupies this stream.
+        assert_eq!(
+            crate::imp::json::decode(report_file.recv::<RegistryReport>().await?)?,
+            invalid
+        );
+        review_file.send::<Pull>(&pull).await?;
+        let again = crate::imp::json::decode(review_file.recv::<Pulled>().await?)?;
+        assert_eq!(again["arguments"], pulled["arguments"]);
+        review_file
+            .send::<SubmitSecurityVerdict>(&submission)
+            .await?;
+        let resubmitted =
+            crate::imp::json::decode(review_file.recv::<SecurityVerdictReceipt>().await?)?;
+        assert_eq!(resubmitted["status"], "invalid_review");
+        assert_eq!(
+            crate::imp::json::decode(report_file.recv::<RegistryReport>().await?)?,
+            resubmitted
+        );
         review_file.send::<Exit>(&0).await?;
         assert!(report_file.recv::<RegistryReport>().await?.is_empty());
-        if FIRST == FRONTEND_DEV {
-            let request = Arguments::from_bytes(br#"{"target":"test_harness"}"#)?;
-            qa_file.send::<PullForQa>(&request).await?;
-            let pulled = crate::imp::json::decode(qa_file.recv::<QaRegistryResult>().await?)?;
-            assert_eq!(pulled["agent"], "QA_ENGINEER");
-            assert_eq!(pulled["tool"], "pull_artifacts");
+        if let Some(pulled) = qa_checkout {
             assert_eq!(
                 crate::imp::json::decode(report_file.recv::<QaWorkspaceReport>().await?)?,
                 pulled
@@ -285,6 +331,8 @@ where
                     .is_empty()
             );
         }
+        report_file.send::<RegistryClosed>(&0).await?;
+        assert_eq!(build_master.recv::<WorkspaceClosed>().await?, 0);
         Ok::<(), ShellError>(())
     }
     .await?;
