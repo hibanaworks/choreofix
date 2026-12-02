@@ -1072,9 +1072,24 @@ shutdown. Thus the same business score covered different QA schedules and
 different protocol outcomes. Timing establishes when the suites ran;
 the master's QA request requires separate evidence. These development
 pilots provide individual observations across revisions.
-The twenty original score rows and the source, binary and journal hashes are
-in \path{analysis/16h-staging-qa-receipts.json}. The full rollout record is
-described in \path{analysis/16h-deployment-evidence.json}.
+In a subsequent seven-agent pilot, the master submitted the receipt of the
+successful test migration to request QA. The QA engineer read that receipt
+at 209.88 seconds. Integration and end-to-end tests began at 219.92 and
+227.96 seconds. The staging deployment used the results of those two calls.
+All six peers read the same cutover receipt in their own shells, and all seven
+guests exited successfully. The Endpoint trace records acquisition of the
+third canary slot, the blue drain request, and the return of the blue Endpoint
+and all three slots. The final slot return committed at observation 10,556
+and the release shell's receipt at 10,590. The simulator did not measure
+physical traffic or outstanding blue connections. It awarded the deployment
+point with zero violations. EPF checked 12,237 observations, and the effect
+audit matched 20 calls to their requests and replies. This no-failure pilot
+took 392.01 seconds and used 3,668,605 inclusive tokens. A scripted control
+on the same application binary delivered the master's QA request after two
+successful exploratory tests. With neither suite repeated, staging was refused
+before a deployment call reached the simulator. The receipt IDs, times and
+source, binary and journal hashes are in
+\path{analysis/16h-staging-qa-receipts.json}.
 
 \subsection{Separate shell experiment}
 The shell changes the original tool interface. Its integration results are

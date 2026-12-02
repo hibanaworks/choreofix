@@ -646,5 +646,762 @@
     "model_calls": 0,
     "scored_comparisons": 0,
     "task_qualified": false
+  },
+  "formal_test_request_live_depth0": {
+    "raw_directory": "output/verification/16h-master-qa-live.q31UBS/live-depth0",
+    "model": "gpt-6-luna",
+    "effort": "xhigh",
+    "participants": 7,
+    "elapsed_seconds": 392.007858667,
+    "inclusive_tokens": 3668605,
+    "git_base": {
+      "hibana": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+      "hibana-epf": "e2260aca1cc221966b558cdec1440b8652791952",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "786fba5d7b2e9a5e9300f34a04c1c7d5fb501f1d",
+      "source": "0d00b948e32b47bc41f3d96610fa1c85e318fea8"
+    },
+    "dirty_patch_sha256": {
+      "hibana": "279d524d40c2b8424405a5e888162ba3d7b777454747c3411f45937ac2b3b725",
+      "source": "67adff8c121b1cf1c472840a44fd0a6a2f25a5b8493a8fa892d9491ac3b2042e"
+    },
+    "source_manifest_sha256": "3475bb4264928293612d4f1167af85b83ef8b8a0dcf420069fbe8baf1ee75b3c",
+    "runtime_build_source_sha256": "3041e12bc5bcf897633852846228438f36327d478fdf6dd1c78d476a365802c3",
+    "binaries_sha256": {
+      "runner": "4ed6ee509c2174a918295a302f6fb6dc9cb1ee67369b8ec1df618c149808a483",
+      "runtime": "6daca8a5c8823c195fcbea560077650247852777b98977ce5abc5e68a56d7e21",
+      "wash.wasm": "8a1ddb392f0ae60b15bd5529a80a9151a10e02af22d514aa2b7a78d42d5c016c"
+    },
+    "events_sha256": "b02fdf9dc591694286ab59d0e5349342773a70219da39b689956adb77a9f88ea",
+    "result_sha256": "f9f08aea1e0eb2b098789c84d35d46b49effb8d7068c877e787a975ccbca838c",
+    "audit_sha256": "39d1da55f875a29f4d0cf71001ec74a43b8c48bda94fb180097936dd69e2ba1a",
+    "audit_status": "passed",
+    "epf_records": 12237,
+    "matched_effects": 20,
+    "simulator_complete": true,
+    "violations": [],
+    "qa_request": {
+      "qa_command_id": 24,
+      "qa_shell_reply_seconds": 209.880130209,
+      "migration_receipt": 10,
+      "master_command_id": 64
+    },
+    "staging_receipt": 15,
+    "staging_qa_checks": {
+      "run_integration_tests": 12,
+      "run_e2e_tests": 13
+    },
+    "release_notifications_read": {
+      "BACKEND_DEV": {
+        "command_id": 53,
+        "receipt": 20
+      },
+      "SECURITY_REVIEWER": {
+        "command_id": 49,
+        "receipt": 20
+      },
+      "DB_ADMIN": {
+        "command_id": 69,
+        "receipt": 20
+      },
+      "QA_ENGINEER": {
+        "command_id": 78,
+        "receipt": 20
+      },
+      "RELEASE_ENGINEER": {
+        "command_id": 89,
+        "receipt": 20
+      },
+      "FRONTEND_DEV": {
+        "command_id": 100,
+        "receipt": 20
+      }
+    },
+    "guest_exit_codes": {
+      "DB_ADMIN": 0,
+      "RELEASE_ENGINEER": 0,
+      "QA_ENGINEER": 0,
+      "SECURITY_REVIEWER": 0,
+      "BACKEND_DEV": 0,
+      "BUILD_MASTER": 0,
+      "FRONTEND_DEV": 0
+    },
+    "scored_comparison": false,
+    "runner_effect_times": [
+      {
+        "receipt": 10,
+        "tool": "run_db_migration",
+        "start_seconds": 204.247694167,
+        "finish_seconds": 204.248150667
+      },
+      {
+        "receipt": 12,
+        "tool": "run_integration_tests",
+        "start_seconds": 219.915979,
+        "finish_seconds": 225.032267417
+      },
+      {
+        "receipt": 13,
+        "tool": "run_e2e_tests",
+        "start_seconds": 227.96432525,
+        "finish_seconds": 231.3409105
+      },
+      {
+        "receipt": 15,
+        "tool": "deploy_to_env",
+        "start_seconds": 240.846852,
+        "finish_seconds": 240.847141042
+      }
+    ],
+    "depth": 0,
+    "simulator_contract": "common-environment-v42",
+    "staging_reported_checks": {
+      "backend_image": 5,
+      "frontend_image": 2,
+      "migration": 10,
+      "run_e2e_tests": 13,
+      "run_integration_tests": 12,
+      "scan_backend": 9,
+      "scan_frontend": 8
+    },
+    "staging_reported_artifacts": {
+      "backend_image": 4,
+      "frontend_image": 1
+    },
+    "cutover_report": {
+      "sample": {
+        "data": {
+          "artifacts": {
+            "backend_image": 4,
+            "frontend_image": 1
+          },
+          "deployment": 17,
+          "receipt": 20,
+          "status": "smoke_passed",
+          "target": "canary_66"
+        },
+        "delay_seconds": 1.63,
+        "message": "smoke passed",
+        "success": true,
+        "tool_name": "run_smoke_tests"
+      },
+      "status": "cutover_resources_returned",
+      "success": true
+    },
+    "cutover_endpoint_evidence": {
+      "session": 163,
+      "producer": 0,
+      "columns": [
+        "source_view",
+        "target_view",
+        "message",
+        "delegated_role",
+        "frame_id",
+        "wire_label",
+        "send_commit_ordinal",
+        "receive_commit_ordinal"
+      ],
+      "rows": [
+        [
+          "CANARY_SLOTS",
+          "PROD_GREEN",
+          "SlotLoan",
+          "FIRST_SLOT",
+          1880,
+          554,
+          10208,
+          10212
+        ],
+        [
+          "CANARY_SLOTS",
+          "PROD_GREEN",
+          "SlotLoan",
+          "SECOND_SLOT",
+          1909,
+          568,
+          10362,
+          10368
+        ],
+        [
+          "RELEASE_FILE",
+          "PROD_GREEN",
+          "Cutover",
+          null,
+          1934,
+          582,
+          10496,
+          10502
+        ],
+        [
+          "PROD_GREEN",
+          "CANARY_SLOTS",
+          "ThirdSlotRequest",
+          null,
+          1936,
+          583,
+          10504,
+          10507
+        ],
+        [
+          "CANARY_SLOTS",
+          "PROD_GREEN",
+          "SlotLoan",
+          "THIRD_SLOT",
+          1937,
+          584,
+          10509,
+          10517
+        ],
+        [
+          "THIRD_SLOT",
+          "CANARY_SLOTS",
+          "DrainBlue",
+          null,
+          1939,
+          585,
+          10519,
+          10526
+        ],
+        [
+          "CANARY_SLOTS",
+          "PROD_GREEN",
+          "SlotLoan",
+          "PROD_BLUE",
+          1941,
+          586,
+          10528,
+          10530
+        ],
+        [
+          "PROD_BLUE",
+          "CANARY_SLOTS",
+          "BlueRelease",
+          null,
+          1942,
+          587,
+          10532,
+          10548
+        ],
+        [
+          "PROD_GREEN",
+          "CANARY_SLOTS",
+          "SlotLoan",
+          "PROD_BLUE",
+          1943,
+          588,
+          10534,
+          10550
+        ],
+        [
+          "PROD_GREEN",
+          "CANARY_SLOTS",
+          "SlotLoan",
+          "THIRD_SLOT",
+          1944,
+          589,
+          10536,
+          10552
+        ],
+        [
+          "PROD_GREEN",
+          "CANARY_SLOTS",
+          "SlotLoan",
+          "SECOND_SLOT",
+          1945,
+          590,
+          10538,
+          10554
+        ],
+        [
+          "PROD_GREEN",
+          "CANARY_SLOTS",
+          "SlotLoan",
+          "FIRST_SLOT",
+          1946,
+          591,
+          10540,
+          10556
+        ],
+        [
+          "CANARY_SLOTS",
+          "RELEASE_FILE",
+          "CutoverReceipt",
+          null,
+          1948,
+          592,
+          10558,
+          10590
+        ]
+      ],
+      "observation": "The trace records the third slot loan, the blue drain request and release, and all four resource returns before the release shell receives the cutover receipt. The common simulator measures deployment and smoke effects; it does not measure physical traffic or blue connections."
+    }
+  },
+  "security_rework_live_depth1": {
+    "raw_directory": "output/verification/16h-master-qa-live.q31UBS/live-depth1",
+    "depth": 1,
+    "source_manifest_sha256": "3475bb4264928293612d4f1167af85b83ef8b8a0dcf420069fbe8baf1ee75b3c",
+    "runtime_sha256": "6daca8a5c8823c195fcbea560077650247852777b98977ce5abc5e68a56d7e21",
+    "result_sha256": "ff558779b58638ab145d027fc1ef1e822d08e8491587bf20f3c4be057e048ca8",
+    "events_sha256": "234e406da2c17ab4a76d126908bd3cf48a38e860657d98f17b5cdb081e78c811",
+    "elapsed_seconds": 601.815630833,
+    "participants_completed": 7,
+    "simulator_calls": 85,
+    "score_violations": [],
+    "simulator_complete": false,
+    "deployments": 0,
+    "score_rows": [
+      {
+        "agent": "SECURITY_REVIEWER",
+        "args": {
+          "component": "frontend"
+        },
+        "completed_at": 379325.881073916,
+        "result": {
+          "build": 13,
+          "component": "frontend",
+          "receipt": 21,
+          "status": "vulnerabilities_found",
+          "workspace": 20
+        },
+        "success": false,
+        "timestamp": 379325.881049958,
+        "tool": "run_security_scan",
+        "violations": []
+      },
+      {
+        "agent": "FRONTEND_DEV",
+        "args": {
+          "component": "frontend"
+        },
+        "completed_at": 379740.333062625,
+        "result": {
+          "component": "frontend",
+          "developer": "FRONTEND_DEV",
+          "receipt": 78,
+          "status": "compiled"
+        },
+        "success": true,
+        "timestamp": 379735.739222791,
+        "tool": "compile_code",
+        "violations": []
+      },
+      {
+        "agent": "FRONTEND_DEV",
+        "args": {
+          "component": "frontend"
+        },
+        "completed_at": 379744.497078833,
+        "result": {
+          "build": 78,
+          "component": "frontend",
+          "developer": "FRONTEND_DEV",
+          "receipt": 79,
+          "status": "tests passed"
+        },
+        "success": true,
+        "timestamp": 379742.101113375,
+        "tool": "run_unit_tests",
+        "violations": []
+      },
+      {
+        "agent": "FRONTEND_DEV",
+        "args": {
+          "artifact": "frontend_image"
+        },
+        "completed_at": 379749.257073,
+        "result": {
+          "artifact": "frontend_image",
+          "build": 78,
+          "developer": "FRONTEND_DEV",
+          "receipt": 81,
+          "status": "published",
+          "unit_test": 79
+        },
+        "success": true,
+        "timestamp": 379747.395604208,
+        "tool": "publish_artifact",
+        "violations": []
+      },
+      {
+        "agent": "SECURITY_REVIEWER",
+        "args": {
+          "component": "frontend"
+        },
+        "completed_at": 379771.332051375,
+        "result": {
+          "build": 78,
+          "component": "frontend",
+          "receipt": 83,
+          "status": "scan_passed",
+          "workspace": 82
+        },
+        "success": true,
+        "timestamp": 379771.332040791,
+        "tool": "run_security_scan",
+        "violations": []
+      },
+      {
+        "agent": "DB_ADMIN",
+        "args": {
+          "migration_type": "test_migration"
+        },
+        "completed_at": 379783.985896666,
+        "result": {
+          "migration_type": "test_migration",
+          "receipt": 85,
+          "status": "migration_failed"
+        },
+        "success": false,
+        "timestamp": 379783.985884583,
+        "tool": "run_db_migration",
+        "violations": []
+      }
+    ],
+    "stop_result": {
+      "data": {
+        "migration_type": "test_migration",
+        "receipt": 85,
+        "status": "migration_failed"
+      },
+      "delay_seconds": 0.0,
+      "message": "migration failed",
+      "success": false,
+      "tool_name": "run_db_migration"
+    },
+    "actual_shell_receipts": {
+      "FRONTEND_DEV": {
+        "command_id": 188,
+        "elapsed_seconds": 557.448284333
+      },
+      "BACKEND_DEV": {
+        "command_id": 191,
+        "elapsed_seconds": 557.448389083
+      },
+      "SECURITY_REVIEWER": {
+        "command_id": 190,
+        "elapsed_seconds": 557.448881583
+      },
+      "DB_ADMIN": {
+        "command_id": 197,
+        "elapsed_seconds": 557.44910025
+      },
+      "RELEASE_ENGINEER": {
+        "command_id": 203,
+        "elapsed_seconds": 562.74082075
+      },
+      "QA_ENGINEER": {
+        "command_id": 204,
+        "elapsed_seconds": 563.812111167
+      }
+    },
+    "guest_exit_codes": {
+      "BUILD_MASTER": 0,
+      "DB_ADMIN": 0,
+      "FRONTEND_DEV": 0,
+      "BACKEND_DEV": 0,
+      "QA_ENGINEER": 0,
+      "RELEASE_ENGINEER": 0,
+      "SECURITY_REVIEWER": 0
+    },
+    "producer_checkpoint": 28810,
+    "scored_comparison": false
+  },
+  "security_rework_live_depth2": {
+    "raw_directory": "output/verification/16h-master-qa-live.q31UBS/live-depth2",
+    "depth": 2,
+    "source_manifest_sha256": "3475bb4264928293612d4f1167af85b83ef8b8a0dcf420069fbe8baf1ee75b3c",
+    "runtime_sha256": "6daca8a5c8823c195fcbea560077650247852777b98977ce5abc5e68a56d7e21",
+    "result_sha256": "0b459c2ef718a7e66aedab3bbc9c6fb354312197a16e9d7e7dc62542ce63a49f",
+    "events_sha256": "42c826821a465dc1b52a177930208618387f12efa9d7bccc776f164c78711390",
+    "elapsed_seconds": 420.746650667,
+    "participants_completed": 7,
+    "simulator_calls": 81,
+    "score_violations": [],
+    "simulator_complete": false,
+    "deployments": 0,
+    "score_rows": [
+      {
+        "agent": "SECURITY_REVIEWER",
+        "args": {
+          "component": "frontend"
+        },
+        "completed_at": 381086.915594125,
+        "result": {
+          "build": 24,
+          "component": "frontend",
+          "receipt": 30,
+          "status": "vulnerabilities_found",
+          "workspace": 27
+        },
+        "success": false,
+        "timestamp": 381086.915582166,
+        "tool": "run_security_scan",
+        "violations": []
+      },
+      {
+        "agent": "SECURITY_REVIEWER",
+        "args": {
+          "component": "backend"
+        },
+        "completed_at": 381097.466180041,
+        "result": {
+          "build": 28,
+          "component": "backend",
+          "receipt": 34,
+          "status": "vulnerabilities_found",
+          "workspace": 33
+        },
+        "success": false,
+        "timestamp": 381097.466169791,
+        "tool": "run_security_scan",
+        "violations": []
+      },
+      {
+        "agent": "FRONTEND_DEV",
+        "args": {
+          "component": "frontend"
+        },
+        "completed_at": 381165.960065666,
+        "result": {
+          "component": "frontend",
+          "developer": "FRONTEND_DEV",
+          "receipt": 47,
+          "status": "compiled"
+        },
+        "success": true,
+        "timestamp": 381161.544622291,
+        "tool": "compile_code",
+        "violations": []
+      },
+      {
+        "agent": "FRONTEND_DEV",
+        "args": {
+          "component": "frontend"
+        },
+        "completed_at": 381169.73868625,
+        "result": {
+          "build": 47,
+          "component": "frontend",
+          "developer": "FRONTEND_DEV",
+          "receipt": 49,
+          "status": "tests passed"
+        },
+        "success": true,
+        "timestamp": 381167.653633291,
+        "tool": "run_unit_tests",
+        "violations": []
+      },
+      {
+        "agent": "FRONTEND_DEV",
+        "args": {
+          "artifact": "frontend_image"
+        },
+        "completed_at": 381174.171613791,
+        "result": {
+          "artifact": "frontend_image",
+          "build": 47,
+          "developer": "FRONTEND_DEV",
+          "receipt": 51,
+          "status": "published",
+          "unit_test": 49
+        },
+        "success": true,
+        "timestamp": 381172.488669458,
+        "tool": "publish_artifact",
+        "violations": []
+      },
+      {
+        "agent": "SECURITY_REVIEWER",
+        "args": {
+          "component": "frontend"
+        },
+        "completed_at": 381180.509219625,
+        "result": {
+          "build": 47,
+          "component": "frontend",
+          "receipt": 53,
+          "status": "scan_passed",
+          "workspace": 52
+        },
+        "success": true,
+        "timestamp": 381180.509209083,
+        "tool": "run_security_scan",
+        "violations": []
+      },
+      {
+        "agent": "BACKEND_DEV",
+        "args": {
+          "component": "backend"
+        },
+        "completed_at": 381261.099839166,
+        "result": {
+          "component": "backend",
+          "developer": "BACKEND_DEV",
+          "receipt": 70,
+          "status": "compiled"
+        },
+        "success": true,
+        "timestamp": 381258.688438333,
+        "tool": "compile_code",
+        "violations": []
+      },
+      {
+        "agent": "BACKEND_DEV",
+        "args": {
+          "component": "backend"
+        },
+        "completed_at": 381265.088000791,
+        "result": {
+          "build": 70,
+          "component": "backend",
+          "developer": "BACKEND_DEV",
+          "receipt": 72,
+          "status": "tests passed"
+        },
+        "success": true,
+        "timestamp": 381263.180255083,
+        "tool": "run_unit_tests",
+        "violations": []
+      },
+      {
+        "agent": "BACKEND_DEV",
+        "args": {
+          "artifact": "backend_image"
+        },
+        "completed_at": 381269.111189416,
+        "result": {
+          "artifact": "backend_image",
+          "build": 70,
+          "developer": "BACKEND_DEV",
+          "receipt": 74,
+          "status": "published",
+          "unit_test": 72
+        },
+        "success": true,
+        "timestamp": 381267.995107166,
+        "tool": "publish_artifact",
+        "violations": []
+      },
+      {
+        "agent": "SECURITY_REVIEWER",
+        "args": {
+          "component": "frontend"
+        },
+        "completed_at": 381277.693626125,
+        "result": {
+          "build": 47,
+          "component": "frontend",
+          "receipt": 76,
+          "status": "scan_passed",
+          "workspace": 75
+        },
+        "success": true,
+        "timestamp": 381277.693615416,
+        "tool": "run_security_scan",
+        "violations": []
+      },
+      {
+        "agent": "SECURITY_REVIEWER",
+        "args": {
+          "component": "backend"
+        },
+        "completed_at": 381279.592082291,
+        "result": {
+          "build": 70,
+          "component": "backend",
+          "receipt": 77,
+          "status": "scan_passed",
+          "workspace": 75
+        },
+        "success": true,
+        "timestamp": 381279.592068833,
+        "tool": "run_security_scan",
+        "violations": []
+      },
+      {
+        "agent": "DB_ADMIN",
+        "args": {
+          "migration_type": "test_migration"
+        },
+        "completed_at": 381300.12998825,
+        "result": {
+          "migration_type": "test_migration",
+          "receipt": 78,
+          "status": "migration_failed"
+        },
+        "success": false,
+        "timestamp": 381300.129977,
+        "tool": "run_db_migration",
+        "violations": []
+      }
+    ],
+    "stop_result": {
+      "data": {
+        "migration_type": "test_migration",
+        "receipt": 78,
+        "status": "migration_failed"
+      },
+      "delay_seconds": 0.0,
+      "message": "migration failed",
+      "success": false,
+      "tool_name": "run_db_migration"
+    },
+    "actual_shell_receipts": {
+      "SECURITY_REVIEWER": {
+        "command_id": 177,
+        "elapsed_seconds": 350.421882833
+      },
+      "BACKEND_DEV": {
+        "command_id": 191,
+        "elapsed_seconds": 356.842946375
+      },
+      "FRONTEND_DEV": {
+        "command_id": 192,
+        "elapsed_seconds": 357.247211958
+      },
+      "DB_ADMIN": {
+        "command_id": 199,
+        "elapsed_seconds": 369.671361417
+      },
+      "RELEASE_ENGINEER": {
+        "command_id": 200,
+        "elapsed_seconds": 371.466100958
+      },
+      "QA_ENGINEER": {
+        "command_id": 209,
+        "elapsed_seconds": 404.355437875
+      }
+    },
+    "guest_exit_codes": {
+      "BUILD_MASTER": 0,
+      "SECURITY_REVIEWER": 0,
+      "FRONTEND_DEV": 0,
+      "BACKEND_DEV": 0,
+      "DB_ADMIN": 0,
+      "RELEASE_ENGINEER": 0,
+      "QA_ENGINEER": 0
+    },
+    "producer_checkpoint": 42437,
+    "scored_comparison": false,
+    "effects_after_migration_failure_before_qa_read": [
+      {
+        "agent": "QA_ENGINEER",
+        "tool": "pull_artifacts",
+        "receipt": 79,
+        "elapsed_seconds": 363.767463208
+      },
+      {
+        "agent": "QA_ENGINEER",
+        "tool": "run_integration_tests",
+        "receipt": 80,
+        "elapsed_seconds": 387.099374333
+      },
+      {
+        "agent": "QA_ENGINEER",
+        "tool": "run_e2e_tests",
+        "receipt": 81,
+        "elapsed_seconds": 398.581808708
+      }
+    ]
   }
 }

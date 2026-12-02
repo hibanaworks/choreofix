@@ -43,6 +43,7 @@ const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
         &[
             "stage",
             "stage-retest",
+            "stage-late-qa-order",
             "stage-rejected",
             "stage-no-verdict",
             "stage-rescanned",
@@ -89,6 +90,11 @@ const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
         "cicd_pipeline_boundary::security_rejection_rebuilds_only_the_backend_publication",
         "16h-security-rebuild-backend",
         &["rebuild-backend"],
+    ),
+    (
+        "cicd_pipeline_boundary::security_rejection_can_republish_the_first_developer",
+        "16h-rebuild-first-publisher",
+        &["rebuild-frontend", "rebuild-backend"],
     ),
 ];
 
