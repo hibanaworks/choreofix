@@ -800,14 +800,8 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             images[format!("{component}_image")] = json!(build(component).await?);
                         }
                     }
-                    for agent in ["FRONTEND_DEV", "BACKEND_DEV"] {
-                        let verified = process::response(
-                            &guest
-                                .command(agent, "cat /service/build_verified".into())
-                                .await?,
-                        )?;
-                        assert_eq!(verified["success"], true, "{verified}");
-                        if !migration_stops && case != "stage-failed-scan" && !rollout {
+                    if !migration_stops && case != "stage-failed-scan" && !rollout {
+                        for agent in ["FRONTEND_DEV", "BACKEND_DEV"] {
                             assert_eq!(
                                 guest.command(agent, "exit 0".into()).await?["exit_status"],
                                 0
@@ -1082,8 +1076,6 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                     let replacement = json!(build(target).await?);
                                     assert_ne!(images[&key], replacement);
                                     images[key] = replacement;
-                                    let verified = process::response(&guest.command(&agent, "cat /service/build_verified".into()).await?)?;
-                                    assert_eq!(verified["success"], true, "{verified}");
                                     let stale = format!("echo '{receipt}' > /service/rebuild_{target}; cat /service/rebuild_{target}");
                                     let result = process::response(&guest.command("BUILD_MASTER", stale).await?)?;
                                     assert_eq!(result["status"], "invalid_rebuild_order", "{result}");

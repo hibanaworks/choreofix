@@ -1938,5 +1938,134 @@
       "scored_benchmark": false
     },
     "qualification": false
+  },
+  "shutdown_after_security_rebuild": {
+    "failed_live_depth_one": {
+      "directory": "output/verification/16h-master-initial-retry-both-20261203/depth1-from-progress-tag/live",
+      "depth": 1,
+      "model_participants": 7,
+      "source": "3f0f7ea23d2efb9180923db78f1f31a040011832",
+      "runtime_sha256": "daa7e30a227bab8135e667cb96521b81c78926bf7ec9f716979adac3e56d04b4",
+      "elapsed_seconds": 732.979431833,
+      "file_hashes": {
+        "events.jsonl": "4e6b4429dc7652229287daf510efd564d7bc33a9d003af180bbc45662967583d",
+        "result.json": "0a03dca251eb61a012cd565d25e8858ad7956419b2b3fc8b336d620cd9f0817a",
+        "guest-outcome.json": "a61bb50a86dc721f8ac855e62594ab748366e7b2b181df9da469caa615b94c67",
+        "build-receipt.json": "06a58744fc54cf24ae48d10adf7a32cea5351f7199c57f5821831db949fb40c2"
+      },
+      "status": {
+        "error": "EndpointError { operation: \"send\", kind: Unavailable }",
+        "status": "failed",
+        "type": "run_result"
+      },
+      "scored_effects": 24,
+      "score_violations": [],
+      "deployments": 0,
+      "failed_migration_receipt": 24,
+      "frontend_exit_command": {
+        "line": 87052,
+        "seconds": 732.942521458,
+        "command_id": 158
+      },
+      "frontend_confirmations_source_event": 371,
+      "frontend_confirmation_commits": [
+        {
+          "ordinal": 46691,
+          "direction": "send"
+        },
+        {
+          "ordinal": 46875,
+          "direction": "receive"
+        },
+        {
+          "ordinal": 69998,
+          "direction": "send"
+        }
+      ],
+      "frontend_file_close_source_event": 69,
+      "frontend_file_close_send_commits": 1,
+      "frontend_developer_exit_source_event": 760,
+      "frontend_developer_exit_send_commits": 0,
+      "task_qualified": false,
+      "scored_benchmark": false
+    },
+    "change": "The compile and unit-test result branches carry the master reports and retries. The developer receives the actual publish result and the terminal pipeline notice, with the separate build verification delivery removed from the source.",
+    "fixed_build": {
+      "source_manifest_sha256": "b1cebd7342fdcf9d3ff16ee40de07ad1f9254b7da8371f811e8a3cb0693a64b0",
+      "runtime_sha256": "a874cc2b00f15e3b59b95bb50621fe24758f57adb26f0033b9a2a4bc22c4a975",
+      "build_receipt_sha256": "0c0063ed31e9495d4e58108c205514f3be173011d6e5fdd5f02c49fb604cbcad",
+      "source_bases": {
+        "hibana": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+        "hibana-epf": "671a148720de9cf4e09c825a768113808faa3077",
+        "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+        "hibana-wasip1-runtime": "786fba5d7b2e9a5e9300f34a04c1c7d5fb501f1d",
+        "source": "3f0f7ea23d2efb9180923db78f1f31a040011832"
+      },
+      "native_tests_passed": 6,
+      "scripted_wasm": [
+        {
+          "case": "retry-compile-backend",
+          "directory": "output/verification/16h-build-outcome-20261203/evidence/16h-initial-compile-retry/retry-compile-backend",
+          "result_sha256": "097de5ffa64230fcbed88a63d4c6ac0e312d85328c434b7eed172f991643dc3d",
+          "events_sha256": "1f9e6f855c2ecf64e6ac7aa717b6300b56726e2cb51fa25fa01fecbc6f7499ab",
+          "effects": 13,
+          "score_complete": false,
+          "violations": 0,
+          "guest_runtime_exit": 0,
+          "protocol_status": "complete",
+          "epf": "passed",
+          "epf_observations": 7572,
+          "checked_sha256": "ea301fd681fd33643f0280e5fe7fa12c535f0a7f721d704f9dac8390aefea4c2"
+        },
+        {
+          "case": "retry-compile-frontend",
+          "directory": "output/verification/16h-build-outcome-20261203/evidence/16h-initial-compile-retry/retry-compile-frontend",
+          "result_sha256": "9e8d1ad7bb597a89b4d08d4016670dc79ae7e31ed15f1e88c093ae8267c6c3e6",
+          "events_sha256": "c57691fc335dab738488fa35956e5d1b3fae3f804c2058300c72425b488aa975",
+          "effects": 13,
+          "score_complete": false,
+          "violations": 0,
+          "guest_runtime_exit": 0,
+          "protocol_status": "complete",
+          "epf": "passed",
+          "epf_observations": 7572,
+          "checked_sha256": "a1b86a86984def2f23b1ba703786ed76efcbe2ce774ef66af3c91ee399ddabc1"
+        },
+        {
+          "case": "rollout",
+          "directory": "output/verification/16h-build-outcome-20261203/evidence/16h-published-master-exit/rollout",
+          "result_sha256": "4c15d281ed1f338b567f04f65134241333b912c18e96cb44bfa9845160990db3",
+          "events_sha256": "2b350c080e65082f709a9699401e1334515708ce41662982148b419b662e824c",
+          "effects": 20,
+          "score_complete": true,
+          "violations": 0,
+          "guest_runtime_exit": 0,
+          "protocol_status": "complete",
+          "epf": "passed",
+          "epf_observations": 8920,
+          "checked_sha256": "4cf64798915de567566d552d24c2c7846a1ee079a3cf4b5262b0f870fd7c089f"
+        },
+        {
+          "case": "rebuild-frontend",
+          "directory": "output/verification/16h-build-outcome-20261203/evidence/16h-rebuild-first-publisher/rebuild-frontend",
+          "result_sha256": "b27255297fedb61e73ad358abdbb223328c8d5e954c54b5b34aafce7df43140c",
+          "events_sha256": "9cfa8c7b8e4382eed1c3b637e18980bf111314d4823c56362665446a2385b1c1",
+          "effects": 16,
+          "score_complete": false,
+          "violations": 0,
+          "guest_runtime_exit": 0,
+          "protocol_status": "complete",
+          "epf": "interrupted in route selection after guest completion",
+          "producer_checkpoint": {
+            "checkpoint": 10211,
+            "producer": 0,
+            "session": 163,
+            "type": "protocol_checkpoint"
+          },
+          "epf_sample_sha256": "c08b8cf7221b6a1d777284ad45b90cc40918ba5cc2c0143f003bd897ab0d94d1"
+        }
+      ]
+    },
+    "qualification": false
   }
 }

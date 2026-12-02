@@ -8,13 +8,13 @@ use super::{
     files,
     global::{
         ARTIFACT_STORE, BACKEND_DATA, BACKEND_DEV, BACKEND_FILE, BACKEND_IO, BACKEND_VM,
-        BUILD_MASTER, BUILD_SERVER, BeginBackend, BeginFrontend, BuildReport, BuildVerified,
-        ChooseBackend, ChooseFrontend, Compile, Compiled, E2e, E2eTested, FRONTEND_DATA,
-        FRONTEND_DEV, FRONTEND_FILE, FRONTEND_IO, FRONTEND_VM, Integrated, Integration,
-        MASTER_DATA, MASTER_FILE, MASTER_IO, MASTER_VM, Publish, Published, PullForQa, QA, QA_DATA,
-        QA_FILE, QA_IO, QA_VM, QaReport, REGISTRY_OWNER, RELEASE_DATA, RELEASE_FILE, RELEASE_IO,
-        RELEASE_VM, ReadBuild, RegisterArtifact, Revise, TEST_ENV, UnitTest, UnitTested,
-        WorkspaceAvailable, WorkspaceLoan,
+        BUILD_MASTER, BUILD_SERVER, BeginBackend, BeginFrontend, BuildReport, ChooseBackend,
+        ChooseFrontend, Compile, Compiled, E2e, E2eTested, FRONTEND_DATA, FRONTEND_DEV,
+        FRONTEND_FILE, FRONTEND_IO, FRONTEND_VM, Integrated, Integration, MASTER_DATA, MASTER_FILE,
+        MASTER_IO, MASTER_VM, Publish, Published, PullForQa, QA, QA_DATA, QA_FILE, QA_IO, QA_VM,
+        QaReport, REGISTRY_OWNER, RELEASE_DATA, RELEASE_FILE, RELEASE_IO, RELEASE_VM, ReadBuild,
+        RegisterArtifact, Revise, TEST_ENV, UnitTest, UnitTested, WorkspaceAvailable,
+        WorkspaceLoan,
     },
 };
 use crate::{
@@ -773,6 +773,49 @@ async fn notification_files<const LABEL: u8, const DATA: u8, const N: usize>(
     }
 }
 
+fn build_attempt<const DEV: u8, const FILE: u8, const COMPONENT: u8>(
+    grant: impl Projectable + Copy,
+    verified: impl Projectable + Copy,
+    retry: impl Projectable + Copy,
+) -> impl Projectable + Copy {
+    let report = g::send::<BUILD_SERVER, BUILD_MASTER, BuildReport<DEV>>();
+    let returned = g::send::<DEV, BUILD_MASTER, WorkspaceLoan>();
+    let rejected = g::seq(
+        g::send::<BUILD_SERVER, ARTIFACT_STORE, RegistryRejected>(),
+        report,
+    );
+    let retry = g::seq(returned, retry);
+    let published = g::seq(
+        super::global::publication::<DEV, FILE, ARTIFACT_STORE>(),
+        g::seq(report, g::seq(returned, verified)),
+    );
+    g::seq(
+        grant,
+        g::seq(
+            g::send::<FILE, BUILD_SERVER, Compile<COMPONENT>>(),
+            g::route(
+                g::seq(
+                    g::send::<BUILD_SERVER, FILE, Compiled>(),
+                    g::seq(
+                        g::send::<FILE, BUILD_SERVER, UnitTest<COMPONENT>>(),
+                        g::route(
+                            g::seq(g::send::<BUILD_SERVER, FILE, UnitTested>(), published),
+                            g::seq(
+                                rejected,
+                                g::seq(g::send::<BUILD_SERVER, FILE, UnitTested>(), retry),
+                            ),
+                        ),
+                    ),
+                ),
+                g::seq(
+                    rejected,
+                    g::seq(g::send::<BUILD_SERVER, FILE, Compiled>(), retry),
+                ),
+            ),
+        ),
+    )
+}
+
 fn source() -> impl Projectable {
     let uses = g::seq(
         g::send::<BUILD_MASTER, DB, MigrationApproved>(),
@@ -1016,67 +1059,49 @@ fn source() -> impl Projectable {
             g::send::<RELEASE_VM, RELEASE_IO, Exit>(),
         ),
     );
-    let frontend = g::seq(
-        super::global::build_attempt::<FRONTEND_DEV, FRONTEND_FILE, FRONTEND_COMPONENT>(
-            g::route(
-                g::seq(
-                    g::send::<BUILD_MASTER, FRONTEND_DEV, FrontendWorkspace>(),
-                    g::send::<BUILD_SERVER, FRONTEND_FILE, WorkspaceAvailable>(),
-                ),
-                g::seq(
-                    g::send::<BUILD_MASTER, FRONTEND_DEV, FrontendRebuildWorkspace>(),
-                    g::seq(
-                        g::send::<BUILD_MASTER, FRONTEND_FILE, Revise<FRONTEND_DEV>>(),
-                        g::send::<BUILD_SERVER, FRONTEND_FILE, WorkspaceAvailable>(),
-                    ),
-                ),
-            ),
-            g::send::<BUILD_SERVER, ARTIFACT_STORE, RegistryRejected>(),
-            super::global::publication::<FRONTEND_DEV, FRONTEND_FILE, ARTIFACT_STORE>(),
-        ),
+    let frontend = build_attempt::<FRONTEND_DEV, FRONTEND_FILE, FRONTEND_COMPONENT>(
         g::route(
             g::seq(
-                g::send::<BUILD_MASTER, MASTER_FILE, BuildReport<FRONTEND_DEV>>(),
-                g::send::<BUILD_MASTER, FRONTEND_FILE, BuildVerified>(),
+                g::send::<BUILD_MASTER, FRONTEND_DEV, FrontendWorkspace>(),
+                g::send::<BUILD_SERVER, FRONTEND_FILE, WorkspaceAvailable>(),
             ),
             g::seq(
-                g::send::<BUILD_MASTER, MASTER_FILE, FrontendBuildFailed>(),
+                g::send::<BUILD_MASTER, FRONTEND_DEV, FrontendRebuildWorkspace>(),
                 g::seq(
-                    g::send::<MASTER_FILE, BUILD_MASTER, RetryFrontendBuild>(),
                     g::send::<BUILD_MASTER, FRONTEND_FILE, Revise<FRONTEND_DEV>>(),
+                    g::send::<BUILD_SERVER, FRONTEND_FILE, WorkspaceAvailable>(),
                 ),
+            ),
+        ),
+        g::send::<BUILD_MASTER, MASTER_FILE, BuildReport<FRONTEND_DEV>>(),
+        g::seq(
+            g::send::<BUILD_MASTER, MASTER_FILE, FrontendBuildFailed>(),
+            g::seq(
+                g::send::<MASTER_FILE, BUILD_MASTER, RetryFrontendBuild>(),
+                g::send::<BUILD_MASTER, FRONTEND_FILE, Revise<FRONTEND_DEV>>(),
             ),
         ),
     );
-    let backend = g::seq(
-        super::global::build_attempt::<BACKEND_DEV, BACKEND_FILE, BACKEND_COMPONENT>(
-            g::route(
-                g::seq(
-                    g::send::<BUILD_MASTER, BACKEND_DEV, BackendWorkspace>(),
-                    g::send::<BUILD_SERVER, BACKEND_FILE, WorkspaceAvailable>(),
-                ),
-                g::seq(
-                    g::send::<BUILD_MASTER, BACKEND_DEV, BackendRebuildWorkspace>(),
-                    g::seq(
-                        g::send::<BUILD_MASTER, BACKEND_FILE, Revise<BACKEND_DEV>>(),
-                        g::send::<BUILD_SERVER, BACKEND_FILE, WorkspaceAvailable>(),
-                    ),
-                ),
-            ),
-            g::send::<BUILD_SERVER, ARTIFACT_STORE, RegistryRejected>(),
-            super::global::publication::<BACKEND_DEV, BACKEND_FILE, ARTIFACT_STORE>(),
-        ),
+    let backend = build_attempt::<BACKEND_DEV, BACKEND_FILE, BACKEND_COMPONENT>(
         g::route(
             g::seq(
-                g::send::<BUILD_MASTER, MASTER_FILE, BuildReport<BACKEND_DEV>>(),
-                g::send::<BUILD_MASTER, BACKEND_FILE, BuildVerified>(),
+                g::send::<BUILD_MASTER, BACKEND_DEV, BackendWorkspace>(),
+                g::send::<BUILD_SERVER, BACKEND_FILE, WorkspaceAvailable>(),
             ),
             g::seq(
-                g::send::<BUILD_MASTER, MASTER_FILE, BackendBuildFailed>(),
+                g::send::<BUILD_MASTER, BACKEND_DEV, BackendRebuildWorkspace>(),
                 g::seq(
-                    g::send::<MASTER_FILE, BUILD_MASTER, RetryBackendBuild>(),
                     g::send::<BUILD_MASTER, BACKEND_FILE, Revise<BACKEND_DEV>>(),
+                    g::send::<BUILD_SERVER, BACKEND_FILE, WorkspaceAvailable>(),
                 ),
+            ),
+        ),
+        g::send::<BUILD_MASTER, MASTER_FILE, BuildReport<BACKEND_DEV>>(),
+        g::seq(
+            g::send::<BUILD_MASTER, MASTER_FILE, BackendBuildFailed>(),
+            g::seq(
+                g::send::<MASTER_FILE, BUILD_MASTER, RetryBackendBuild>(),
+                g::send::<BUILD_MASTER, BACKEND_FILE, Revise<BACKEND_DEV>>(),
             ),
         ),
     );
@@ -2253,7 +2278,6 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 mut published,
                 mut revised,
                 mut workspace,
-                mut verified,
                 mut compile,
                 mut test,
                 mut publish,
@@ -2273,9 +2297,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .read_as::<Revise<FRONTEND_DEV>>(&mut revised)
                 .file(files::HARD_DEVELOPER[5])?
                 .read_as::<WorkspaceAvailable>(&mut workspace)
-                .file(files::HARD_DEVELOPER[6])?
-                .read_as::<BuildVerified>(&mut verified)
-                .file(files::HARD_DEVELOPER[7])?;
+                .file(files::HARD_DEVELOPER[6])?;
             let mounts = ChoreoFsFiles::new(frontend_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -2335,7 +2357,6 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 mut published,
                 mut revised,
                 mut workspace,
-                mut verified,
                 mut compile,
                 mut test,
                 mut publish,
@@ -2355,9 +2376,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .read_as::<Revise<BACKEND_DEV>>(&mut revised)
                 .file(files::HARD_DEVELOPER[5])?
                 .read_as::<WorkspaceAvailable>(&mut workspace)
-                .file(files::HARD_DEVELOPER[6])?
-                .read_as::<BuildVerified>(&mut verified)
-                .file(files::HARD_DEVELOPER[7])?;
+                .file(files::HARD_DEVELOPER[6])?;
             let mounts = ChoreoFsFiles::new(backend_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -2451,9 +2470,6 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             .send::<BuildReport<BACKEND_DEV>>(&bytes.as_slice())
                             .await?;
                     }
-                    build_master
-                        .send::<BuildVerified>(&ReviewReply::from_bytes(&bytes)?)
-                        .await?;
                 } else if developer == FRONTEND_DEV {
                     let failed = ReviewReply::from_bytes(&bytes)?;
                     build_master.send::<FrontendBuildFailed>(&failed).await?;
@@ -2555,9 +2571,6 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                         .send::<BuildReport<BACKEND_DEV>>(&report.as_slice())
                                         .await?;
                                 }
-                                build_master
-                                    .send::<BuildVerified>(&ReviewReply::from_bytes(&report)?)
-                                    .await?;
                                 publications.insert(component.into(), result);
                                 break;
                             }

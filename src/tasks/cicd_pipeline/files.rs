@@ -127,14 +127,13 @@ pub const DEVELOPER: [ChoreoFsObject<'static>; 10] = [
     read(b"service/qa_done", 12),
     read(b"service/qa_revise", 13),
 ];
-pub const HARD_DEVELOPER: [ChoreoFsObject<'static>; 8] = [
+pub const HARD_DEVELOPER: [ChoreoFsObject<'static>; 7] = [
     DEVELOPER[0],
     DEVELOPER[1],
     DEVELOPER[2],
     DEVELOPER[3],
     DEVELOPER[5],
     DEVELOPER[6],
-    DEVELOPER[7],
     PIPELINE_RESULT,
 ];
 pub const QA: [ChoreoFsObject<'static>; 5] = [
