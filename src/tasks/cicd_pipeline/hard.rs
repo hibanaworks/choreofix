@@ -1988,8 +1988,25 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let status = exit.status() as i32;
             let (mut vm, (file, ())) = mounts.into_parts();
             let mut file = file.into_endpoint();
+            // Each request can leave one reply unread when wash exits. Its
+            // receive precedes the close in that stream's projected round.
+            if let Err(error) = file.recv::<FrontendDispatchReceipt>().await
+                && !error.is_unavailable()
+            {
+                return Err(error.into());
+            }
             file.send::<FrontendRevisionsClosed>(&status).await?;
+            if let Err(error) = file.recv::<BackendDispatchReceipt>().await
+                && !error.is_unavailable()
+            {
+                return Err(error.into());
+            }
             file.send::<BackendRevisionsClosed>(&status).await?;
+            if let Err(error) = file.recv::<MigrationDispatchReceipt>().await
+                && !error.is_unavailable()
+            {
+                return Err(error.into());
+            }
             file.send::<MigrationOrdersClosed>(&status).await?;
             file.send::<FileExit>(&status).await?;
             file.send::<Exit>(&status).await?;
@@ -2004,17 +2021,6 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     }
                     MigrationReport::LOGICAL_LABEL => {
                         report.recv::<MigrationReport>().await?;
-                    }
-                    MigrationDispatchReceipt::LOGICAL_LABEL => {
-                        report.recv::<MigrationDispatchReceipt>().await?;
-                    }
-
-                    FrontendDispatchReceipt::LOGICAL_LABEL => {
-                        report.recv::<FrontendDispatchReceipt>().await?;
-                    }
-
-                    BackendDispatchReceipt::LOGICAL_LABEL => {
-                        report.recv::<BackendDispatchReceipt>().await?;
                     }
                     QaReport::LOGICAL_LABEL => {
                         report.recv::<QaReport>().await?;

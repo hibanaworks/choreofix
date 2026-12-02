@@ -1034,6 +1034,29 @@ receipt, then reported an unknown \texttt{break} command 227 times before
 exhausting its shell command budget. The final checkpoint matches the
 record count. Dynamic EPF conformance for this trace remains unverified.
 
+In a 16H pilot with the revised shell and no injected simulator failures,
+the common simulator
+awarded the deployment score after 20 effects with zero violations.
+At cutover, the traffic pool sent the resource-return receipt while the
+master was still reading its release report. The master's local program
+expected the publication command first and aborted. All seven participants
+therefore recorded a harness failure. A passing deployment score alone
+would have missed this failure to notify the team. We corrected the
+receiver to retain the delivered receipt until the publication request.
+In two scripted seven-shell runs, EPF confirmed opposite receive orders
+for those two inputs. All six peers read the same cutover result in each
+run. The two complete captures contained 8,125 and 8,555 observations.
+In the next live run all six peers read the cutover result, yet the protocol
+failed at shell exit. The master had submitted an approved migration order
+and left its dispatch receipt unread. Its local program tried to close that
+stream before consuming the reply. Removing just the master's read from
+the seven-shell control reproduced the failure on the same executable.
+After correcting the shutdown order, EPF checked all 8,015 observations
+in the unread-receipt control. The actual receive followed the shell's
+exit command and preceded the stream close. Both live failures received
+the same passing business score.
+See \path{analysis/16h-deployment-evidence.json}.
+
 \subsection{Separate shell experiment}
 The shell changes the original tool interface. Its integration results are
 therefore separate from the 2,160-run comparison. TraceFix keeps the original

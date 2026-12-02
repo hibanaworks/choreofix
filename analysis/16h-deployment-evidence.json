@@ -1,5 +1,43 @@
 {
   "task": "16H",
+  "unread_migration_dispatch_receipt_at_exit": {
+    "live_directory": "output/verification/16h-wash-break-live.Sf7wdL/qualified-attempt-0",
+    "live_events_sha256": "1d334607410082cab1487c343208b3943ad157010e88993ef497777ab4f6eed3",
+    "live_result_sha256": "de0930d1c77c0d0d467d55636116d04dfceb9c1e98ce93689c6c67c5a7999de9",
+    "live_versions_sha256": "73ee4c9ff607de662c42bd735d6c0d249b623a3790ee219fecf7c5de57af4a58",
+    "live_runtime_sha256": "53dd5c7c04ec048b015c67ec7c35e77cd56a36b66701421a119151c95af473f6",
+    "guest_sha256": "8a1ddb392f0ae60b15bd5529a80a9151a10e02af22d514aa2b7a78d42d5c016c",
+    "depth": 0,
+    "model": "gpt-6-luna",
+    "effort": "xhigh",
+    "participants": 7,
+    "elapsed_seconds": 170.616496625,
+    "simulator_effects_completed": 20,
+    "common_score_complete": true,
+    "violations": [],
+    "producer_checkpoint": 12387,
+    "observation": "All six peers read the cutover result. BUILD_MASTER wrote the approved migration request and left its dispatch receipt unread. ARTIFACT_STORE received the request at producer ordinal 8021 and sent receipt frame 1477. The master attempted to close the migration-order stream before receiving that reply. No close frame was sent. Its shell exit ended the run with send Unavailable.",
+    "seven_wash_controls": {
+      "directory": "output/verification/16h-unread-dispatch.4wIx7u",
+      "original_runtime_read_by_shell": "output/verification/16h-wash-break-live.Sf7wdL/cases/16h-published-master-exit/rollout",
+      "original_runtime_read_by_shell_events_sha256": "5bf6a024b9036e26b1a9e51ed102ad3ba5974d8fffbd078856c3112ec707916c",
+      "original_runtime_unread_events_sha256": "cfca58bff275e6b22a2ae556f6fe5ba2f02b160f9732a26e547f3b78ec1c3faf",
+      "corrected_runtime_sha256": "8ee9ecc004371210640e735c3d720367e2c3f0f81a48b9eb2973abbf52b58a87",
+      "corrected_unread_events_sha256": "ab6e181083bea25f2d6f425838d0da0042f13fdc4581cf2af730e799f50b01a3",
+      "corrected_unread_receive_ordinal": 7814,
+      "corrected_orders_close_send_ordinal": 7816,
+      "corrected_epf_records": 8015,
+      "corrected_controls": {
+        "directory": "controls",
+        "seven_guest_cases": 15,
+        "epf_observations": 102766,
+        "unread_rebuild_receipts": "In 16h-staging/stage-failed-scan both stale rebuild orders produced invalid_rebuild_order. The master left both replies unread, stopped the pipeline, received both original replies at exit, and only then closed each stream. EPF checked 7676 observations.",
+        "scope": "Four rollout schedules, five migration schedules and six staging schedules used the same executable and guest. Both accepted and refused orders, already-read or unread replies, and closure before issuing any order were exercised."
+      },
+      "scope": "Omitting the master's read reproduced the live failure on the original executable. In the corrected run the master consumed its outstanding receipt after the shell issued exit, before sending MigrationOrdersClosed. The seven scripted guests exited and EPF checked the run; the simulator recorded 20 effects and no violations."
+    },
+    "task_qualified": false
+  },
   "live_cutover_receipt_before_publication": {
     "directory": "output/verification/16h-wash-break-live.Sf7wdL/live-depth0",
     "source": "311fa69127cbab1013c7a9d48f9cdd900a735a23",

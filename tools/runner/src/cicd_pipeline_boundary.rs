@@ -940,6 +940,13 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                     let saved = guest.command("BUILD_MASTER",
                                         format!("echo '{receipt}' > /work/rejected-review")).await?;
                                     assert_eq!(saved["stdout"], "wash> ", "{saved}");
+                                    let mut stale = receipt.clone();
+                                    stale["artifacts"]["frontend_image"] = json!(0);
+                                    for component in ["frontend", "backend"] {
+                                        let written = guest.command("BUILD_MASTER",
+                                            format!("echo '{stale}' > /service/rebuild_{component}")).await?;
+                                        assert_eq!(written["stdout"], "wash> ", "{written}");
+                                    }
                                     for (agent, component) in [("FRONTEND_DEV", "frontend"), ("BACKEND_DEV", "backend")] {
                                         let command = format!("echo '{{\"component\":\"{component}\"}}' > /service/compile_code; echo status=$?");
                                         let response = guest.command(agent, command).await?;
@@ -1011,9 +1018,15 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                         let text = probe["stdout"].as_str().ok_or("database migration probe")?;
                                         assert!(text.contains("Permission denied") && text.ends_with("status=2\nwash> "), "{text}");
                                     }
-                                    let accepted = process::response(&guest.command("BUILD_MASTER",
-                                        format!("echo '{receipt}' > /service/migration_request; cat /service/migration_request")).await?)?;
-                                    assert_eq!(accepted, receipt);
+                                    let submit = format!("echo '{receipt}' > /service/migration_request");
+                                    if name == "16h-published-master-exit" {
+                                        let written = guest.command("BUILD_MASTER", submit).await?;
+                                        assert_eq!(written["stdout"], "wash> ", "{written}");
+                                    } else {
+                                        let accepted = process::response(&guest.command("BUILD_MASTER",
+                                            format!("{submit}; cat /service/migration_request")).await?)?;
+                                        assert_eq!(accepted, receipt);
+                                    }
                                     if case == "retry" {
                                         // Transport accepted the approved order. The database shell has not read it.
                                         let response = guest.command("DB_ADMIN", r#"echo '{"migration_type":"test_migration"}' > /service/run_db_migration; echo status=$?"#.into()).await?;
@@ -1297,6 +1310,36 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             journal::from_receipts(&rows, (&artifact, contracts), participants, &execution)?;
         let effect_audit = checked.check()?;
         assert_eq!(effect_audit["domain_calls"], checked.scored_events.len());
+        if case == "stage-failed-scan" {
+            let mut used = std::collections::BTreeSet::new();
+            let (_, stop) = checked.unique_receive(
+                ("MASTER_FILE", "BUILD_MASTER", "StopPipeline"),
+                0..rows.len(),
+                &mut used,
+                |f| f.value().is_ok_and(|v| v["status"] == "rejected"),
+            )?;
+            for (receipt, close) in [
+                ("FrontendDispatchReceipt", "FrontendRevisionsClosed"),
+                ("BackendDispatchReceipt", "BackendRevisionsClosed"),
+            ] {
+                let (_, reply) = checked.unique_receive(
+                    ("BUILD_MASTER", "MASTER_FILE", receipt),
+                    stop.received + 1..rows.len(),
+                    &mut used,
+                    |f| {
+                        f.value()
+                            .is_ok_and(|v| v["status"] == "invalid_rebuild_order")
+                    },
+                )?;
+                let (_, closed) = checked.unique_receive(
+                    ("MASTER_FILE", "ARTIFACT_STORE", close),
+                    reply.received + 1..rows.len(),
+                    &mut used,
+                    |f| f.bytes == 0_i32.to_be_bytes(),
+                )?;
+                assert!(reply.sent < stop.received && reply.received < closed.first_poll);
+            }
+        }
         if matches!(
             case,
             "rollout"
@@ -1620,6 +1663,26 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             publication.received < receipt.received,
                             name == "16h-published-master-exit",
                             "the two schedules must consume the independent inputs in opposite orders"
+                        );
+                        let (_, dispatch) = checked.unique_receive(
+                            ("ARTIFACT_STORE", "MASTER_FILE", "MigrationDispatchReceipt"),
+                            0..rows.len(),
+                            &mut used,
+                            |f| f.value().is_ok_and(|v| v["status"] == "approved"),
+                        )?;
+                        let (_, closed) = checked.unique_receive(
+                            ("MASTER_FILE", "ARTIFACT_STORE", "MigrationOrdersClosed"),
+                            dispatch.received + 1..rows.len(),
+                            &mut used,
+                            |f| f.bytes == 0_i32.to_be_bytes(),
+                        )?;
+                        assert!(
+                            dispatch.sent < publication.received
+                                && dispatch.received < closed.first_poll
+                        );
+                        assert_eq!(
+                            dispatch.received > publication.received,
+                            name == "16h-published-master-exit"
                         );
                     } else {
                         assert!(!checked.frames.values().any(|f| matches!(f.payload.endpoint_role(), Some(role) if role == third_slot || role == blue)));
