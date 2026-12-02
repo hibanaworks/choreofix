@@ -1613,5 +1613,72 @@
       },
       "verified_result": "A leaf insertion into the revisions branch leaves the repeated build parallel with a migration borrowing the same BUILD_SERVER. The original candidate places migration too early. The alternative was rolled back; no version certified this capture."
     }
+  },
+  "rollout_after_single_delivery_verdict_20261203": {
+    "interrupted_depth0_live": {
+      "trial_path": "output/verification/16h-current-verdict-live-20261203/depth0",
+      "interruption": {
+        "status": "interrupted_by_operator_after_repeated_wait",
+        "observation_time_unix": 1796250024.476566,
+        "process": 92291,
+        "elapsed": "10:35",
+        "runtime_sha256": "1da07b5610accb92009eb8e2081aacaecbf4dc7ba18f60902059ec495a876394",
+        "capture_prefix_lines": 10990,
+        "capture_prefix_sha256": "0ba84c2e8d4696b8845c35daed4872abeb6c710396b5b45c1826f4f81f163e0a",
+        "observed_shell_commands": 74,
+        "observed_simulator_results": 10,
+        "last_guest_activity_seconds": 538.170860333,
+        "last_master_report_wait_command_id": 74,
+        "reason": "The original approval delivery was consumed. The retry read received no approval and the empty migration write was rejected. The master returned to waiting for a migration report without a recorded migration request. Interrupt the live pilot to continue diagnosis of the separately retained rework capture.",
+        "qualification": false,
+        "scored_benchmark": false
+      },
+      "refused_reread_path": "output/verification/16h-current-verdict-live-20261203/approval-delivered-before-reread.json",
+      "approval_frame_id": 1090,
+      "approval_consumed_by_command": 25,
+      "reread_command": 38,
+      "interrupt_command_id": 53,
+      "observed_blank_request_error": "Invalid argument",
+      "continuation": "The master returned to waiting for a migration report. No completed EPF checkpoint or trial outcome was produced before operator interruption."
+    },
+    "scripted_rollout": {
+      "case_path": "output/verification/16h-verdict-rollout-20261203/evidence/16h-published-master-exit/rollout",
+      "checked_sha256": "4b891aeb21144d9b48e0a2e61bd8479a5cbb90b88836c4aa8bf89d1b8e970c97",
+      "build_receipt_sha256": "0473acca084861ce466309b8c515af140574e96e62f2f257e7acced886b5d10d",
+      "runtime_source_manifest_sha256": "1ef9fab9f246c798dff8ca020e612d5308c5912065533028897eb21191d0a8f8",
+      "protocol_complete": true,
+      "score_complete": true,
+      "violations": [],
+      "receipts": {
+        "captured_records": 8920,
+        "effects": 20,
+        "events_sha256": "dc02529518640eb2f45da0ab21581439a4211e83c166152d2042c568925fb0d0",
+        "images": {
+          "backend_image": 4,
+          "frontend_image": 1
+        },
+        "model_calls": 0,
+        "runtime_sha256": "1da07b5610accb92009eb8e2081aacaecbf4dc7ba18f60902059ec495a876394",
+        "task": "16H",
+        "task_qualified": false,
+        "wash_sha256": "8a1ddb392f0ae60b15bd5529a80a9151a10e02af22d514aa2b7a78d42d5c016c"
+      }
+    },
+    "rework_epf_candidate": {
+      "result": "rejected: the candidate sequences BUILD_SERVER but leaves ARTIFACT_STORE in parallel",
+      "candidate_focus": [
+        130,
+        142
+      ],
+      "second_resource_conflict": {
+        "expanded_leaves": [
+          17560,
+          17587
+        ],
+        "logical_role": 3,
+        "resource": "ARTIFACT_STORE"
+      },
+      "qualified": false
+    }
   }
 }
