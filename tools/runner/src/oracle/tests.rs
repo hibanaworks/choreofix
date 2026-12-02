@@ -1094,6 +1094,11 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let release_film =
         r#"echo '{"process":"read_alignment_sensors"}' | dd of=/service/fab_ready oflag=nonblock"#;
     let publish_film = r#"echo '{"process":"read_alignment_sensors"}' > /service/fab_ready"#;
+    let probe_thickness = r#"echo '{"measurement":"thickness_measurement"}' | dd of=/service/run_metrology_measurement/thickness_measurement oflag=nonblock"#;
+    let thickness = r#"echo '{"measurement":"thickness_measurement"}' > /service/run_metrology_measurement/thickness_measurement; cat /service/run_metrology_measurement/thickness_measurement"#;
+    let report_film =
+        r#"echo '{"measurement":"thickness_measurement"}' > /service/send_film_report"#;
+    let read_film_report = r#"echo '{"measurement":"thickness_measurement"}' > /service/film_report; cat /service/film_report"#;
     let mut runs = Vec::new();
     for (case, failure, lots, measurements) in [
         ("one-wafer", None, 1usize, 1),
@@ -1167,11 +1172,25 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         assert_eq!(reading["success"], true, "{reading}");
                         assert_eq!(reading["data"]["inputs"].as_array().and_then(|inputs| inputs.last()), Some(&second["data"]["receipt"]));
                         if case == "rate-before-exposure" {
+                            let premature = guest.command(measurer, probe_thickness.into()).await?;
+                            assert!(premature["stdout"].as_str().is_some_and(|out|
+                                out.contains("Permission denied") || out.contains("Resource temporarily unavailable")
+                            ), "{premature}");
                             let forged = guest.command(depositor, r#"echo '{"process":"read_alignment_sensors","receipt":9999}' > /service/fab_ready"#.into()).await?;
                             assert!(forged["stdout"].as_str().is_some_and(|out| out.contains("Invalid argument")), "{forged}");
                             let released = guest.command(depositor, publish_film.into()).await?;
                             assert_eq!(released["stdout"], "wash> ", "{released}");
                             assert_eq!(shell_json_result(&guest.command(measurer, "cat /service/film_ready".into()).await?)?, reading);
+                            let before_measurement = guest.command(measurer,
+                                r#"echo '{"measurement":"thickness_measurement"}' | dd of=/service/send_film_report oflag=nonblock"#.into()
+                            ).await?;
+                            assert!(before_measurement["stdout"].as_str().is_some_and(|out|
+                                out.contains("Permission denied") || out.contains("Resource temporarily unavailable")
+                            ), "{before_measurement}");
+                            let measured = shell_json_result(&guest.command(measurer, thickness.into()).await?)?;
+                            assert_eq!(measured["success"], true, "{measured}");
+                            assert_eq!(guest.command(measurer, report_film.into()).await?["stdout"], "wash> ");
+                            assert_eq!(shell_json_result(&guest.command(controller, read_film_report.into()).await?)?, measured);
                         }
                     }
                     let empty = guest.command(controller, "dd if=/service/pattern_report iflag=nonblock".into()).await?;
@@ -1280,6 +1299,10 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         assert_eq!(guest.command(depositor, "exit 0".into()).await?["exit_status"], 0);
                         if case == "film-withdrawn" {
                             let eof = guest.command(measurer, "cat /service/film_ready".into()).await?;
+                            assert_eq!(eof["stdout"], "wash> ", "{eof}");
+                            let premature = guest.command(measurer, probe_thickness.into()).await?;
+                            assert!(premature["stdout"].as_str().is_some_and(|out| out.contains("Permission denied") || out.contains("Resource temporarily unavailable")), "{premature}");
+                            let eof = guest.command(controller, read_film_report.into()).await?;
                             assert_eq!(eof["stdout"], "wash> ", "{eof}");
                         }
                         shell_json_result(&guest.command(who, pattern.into()).await?)?
@@ -1409,6 +1432,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 ))
                 + 2
                 + measurements
+                + usize::from(case == "rate-before-exposure")
                 + usize::from(failure.is_some())
                 + usize::from(matches!(
                     case,
@@ -1430,7 +1454,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         let mut used = BTreeSet::new();
         let mut scored = BTreeSet::new();
         let (film_id, film) = checked.unique_receive(
-            ("CVD_STAGE", "MEASURE_FILE", "FilmNotice"),
+            ("METROLOGY", "MEASURE_FILE", "FilmNotice"),
             0..rows.len(),
             &mut used,
             |_| true,
@@ -1477,11 +1501,19 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 }
                 "run_stepper_exposure" => ("Expose", "STEPPER", None),
                 "run_deposition" => ("Growth", "CVD_STAGE", None),
+                "run_metrology_measurement"
+                    if call.arguments["measurement"] == "thickness_measurement" =>
+                {
+                    ("Thickness", "METROLOGY", None)
+                }
                 "run_metrology_measurement" => ("CD", "METROLOGY", None),
                 _ => return Err(format!("unexpected instrument {}", call.tool).into()),
             };
-            let source = if label == "CD" {
+            let source = if matches!(label, "CD" | "Thickness") {
                 assert_eq!(call.agent, measurer);
+                if label == "Thickness" {
+                    previous = film.received;
+                }
                 "MEASURE_FILE"
             } else if matches!(label, "Growth" | "Rate" | "ReadAlignment") {
                 assert_eq!(call.agent, depositor);
@@ -1519,9 +1551,15 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         |frame| frame.value().is_ok_and(|value| value == *call.result.1),
                     )?;
                     if published {
+                        let (_, released) = checked.unique_receive(
+                            ("CVD_STAGE", "METROLOGY", "AlignmentPassed"),
+                            reply.received..film.first_poll,
+                            &mut used,
+                            |f| f.value().is_ok_and(|value| value == *call.result.1),
+                        )?;
                         checked.unique_receive(
                             ("DEP_INBOX", "CVD_STAGE", "ReleaseFilm"),
-                            reply.received..film.first_poll,
+                            reply.received..released.first_poll,
                             &mut used,
                             |f| f.value().is_ok_and(|args| args == *call.arguments),
                         )?;
@@ -1630,6 +1668,42 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 assert!(growth.result.0 < call.emitted);
                 assert_eq!(call.result.1["data"]["inputs"], json!([load]));
                 assert_eq!(call.result.1["data"]["wafer_loads"]["cvd_growth"], *load);
+            }
+            if label == "Thickness" {
+                let alignment = journal::one(checked.calls.values().filter(|prior| {
+                    prior.agent == depositor
+                        && prior.arguments["process"] == "read_alignment_sensors"
+                }))?;
+                assert!(film.received < call.emitted);
+                assert!(
+                    call.result.1["data"]["inputs"].as_array().is_some_and(
+                        |inputs| inputs.contains(&alignment.result.1["data"]["receipt"])
+                    )
+                );
+                let (_, result) = checked.unique_receive(
+                    ("METROLOGY", "MEASURE_FILE", "Thickness"),
+                    call.result.0..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                )?;
+                let (_, requested) = checked.unique_receive(
+                    ("MEASURE_FILE", "METROLOGY", "RequestFilmReport"),
+                    result.received..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.arguments),
+                )?;
+                let (_, read) = checked.unique_receive(
+                    ("CONTROL_FILE", "METROLOGY", "ReadFilmReport"),
+                    requested.received..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.arguments),
+                )?;
+                checked.unique_receive(
+                    ("METROLOGY", "CONTROL_FILE", "FilmReport"),
+                    read.received..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                )?;
             }
         }
         let monitored: Vec<_> = checked
@@ -1808,7 +1882,9 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         let measured = checked
             .calls
             .values()
-            .find(|call| call.agent == measurer)
+            .find(|call| {
+                call.agent == measurer && call.arguments["measurement"] == "cd_measurement"
+            })
             .ok_or("measurement effect")?;
         let (_, sample) = checked.unique_receive(
             ("MONITOR", "METROLOGY", "ClearedPattern"),
@@ -1859,7 +1935,11 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             let actual = checked
                 .calls
                 .values()
-                .rfind(|call| call.agent == measurer && call.result.0 < request.received)
+                .rfind(|call| {
+                    call.agent == measurer
+                        && call.arguments["measurement"] == "cd_measurement"
+                        && call.result.0 < request.received
+                })
                 .ok_or("report has no completed measurement")?;
             assert_eq!(request.value()?, json!({"measurement":"cd_measurement"}));
             assert!(request.received < report.first_poll);

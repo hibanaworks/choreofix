@@ -5,7 +5,7 @@ use super::{
     EndpointPassed, Expose, Exposed, FabReady, InstrumentRequest, LITHO, LITHO_FILES, LITHO_INBOX,
     LITHO_TERM, MEASURE_FILE, MEASURE_FILES, MEASURE_TERM, MEASURER, METROLOGY, MONITOR,
     MonitorReading, MonitorRequest, PLASMA_INPUT, PatternEtch, PatternFailed, PatternLoaded,
-    PatternResult, Reading, STAGE, STEPPER, recipient_io,
+    PatternResult, Reading, STAGE, STEPPER, THICKNESS, recipient_io,
 };
 use super::{
     CVD_STAGE, DEP, DEP_FILES, DEP_INBOX, DEP_TERM, DEPOSITION_RATE, DEPOSITOR_ALIGNMENT, Grown,
@@ -40,6 +40,7 @@ use hibana_wasip1_runtime::{
     protocol::{FdBinding, FdReadRow, FdWriteRow},
 };
 use serde_json::json;
+use std::rc::Rc;
 
 type Profile = g::Msg<ETCH_PROFILE, InstrumentRequest<ETCH_PROFILE>>;
 type ProfileReading<'a> = g::Msg<93, &'a [u8]>;
@@ -56,6 +57,10 @@ type AlignmentPassed<'a> = g::Msg<103, ReviewReply<'a, true>>;
 type AlignmentFailed<'a> = g::Msg<104, ReviewReply<'a, false>>;
 type FilmNotice<'a> = g::Msg<106, &'a [u8]>;
 type FilmClosed = g::Msg<107, i32>;
+type RequestFilmReport = g::Msg<108, InstrumentRequest<THICKNESS>>;
+type FilmReport<'a> = g::Msg<109, &'a [u8]>;
+type ReadFilmReport = g::Msg<110, InstrumentRequest<THICKNESS>>;
+type FilmDone = g::Msg<111, i32>;
 type ReleaseFilm = g::Msg<105, InstrumentRequest<DEPOSITOR_ALIGNMENT>>;
 const FAB_FILES: u8 = 49;
 
@@ -161,7 +166,7 @@ fn source() -> impl Projectable {
         g::send::<METROLOGY, CONTROL_FILE, PatternReport>(),
     );
     let measured = g::seq(
-        g::par(
+        g::seq(
             g::send::<MONITOR, METROLOGY, ClearedPattern>(),
             g::send::<LITHO_INBOX, METROLOGY, ReleasePattern>(),
         ),
@@ -211,19 +216,54 @@ fn source() -> impl Projectable {
         g::send::<CVD_STAGE, STEPPER, Exit>(),
         g::send::<PROBE, MONITOR_INPUT, FileExit>(),
     );
-    let film = g::send::<CVD_STAGE, MEASURE_FILE, FilmNotice>();
+    let film = g::send::<METROLOGY, MEASURE_FILE, FilmNotice>();
     let film_closed = g::send::<CVD_STAGE, MEASURE_FILE, FilmClosed>();
-    let close = g::seq(exit, g::par(g::seq(film, film_closed), released));
-    let film_ready = g::seq(g::send::<DEP_INBOX, CVD_STAGE, ReleaseFilm>(), film);
-    let passed_alignment = g::seq(
-        g::send::<STEPPER, CVD_STAGE, AlignmentPassed>(),
+    let film_done = g::send::<MEASURE_FILE, METROLOGY, FilmDone>();
+    let read_film_report = g::seq(
+        g::send::<CONTROL_FILE, METROLOGY, ReadFilmReport>(),
+        g::send::<METROLOGY, CONTROL_FILE, FilmReport>(),
+    )
+    .roll();
+    let close_film_report = g::send::<CONTROL_FILE, METROLOGY, Exit>();
+    let film_reports = g::route(
+        g::seq(read_film_report, close_film_report),
+        close_film_report,
+    );
+    let close = g::seq(
+        exit,
+        g::par(
+            g::seq(
+                g::send::<CVD_STAGE, METROLOGY, FilmClosed>(),
+                g::seq(film, g::seq(film_closed, film_done)),
+            ),
+            released,
+        ),
+    );
+    let film_measurement = g::seq(
+        g::send::<MEASURE_FILE, METROLOGY, Dimension<THICKNESS>>(),
+        g::send::<METROLOGY, MEASURE_FILE, Reading<THICKNESS>>(),
+    );
+    let film_report = g::send::<MEASURE_FILE, METROLOGY, RequestFilmReport>().roll();
+    let film_measurements = g::route(
         g::seq(
-            alignment_reading,
-            g::route(
-                g::seq(film_ready, g::seq(exit, g::par(film_closed, released))),
-                close,
+            film_measurement.roll(),
+            g::route(g::seq(film_report, film_done), film_done),
+        ),
+        film_done,
+    );
+    let film_ready = g::seq(
+        g::send::<DEP_INBOX, CVD_STAGE, ReleaseFilm>(),
+        g::seq(
+            g::seq(g::send::<CVD_STAGE, METROLOGY, AlignmentPassed>(), film),
+            g::par(
+                film_measurements,
+                g::seq(exit, g::par(film_closed, released)),
             ),
         ),
+    );
+    let passed_alignment = g::seq(
+        g::send::<STEPPER, CVD_STAGE, AlignmentPassed>(),
+        g::seq(alignment_reading, g::route(film_ready, close)),
     );
     let failed_alignment = g::seq(
         g::send::<STEPPER, CVD_STAGE, AlignmentFailed>(),
@@ -257,7 +297,7 @@ fn source() -> impl Projectable {
             ),
         ),
         g::par(
-            g::par(fabrication, deposition),
+            g::par(g::par(fabrication, deposition), film_reports),
             g::par(
                 g::par(
                     recipient_io::<LITHO, LITHO_INBOX, LITHO_FILES, LITHO_TERM>(),
@@ -351,7 +391,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         "labels":{"Expose":Expose::LOGICAL_LABEL,"Exposed":Exposed::LOGICAL_LABEL,"Dose":EXPOSURE_DOSE,"Profile":ETCH_PROFILE,"ProfileReading":ProfileReading::LOGICAL_LABEL,
         "Rate":DEPOSITION_RATE,"RateResult":RateResult::LOGICAL_LABEL,"RatePassed":RatePassed::LOGICAL_LABEL,"RateFailed":RateFailed::LOGICAL_LABEL,"Permit":SensorPermit::<DEPOSITION_RATE>::LOGICAL_LABEL,"SampleResult":SampleResult::LOGICAL_LABEL,"Growth":Growth::LOGICAL_LABEL,"Grown":Grown::LOGICAL_LABEL,"ReadAlignment":DEPOSITOR_ALIGNMENT,"AlignmentReading":AlignmentReading::LOGICAL_LABEL,
         "AlignmentPassed":AlignmentPassed::LOGICAL_LABEL,"AlignmentFailed":AlignmentFailed::LOGICAL_LABEL,"ReleaseFilm":ReleaseFilm::LOGICAL_LABEL,"FilmNotice":FilmNotice::LOGICAL_LABEL,"FilmClosed":FilmClosed::LOGICAL_LABEL,
-        "Pattern":PatternEtch::LOGICAL_LABEL,"Endpoint":ETCH_ENDPOINT,"ClearedPattern":ClearedPattern::LOGICAL_LABEL,"ReleasePattern":ReleasePattern::LOGICAL_LABEL,"PatternReady":FabReady::<LITHO_INBOX>::LOGICAL_LABEL,"CD":CD,"RequestReport":RequestReport::LOGICAL_LABEL,"PatternReport":PatternReport::LOGICAL_LABEL},
+        "Pattern":PatternEtch::LOGICAL_LABEL,"Endpoint":ETCH_ENDPOINT,"ClearedPattern":ClearedPattern::LOGICAL_LABEL,"ReleasePattern":ReleasePattern::LOGICAL_LABEL,"PatternReady":FabReady::<LITHO_INBOX>::LOGICAL_LABEL,"CD":CD,"RequestReport":RequestReport::LOGICAL_LABEL,"PatternReport":PatternReport::LOGICAL_LABEL,
+        "Thickness":THICKNESS,"RequestFilmReport":RequestFilmReport::LOGICAL_LABEL,"ReadFilmReport":ReadFilmReport::LOGICAL_LABEL,"FilmReport":FilmReport::LOGICAL_LABEL,"FilmDone":FilmDone::LOGICAL_LABEL},
         "programs":[rows(&fab_files_p),rows(&vm_p),rows(&file_p),rows(&meta_p),rows(&term_p),rows(&stepper_p),rows(&stage_p),rows(&monitor_p),rows(&etch_p),
         rows(&dep_p),rows(&dep_file_p),rows(&dep_meta_p),rows(&dep_term_p),rows(&cvd_p),rows(&sensor_p),rows(&meter_p),rows(&input_p),rows(&probe_p),
         rows(&operator_p),rows(&plasma_p),rows(&measure_p),rows(&measure_file_p),rows(&measure_meta_p),rows(&measure_term_p),rows(&metrology_p),
@@ -479,14 +520,44 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             b"",
             FdBinding::read(FdReadRow::Base),
         ),
+        ChoreoFsObject::read_write(
+            b"service/run_metrology_measurement/thickness_measurement",
+            ObjectId(8),
+            FdSpec::new(8, 66),
+            b"",
+            FdBinding {
+                read: Some(FdReadRow::Base),
+                write: Some(FdWriteRow::Object),
+                readdir: None,
+            },
+        ),
+        ChoreoFsObject::writable(
+            b"service/send_film_report",
+            ObjectId(9),
+            FdSpec::new(9, 64),
+            FdBinding::write(FdWriteRow::Object),
+        ),
     ];
-    let report_file = ChoreoFsObject::readable(
-        b"service/pattern_report",
-        ObjectId(4),
-        FdSpec::new(4, 2),
-        b"",
-        FdBinding::read(FdReadRow::Base),
-    );
+    let report_files = [
+        ChoreoFsObject::readable(
+            b"service/pattern_report",
+            ObjectId(4),
+            FdSpec::new(4, 2),
+            b"",
+            FdBinding::read(FdReadRow::Base),
+        ),
+        ChoreoFsObject::read_write(
+            b"service/film_report",
+            ObjectId(5),
+            FdSpec::new(5, 66),
+            b"",
+            FdBinding {
+                read: Some(FdReadRow::Base),
+                write: Some(FdWriteRow::Object),
+                readdir: None,
+            },
+        ),
+    ];
     let trial = async {
         let mut fab_files = rv.enter(session, &fab_files_p)?;
         let [mut photo_mount, mut cvd_mount] = fab_files.par()?;
@@ -602,8 +673,16 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         };
         async {
             let inbox = measurer.recv::<Loan<MEASURE_FILE>>().await?;
-            let [mut ready, mut cd, mut measured, mut report, mut film] =
-                [(); 5].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+            let [
+                mut ready,
+                mut cd,
+                mut measured,
+                mut report,
+                mut film,
+                mut thickness,
+                mut measured_film,
+                mut report_film,
+            ] = [(); 8].map(|_| vec![0; GUEST_MEMORY_BYTES]);
             let file = ChoreoFsFile::new(measure_files[0], inbox)
                 .read_as::<FabReady<LITHO_INBOX>>(&mut ready)
                 .file(measure_files[1])?
@@ -612,7 +691,12 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 .file(measure_files[2])?
                 .write_as::<RequestReport>(&mut report)
                 .file(measure_files[3])?
-                .read_as::<FilmNotice>(&mut film);
+                .read_as::<FilmNotice>(&mut film)
+                .file(measure_files[4])?
+                .write_as::<Dimension<THICKNESS>>(&mut thickness)
+                .read_as::<Reading<THICKNESS>>(&mut measured_film)
+                .file(measure_files[5])?
+                .write_as::<RequestFilmReport>(&mut report_film);
             let mounts = ChoreoFsFiles::new(measurer).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -635,24 +719,26 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     "film producer exited with {film_status}"
                 )));
             }
+            inbox.send::<FilmDone>(&status).await?;
             Ok::<(), ShellError>(())
         };
         let mut controller = rv.enter(session, &controller_p)?;
         let mut meta = rv.enter(session, &control_meta_p)?;
         let file = rv.enter(session, &control_file_p)?;
         let mut term = rv.enter(session, &control_term_p)?;
-        async { localside::file_metadata::run(&mut meta, file, [report_file]).await };
+        async { localside::file_metadata::run(&mut meta, file, report_files).await };
         async {
-            localside::private_io::run(
-                &mut term,
-                PrivateFs::new(control_shell, bus, &[report_file]),
-            )
-            .await
+            localside::private_io::run(&mut term, PrivateFs::new(control_shell, bus, &report_files))
+                .await
         };
         async {
             let inbox = controller.recv::<Loan<CONTROL_FILE>>().await?;
-            let mut report = vec![0; GUEST_MEMORY_BYTES];
-            let file = ChoreoFsFile::new(report_file, inbox).read_as::<PatternReport>(&mut report);
+            let [mut pattern, mut request, mut film] = [(); 3].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+            let file = ChoreoFsFile::new(report_files[0], inbox)
+                .read_as::<PatternReport>(&mut pattern)
+                .file(report_files[1])?
+                .write_as::<ReadFilmReport>(&mut request)
+                .read_as::<FilmReport>(&mut film);
             let mounts = ChoreoFsFiles::new(controller).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -660,7 +746,9 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             let (exit, mounts) = guest.run().await?;
             let status = exit.status() as i32;
             let (mut controller, (file, ())) = mounts.into_parts();
-            file.into_endpoint().send::<FileExit>(&status).await?;
+            let mut inbox = file.into_endpoint();
+            inbox.send::<Exit>(&status).await?;
+            inbox.send::<FileExit>(&status).await?;
             controller.send::<Exit>(&status).await?;
             Ok::<(), ShellError>(())
         };
@@ -817,7 +905,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 let next = stage.offer().await?;
                 if next.label() == Exit::LOGICAL_LABEL {
                     let status = next.recv::<Exit>().await?;
-                    stage.send::<FilmNotice>(&&[][..]).await?;
+                    stage.send::<FilmClosed>(&status).await?;
                     break status;
                 }
                 if next.label() == Growth::LOGICAL_LABEL {
@@ -840,7 +928,9 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     let next = stage.offer().await?;
                     if next.label() == ReleaseFilm::LOGICAL_LABEL {
                         next.recv::<ReleaseFilm>().await?;
-                        stage.send::<FilmNotice>(&bytes.as_slice()).await?;
+                        stage
+                            .send::<AlignmentPassed>(&ReviewReply::from_bytes(&bytes)?)
+                            .await?;
                         break stage.recv::<Exit>().await?;
                     }
                     continue;
@@ -880,38 +970,69 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         };
         async {
             let mut metrology = rv.enter(session, &metrology_p)?;
+            let mut cleared = Vec::new();
+            let mut pattern = Vec::new();
+            let mut film: Rc<[u8]> = Rc::from([]);
+            let mut published_film = Rc::clone(&film);
             loop {
-                let (sample, ()) = async {
-                    let [mut sensor, mut release] = metrology.par()?;
-                    async { Ok::<_, ShellError>(sensor.recv::<ClearedPattern>().await?.to_vec()) };
-                    async {
-                        release.recv::<ReleasePattern>().await?;
-                    };
-                }
-                .await?;
-                metrology
-                    .send::<FabReady<LITHO_INBOX>>(&sample.as_slice())
-                    .await?;
-                let mut reading = effects
-                    .apply(metrology.recv::<Dimension<CD>>().await?)
-                    .await?;
-                'wafer: loop {
-                    let bytes = encode(&reading)?;
-                    metrology.send::<Reading<CD>>(&bytes.as_slice()).await?;
-                    reading = loop {
-                        let next = metrology.offer().await?;
-                        if matches!(
-                            next.label(),
-                            ClearedPattern::LOGICAL_LABEL | ReleasePattern::LOGICAL_LABEL
-                        ) {
-                            break 'wafer;
-                        }
-                        if next.label() == Dimension::<CD>::LOGICAL_LABEL {
-                            break effects.apply(next.recv::<Dimension<CD>>().await?).await?;
-                        }
+                let next = metrology.offer().await?;
+                match next.label() {
+                    ClearedPattern::LOGICAL_LABEL => {
+                        cleared = next.recv::<ClearedPattern>().await?.to_vec();
+                    }
+                    ReleasePattern::LOGICAL_LABEL => {
+                        next.recv::<ReleasePattern>().await?;
+                        metrology
+                            .send::<FabReady<LITHO_INBOX>>(&cleared.as_slice())
+                            .await?;
+                    }
+                    Dimension::<CD>::LOGICAL_LABEL => {
+                        pattern =
+                            encode(&effects.apply(next.recv::<Dimension<CD>>().await?).await?)?;
+                        metrology.send::<Reading<CD>>(&pattern.as_slice()).await?;
+                    }
+                    Dimension::<THICKNESS>::LOGICAL_LABEL => {
+                        film = encode(
+                            &effects
+                                .apply(next.recv::<Dimension<THICKNESS>>().await?)
+                                .await?,
+                        )?
+                        .into();
+                        metrology.send::<Reading<THICKNESS>>(&film.as_ref()).await?;
+                    }
+                    RequestReport::LOGICAL_LABEL => {
                         next.recv::<RequestReport>().await?;
-                        metrology.send::<PatternReport>(&bytes.as_slice()).await?;
-                    };
+                        metrology.send::<PatternReport>(&pattern.as_slice()).await?;
+                    }
+                    RequestFilmReport::LOGICAL_LABEL => {
+                        next.recv::<RequestFilmReport>().await?;
+                        published_film = Rc::clone(&film);
+                    }
+                    ReadFilmReport::LOGICAL_LABEL => {
+                        next.recv::<ReadFilmReport>().await?;
+                        metrology
+                            .send::<FilmReport>(&published_film.as_ref())
+                            .await?;
+                    }
+                    AlignmentPassed::LOGICAL_LABEL => {
+                        let ready = next.recv::<AlignmentPassed>().await?.to_vec();
+                        metrology.send::<FilmNotice>(&ready.as_slice()).await?;
+                    }
+                    FilmClosed::LOGICAL_LABEL => {
+                        next.recv::<FilmClosed>().await?;
+                        metrology.send::<FilmNotice>(&&[][..]).await?;
+                    }
+                    FilmDone::LOGICAL_LABEL => {
+                        next.recv::<FilmDone>().await?;
+                    }
+                    Exit::LOGICAL_LABEL => {
+                        next.recv::<Exit>().await?;
+                    }
+                    label => {
+                        return Err(ShellError::message(format!(
+                            "unexpected metrology request {label}"
+                        )));
+                    }
                 }
             }
         };

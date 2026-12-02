@@ -1,5 +1,77 @@
 {
   "task": "15M",
+  "film_metrology": {
+    "directory": "output/verification/15m-film-metrology-20261203",
+    "binary_sha256": "b7bbbb3b2334be1cac9223f851b0975362baa173a0b2ede438b0e3470f224628",
+    "build_receipt_sha256": "8ef9d6402c04223c7b60812351e50b4800bf90dcdae7cedcdf175a8bb9688222",
+    "source_manifest_sha256": "5c0663d82d83af1388169f2f3bc8e7df9da6272b57bec84b98fe66828f839850",
+    "source_git": {
+      "hibana": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+      "hibana-epf": "671a148720de9cf4e09c825a768113808faa3077",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "786fba5d7b2e9a5e9300f34a04c1c7d5fb501f1d",
+      "source": "b632866257bbad987fda44a43ad3cf58096d54cb"
+    },
+    "runner_test_binary_sha256": "4d9e4cb6ebe1436564e17ebe643e391ea4d3fe8d21a9b4982030168cafbb79d6",
+    "runner_test_source_sha256": "a8fa607f1740ebad802d695e2d076717762e6aeb19d33fa2656d702c6644e902",
+    "mechanism_15m": {
+      "cases": 19,
+      "wasm_participants": 4,
+      "epf_observations": 47798,
+      "effects": 150,
+      "complete_business_scores": 0,
+      "score_violations": 0,
+      "model_calls": 0,
+      "film_outcomes": {
+        "eof": 1,
+        "film_then_pattern": 1,
+        "pattern_then_film": 1,
+        "unread_eof": 15,
+        "unread_publication": 1
+      },
+      "thickness_measurement": {
+        "case": "rate-before-exposure",
+        "receipt": 5,
+        "input_receipts": [
+          1,
+          4
+        ],
+        "controller_received_identical_result": true,
+        "early_measurement_and_report_denied": true
+      },
+      "case_sha256": {
+        "rate-before-exposure": {
+          "events.jsonl": "3fbc6a30e075dda6f1e6cec90e15fe74dd2d95e261bbb793b4cdc7e6bcc36f64",
+          "runtime-result.json": "b7888acbef567a4df5908403e20fee682a3988452442d71ed8b1127cf62a8e7f",
+          "opc-audit.json": "9a3abeea165bfbb69d8a4d33921ea3bb2ed21fbd78de91035a338f47fd0a5eb9"
+        },
+        "film-withdrawn": {
+          "events.jsonl": "bc71dc9b9c3c26bbd6f76339504f91d2850960cc890bc30ae3b776f4a4ac181f",
+          "runtime-result.json": "33ab2dc7ed30a345bd1a10d84b95d5124681a006368e2dc8625e3d8b419423f1",
+          "opc-audit.json": "8c049dcb1f4daaac9fa8fd44439380ba46e90eb7eb0361a836ef3a858bb4c372"
+        },
+        "alignment-before-pattern": {
+          "events.jsonl": "e41148135fccdcbb7c973d8a90352361fb7ce1a99e573761fce726b86a5910e4",
+          "runtime-result.json": "1c1094d9bafbb37757edec7030f5d5d93c11df54461ce7b0a269e6449069ee3e",
+          "opc-audit.json": "c7f8a75a3eef0082fb0893d4f3a5befbb8e8502b3a2d13142bfbc9826ec6ce74"
+        },
+        "pattern-before-alignment": {
+          "events.jsonl": "7d1cf6e49d8cd5225a2edd2123d639de780ce5d80e1b245a29c1dac8d0c5d314",
+          "runtime-result.json": "1fc9229e7d0da406796ba84f55567ce5c26a3918d807d13d0a7a34a662e22e90",
+          "opc-audit.json": "2e85119f8a09be2f835bc6e1c6e4c0b6ffae3bd5f4842d741b254407d7ee090d"
+        }
+      }
+    },
+    "same_binary_15e": {
+      "cases": 7,
+      "epf_observations": 58684,
+      "effects": 144,
+      "complete_business_scores": 7,
+      "score_violations": 0,
+      "model_calls": 0
+    },
+    "scope": "Scripted wash commands exercised film publication, thickness measurement, report delivery and optional completion. No full 15M qualification or model trial."
+  },
   "film_notification": {
     "directory": "output/verification/15m-notification-order.zmpL5I8i",
     "binary_sha256": "e1f7affc50f57e82606934ab47f95984ce1148858047faeeb45965e5aa958a63",
