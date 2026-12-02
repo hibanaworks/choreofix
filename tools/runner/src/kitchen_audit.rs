@@ -279,13 +279,7 @@ pub(crate) mod medium {
                 {
                     return Err("overlapping or reversed loans of the same appliance".into());
                 }
-                loans.push((
-                    device,
-                    **grant_id,
-                    grant.received,
-                    **return_id,
-                    returned.sent,
-                ));
+                loans.push((device, **grant_id, *grant, **return_id, *returned));
                 previous = Some(returned.received);
             }
         }
@@ -376,10 +370,15 @@ pub(crate) mod medium {
                     &mut used,
                     call.result.1,
                 )?;
-                let &(_, grant_id, _, return_id, _) =
-                    one(loans.iter().filter(|&&(role, _, start, _, end)| {
-                        role == device && start < work.sent && reply.received < end
+                let &(_, grant_id, grant, return_id, _) =
+                    one(loans.iter().filter(|&&(role, _, grant, _, returned)| {
+                        role == device
+                            && grant.received < work.sent
+                            && reply.received < returned.sent
                     }))?;
+                if grant.sent <= order.sent {
+                    return Err("appliance lent before its file submitted the order".into());
+                }
                 if !used_loans.insert(grant_id) || !used_loans.insert(return_id) {
                     return Err("appliance loan reused across kitchen orders".into());
                 }

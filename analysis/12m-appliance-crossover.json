@@ -5,6 +5,101 @@
   "scripted_cases_model_calls": 0,
   "scored_comparisons": 0,
   "task_qualified": false,
+  "order_before_loan_on_20261202": {
+    "evidence_directory": "output/verification/12m-order-before-loan.1dXRvO",
+    "build_receipt_sha256": "b8af01ed7d6421b8db3eca6102a23172f70140fcabb4ed74c2aa42a72ea1dbf3",
+    "runtime_binary_sha256": "af2a6af610d3ffaff9e7ed1e7b7ac3b3572942db5eb1ab708c1c2c31781b4ee2",
+    "source_manifest_sha256": "54e521206ba6b3582bcf4a87c941cb3009a51cfbecba460fbd5177fb9807e488",
+    "inputs": {
+      "hibana": {
+        "git_base": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+        "dirty_patch_sha256": "279d524d40c2b8424405a5e888162ba3d7b777454747c3411f45937ac2b3b725"
+      },
+      "hibana-epf": {
+        "git_base": "e2260aca1cc221966b558cdec1440b8652791952",
+        "dirty_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "hibana-runtime": {
+        "git_base": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+        "dirty_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "hibana-wasip1-runtime": {
+        "git_base": "786fba5d7b2e9a5e9300f34a04c1c7d5fb501f1d",
+        "dirty_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "source": {
+        "git_base": "aebb3d4e2f017e849c75504973d3635ba6c75d1e",
+        "dirty_patch_sha256": "1fdff31d55f754a5b4aaa8d950aa438252aaa657fbf70f936a833a56852855e0"
+      }
+    },
+    "task_qualified": false,
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "cases": {
+      "paired-appetizer-after-singles": {
+        "raw": "wash/12m-bases-1796222665640124000/paired-appetizer-after-singles/events.jsonl",
+        "events_sha256": "9a94091ae9963f960c285f4cef68dae3c3dd9f4216775832f3f202f69d6d5cd4",
+        "checked_sha256": "70ab78d34dd023c39d511326439764db36982ac1897140171a369e5d7dd7eb44",
+        "captured_records": 1529,
+        "matched_effects": 3,
+        "common_score_complete": false,
+        "common_score_violations": []
+      },
+      "paired-main-after-singles": {
+        "raw": "wash/12m-bases-1796222665640124000/paired-main-after-singles/events.jsonl",
+        "events_sha256": "3c3467db7ce0a7a5975b62d5850a01f407691df01c0acc190ddfb340f1d3b9fd",
+        "checked_sha256": "0c7dd3ee299148cb7f2afa5137e432c979e956631f50f6cbe7d06a0a3fc2696a",
+        "captured_records": 1530,
+        "matched_effects": 3,
+        "common_score_complete": false,
+        "common_score_violations": []
+      },
+      "crossover-oven-first": {
+        "raw": "wash/12m-bases-1796222681538781000/crossover-oven-first/events.jsonl",
+        "events_sha256": "6f6e995be4dc37f6012f63e650af095c7e25561459853bc0b24717cd25d8cb1a",
+        "checked_sha256": "6ebb8dad2b65c1889de1c6faaf521c17072ba34df144af410db716414a41a7cb",
+        "captured_records": 1586,
+        "matched_effects": 4,
+        "common_score_complete": false,
+        "common_score_violations": [],
+        "fourth_shell_order_before_third_effect_end_seconds": 1.153384791,
+        "fourth_effect_start_after_third_effect_end_seconds": 0.051481042
+      },
+      "crossover-oven-first-new-dishes": {
+        "raw": "wash/12m-bases-1796222681538781000/crossover-oven-first-new-dishes/events.jsonl",
+        "events_sha256": "679208500d22a60c4417b276598c1ba62b628992254b8564f707422d0913ee2c",
+        "checked_sha256": "4d263ac745272709d9bed98429bc7f17f334cab4ac7026bd5438aee37aed415b",
+        "captured_records": 3310,
+        "matched_effects": 9,
+        "common_score_complete": true,
+        "common_score_violations": [],
+        "fourth_shell_order_before_third_effect_end_seconds": 1.198482333,
+        "fourth_effect_start_after_third_effect_end_seconds": 0.076782667
+      },
+      "crossover-stove-first": {
+        "raw": "wash/12m-bases-1796222681538781000/crossover-stove-first/events.jsonl",
+        "events_sha256": "6ea0548ca66379617de8f8b6394c65ea4f8bfd090927ae026d0e98a7a5d40791",
+        "checked_sha256": "9a399573c4e5e08a6543e9397d069c4a0a7fcd9c7bab6d847dc80c33b8e42f8e",
+        "captured_records": 1586,
+        "matched_effects": 4,
+        "common_score_complete": false,
+        "common_score_violations": [],
+        "fourth_shell_order_before_third_effect_end_seconds": 1.21123175,
+        "fourth_effect_start_after_third_effect_end_seconds": 0.0602035
+      },
+      "crossover-stove-first-new-dishes": {
+        "raw": "wash/12m-bases-1796222681538781000/crossover-stove-first-new-dishes/events.jsonl",
+        "events_sha256": "65b00ca3f9200994847123e28e4f50b647cbc46325aa714c862da6221ed749cb",
+        "checked_sha256": "38b25bf22ea9785e28f65e2858eadabf1b258299bfb02d4c4938b9215e6257d7",
+        "captured_records": 3310,
+        "matched_effects": 9,
+        "common_score_complete": true,
+        "common_score_violations": [],
+        "fourth_shell_order_before_third_effect_end_seconds": 1.185130708,
+        "fourth_effect_start_after_third_effect_end_seconds": 0.094953625
+      }
+    }
+  },
   "after_nested_offer_fix": {
     "evidence_directory": "output/verification/12m-nested-offer-20261126",
     "case_directory": "12m-bases-1795672953508959000",
