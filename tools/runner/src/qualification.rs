@@ -82,6 +82,11 @@ const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
         &["migration-failure"],
     ),
     (
+        "cicd_pipeline_boundary::initial_compile_failure_requires_the_masters_retry",
+        "16h-initial-compile-retry",
+        &["retry-compile-frontend", "retry-compile-backend"],
+    ),
+    (
         "cicd_pipeline_boundary::security_rejection_rebuilds_only_the_frontend_publication",
         "16h-security-rebuild-frontend",
         &["rebuild-frontend"],

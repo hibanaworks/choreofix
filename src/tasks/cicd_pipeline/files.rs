@@ -62,7 +62,7 @@ pub const HARD_QA: [ChoreoFsObject<'static>; 5] = [
 ];
 pub(super) const RELEASE_REPORT: ChoreoFsObject<'static> = read(b"service/release_report", 13);
 
-pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 18] = [
+pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 20] = [
     read(b"service/security_report", 4),
     read(b"service/migration_report", 5),
     read(b"service/qa_report", 6),
@@ -111,6 +111,8 @@ pub const MASTER_REPORTS: [ChoreoFsObject<'static>; 18] = [
     ),
     read(b"service/frontend_build_report", 21),
     read(b"service/backend_build_report", 22),
+    write(b"service/retry_frontend_build", 23),
+    write(b"service/retry_backend_build", 24),
 ];
 
 pub const DEVELOPER: [ChoreoFsObject<'static>; 10] = [

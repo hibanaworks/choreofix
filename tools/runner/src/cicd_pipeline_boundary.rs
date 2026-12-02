@@ -596,6 +596,20 @@ async fn failed_test_migration_reaches_the_master_and_stops_before_deployment() 
 #[hibana_runtime::main]
 #[test]
 #[ignore = "requires seven wash guests and a source-bound 16H runtime"]
+async fn initial_compile_failure_requires_the_masters_retry() -> Result<()> {
+    published_images(
+        "16h-initial-compile-retry",
+        &[
+            ("retry-compile-frontend", "frontend", false),
+            ("retry-compile-backend", "backend", false),
+        ],
+    )
+    .await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires seven wash guests and a source-bound 16H runtime"]
 async fn security_rejection_rebuilds_only_the_frontend_publication() -> Result<()> {
     published_images(
         "16h-security-rebuild-frontend",
@@ -650,7 +664,8 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
     let projection_hash = digest(&root.join("projection.json"))?;
     for &(case, first, late_checkout) in cases {
         let rebuild = case.strip_prefix("rebuild-");
-        let migration_stops = case == "migration-failure" || rebuild.is_some();
+        let retry_compile = case.starts_with("retry-compile-");
+        let migration_stops = case == "migration-failure" || rebuild.is_some() || retry_compile;
         let rollout = matches!(
             case,
             "rollout"
@@ -678,6 +693,9 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         let events = directory.join("events.jsonl");
         let trace = Trace::create(&events)?;
         let failures: &[(&str, u32)] = match case {
+            "retry-compile-frontend" | "retry-compile-backend" => {
+                &[("compile_code", 0), ("run_db_migration", 0)]
+            }
             "migration-failure" => &[("run_db_migration", 0)],
             "rebuild-frontend" => &[("run_security_scan", 0), ("run_db_migration", 0)],
             "rebuild-backend" => &[("run_security_scan", 1), ("run_db_migration", 0)],
@@ -745,7 +763,42 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                     for component in [first, second] {
                         let agent = format!("{}_DEV", component.to_uppercase());
                         guest.command(&agent, "cat /service/start".into()).await?;
+                        if retry_compile {
+                            let available = guest.command(&agent, "cat /service/workspace; echo status=$?".into()).await?;
+                            assert_eq!(available["stdout"], "status=0\nwash> ");
+                            let args = json!({"component":component});
+                            let compile = format!("echo '{args}' > /service/compile_code; cat /service/compile_code");
+                            let failed = process::response(&guest.command(&agent, compile).await?)?;
+                            assert_eq!(failed["success"], false, "{failed}");
+                            let request = format!("printf '%s' '{args}' | dd of=/service/retry_{component}_build oflag=nonblock; echo status=$?");
+                            let unread = guest.command("BUILD_MASTER", request.clone()).await?;
+                            let stdout = unread["stdout"].as_str().ok_or("unread build failure probe")?;
+                            assert!(stdout.ends_with("status=2\nwash> ")
+                                && (stdout.contains("Permission denied") || stdout.contains("Resource temporarily unavailable")),
+                                "{stdout}");
+                            let report = process::response(&guest.command("BUILD_MASTER",
+                                format!("cat /service/retry_{component}_build")).await?)?;
+                            assert_eq!(report, failed, "the master reads the actual compile failure");
+                            let peer = if component == first { second } else { first };
+                            let wrong = format!("printf '%s' '{}' | dd of=/service/retry_{peer}_build oflag=nonblock; echo status=$?",
+                                json!({"component":peer}));
+                            let refused = guest.command("BUILD_MASTER", wrong).await?;
+                            let stdout = refused["stdout"].as_str().ok_or("unaffected developer retry probe")?;
+                            assert!(stdout.ends_with("status=2\nwash> ")
+                                && (stdout.contains("Permission denied") || stdout.contains("Resource temporarily unavailable")),
+                                "{stdout}");
+                            let accepted = guest.command("BUILD_MASTER", request).await?;
+                            assert_eq!(accepted["stdout"], "status=0\nwash> ");
+                            let revise = process::response(&guest.command(&agent, "cat /service/revise".into()).await?)?;
+                            assert_eq!(revise, failed);
+                            continue;
+                        }
                         images[format!("{component}_image")] = json!(build(component).await?);
+                    }
+                    if retry_compile {
+                        for component in [first, second] {
+                            images[format!("{component}_image")] = json!(build(component).await?);
+                        }
                     }
                     for agent in ["FRONTEND_DEV", "BACKEND_DEV"] {
                         let verified = process::response(
@@ -1803,7 +1856,10 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
         }
         if migration_stops {
             let calls = checked.issued_calls();
-            assert_eq!(calls.len(), if rebuild.is_some() { 16 } else { 11 });
+            assert_eq!(
+                calls.len(),
+                11 + 5 * usize::from(rebuild.is_some()) + 2 * usize::from(retry_compile)
+            );
             if let Some(target) = rebuild {
                 let publications: Vec<_> = calls
                     .iter()
@@ -1830,6 +1886,52 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             assert_eq!(failed.result.1["success"], false);
             assert!(calls.iter().all(|call| call.tool != "deploy_to_env"));
             let mut used = std::collections::BTreeSet::new();
+            if retry_compile {
+                for (agent, file, report_label, retry_label, revise_label) in [
+                    (
+                        "FRONTEND_DEV",
+                        "FRONTEND_FILE",
+                        "FrontendBuildFailed",
+                        "RetryFrontendBuild",
+                        "RebuildFrontend",
+                    ),
+                    (
+                        "BACKEND_DEV",
+                        "BACKEND_FILE",
+                        "BackendBuildFailed",
+                        "RetryBackendBuild",
+                        "RebuildBackend",
+                    ),
+                ] {
+                    let builds: Vec<_> = calls
+                        .iter()
+                        .filter(|call| call.tool == "compile_code" && call.agent == agent)
+                        .collect();
+                    let [failure, replacement] = builds.as_slice() else {
+                        return Err(format!("expected two compile calls from {agent}").into());
+                    };
+                    assert_eq!(failure.result.1["success"], false);
+                    assert_eq!(replacement.result.1["success"], true);
+                    let (_, report) = checked.unique_receive(
+                        ("BUILD_MASTER", "MASTER_FILE", report_label),
+                        failure.result.0 + 1..replacement.emitted,
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|v| &v == failure.result.1),
+                    )?;
+                    let (_, retry) = checked.unique_receive(
+                        ("MASTER_FILE", "BUILD_MASTER", retry_label),
+                        report.received + 1..replacement.emitted,
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|v| &v == failure.arguments),
+                    )?;
+                    checked.unique_receive(
+                        ("BUILD_MASTER", file, revise_label),
+                        retry.received + 1..replacement.emitted,
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|v| &v == failure.result.1),
+                    )?;
+                }
+            }
             let (_, report) = checked.unique_receive(
                 ("DB_ADMIN", "MASTER_FILE", "MigrationReport"),
                 failed.result.0..rows.len(),
@@ -1870,6 +1972,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                 &json!({
                     "task":"16H", "failed_migration":failed.result.1,
                     "effects":calls.len(), "deployments":0, "stop_notifications":6, "captured_records":execution["captured_records"],
+                    "master_build_retries":2 * usize::from(retry_compile),
                     "events_sha256":digest(&events)?, "runtime_sha256":artifact["runtime_binary_sha256"],
                     "wash_sha256":digest(module)?, "model_calls":0, "task_qualified":false
                 }),

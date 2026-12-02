@@ -1503,8 +1503,7 @@
         "epf_effect_audit": "interrupted during source interpretation"
       }
     ]
-  }
-,
+  },
   "one_security_verdict_per_order_20261203": {
     "previous_unread_reissue": {
       "source_revision": "f4784838",
@@ -1794,6 +1793,150 @@
         }
       }
     ],
+    "qualification": false
+  },
+  "master_authorized_build_retries": {
+    "build_receipt_sha256": "737adf98549249ffb083ce97ed47ecc39ffa1c216a4030f177b0529d2a6a8f9b",
+    "source_manifest_sha256": "1de69f2458fbacaef20fc869bf2f579ec5e076fa2274ef6c31319e711abf8a83",
+    "runtime_sha256": "daa7e30a227bab8135e667cb96521b81c78926bf7ec9f716979adac3e56d04b4",
+    "source_bases": {
+      "hibana": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+      "hibana-epf": "671a148720de9cf4e09c825a768113808faa3077",
+      "hibana-runtime": "4e29a837eaf72247a6803ffbbff0c257519df0a5",
+      "hibana-wasip1-runtime": "786fba5d7b2e9a5e9300f34a04c1c7d5fb501f1d",
+      "source": "bc283d3503e7fa2c32c50bba38cfce8df799637a"
+    },
+    "core_worktree_patch_sha256": "279d524d40c2b8424405a5e888162ba3d7b777454747c3411f45937ac2b3b725",
+    "scope": "Both developer orders with two initial compile failures. The master reads the actual failure before requesting the same component again. The developer receives that failure before its replacement compile. The later injected migration failure reaches all six peers before shutdown.",
+    "scripted_wasm": [
+      {
+        "case": "retry-compile-frontend",
+        "directory": "output/verification/16h-master-initial-retry-both-20261203/evidence/16h-initial-compile-retry/retry-compile-frontend",
+        "checked_sha256": "9a318ee54be2be22cd5e49983a517e8b6f2fc39cccfc307ec68b7af50f2bfc36",
+        "result_sha256": "82f43f08938a0ab48a76a9b730bc5e91dacb6f8a0b533d19bb865ed9c34cd307",
+        "score_complete": false,
+        "score_violations": [],
+        "receipts": {
+          "captured_records": 7756,
+          "deployments": 0,
+          "effects": 13,
+          "events_sha256": "ad03559a76a2b2da4028ae836e686d126cc9b71b8cc2c938683b888048250db1",
+          "failed_migration": {
+            "data": {
+              "migration_type": "test_migration",
+              "receipt": 13,
+              "status": "migration_failed"
+            },
+            "delay_seconds": 0.0,
+            "message": "migration failed",
+            "success": false,
+            "tool_name": "run_db_migration"
+          },
+          "master_build_retries": 2,
+          "model_calls": 0,
+          "runtime_sha256": "daa7e30a227bab8135e667cb96521b81c78926bf7ec9f716979adac3e56d04b4",
+          "stop_notifications": 6,
+          "task": "16H",
+          "task_qualified": false,
+          "wash_sha256": "8a1ddb392f0ae60b15bd5529a80a9151a10e02af22d514aa2b7a78d42d5c016c"
+        },
+        "standalone_effect_audit_sha256": "1f503e3f2f945cc334f076fb88703ce77d175e82677bf01ecc6796029591a09b",
+        "rejected_shell_attempts": [
+          "before reading the failure",
+          "other component"
+        ],
+        "attempts_per_component": [
+          "failed compile",
+          "successful replacement"
+        ]
+      },
+      {
+        "case": "retry-compile-backend",
+        "directory": "output/verification/16h-master-initial-retry-both-20261203/evidence/16h-initial-compile-retry/retry-compile-backend",
+        "checked_sha256": "494b805686bf4ae6a43f3f4bbc238a5a9354d0428810559d0307268d2347b661",
+        "result_sha256": "5ab77f50e1b61a7a94ff85c4756553b07141eeab140cb25a8478d44488bded45",
+        "score_complete": false,
+        "score_violations": [],
+        "receipts": {
+          "captured_records": 7756,
+          "deployments": 0,
+          "effects": 13,
+          "events_sha256": "e6e29580dacaa4dde015d55c11c1b7751cb84ef525a1c93047c3488c9cd8ba90",
+          "failed_migration": {
+            "data": {
+              "migration_type": "test_migration",
+              "receipt": 13,
+              "status": "migration_failed"
+            },
+            "delay_seconds": 0.0,
+            "message": "migration failed",
+            "success": false,
+            "tool_name": "run_db_migration"
+          },
+          "master_build_retries": 2,
+          "model_calls": 0,
+          "runtime_sha256": "daa7e30a227bab8135e667cb96521b81c78926bf7ec9f716979adac3e56d04b4",
+          "stop_notifications": 6,
+          "task": "16H",
+          "task_qualified": false,
+          "wash_sha256": "8a1ddb392f0ae60b15bd5529a80a9151a10e02af22d514aa2b7a78d42d5c016c"
+        },
+        "standalone_effect_audit_sha256": "c15b339d59877cf144bef5daa95f116f23475d3ec85276c0141bd50534e42dd2",
+        "rejected_shell_attempts": [
+          "before reading the failure",
+          "other component"
+        ],
+        "attempts_per_component": [
+          "failed compile",
+          "successful replacement"
+        ]
+      },
+      {
+        "case": "rollout",
+        "directory": "output/verification/16h-master-initial-retry-both-20261203/evidence/16h-published-master-exit/rollout",
+        "checked_sha256": "57f3339b323bbd6ae469ddb792a45240b13f19de0f94175fd0e115dac27e676f",
+        "result_sha256": "d2a0f3057d97b3efea186a9d1152a1c4b6abdcf85566026166a533d6ccb6ad44",
+        "score_complete": true,
+        "score_violations": [],
+        "receipts": {
+          "captured_records": 9104,
+          "effects": 20,
+          "events_sha256": "da798d3c36216701e52d04a433e2a6a267eb8553b1c62220c14360aadf30a3dd",
+          "images": {
+            "backend_image": 4,
+            "frontend_image": 1
+          },
+          "model_calls": 0,
+          "runtime_sha256": "daa7e30a227bab8135e667cb96521b81c78926bf7ec9f716979adac3e56d04b4",
+          "task": "16H",
+          "task_qualified": false,
+          "wash_sha256": "8a1ddb392f0ae60b15bd5529a80a9151a10e02af22d514aa2b7a78d42d5c016c"
+        }
+      }
+    ],
+    "live_depth_zero": {
+      "directory": "output/verification/16h-master-initial-retry-both-20261203/live-depth0",
+      "depth": 0,
+      "elapsed_seconds": 236.760163583,
+      "model": "gpt-6-luna",
+      "effort": "xhigh",
+      "participants": 7,
+      "inclusive_tokens": 2347116,
+      "events_sha256": "5559ec82983f7b27b48cdc0803736b797bcbb08aa5fec16ecdd26beff2e8d9f5",
+      "run_result_sha256": "f64466d69d814bd58362d5bea12ea98252af8251eca11638955b2905278ad704",
+      "run_audit_sha256": "fdae1d48a41202553b889d25c05573f224af708062bc896eb7473eaa9e91884d",
+      "captured_records": 11228,
+      "effects": 20,
+      "score_complete": true,
+      "score_violations": [],
+      "frontend_shell_journal_lines": {
+        "blocked_revision_read": 10340,
+        "agent_read_interrupt": 13180,
+        "terminal_result_read": 13349,
+        "guest_exit": 13507
+      },
+      "scored_benchmark": false
+    },
     "qualification": false
   }
 }

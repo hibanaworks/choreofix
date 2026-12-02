@@ -92,6 +92,10 @@ type ReviewCandidate<'a> = g::Msg<216, ReviewReply<'a, true>>;
 type SecurityOrder<'a> = g::Msg<217, ReviewReply<'a, true>>;
 type SecurityOrdersClosed = g::Msg<218, i32>;
 type WithdrawReview = g::Msg<219, i32>;
+type FrontendBuildFailed<'a> = g::Msg<220, ReviewReply<'a, false>>;
+type BackendBuildFailed<'a> = g::Msg<221, ReviewReply<'a, false>>;
+type RetryFrontendBuild = g::Msg<222, Arguments<FRONTEND_COMPONENT>>;
+type RetryBackendBuild = g::Msg<223, Arguments<BACKEND_COMPONENT>>;
 type RegistryReport<'a> = g::Msg<120, &'a [u8]>;
 type MigrationReport<'a> = g::Msg<121, &'a [u8]>;
 type MigrationFileClosed = g::Msg<181, i32>;
@@ -1030,11 +1034,17 @@ fn source() -> impl Projectable {
             g::send::<BUILD_SERVER, ARTIFACT_STORE, RegistryRejected>(),
             super::global::publication::<FRONTEND_DEV, FRONTEND_FILE, ARTIFACT_STORE>(),
         ),
-        g::seq(
-            g::send::<BUILD_MASTER, MASTER_FILE, BuildReport<FRONTEND_DEV>>(),
-            g::route(
+        g::route(
+            g::seq(
+                g::send::<BUILD_MASTER, MASTER_FILE, BuildReport<FRONTEND_DEV>>(),
                 g::send::<BUILD_MASTER, FRONTEND_FILE, BuildVerified>(),
-                g::send::<BUILD_MASTER, FRONTEND_FILE, Revise<FRONTEND_DEV>>(),
+            ),
+            g::seq(
+                g::send::<BUILD_MASTER, MASTER_FILE, FrontendBuildFailed>(),
+                g::seq(
+                    g::send::<MASTER_FILE, BUILD_MASTER, RetryFrontendBuild>(),
+                    g::send::<BUILD_MASTER, FRONTEND_FILE, Revise<FRONTEND_DEV>>(),
+                ),
             ),
         ),
     );
@@ -1056,11 +1066,17 @@ fn source() -> impl Projectable {
             g::send::<BUILD_SERVER, ARTIFACT_STORE, RegistryRejected>(),
             super::global::publication::<BACKEND_DEV, BACKEND_FILE, ARTIFACT_STORE>(),
         ),
-        g::seq(
-            g::send::<BUILD_MASTER, MASTER_FILE, BuildReport<BACKEND_DEV>>(),
-            g::route(
+        g::route(
+            g::seq(
+                g::send::<BUILD_MASTER, MASTER_FILE, BuildReport<BACKEND_DEV>>(),
                 g::send::<BUILD_MASTER, BACKEND_FILE, BuildVerified>(),
-                g::send::<BUILD_MASTER, BACKEND_FILE, Revise<BACKEND_DEV>>(),
+            ),
+            g::seq(
+                g::send::<BUILD_MASTER, MASTER_FILE, BackendBuildFailed>(),
+                g::seq(
+                    g::send::<MASTER_FILE, BUILD_MASTER, RetryBackendBuild>(),
+                    g::send::<BUILD_MASTER, BACKEND_FILE, Revise<BACKEND_DEV>>(),
+                ),
             ),
         ),
     );
@@ -1527,6 +1543,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
             RegisterArtifact::<FRONTEND_DEV>::LOGICAL_LABEL,
         ),
         ("Published", Published::LOGICAL_LABEL),
+        ("FrontendBuildFailed", FrontendBuildFailed::LOGICAL_LABEL),
+        ("BackendBuildFailed", BackendBuildFailed::LOGICAL_LABEL),
+        ("RetryFrontendBuild", RetryFrontendBuild::LOGICAL_LABEL),
+        ("RetryBackendBuild", RetryBackendBuild::LOGICAL_LABEL),
         (
             "FrontendBuildReport",
             BuildReport::<FRONTEND_DEV>::LOGICAL_LABEL,
@@ -2047,6 +2067,12 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let report_inlet = master_vm.recv::<Loan<MASTER_FILE>>().await?;
             let mut frontend_build_report = vec![0; GUEST_MEMORY_BYTES];
             let mut backend_build_report = vec![0; GUEST_MEMORY_BYTES];
+            let [
+                mut frontend_failure,
+                mut retry_frontend,
+                mut backend_failure,
+                mut retry_backend,
+            ] = std::array::from_fn(|_| vec![0; GUEST_MEMORY_BYTES]);
             let mut reports = vec![0; GUEST_MEMORY_BYTES];
             let mut migrations = vec![0; GUEST_MEMORY_BYTES];
             let mut suites = vec![0; GUEST_MEMORY_BYTES];
@@ -2106,7 +2132,13 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 .file(files::MASTER_REPORTS[16])?
                 .read_as::<BuildReport<FRONTEND_DEV>>(&mut frontend_build_report)
                 .file(files::MASTER_REPORTS[17])?
-                .read_as::<BuildReport<BACKEND_DEV>>(&mut backend_build_report);
+                .read_as::<BuildReport<BACKEND_DEV>>(&mut backend_build_report)
+                .file(files::MASTER_REPORTS[18])?
+                .read_as::<FrontendBuildFailed>(&mut frontend_failure)
+                .write_as::<RetryFrontendBuild>(&mut retry_frontend)
+                .file(files::MASTER_REPORTS[19])?
+                .read_as::<BackendBuildFailed>(&mut backend_failure)
+                .write_as::<RetryBackendBuild>(&mut retry_backend);
             let mounts = ChoreoFsFiles::new(master_vm).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -2408,28 +2440,30 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         .to_vec()
                 };
                 workspace = build_master.recv::<WorkspaceLoan>().await?;
-                if developer == FRONTEND_DEV {
-                    build_master
-                        .send::<BuildReport<FRONTEND_DEV>>(&bytes.as_slice())
-                        .await?;
-                } else {
-                    build_master
-                        .send::<BuildReport<BACKEND_DEV>>(&bytes.as_slice())
-                        .await?;
-                }
                 let report = crate::imp::json::decode(&bytes)?;
                 if report["success"] == true {
+                    if developer == FRONTEND_DEV {
+                        build_master
+                            .send::<BuildReport<FRONTEND_DEV>>(&bytes.as_slice())
+                            .await?;
+                    } else {
+                        build_master
+                            .send::<BuildReport<BACKEND_DEV>>(&bytes.as_slice())
+                            .await?;
+                    }
                     build_master
                         .send::<BuildVerified>(&ReviewReply::from_bytes(&bytes)?)
                         .await?;
                 } else if developer == FRONTEND_DEV {
-                    build_master
-                        .send::<Revise<FRONTEND_DEV>>(&ReviewReply::from_bytes(&bytes)?)
-                        .await?;
+                    let failed = ReviewReply::from_bytes(&bytes)?;
+                    build_master.send::<FrontendBuildFailed>(&failed).await?;
+                    build_master.recv::<RetryFrontendBuild>().await?;
+                    build_master.send::<Revise<FRONTEND_DEV>>(&failed).await?;
                 } else {
-                    build_master
-                        .send::<Revise<BACKEND_DEV>>(&ReviewReply::from_bytes(&bytes)?)
-                        .await?;
+                    let failed = ReviewReply::from_bytes(&bytes)?;
+                    build_master.send::<BackendBuildFailed>(&failed).await?;
+                    build_master.recv::<RetryBackendBuild>().await?;
+                    build_master.send::<Revise<BACKEND_DEV>>(&failed).await?;
                 }
                 publications.insert(component.into(), report);
                 if ["frontend", "backend"]
@@ -2486,52 +2520,59 @@ pub async fn run(path: &str) -> ShellResult<()> {
                         }
                         let original = crate::imp::json::encode(&review["review"])?;
                         let rejected = ReviewReply::from_bytes(&original)?;
-                        let report = if frontend {
+                        if frontend {
                             build_master
                                 .send::<FrontendRebuildWorkspace>(workspace)
                                 .await?;
                             build_master.send::<Revise<FRONTEND_DEV>>(&rejected).await?;
-                            build_master
-                                .recv::<BuildReport<FRONTEND_DEV>>()
-                                .await?
-                                .to_vec()
                         } else {
                             build_master
                                 .send::<BackendRebuildWorkspace>(workspace)
                                 .await?;
                             build_master.send::<Revise<BACKEND_DEV>>(&rejected).await?;
-                            build_master
-                                .recv::<BuildReport<BACKEND_DEV>>()
-                                .await?
-                                .to_vec()
-                        };
-                        workspace = build_master.recv::<WorkspaceLoan>().await?;
-                        if frontend {
-                            build_master
-                                .send::<BuildReport<FRONTEND_DEV>>(&report.as_slice())
-                                .await?;
-                        } else {
-                            build_master
-                                .send::<BuildReport<BACKEND_DEV>>(&report.as_slice())
-                                .await?;
                         }
-                        let result = crate::imp::json::decode(&report)?;
-                        if result["success"] == true {
-                            build_master
-                                .send::<BuildVerified>(&ReviewReply::from_bytes(&report)?)
-                                .await?;
-                            publications.insert(
-                                if frontend { "frontend" } else { "backend" }.into(),
-                                result,
-                            );
-                        } else if frontend {
-                            build_master
-                                .send::<Revise<FRONTEND_DEV>>(&ReviewReply::from_bytes(&report)?)
-                                .await?;
-                        } else {
-                            build_master
-                                .send::<Revise<BACKEND_DEV>>(&ReviewReply::from_bytes(&report)?)
-                                .await?;
+                        loop {
+                            let report = if frontend {
+                                build_master
+                                    .recv::<BuildReport<FRONTEND_DEV>>()
+                                    .await?
+                                    .to_vec()
+                            } else {
+                                build_master
+                                    .recv::<BuildReport<BACKEND_DEV>>()
+                                    .await?
+                                    .to_vec()
+                            };
+                            workspace = build_master.recv::<WorkspaceLoan>().await?;
+                            let result = crate::imp::json::decode(&report)?;
+                            if result["success"] == true {
+                                if frontend {
+                                    build_master
+                                        .send::<BuildReport<FRONTEND_DEV>>(&report.as_slice())
+                                        .await?;
+                                } else {
+                                    build_master
+                                        .send::<BuildReport<BACKEND_DEV>>(&report.as_slice())
+                                        .await?;
+                                }
+                                build_master
+                                    .send::<BuildVerified>(&ReviewReply::from_bytes(&report)?)
+                                    .await?;
+                                publications.insert(component.into(), result);
+                                break;
+                            }
+                            let failed = ReviewReply::from_bytes(&report)?;
+                            if frontend {
+                                build_master.send::<FrontendBuildFailed>(&failed).await?;
+                                build_master.recv::<RetryFrontendBuild>().await?;
+                                build_master.send::<Revise<FRONTEND_DEV>>(&failed).await?;
+                                build_master.send::<FrontendWorkspace>(workspace).await?;
+                            } else {
+                                build_master.send::<BackendBuildFailed>(&failed).await?;
+                                build_master.recv::<RetryBackendBuild>().await?;
+                                build_master.send::<Revise<BACKEND_DEV>>(&failed).await?;
+                                build_master.send::<BackendWorkspace>(workspace).await?;
+                            }
                         }
                     }
                     FrontendRefused::LOGICAL_LABEL => {
