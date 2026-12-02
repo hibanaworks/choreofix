@@ -2066,6 +2066,36 @@
         }
       ]
     },
-    "qualification": false
+    "qualification": false,
+    "rework_epf_diagnosis": {
+      "epf": "671a148720de9cf4e09c825a768113808faa3077",
+      "capture_records": 10211,
+      "diagnostic_log_sha256": "9ccec64d685115af79bc83dc5dcd2636d4b3e82d170bb8ad28d41f3ef6d6fff3",
+      "observed_seed_path_error": {
+        "kind": "ParallelResource",
+        "role": "BUILD_SERVER",
+        "leaves": [
+          17483,
+          17516
+        ]
+      },
+      "count_seed_path_error": {
+        "kind": "ParallelResource",
+        "role": "BUILD_SERVER",
+        "leaves": [
+          17606,
+          17649
+        ]
+      },
+      "observed_rework_workspace_return_commit": {
+        "source": 363,
+        "ordinal": 5805
+      },
+      "observed_migration_workspace_loan_commit": {
+        "source": 504,
+        "ordinal": 8260
+      },
+      "scope": "Both initial candidates place operations on the same resource in parallel. The observed first-publisher rebuild returned the workspace before the migration loan. This diagnoses the two candidate paths and supplies no complete source certificate."
+    }
   }
 }
