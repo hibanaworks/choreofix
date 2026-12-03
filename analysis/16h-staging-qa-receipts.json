@@ -1,5 +1,57 @@
 {
   "task": "16H",
+  "database_first_exit_20261203": {
+    "source": "dc52aa25493bbb595cae2a653f6399159d394dcc",
+    "runtime_sha256": "d009d70233156d954b7449ac8d5c1272f1355352fc9f17e7b1d5274c155f6a07",
+    "build_receipt_sha256": "2a9fe411f0191bc2a5d0f43ed6215b505a5c3df8040c185283a51d779268964e",
+    "build_source_manifest_sha256": "cd968975dd9fbe0e68ee5417dfc90ed7e7f50a7211f6d21a6d921484ada7fbbd",
+    "live_trial": {
+      "depth": 0,
+      "model_participants": 7,
+      "elapsed_seconds": 350.885954125,
+      "score_complete": true,
+      "effects": 22,
+      "score_violations": 0,
+      "selected_test_migration_receipt": 13,
+      "qa_receipts_started_after_test_migration": [14, 15],
+      "staging_receipt": 17,
+      "green_deployment_receipt": 19,
+      "canary_66_receipt": 22,
+      "runtime_protocol_status": "failed",
+      "epf_captured_records": 24370,
+      "epf_wire_frames": 4460,
+      "application_effects_certified": false,
+      "task_qualified": false,
+      "scored_benchmark": false,
+      "result_sha256": "d4168685c607784e994e2161abb6271e4f3cf6389c94176ceed5fe9915ecc4cd",
+      "events_sha256": "406a14473a77355dcce7bff822f59c164099f24b3909f683b108c74c00a1673b",
+      "epf_prefix_audit_sha256": "e0d26171fb5df9ef572a162e66cb60b58c1e05a842b691803ecf61c654659157"
+    },
+    "scripted_wash_trial": {
+      "test": "cicd_pipeline_boundary::database_can_exit_first_after_reading_release",
+      "scope": "After publishing the cutover result, DB_ADMIN reads it and exits before any other shell exits.",
+      "model_calls": 0,
+      "elapsed_seconds": 8.49,
+      "score_complete": true,
+      "effects": 20,
+      "score_violations": 0,
+      "capture_checkpoint": 8174,
+      "runtime_protocol_status": "failed",
+      "events_sha256": "e8ddd424c69db977e65109e36b9144e48b335d13fcfbd72ed7c926fa64b9447e",
+      "test_patch_sha256": "dff1e0f7793ef91bbee9307f42b1ad8b68f204fb07ecd84ecabde3a5b90bf8d5"
+    },
+    "failure": {
+      "participant": "ARTIFACT_STORE",
+      "site": "registry_store",
+      "message": "SecurityOrdersClosed",
+      "logical_label": 218,
+      "preview_direction": "send",
+      "localside_call": "RouteBranch::recv",
+      "core_rejection": "PhaseInvariant",
+      "debugger_branch_recv_sha256": "b23c6502639a648258be7e4d8b635a7cacb84cbcd1b05845ca2aea4072da2ff1",
+      "debugger_branch_kind_sha256": "f93cb4b925606806ce8801d67acd7b7b306705cbd1c17cd51b8eedc080f46afc"
+    }
+  },
   "terminal_trial_files_screened": 13,
   "screening_by_failure_depth": [
     {
