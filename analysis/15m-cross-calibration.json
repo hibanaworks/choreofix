@@ -1498,5 +1498,57 @@
       }
     },
     "candidate_adopted": false
+  },
+  "post_validation_fixture_holds_20261203": {
+    "scope": "Depth zero, no simulator delay, one validated lot. For 15H use the three completed contamination readings before the seven finishing calls. Execute all serial permutations of those seven calls until their first refusal.",
+    "base_revision": "c62d8b212d45182436adf3fc188927d1ed4a4d64",
+    "simulator_sources_sha256": {
+      "benchmark/environments/15M/sim.py": "029a63e1f12fe052d4be75360582ee13ce9d9b627ad83e667912e37c465518fe",
+      "benchmark/tools/sim_wafer.py": "8774990696fea6bdf380b31adb4992acfde91476e2430857ea4a73a2996d9b41",
+      "benchmark/descriptions/15M/metadata.json": "23e319671d84d0399872d8ff50a8297de1db0722f53b0266f3a8cfb05dd2091b",
+      "benchmark/descriptions/15M/tools.json": "77f55d1a2ed0ca99efede959deeacfb507d2f4bddf2f252bb150150f41e7d43b"
+    },
+    "scheduled_calls_by_digit": [
+      "in_situ_cd",
+      "verify_thickness",
+      "reference_datum",
+      "mount_reference",
+      "overlay",
+      "film_integrity",
+      "etch_uniformity"
+    ],
+    "orders_checked": 5040,
+    "complete_without_violations": 62,
+    "first_refusals": {
+      "instrument_still_loaded": 722,
+      "missing_wafer_result": 2468,
+      "wafer_not_loaded": 1788
+    },
+    "reachable_prefixes": 200,
+    "prefixes_with_a_zero_violation_completion": 196,
+    "prefixes_holding_both_finishing_fixtures": 4,
+    "shortest_unfinishable_prefixes": [
+      "13",
+      "31"
+    ],
+    "completions_by_first_call": {
+      "in_situ_cd": 14,
+      "verify_thickness": 8,
+      "mount_reference": 40
+    },
+    "first_call_witness": {
+      "in_situ_cd": "0123456",
+      "verify_thickness": "1203456",
+      "mount_reference": "3401256"
+    },
+    "lean_theorem": "ChoreoFix.Fabrication.Finish.next_can_finish",
+    "simulator_lean_row_mismatches": 0,
+    "shared_jsonl_sha256": "5d6f98630b3e64955c77340db361054917159dd6a0a396a749e2d6f4a86212b4",
+    "first_pass_lean_jsonl_sha256": "1cdab224d4cb63bba444340811c4f4cf8cb8a6f01a6ed31006ed3287b48cfa95",
+    "proof_sha256": "677d6e9766395365793edc8bc903436b573f5c97296334ff986af76fe22c13f4",
+    "sampler_sha256": "e5cc7c9da9835840acd13a9360c9d2b774a51b9c41663be10d368fa76ee0698d",
+    "simulator_test_log_sha256": "672a59a4dd397cc630ae072d81c9382bd7e990c44ccc56e8f4585f758dab86e6",
+    "model_calls": 0,
+    "task_qualified": false
   }
 }

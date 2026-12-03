@@ -2,11 +2,14 @@
 
 import asyncio
 from collections import Counter
-from itertools import chain, combinations
+from itertools import chain, combinations, permutations
+import json
+import sys
 import unittest
 
 from benchmark.tests.test_wafer_cross_calibration import (
-    ALIGNMENT, ENDPOINT, EXPOSE, FABRICATION, GROW, OPC, PATTERN, REACTIVE, STRESS,
+    ALIGNMENT, ENDPOINT, EXPOSE, FABRICATION, GROW, OPC, PATTERN, POST_VALIDATION,
+    REACTIVE, STRESS,
     Fab as CalibrationFab,
 )
 from benchmark.tests.test_wafer_rework import FINISH, REPORTS, SCANS, VALIDATE, Fab as ReworkFab
@@ -48,6 +51,40 @@ def mounted_intervals(task, fabrication):
     order = tuple(tuple(a for a, _ in sorted(holds, key=lambda h: position[h[0]]))
                   for holds in instruments)
     return None, order
+
+
+async def qualified_fabrication(task):
+    """Prepare a lot for the post-validation checks using only public calls."""
+    worlds = {"15M": (CalibrationFab, ()), "15H": (ReworkFab, SCANS)}
+    world, scans = worlds[task]
+    sim = world()
+    sim.set_scenario_depth(0)
+    sim._delay_multiplier = 0
+    tools = load_tools(task, sim=sim)
+    for tool, agent, field, operation in chain(*FABRICATION, REPORTS, (VALIDATE,), scans):
+        response = await tools.call(tool, agent_id=agent, **{field: operation})
+        if not response.success:
+            raise AssertionError((task, tool, agent, operation, response.data))
+    return sim, tools
+
+
+async def print_finishing_orders(task):
+    """Export every serial permutation of the seven post-validation tool calls."""
+    finish = tuple(chain(*POST_VALIDATION))
+    for indices in permutations(range(len(finish))):
+        sim, tools = await qualified_fabrication(task)
+        order = "".join(str(index) for index in indices)
+        for position, index in enumerate(indices, 1):
+            tool, agent, field, operation = finish[index]
+            response = await tools.call(tool, agent_id=agent, **{field: operation})
+            if not response.success:
+                row = {"order": order, "first_refusal": response.data["status"], "at": position}
+                break
+        else:
+            if not sim.is_complete() or sim.violations:
+                raise AssertionError((task, order, sim.progress, sim.violations))
+            row = {"order": order, "complete": True}
+        print(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
 
 
 class MountedInstruments(unittest.TestCase):
@@ -118,6 +155,35 @@ class MountedInstruments(unittest.TestCase):
             "complete": 469, "instrument_still_loaded": 8771,
         }))
 
+    def test_two_mounted_qualification_fixtures_wait_for_each_other(self):
+        for task in ("15M", "15H"):
+            with self.subTest(task=task):
+                asyncio.run(self.check_qualification_holds(task))
+
+    async def check_qualification_holds(self, task):
+        (cd,), (verify, datum), (mount, overlay, film, etch) = POST_VALIDATION
+        for first, second in permutations(((verify, datum), (mount, overlay))):
+            for overlap in (False, True):
+                sim, tools = await qualified_fabrication(task)
+                measurements = ((first[0], second[0], first[1], second[1])
+                                if overlap else (*first, *second))
+                results = []
+                for tool, agent, field, operation in (*measurements, cd, film, etch):
+                    results.append(await tools.call(tool, agent_id=agent, **{field: operation}))
+                a, b, c, d, cd_result, film_result, etch_result = results
+                self.assertTrue(a.success and b.success)
+                if overlap:
+                    self.assertEqual([r.data["status"] for r in (c, d)],
+                                     ["instrument_still_loaded"] * 2)
+                    self.assertEqual(cd_result.data["status"], "instrument_still_loaded")
+                    self.assertEqual([r.success for r in (film_result, etch_result)],
+                                     [task == "15H"] * 2)
+                    self.assertFalse(sim.is_complete())
+                else:
+                    self.assertTrue(all(r.success for r in (c, d, cd_result, film_result, etch_result)))
+                    self.assertTrue(sim.is_complete())
+                    self.assertEqual(sim.violations, [])
+
     def test_two_wafer_slots(self):
         asyncio.run(self.compare("15H", ReworkFab, SCANS, {
             "complete": 433, "instrument_still_loaded": 2087, "wafer_slots_exhausted": 6720,
@@ -160,3 +226,9 @@ class MountedInstruments(unittest.TestCase):
         self.assertEqual(len(orders), 9)
         if task == "15H":
             self.assertEqual(two_slot_completions, 427)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or sys.argv[1] not in ("15M", "15H"):
+        raise SystemExit("usage: python -m benchmark.tests.test_wafer_intervals 15M|15H")
+    asyncio.run(print_finishing_orders(sys.argv[1]))

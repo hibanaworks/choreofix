@@ -44,6 +44,34 @@ Reproduce the interval checks with
 [15M records](../analysis/15m-cross-calibration.json)
 and [15H records](../analysis/15h-wafer-evidence.json).
 
+The post-validation model starts after validation in 15M and after the
+three contamination readings in 15H. Thickness verification holds the
+metrology station until the reference-datum read uses the stepper. Mounting
+the reference wafer holds the stepper until overlay measurement uses the
+station. Both mounts can succeed, in either order, before either cross-read.
+From that state neither cross-read can release its fixture. In 15H the film
+and etch checks can still finish while both fixtures are held.
+
+`ChoreoFix.Fabrication.Finish.next_can_finish` proves that a legal next
+call has a completing suffix precisely when its result leaves at most
+one of those holds active. This specifies the admission rule without
+choosing which worker goes first. It concerns one fault-free serial
+finishing pass. Applying the rule to issued Endpoints and checking their
+transfer and return remains part of the application validation.
+
+All 5,040 permutations of the seven finishing calls were compared for
+each task. The model and the common simulator produce byte-identical
+records, including the first refusal and its position. In 15M 62 orders
+complete and 196 of 200 reachable prefixes can finish. In 15H 252 orders
+complete and 864 of 960 reachable prefixes can finish. Every remaining
+prefix in these matrices holds both finishing fixtures. Run the two
+commands with either task ID to reproduce the records.
+
+```sh
+lean +leanprover/lean4:v4.30.0 --run proofs/FabricationProgress.lean 15M finish
+.venv/bin/python -m benchmark.tests.test_wafer_intervals 15M
+```
+
 ## Grading terminal outcomes in 16H
 
 [RolloutOutcome.lean](RolloutOutcome.lean) specifies the remainder of a

@@ -252,5 +252,60 @@
     "prefix_method": "Take each successful call prefix before the first refusal, or the entire fabrication word on success. The set of all their prefixes equals the set of prefixes of the 433 completely successful words.",
     "schedules_sha256": "805722bad3ab2f2991f99b205d27c92a87bd15454ee3e0ea01b54f72e87e4c96",
     "scope": "Two occupied slots count wafers retained between calls. All six first-load orders have completions. These trials measure the common simulator; 15H guest execution, simultaneous calls, and delivery of lot disposition to the three recipients require separate evidence."
+  },
+  "post_validation_fixture_holds_20261203": {
+    "scope": "Depth zero, no simulator delay, one validated lot. For 15H use the three completed contamination readings before the seven finishing calls. Execute all serial permutations of those seven calls until their first refusal.",
+    "base_revision": "c62d8b212d45182436adf3fc188927d1ed4a4d64",
+    "simulator_sources_sha256": {
+      "benchmark/environments/15H/sim.py": "2f49a3d0310760f26b2a65a14a60671cf367e5c36b5fcc139e5822782946e4ad",
+      "benchmark/tools/sim_wafer.py": "8774990696fea6bdf380b31adb4992acfde91476e2430857ea4a73a2996d9b41",
+      "benchmark/descriptions/15H/metadata.json": "c1297024bdb795c40a71694113db4492022666e0a858ccccef13abe6f98bd09e",
+      "benchmark/descriptions/15H/tools.json": "f5dc70e936515a9141be646cc823c656d0c95afd82c724de7dfa64726055d7ce"
+    },
+    "scheduled_calls_by_digit": [
+      "in_situ_cd",
+      "verify_thickness",
+      "reference_datum",
+      "mount_reference",
+      "overlay",
+      "film_integrity",
+      "etch_uniformity"
+    ],
+    "orders_checked": 5040,
+    "complete_without_violations": 252,
+    "first_refusals": {
+      "instrument_still_loaded": 1932,
+      "wafer_not_loaded": 2856
+    },
+    "reachable_prefixes": 960,
+    "prefixes_with_a_zero_violation_completion": 864,
+    "prefixes_holding_both_finishing_fixtures": 96,
+    "shortest_unfinishable_prefixes": [
+      "13",
+      "31"
+    ],
+    "completions_by_first_call": {
+      "in_situ_cd": 60,
+      "verify_thickness": 60,
+      "mount_reference": 60,
+      "film_integrity": 36,
+      "etch_uniformity": 36
+    },
+    "first_call_witness": {
+      "in_situ_cd": "0123456",
+      "verify_thickness": "1203456",
+      "mount_reference": "3401256",
+      "film_integrity": "5012346",
+      "etch_uniformity": "6012345"
+    },
+    "lean_theorem": "ChoreoFix.Fabrication.Finish.next_can_finish",
+    "simulator_lean_row_mismatches": 0,
+    "shared_jsonl_sha256": "dcaea042bb4dbace76cd4bcd976007f5b3feade20f566e0607283bdfab9cb3ad",
+    "first_pass_lean_jsonl_sha256": "805722bad3ab2f2991f99b205d27c92a87bd15454ee3e0ea01b54f72e87e4c96",
+    "proof_sha256": "677d6e9766395365793edc8bc903436b573f5c97296334ff986af76fe22c13f4",
+    "sampler_sha256": "e5cc7c9da9835840acd13a9360c9d2b774a51b9c41663be10d368fa76ee0698d",
+    "simulator_test_log_sha256": "672a59a4dd397cc630ae072d81c9382bd7e990c44ccc56e8f4585f758dab86e6",
+    "model_calls": 0,
+    "task_qualified": false
   }
 }

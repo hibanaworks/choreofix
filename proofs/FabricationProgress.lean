@@ -154,6 +154,162 @@ theorem two_slot_prefix_can_finish {s : Progress} (path : Path true start s) :
 
 end ChoreoFix.Fabrication
 
+namespace ChoreoFix.Fabrication.Finish
+
+inductive Check where
+  | cd | verify | datum | mount | overlay | film | uniformity
+  deriving DecidableEq
+
+-- Verify holds the metrology station until Datum. Mount holds the stepper
+-- until Overlay. Datum needs the stepper and Overlay needs the station.
+structure Progress where
+  verification : Fin 3
+  alignment : Fin 3
+  cd : Bool
+  film : Bool
+  uniformity : Bool
+  deriving DecidableEq
+
+inductive Refusal where
+  | alreadyDone | instrumentHeld | waferNotLoaded | missingReference
+  deriving DecidableEq
+
+def start : Progress := ⟨0, 0, false, false, false⟩
+def finished : Progress := ⟨2, 2, true, true, true⟩
+
+def blocked (s : Progress) : Bool := s.verification == 1 && s.alignment == 1
+
+-- The reference-wafer spot checks in 15M use overlay evidence.
+-- In 15H these checks use the preceding contamination readings.
+def refusal (reference : Bool) (s : Progress) : Check → Option Refusal
+  | .cd =>
+    if s.cd then some .alreadyDone
+    else if s.verification == 1 || s.alignment == 1 then some .instrumentHeld
+    else none
+  | .verify => if s.verification == 0 then none else some .alreadyDone
+  | .datum =>
+    if s.verification == 2 then some .alreadyDone
+    else if s.alignment == 1 then some .instrumentHeld
+    else if s.verification == 0 then some .waferNotLoaded
+    else none
+  | .mount => if s.alignment == 0 then none else some .alreadyDone
+  | .overlay =>
+    if s.alignment == 2 then some .alreadyDone
+    else if s.verification == 1 then some .instrumentHeld
+    else if s.alignment == 0 then some .waferNotLoaded
+    else none
+  | .film =>
+    if s.film then some .alreadyDone
+    else if reference && s.alignment != 2 then some .missingReference
+    else none
+  | .uniformity =>
+    if s.uniformity then some .alreadyDone
+    else if reference && s.alignment != 2 then some .missingReference
+    else none
+
+def advance (s : Progress) : Check → Progress
+  | .cd => { s with cd := true }
+  | .verify => { s with verification := 1 }
+  | .datum => { s with verification := 2 }
+  | .mount => { s with alignment := 1 }
+  | .overlay => { s with alignment := 2 }
+  | .film => { s with film := true }
+  | .uniformity => { s with uniformity := true }
+
+inductive Path (reference : Bool) : Progress → Progress → Prop where
+  | nil (s) : Path reference s s
+  | step {s t} (op) : refusal reference s op = none →
+      Path reference (advance s op) t → Path reference s t
+
+private def remaining (s : Progress) : Nat :=
+  7 - (s.verification.val + s.alignment.val + s.cd.toNat + s.film.toNat + s.uniformity.toNat)
+
+private def safeMove (reference : Bool) (s : Progress) (op : Check) : Prop :=
+  refusal reference s op = none ∧ blocked (advance s op) = false ∧
+    remaining (advance s op) < remaining s
+
+private instance (reference s op) : Decidable (safeMove reference s op) := by
+  unfold safeMove
+  infer_instance
+
+private theorem next_safe (reference : Bool) (s : Progress)
+    (available : blocked s = false) (unfinished : s ≠ finished) :
+    safeMove reference s .cd ∨ safeMove reference s .verify ∨
+    safeMove reference s .datum ∨ safeMove reference s .mount ∨
+    safeMove reference s .overlay ∨ safeMove reference s .film ∨ safeMove reference s .uniformity := by
+  cases s with
+  | mk v a cd film uniformity => revert reference v a cd film uniformity; decide
+
+private theorem blocked_stays (reference : Bool) (s : Progress) (op : Check)
+    (stuck : blocked s = true) (allowed : refusal reference s op = none) :
+    blocked (advance s op) = true := by
+  cases op <;> cases s <;> rename_i v a cd film uniformity <;>
+    revert reference v a cd film uniformity <;> decide
+
+private theorem blocked_path (path : Path reference s t) :
+    blocked s = true → blocked t = true := by
+  induction path with
+  | nil => exact id
+  | step op allowed _ ih => exact fun stuck => ih (blocked_stays reference _ op stuck allowed)
+
+private theorem finish_of_available (reference : Bool) (s : Progress)
+    (available : blocked s = false) : Path reference s finished := by
+  by_cases done : s = finished
+  · subst s; exact .nil _
+  · have step (op : Check) (safe : safeMove reference s op) : Path reference s finished :=
+      .step op safe.1 (finish_of_available reference (advance s op) safe.2.1)
+    rcases next_safe reference s available done with h | h | h | h | h | h | h
+    · exact step .cd h
+    · exact step .verify h
+    · exact step .datum h
+    · exact step .mount h
+    · exact step .overlay h
+    · exact step .film h
+    · exact step .uniformity h
+termination_by remaining s
+decreasing_by exact safe.2.2
+
+theorem finishes_iff (reference : Bool) (s : Progress) :
+    Path reference s finished ↔ blocked s = false := by
+  constructor
+  · intro path
+    cases h : blocked s with
+    | false => rfl
+    | true => exact Bool.noConfusion (blocked_path path h)
+  · exact finish_of_available reference s
+
+/-- Holding both fixtures blocks completion. An admission rule need only
+    prevent such a hold; every other legal next operation still can finish. -/
+theorem next_can_finish (reference : Bool) (s : Progress) (op : Check) :
+    (refusal reference s op = none ∧ Path reference (advance s op) finished) ↔
+    (refusal reference s op = none ∧ blocked (advance s op) = false) := by
+  rw [finishes_iff]
+
+def Check.code : Check → Char
+  | .cd => '0' | .verify => '1' | .datum => '2' | .mount => '3'
+  | .overlay => '4' | .film => '5' | .uniformity => '6'
+
+private def Refusal.code : Refusal → String
+  | .alreadyDone => "already_done"
+  | .instrumentHeld => "instrument_still_loaded"
+  | .waferNotLoaded => "wafer_not_loaded"
+  | .missingReference => "missing_wafer_result"
+
+def emit (reference : Bool) (s : Progress) (order : String) (first : Option (Nat × Refusal)) :
+    List Check → Nat → IO Unit
+  | _, 0 =>
+    match first with
+    | none => IO.println ("{\"order\":\"" ++ order ++ "\",\"complete\":true}")
+    | some (atCall, reason) =>
+      let fields := s!"\"first_refusal\":\"{reason.code}\",\"at\":{atCall}"
+      IO.println ("{\"order\":\"" ++ order ++ "\"," ++ fields ++ "}")
+  | pending, fuel + 1 => do
+    for op in pending do
+      let refused := first.orElse fun _ => (refusal reference s op).map (order.length + 1, ·)
+      emit reference (advance s op) (order.push op.code) refused (pending.erase op) fuel
+
+end ChoreoFix.Fabrication.Finish
+
 open ChoreoFix.Fabrication
 
 -- Emit predictions in the same role-word order used by the common-simulator
@@ -182,8 +338,14 @@ private def emit (twoSlots : Bool) (p : Progress) (word : String) (first : Optio
         emit twoSlots next (word.push digit) first (if first.isNone then max peak held else peak) fuel
 
 def main (args : List String) : IO Unit := do
-  let twoSlots ← match args with
-    | ["15M"] => pure false
-    | ["15H"] => pure true
-    | _ => throw (IO.userError "expected task 15M or 15H")
-  emit twoSlots start "" none 0 11
+  match args with
+  | ["15M"] => emit false start "" none 0 11
+  | ["15H"] => emit true start "" none 0 11
+  | [task, "finish"] =>
+    let reference ← match task with
+      | "15M" => pure true
+      | "15H" => pure false
+      | _ => throw (IO.userError "expected task 15M or 15H")
+    Finish.emit reference Finish.start "" none
+      [.cd, .verify, .datum, .mount, .overlay, .film, .uniformity] 7
+  | _ => throw (IO.userError "expected task 15M or 15H, optionally followed by finish")
