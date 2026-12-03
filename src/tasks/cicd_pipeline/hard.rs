@@ -263,6 +263,7 @@ async fn registry_store<'run>(
     publisher: &mut hibana::Endpoint<'run, REGISTRY_OWNER>,
     effects: &impl ResourceEffects<2>,
 ) -> ShellResult<()> {
+    let mut published = serde_json::Map::new();
     let mut scans = std::collections::BTreeMap::new();
     let mut security_checkout = serde_json::Value::Null;
     let mut review_candidate = serde_json::Value::Null;
@@ -300,6 +301,12 @@ async fn registry_store<'run>(
                     effects.apply_resources([build.into(), entry.into()]).await
                 }
                 .await?;
+                if result["success"] == true {
+                    let build = result["data"]["build"]
+                        .as_u64()
+                        .ok_or_else(|| ShellError::message("published frontend has no build ID"))?;
+                    published.insert("frontend_image".into(), json!(build));
+                }
                 let bytes = crate::imp::json::encode(&result)?;
                 publisher.send::<Published>(&bytes.as_slice()).await?;
                 store = publisher.recv::<RegistryLoan>().await?;
@@ -332,6 +339,12 @@ async fn registry_store<'run>(
                     effects.apply_resources([build.into(), entry.into()]).await
                 }
                 .await?;
+                if result["success"] == true {
+                    let build = result["data"]["build"]
+                        .as_u64()
+                        .ok_or_else(|| ShellError::message("published backend has no build ID"))?;
+                    published.insert("backend_image".into(), json!(build));
+                }
                 let bytes = crate::imp::json::encode(&result)?;
                 publisher.send::<Published>(&bytes.as_slice()).await?;
                 store = publisher.recv::<RegistryLoan>().await?;
@@ -378,6 +391,7 @@ async fn registry_store<'run>(
                     .as_array()
                     .ok_or_else(|| ShellError::message("invalid security verdict components"))?;
                 let current = security_checkout["success"] == true
+                    && security_checkout["data"]["artifacts"].as_object() == Some(&published)
                     && ["frontend", "backend"].into_iter().all(|c| {
                         let scan = &observed["scans"][c];
                         let build = review_candidate["publications"][c]["data"]["build"].as_u64();
@@ -430,20 +444,25 @@ async fn registry_store<'run>(
             }
             label @ (RequestFrontendRebuild::LOGICAL_LABEL
             | RequestBackendRebuild::LOGICAL_LABEL) => {
-                let (component, request) = if label == RequestFrontendRebuild::LOGICAL_LABEL {
+                let (component, image, request) = if label == RequestFrontendRebuild::LOGICAL_LABEL
+                {
                     (
                         "frontend",
+                        "frontend_image",
                         crate::imp::json::decode(next.recv::<RequestFrontendRebuild>().await?)?,
                     )
                 } else {
                     (
                         "backend",
+                        "backend_image",
                         crate::imp::json::decode(next.recv::<RequestBackendRebuild>().await?)?,
                     )
                 };
                 let observed = release_workspace_report(security_checkout.clone(), &scans);
                 let current = request == verdict
                     && verdict["status"] == "rejected"
+                    && published.get(image) == Some(&verdict["artifacts"][image])
+                    && verdict["artifacts"][image] == security_checkout["data"]["artifacts"][image]
                     && verdict["review"]["reject"]
                         .as_array()
                         .is_some_and(|r| r.iter().any(|v| v == component))
@@ -484,6 +503,7 @@ async fn registry_store<'run>(
                 let current = release_workspace_report(security_checkout.clone(), &scans);
                 let reply = if request == verdict
                     && verdict["status"] == "approved"
+                    && verdict["artifacts"].as_object() == Some(&published)
                     && verdict["artifacts"] == security_checkout["data"]["artifacts"]
                     && verdict["scans"] == current["scans"]
                 {
@@ -529,6 +549,7 @@ async fn registry_store<'run>(
                 let current = release_workspace_report(security_checkout.clone(), &scans);
                 if migration_order == verdict
                     && verdict["status"] == "approved"
+                    && verdict["artifacts"].as_object() == Some(&published)
                     && verdict["artifacts"] == security_checkout["data"]["artifacts"]
                     && verdict["scans"] == current["scans"]
                 {
@@ -573,6 +594,7 @@ async fn registry_store<'run>(
                 next.recv::<StageImages>().await?;
                 let mut report = release_workspace_report(checkout.clone(), &scans);
                 report["security_verdict"] = verdict.clone();
+                report["current_artifacts"] = json!(&published);
                 let report = crate::imp::json::encode(&report)?;
                 store.send::<StageWorkspace>(&report.as_slice()).await?;
                 let result = store.recv::<StageResult>().await?.to_vec();
@@ -1938,6 +1960,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                                     == checkout["artifacts"]
                                 && workspace["security_verdict"]["scans"] == workspace["scans"]
                                 && workspace["checkout"]["success"] == true
+                                && workspace["current_artifacts"] == checkout["artifacts"]
                                 && [("frontend", "frontend_image"), ("backend", "backend_image")]
                                     .iter()
                                     .all(|&(c, k)| {

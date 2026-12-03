@@ -2216,5 +2216,142 @@
         }
       }
     }
+  },
+  "registry_current_publication_20261203": {
+    "runtime_sha256": "9767a5aad199680a88c60c4760d34cf0ca0b57875ed4e724977dbf2e69ae508c",
+    "build_receipt_sha256": "5eb8ecd62cec155e6ae37d5bf87a578af66f67c2f9afcce8b83ff96498dfed11",
+    "source_manifest_sha256": "1bb9edaea2b37bfa75eec8cbf76008d1fd849ca5b03f122c9a159f6cddb8c2a7",
+    "source_git": {
+      "hibana": {
+        "base": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+        "dirty_patch_sha256": "279d524d40c2b8424405a5e888162ba3d7b777454747c3411f45937ac2b3b725"
+      },
+      "hibana-epf": {
+        "base": "671a148720de9cf4e09c825a768113808faa3077"
+      },
+      "hibana-runtime": {
+        "base": "4e29a837eaf72247a6803ffbbff0c257519df0a5"
+      },
+      "hibana-wasip1-runtime": {
+        "base": "786fba5d7b2e9a5e9300f34a04c1c7d5fb501f1d"
+      },
+      "source": {
+        "base": "128d7d0caf4ad6687be571a942a032974cb2c915",
+        "dirty_patch_sha256": "c4d527f17b6223d48e68beb14ea3135e24ad01948e3d3d2070ed27711355a5a2"
+      }
+    },
+    "prior_frontend_capture": {
+      "runtime_sha256": "091e569ca79b7713b08f59d668aae300f0622a31c6c0a87f749396c45c9be1c6",
+      "events_sha256": "dd3422c3d01da1b987d878d3cf2f80a9d273d42b58cf11616c812ddf04aea258",
+      "registry_to_master": {
+        "FrontendDispatched": 2,
+        "FrontendRefused": 1,
+        "BackendDispatched": 0,
+        "BackendRefused": 1
+      }
+    },
+    "scripted_wasm_model_calls": 0,
+    "task_qualified": false,
+    "rebuilds": {
+      "frontend": {
+        "registry_to_master": {
+          "FrontendDispatched": 1,
+          "FrontendRefused": 2,
+          "BackendDispatched": 0,
+          "BackendRefused": 1
+        },
+        "checkpoint_records": 10211,
+        "normal_guest_exits": 7,
+        "effects": 16,
+        "deployments": 0,
+        "violations": 0,
+        "runtime_status": "complete",
+        "epf_status": "interrupted_after_guest_completion_in_route_choice_search",
+        "events_sha256": "13da9fa73250eacde2fa9abc41cb65e533f2fb646cd0634da21f32af6f8c953f",
+        "result_sha256": "9e0a3a6c6b7b75abf4d88d5f0fdf0acb404515e3812366f6032ef537f2fc087c",
+        "epf_sample_sha256": "9e2b005dea98b1abbbea30d7f05830416fbabf79ebf895e0deb5a0e1da26d850"
+      },
+      "backend": {
+        "registry_to_master": {
+          "FrontendDispatched": 0,
+          "FrontendRefused": 1,
+          "BackendDispatched": 1,
+          "BackendRefused": 2
+        },
+        "checkpoint_records": 10211,
+        "normal_guest_exits": 7,
+        "effects": 16,
+        "deployments": 0,
+        "violations": 0,
+        "runtime_status": "complete",
+        "epf_status": "interrupted_after_guest_completion_in_route_choice_search",
+        "events_sha256": "477e11d5d9bab8b73d42fc1f7d927663ed43f2e395cb91d744a37dd0ee8da35b",
+        "result_sha256": "5e5be374e771bcee56c701d32cc3a7db57ff57f559880ce1e6acd383d6744874",
+        "epf_sample_sha256": "ac7aca30a3a72fcce79cdd2f93050569faeae79c8b8dbca0a063994ceff906e8"
+      }
+    },
+    "staging": {
+      "stage": {
+        "epf_records": 8081,
+        "effects": 17,
+        "deployments": 1,
+        "violations": 0,
+        "events_sha256": "f2e8b205af4b1e8927755cb570d5b328d389fa305311ecda2810eff9dfd1d216",
+        "checked_sha256": "fbf6de8cc27a12c9475c37e602a29ce890ec09432ee6b1a7ab628993ba9c0ef8"
+      },
+      "stage-retest": {
+        "epf_records": 8002,
+        "effects": 16,
+        "deployments": 0,
+        "violations": 0,
+        "events_sha256": "baf421d95de9d6bc4fcfd96c0bb7da38f6d4f7259600753c84c60591da991ddc",
+        "checked_sha256": "2be22c0b4a97ca6a15a3bdc4f5d2a91d1efeb5ce712afd23d9ca8b282cc8139a"
+      },
+      "stage-late-qa-order": {
+        "epf_records": 7523,
+        "effects": 15,
+        "deployments": 0,
+        "violations": 0,
+        "events_sha256": "ffc12d264847f1aaa6c697af95c709c3c33f1f83a313e3fbd2527a1e66fce241",
+        "checked_sha256": "33e698dba3abd62a12b478cfb38e1024af8fa54041ee1afc58a476b6e145e9cb"
+      },
+      "stage-rejected": {
+        "run_result": {
+          "error": "EndpointError { operation: \"send\", kind: Unavailable }",
+          "status": "failed",
+          "type": "run_result"
+        },
+        "deployments": 0,
+        "effects": 14,
+        "events_sha256": "d3ed0b070a6868ad9cdaa617ab86e163a64a147ce5259b9d9fa3d583a0f9e507",
+        "last_operations": [
+          {
+            "ordinal": 7015,
+            "source": 700,
+            "operation": "reviewer sent Exit"
+          },
+          {
+            "ordinal": 7021,
+            "source": 706,
+            "operation": "reviewer polled WithdrawReview send"
+          },
+          {
+            "ordinal": 7022,
+            "source": 706,
+            "operation": "reviewer committed WithdrawReview send"
+          },
+          {
+            "ordinal": 7026,
+            "source": 700,
+            "operation": "registry committed Exit receipt"
+          }
+        ]
+      },
+      "unreached_cases": [
+        "stage-no-verdict",
+        "stage-rescanned",
+        "stage-failed-scan"
+      ]
+    }
   }
 }

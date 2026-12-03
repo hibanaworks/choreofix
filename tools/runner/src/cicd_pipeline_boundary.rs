@@ -1432,6 +1432,31 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             matches!(case, "rollout" | "rollout-without-cutover")
         );
         let rows = journal::records(&events)?;
+        if let Some(component) = rebuild {
+            let labels = &artifact["compiled"]["labels"];
+            let roles = &artifact["compiled"]["roles"];
+            let registry = projection::named_id(roles, "ARTIFACT_STORE")?;
+            let master = projection::named_id(roles, "BUILD_MASTER")?;
+            let frames = projection::frames(&artifact, &rows)?;
+            for (target, accepted, refused) in [
+                ("frontend", "FrontendDispatched", "FrontendRefused"),
+                ("backend", "BackendDispatched", "BackendRefused"),
+            ] {
+                let selected = usize::from(target == component);
+                for (name, expected) in [(accepted, selected), (refused, 1 + selected)] {
+                    let label = projection::named_id(labels, name)?;
+                    let count = frames
+                        .values()
+                        .filter(|frame| {
+                            frame.source == registry
+                                && frame.target == master
+                                && frame.label == label
+                        })
+                        .count();
+                    assert_eq!(count, expected, "registry frames for {name}");
+                }
+            }
+        }
         let (execution, contracts) = projection::audit(&artifact, &rows)?;
         let participants = fixture["fixtures"]
             .as_array()
