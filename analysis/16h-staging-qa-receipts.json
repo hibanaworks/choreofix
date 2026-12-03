@@ -50,6 +50,24 @@
       "core_rejection": "PhaseInvariant",
       "debugger_branch_recv_sha256": "b23c6502639a648258be7e4d8b635a7cacb84cbcd1b05845ca2aea4072da2ff1",
       "debugger_branch_kind_sha256": "f93cb4b925606806ce8801d67acd7b7b306705cbd1c17cd51b8eedc080f46afc"
+    },
+    "termination_redesign_checks": {
+      "status": "rejected",
+      "parallel_retirement_report": {
+        "diagnostic": "parallel endpoint operations must be unambiguous",
+        "log_sha256": "fef5896c28414607f8852fa0844103f84e59fc45fdba5d9d0dd27871125c294d"
+      },
+      "retry_order_before_previous_receipt": {
+        "projection": "passed",
+        "native_tests_passed": 3,
+        "native_tests_failed": 1,
+        "failed_test": "registry_inspection_can_finish_while_the_other_developer_holds_the_build_server",
+        "failed_call": "The reviewer receives the receipt for the first invalid submission before reading the reissued order. The proposed source requires receiving the reissued order first.",
+        "observed_error": "Unavailable",
+        "log_sha256": "98314a330e213100214c4641e1d65d0de835935e587db8ade27de5b469b0a747",
+        "debugger_log_sha256": "39c1e1bc30599502f5d396a0bf4a678384b23040fd46c5355747cdf8fa6e6902",
+        "patch_sha256": "185c35d9296e0b39ea62e7f22f0308bf0a4196460c581fa462b892cbb8010797"
+      }
     }
   },
   "terminal_trial_files_screened": 13,
