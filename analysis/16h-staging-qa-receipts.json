@@ -2353,5 +2353,185 @@
         "stage-failed-scan"
       ]
     }
+  },
+  "registry_review_shutdown_20261203": {
+    "runtime_sha256": "d009d70233156d954b7449ac8d5c1272f1355352fc9f17e7b1d5274c155f6a07",
+    "source_manifest_sha256": "99df3c537f50117767f7cef7168e164c0e2410b1caff0d048ae01c90c4796cae",
+    "build_receipt_sha256": "3e22d438c662c20d98eb1b29d3e658ba670249226cd9f33135049fc0bc6a2ea4",
+    "source_git": {
+      "hibana": {
+        "base": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+        "dirty_patch_sha256": "279d524d40c2b8424405a5e888162ba3d7b777454747c3411f45937ac2b3b725"
+      },
+      "hibana-epf": {
+        "base": "671a148720de9cf4e09c825a768113808faa3077"
+      },
+      "hibana-runtime": {
+        "base": "4e29a837eaf72247a6803ffbbff0c257519df0a5"
+      },
+      "hibana-wasip1-runtime": {
+        "base": "786fba5d7b2e9a5e9300f34a04c1c7d5fb501f1d"
+      },
+      "source": {
+        "base": "accb0dc2efb2107f34e74e3a950ab794795e0da3",
+        "dirty_patch_sha256": "7ad88fe119e8e668b970927a241efd185ef20b02d8bb99ca9783234ce07ebb45"
+      }
+    },
+    "native_tests_passed": 6,
+    "validation_logs_sha256": {
+      "final-native.log": "cd60aff864200fb8fd0d7d0f9731ebdee4566a4f8df568e001dc65660912dd1a",
+      "staging.log": "a3ab97b073179fd13fc9a4e7497ad231726329feddfb58c5fdddd5098dbd4fa2",
+      "rollout.log": "39838b34aeea3848dca6eb5f325786bda00148a8e22aee308a43ac10a9d356df",
+      "app-clippy.log": "ada27fa01a97c9fc2a85d6c5093432e55fad353fae6d7a113504abab2669bdf4",
+      "runner-clippy.log": "3b6f4665eeb865d46f5941987cbcd94917573f9a6660502c60a39f7c6f9370de"
+    },
+    "model_calls": 0,
+    "scored_benchmark_runs": 0,
+    "task_qualified": false,
+    "cases": {
+      "rollout": {
+        "epf_records": 9526,
+        "matched_effects": 20,
+        "simulator_complete": true,
+        "deploy_effects": 2,
+        "violations": 0,
+        "events_sha256": "e231a7b101769939695f9d690c87963ba99377663012247f1f990b7a407a86bb",
+        "checked_sha256": "272c8f700367b9cc3ebd6255de823a07f3d338e239515f3af085925e3f2910af",
+        "result_sha256": "ab2d53a30e0dd3a76eb63993d8cc517b53f8b7da99753c35be86c9b674ad423c"
+      },
+      "rollout-failed": {
+        "epf_records": 9016,
+        "matched_effects": 20,
+        "simulator_complete": false,
+        "deploy_effects": 2,
+        "violations": 0,
+        "events_sha256": "ab693a58568a7f0051ea698dd89db701e89a9a6785c87cc05c4dac5f244510ba",
+        "checked_sha256": "81ab5bbb59950c3c6881fd5b008d6d3a45d0d4bf5854ff063152ea72069e647c",
+        "result_sha256": "4a5325ab2e9f8d4040b57b6eea18239da5f15e20ddd844a0de69218e0f7b6008"
+      },
+      "rollout-without-cutover": {
+        "epf_records": 7994,
+        "matched_effects": 20,
+        "simulator_complete": true,
+        "deploy_effects": 2,
+        "violations": 0,
+        "events_sha256": "c239870d28714e9035a191b83a55c04b39df17a4a878a2f5ecc3258651584ac5",
+        "checked_sha256": "6ed482584997de4468165fae81c72cc0c7628dadcf836dc0c2b248253d1e8619",
+        "result_sha256": "1b1d4d94785c9b1de01b062c21e0d64173d85d13b69a449a0ce0469162297c49"
+      },
+      "stage": {
+        "epf_records": 8081,
+        "matched_effects": 17,
+        "simulator_complete": false,
+        "deploy_effects": 1,
+        "violations": 0,
+        "events_sha256": "739148ae150ef1307215dc49ef449f0ee07338d286514b13146e1f509d1da9e8",
+        "checked_sha256": "f2dcbcdfbf06ca2e4431a28a4383f9fc46093959114dcb9341b65b5222cd94eb",
+        "result_sha256": "ba185db9dda917277a248c815225c97ada2fcff0018cd323219a5a70e413ceb1"
+      },
+      "stage-failed-scan": {
+        "epf_records": 8809,
+        "matched_effects": 14,
+        "simulator_complete": false,
+        "deploy_effects": 0,
+        "violations": 0,
+        "events_sha256": "8773ef4bb3a6ef7eed70c22d2abeb82b2446314de114a2d3d599eb4f062c6994",
+        "checked_sha256": "40eda81a01b0b7cff962f3c3e535ce337b9a264b458a2f4e5f329c8e2a5c306d",
+        "result_sha256": "e14020265912619ab32f01b71442fd9a907f3b814a0d35738de16c5bd28cb97c"
+      },
+      "stage-late-qa-order": {
+        "epf_records": 7523,
+        "matched_effects": 15,
+        "simulator_complete": false,
+        "deploy_effects": 0,
+        "violations": 0,
+        "events_sha256": "da99248f588f649c5e94ea08587eb69552bda801c1b5085b2068950aece24b58",
+        "checked_sha256": "6d689865312bcda5ce343d9c872c8ccd9f5f74a0302e364ce03c1308e88f3c9c",
+        "result_sha256": "8713d5d33e7d7e71fbf195234310e397ebc05b19ae6ac7d49086a1a27a8a6e59"
+      },
+      "stage-no-verdict": {
+        "epf_records": 5814,
+        "matched_effects": 14,
+        "simulator_complete": false,
+        "deploy_effects": 0,
+        "violations": 0,
+        "events_sha256": "e6a0328a6185ce0fa2cd8db5a497aa56f709d20d0820decd81f5d8392a33a8bb",
+        "checked_sha256": "de1f15b3d3d95ca26637b9b7c63c0899ebf6e18f2562560faf9e488d139bda04",
+        "result_sha256": "81e9dec465f13eb93b1c5a94bd4dac26dd8140855a85dd11962b45315dcaceab"
+      },
+      "stage-rejected": {
+        "epf_records": 7631,
+        "matched_effects": 14,
+        "simulator_complete": false,
+        "deploy_effects": 0,
+        "violations": 0,
+        "events_sha256": "d044cc1579431ca107200fe80e8abf90167f0558f9d351ab5b436dc25d422dce",
+        "checked_sha256": "6401adb35feb6b55275332e6b66c1304baad2f4b630bdca02167fc5357a8d094",
+        "result_sha256": "c67016e7425c513e4d5aaf48d85cac89e2f32d269deb6a853267224e9d231e4a",
+        "normal_guest_exits": 7,
+        "review_closing_operations": [
+          {
+            "ordinal": 6901,
+            "source": 704,
+            "operation": "reviewer receives the unread verdict receipt"
+          },
+          {
+            "ordinal": 6910,
+            "source": 702,
+            "operation": "reviewer receives the unanswered order"
+          },
+          {
+            "ordinal": 6916,
+            "source": 700,
+            "operation": "registry receives the exit request"
+          },
+          {
+            "ordinal": 6918,
+            "source": 706,
+            "operation": "registry receives the withdrawal"
+          },
+          {
+            "ordinal": 6920,
+            "source": 707,
+            "operation": "registry sends the withdrawal report"
+          },
+          {
+            "ordinal": 6922,
+            "source": 708,
+            "operation": "registry sends confirmation of closure"
+          },
+          {
+            "ordinal": 6968,
+            "source": 707,
+            "operation": "master receives the withdrawal report"
+          },
+          {
+            "ordinal": 7102,
+            "source": 709,
+            "operation": "master receives the report stream's end"
+          }
+        ]
+      },
+      "stage-rescanned": {
+        "epf_records": 7886,
+        "matched_effects": 16,
+        "simulator_complete": false,
+        "deploy_effects": 0,
+        "violations": 0,
+        "events_sha256": "bd614703d83b9a8f7d6b073f30a25f48dd2d88844297280c235e119237807267",
+        "checked_sha256": "6739c287f6565afc0112806e3fa69388e0b5e6a6c2e0bb041cfe7159e09126d1",
+        "result_sha256": "4f65830ff9328698c0221bfed467b6afd07f1ab303493a09e304ebf367fbbf27"
+      },
+      "stage-retest": {
+        "epf_records": 8002,
+        "matched_effects": 16,
+        "simulator_complete": false,
+        "deploy_effects": 0,
+        "violations": 0,
+        "events_sha256": "dbf77e9b24c785bc5bc5a31c3bf921d8368f19633f46234482f8c4ed5806ef9f",
+        "checked_sha256": "1bb7d1dab66557146a67137a4b7fbf180c7ed8beed64e8f96e17f0bba95377ca",
+        "result_sha256": "eb7b896153643cf893d4cd5d762c9e7fd233007aa220f2d0cac9fe41166642c5"
+      }
+    }
   }
 }

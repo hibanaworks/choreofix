@@ -375,12 +375,28 @@ async fn registry_store<'run>(
             SecurityOrdersClosed::LOGICAL_LABEL => {
                 next.recv::<SecurityOrdersClosed>().await?;
             }
-            WithdrawReview::LOGICAL_LABEL => {
-                next.recv::<WithdrawReview>().await?;
-                let bytes = crate::imp::json::encode(&json!({
-                    "success":false, "status":"review_withdrawn", "request":review_candidate,
-                }))?;
-                store.send::<RegistryReport>(&bytes.as_slice()).await?;
+            label @ (WithdrawReview::LOGICAL_LABEL | <Exit as g::Message>::LOGICAL_LABEL) => {
+                let (exit, withdrawal) = if label == WithdrawReview::LOGICAL_LABEL {
+                    (None, next.recv::<WithdrawReview>().await)
+                } else {
+                    let status = next.recv::<Exit>().await?;
+                    // A delivered order's answer precedes the projected close.
+                    (Some(status), store.recv::<WithdrawReview>().await)
+                };
+                match withdrawal {
+                    Ok(_) => {
+                        let bytes = crate::imp::json::encode(&json!({
+                            "success":false, "status":"review_withdrawn", "request":review_candidate,
+                        }))?;
+                        store.send::<RegistryReport>(&bytes.as_slice()).await?;
+                    }
+                    Err(error) if exit.is_some() && error.is_unavailable() => {}
+                    Err(error) => return Err(error.into()),
+                }
+                if let Some(status) = exit {
+                    store.send::<SecurityOrdersClosed>(&status).await?;
+                    store.send::<RegistryReport>(&&[][..]).await?;
+                }
             }
             SubmitSecurityVerdict::LOGICAL_LABEL => {
                 let request = crate::imp::json::decode(
@@ -607,11 +623,6 @@ async fn registry_store<'run>(
             label if label == <QaRegistryClosed as g::Message>::LOGICAL_LABEL => {
                 next.recv::<QaRegistryClosed>().await?;
                 store.send::<QaWorkspaceReport>(&&[][..]).await?;
-            }
-            label if label == <Exit as g::Message>::LOGICAL_LABEL => {
-                let status = next.recv::<Exit>().await?;
-                store.send::<SecurityOrdersClosed>(&status).await?;
-                store.send::<RegistryReport>(&&[][..]).await?;
             }
             RegistryClosed::LOGICAL_LABEL => {
                 let status = next.recv::<RegistryClosed>().await?;
@@ -2984,6 +2995,11 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let status = exit.status() as i32;
             let (mut vm, (file, ())) = mounts.into_parts();
             let mut inlet = file.into_endpoint();
+            if let Err(error) = inlet.recv::<SecurityVerdictReceipt>().await
+                && !error.is_unavailable()
+            {
+                return Err(error.into());
+            }
             inlet.send::<FileExit>(&status).await?;
             inlet.send::<Exit>(&status).await?;
             vm.send::<Exit>(&status).await?;

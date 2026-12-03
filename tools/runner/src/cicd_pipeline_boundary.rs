@@ -1025,16 +1025,20 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                     // Both original scans passed. Approving the same frontend,
                                     // or naming only the backend, cannot withdraw its rejection.
                                     assert_eq!(guest.command("BUILD_MASTER", request.into()).await?["stdout"], "wash> ");
-                                    for rejected in [json!([]), json!(["backend"])] {
+                                    for (read_receipt, rejected) in [(true, json!([])), (false, json!(["backend"]))] {
                                         assert_eq!(process::response(&guest.command("SECURITY_REVIEWER", "cat /service/security_request".into()).await?)?, order);
                                         let reconsider = json!({"frontend":review["frontend"],
                                             "backend":review["backend"],"reject":rejected});
                                         let response = guest.command("SECURITY_REVIEWER",
-                                            format!("echo '{reconsider}' > /service/security_verdict; cat /service/security_verdict")).await?;
-                                        let observed = process::response(&response)?;
-                                        assert_eq!(observed["status"], "invalid_review", "{observed}");
+                                            format!("echo '{reconsider}' > /service/security_verdict")).await?;
+                                        assert_eq!(response["stdout"], "wash> ");
                                         let master = guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?;
-                                        assert_eq!(process::response(&master)?, observed);
+                                        let observed = process::response(&master)?;
+                                        assert_eq!(observed["status"], "invalid_review", "{observed}");
+                                        if read_receipt {
+                                            let receipt = guest.command("SECURITY_REVIEWER", "cat /service/security_verdict".into()).await?;
+                                            assert_eq!(process::response(&receipt)?, observed);
+                                        }
                                     }
                                 }
                                 if case == "stage-failed-scan" {
@@ -1389,6 +1393,11 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             0
                         );
                         for report in reports {
+                            if case == "stage-rejected" && *report == "security_report" {
+                                let withdrawal =
+                                    guest.command("BUILD_MASTER", "cat /service/security_report".into()).await?;
+                                assert_eq!(process::response(&withdrawal)?["status"], "review_withdrawn");
+                            }
                             if case == "unread-result-exit" && *report == "migration_report" {
                                 let unread = guest.command("BUILD_MASTER", "cat /service/migration_report".into()).await?;
                                 let recorded = process::response(&unread)?;

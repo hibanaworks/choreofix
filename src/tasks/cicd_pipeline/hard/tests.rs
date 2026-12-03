@@ -351,12 +351,17 @@ where
             crate::imp::json::decode(review_file.recv::<SecurityOrder>().await?)?,
             crate::imp::json::decode(candidate)?
         );
+        if FIRST == FRONTEND_DEV {
+            review_file.send::<Exit>(&0).await?;
+        }
         review_file.send::<WithdrawReview>(&0).await?;
         assert_eq!(
             crate::imp::json::decode(report_file.recv::<RegistryReport>().await?)?["status"],
             "review_withdrawn"
         );
-        review_file.send::<Exit>(&0).await?;
+        if FIRST == BACKEND_DEV {
+            review_file.send::<Exit>(&0).await?;
+        }
         assert!(report_file.recv::<RegistryReport>().await?.is_empty());
         report_file.send::<SecurityOrdersClosed>(&0).await?;
         let closed = build_master.recv::<SecurityOrdersClosed>().await?;
