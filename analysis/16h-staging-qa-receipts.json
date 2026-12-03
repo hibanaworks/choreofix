@@ -105,7 +105,22 @@
         "first_unmatched_request": {"ordinal": 16250, "source_event": 691},
         "missing_predecessor": {"expanded_event": 58195, "source_event": 365},
         "observed_frontend_report_receives": [11379, 26168],
-        "scope": "The candidate placed the replacement-build report before the original review request. The first report arrived before that request, and the replacement report arrived before the second request."
+        "scope": "The candidate placed the replacement-build report before the original review request. The first report arrived before that request, and the replacement report arrived before the second request.",
+        "alternative_placements": [
+          {
+            "log": "epf-actor-crossing/diagnostic-seeds.log",
+            "sha256": "c7c1536826c9a07eca0162398a575587b7cab88b261fa7b28e785b9d8d8535ce",
+            "before": "Repeated security request",
+            "outcome": "The build-server rework loan (source 347) was unordered with the database migration loan (source 505). The source path checker rejected the candidate."
+          },
+          {
+            "log": "epf-custody-order/diagnostic-seeds.log",
+            "sha256": "dbb8759e33be7028aba73ef60e06e15332de9ee128dd70a370ef8e5894e0956b",
+            "before": "Subtree containing the continuation's build server and artifact store uses",
+            "outcome": "The subtree also contained the first security request. The expanded path passed resource checks but still required a later build report before the request."
+          }
+        ],
+        "alternative_scope": "These checked candidates diagnose two different constraints on the same capture. They give no certificate and do not exclude other candidates."
       }
     },
     "live_depth_two": {
