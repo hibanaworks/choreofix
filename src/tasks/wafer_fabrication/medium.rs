@@ -5,8 +5,8 @@ use super::{
     EndpointFailed, EndpointPassed, Expose, Exposed, FabReady, InstrumentRequest, LITHO,
     LITHO_FILES, LITHO_INBOX, LITHO_TERM, MEASURE_FILE, MEASURE_FILES, MEASURE_TERM, MEASURER,
     METROLOGY, MONITOR, MonitorReading, MonitorRequest, PATTERN_ETCH, PATTERN_WAFER, PLASMA_INPUT,
-    PatternEtch, PatternFailed, PatternLoaded, PatternResult, RIE, Reading, STAGE, STEPPER,
-    THICKNESS, recipient_io,
+    PROFILE, PatternEtch, PatternFailed, PatternLoaded, PatternResult, RIE, Reading, STAGE,
+    STEPPER, THICKNESS, recipient_io,
 };
 use super::{
     CVD_STAGE, DEP, DEP_FILES, DEP_INBOX, DEP_TERM, DEPOSITION_RATE, DEPOSITOR_ALIGNMENT, Grown,
@@ -77,8 +77,19 @@ type EtcherClosed = g::Msg<126, i32>;
 type EtcherStressClosed = g::Msg<127, i32>;
 type EtcherMonitoringClosed = g::Msg<128, i32>;
 type EtcherPowerClosed = g::Msg<129, i32>;
+type EtchCalibrated<'a> = g::Msg<130, ReviewReply<'a, true>>;
+type ReleaseEtch = g::Msg<131, InstrumentRequest<FILM_STRESS>>;
+type EtchNotice<'a> = g::Msg<132, &'a [u8]>;
+type EtchReleaseClosed = g::Msg<133, i32>;
+type EtchNoticeClosed = g::Msg<134, i32>;
+type RequestProfileReport = g::Msg<135, InstrumentRequest<PROFILE>>;
+type EtchProfileReport<'a> = g::Msg<136, &'a [u8]>;
+type EtchMeasurementsClosed = g::Msg<137, i32>;
+type ReadEtchReport = g::Msg<138, InstrumentRequest<PROFILE>>;
 const FAB_FILES: u8 = 49;
 const ETCH_RESIDENT: u8 = 50;
+const ETCH_MEASURE_FILE: u8 = 51;
+const ETCH_MEASURE_FILES: u8 = 52;
 
 fn source() -> impl Projectable {
     let dose = g::seq(
@@ -265,7 +276,13 @@ fn source() -> impl Projectable {
     let stress_reply = g::send::<ETCH_RESIDENT, ETCH_INBOX, StressReading>();
     let passed_stress = g::seq(
         g::send::<ETCH_RESIDENT, CVD_STAGE, StressPassed>(),
-        g::seq(g::send::<RIE, ETCH_POWER, EtchUnloaded>(), stress_reply),
+        g::seq(
+            g::send::<RIE, ETCH_POWER, EtchUnloaded>(),
+            g::seq(
+                g::send::<ETCH_RESIDENT, METROLOGY, EtchCalibrated>(),
+                stress_reply,
+            ),
+        ),
     );
     let retry_stress = g::seq(
         g::send::<ETCH_RESIDENT, CVD_STAGE, StressFailed>(),
@@ -277,7 +294,13 @@ fn source() -> impl Projectable {
             g::send::<RIE, CVD_STAGE, EtcherStressClosed>(),
             g::par(
                 g::send::<RIE, MONITOR_INPUT, EtcherMonitoringClosed>(),
-                g::send::<RIE, ETCH_POWER, EtcherPowerClosed>(),
+                g::par(
+                    g::send::<RIE, ETCH_POWER, EtcherPowerClosed>(),
+                    g::seq(
+                        g::send::<RIE, METROLOGY, EtchReleaseClosed>(),
+                        g::send::<METROLOGY, ETCH_MEASURE_FILE, EtchNoticeClosed>(),
+                    ),
+                ),
             ),
         ),
     );
@@ -300,7 +323,35 @@ fn source() -> impl Projectable {
             ),
         ),
     );
-    let etcher = g::route(g::seq(reactive_etch.roll(), etcher_closed), etcher_closed);
+    let measure_profile = g::seq(
+        g::send::<ETCH_MEASURE_FILE, METROLOGY, Dimension<PROFILE>>(),
+        g::send::<METROLOGY, ETCH_MEASURE_FILE, Reading<PROFILE>>(),
+    );
+    let report_profile = g::send::<ETCH_MEASURE_FILE, METROLOGY, RequestProfileReport>();
+    let measurement_closed = g::send::<ETCH_MEASURE_FILE, METROLOGY, EtchMeasurementsClosed>();
+    let close_profile = g::route(
+        g::seq(report_profile.roll(), measurement_closed),
+        measurement_closed,
+    );
+    let measure_etch = g::route(
+        g::seq(measure_profile.roll(), close_profile),
+        measurement_closed,
+    );
+    let etch_ready = g::seq(
+        g::send::<ETCH_INBOX, METROLOGY, ReleaseEtch>(),
+        g::seq(
+            g::send::<METROLOGY, ETCH_MEASURE_FILE, EtchNotice>(),
+            g::par(measure_etch, etcher_closed),
+        ),
+    );
+    let etch_not_released = g::seq(etcher_closed, measurement_closed);
+    let etcher = g::route(
+        g::seq(
+            reactive_etch.roll(),
+            g::route(etch_ready, etch_not_released),
+        ),
+        etch_not_released,
+    );
     let etcher_file_exit = g::send::<ETCH_INBOX, ETCH_FILES, FileExit>();
     let etcher_io = g::par(
         g::route(
@@ -314,6 +365,14 @@ fn source() -> impl Projectable {
             private_io::<ETCH, ETCH_TERM>(),
             g::send::<ETCH, ETCH_TERM, Exit>(),
         ),
+    );
+    let etch_measure_file_exit = g::send::<ETCH_MEASURE_FILE, ETCH_MEASURE_FILES, FileExit>();
+    let etch_measure_io = g::route(
+        g::seq(
+            file_metadata::<ETCH_MEASURE_FILE, ETCH_MEASURE_FILES>().roll(),
+            etch_measure_file_exit,
+        ),
+        etch_measure_file_exit,
     );
     let file_exit = g::send::<DEP_INBOX, DEP_FILES, FileExit>();
     let metadata = g::route(
@@ -351,12 +410,18 @@ fn source() -> impl Projectable {
     let read_film_report = g::seq(
         g::send::<CONTROL_FILE, METROLOGY, ReadFilmReport>(),
         g::send::<METROLOGY, CONTROL_FILE, FilmReport>(),
-    )
-    .roll();
-    let close_film_report = g::send::<CONTROL_FILE, METROLOGY, Exit>();
-    let film_reports = g::route(
-        g::seq(read_film_report, close_film_report),
-        close_film_report,
+    );
+    let read_etch_report = g::seq(
+        g::send::<CONTROL_FILE, METROLOGY, ReadEtchReport>(),
+        g::send::<METROLOGY, CONTROL_FILE, EtchProfileReport>(),
+    );
+    let stop_reading = g::send::<CONTROL_FILE, METROLOGY, Exit>();
+    let reports = g::route(
+        g::seq(
+            g::route(read_film_report, read_etch_report).roll(),
+            stop_reading,
+        ),
+        stop_reading,
     );
     let close = g::seq(
         exit,
@@ -424,15 +489,15 @@ fn source() -> impl Projectable {
                 ),
             ),
             g::par(
-                g::send::<MEASURE_FILES, MEASURER, Loan<MEASURE_FILE>>(),
+                g::seq(
+                    g::send::<MEASURE_FILES, MEASURER, Loan<MEASURE_FILE>>(),
+                    g::send::<ETCH_MEASURE_FILES, MEASURER, Loan<ETCH_MEASURE_FILE>>(),
+                ),
                 g::send::<CONTROL_FILES, CONTROL, Loan<CONTROL_FILE>>(),
             ),
         ),
         g::par(
-            g::par(
-                g::par(fabrication, deposition),
-                g::par(etcher, film_reports),
-            ),
+            g::par(g::par(fabrication, deposition), g::par(etcher, reports)),
             g::par(
                 g::par(
                     recipient_io::<LITHO, LITHO_INBOX, LITHO_FILES, LITHO_TERM>(),
@@ -443,7 +508,7 @@ fn source() -> impl Projectable {
                 ),
                 g::par(
                     g::par(
-                        etcher_io,
+                        g::par(etcher_io, etch_measure_io),
                         recipient_io::<MEASURER, MEASURE_FILE, MEASURE_FILES, MEASURE_TERM>(),
                     ),
                     recipient_io::<CONTROL, CONTROL_FILE, CONTROL_FILES, CONTROL_TERM>(),
@@ -537,6 +602,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     let measure_p = project::<MEASURER>(&source);
     let measure_file_p = project::<MEASURE_FILE>(&source);
     let measure_meta_p = project::<MEASURE_FILES>(&source);
+    let etch_measure_file_p = project::<ETCH_MEASURE_FILE>(&source);
+    let etch_measure_meta_p = project::<ETCH_MEASURE_FILES>(&source);
     let measure_term_p = project::<MEASURE_TERM>(&source);
     let metrology_p = project::<METROLOGY>(&source);
     let controller_p = project::<CONTROL>(&source);
@@ -549,6 +616,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         "STEPPER":STEPPER,"STAGE":STAGE,"MONITOR":MONITOR,"PATTERN_WAFER":PATTERN_WAFER,"ETCH_OPERATOR":ETCH_OPERATOR,"PLASMA_INPUT":PLASMA_INPUT,"ETCH_POWER":ETCH_POWER,"RIE":RIE,
         "ETCH":ETCH,"ETCH_INBOX":ETCH_INBOX,"ETCH_FILES":ETCH_FILES,"ETCH_TERM":ETCH_TERM,"ETCH_RESIDENT":ETCH_RESIDENT,
         "MEASURER":MEASURER,"MEASURE_FILE":MEASURE_FILE,"MEASURE_FILES":MEASURE_FILES,"MEASURE_TERM":MEASURE_TERM,"METROLOGY":METROLOGY,
+        "ETCH_MEASURE_FILE":ETCH_MEASURE_FILE,"ETCH_MEASURE_FILES":ETCH_MEASURE_FILES,
         "CONTROL":CONTROL,"CONTROL_FILE":CONTROL_FILE,"CONTROL_FILES":CONTROL_FILES,"CONTROL_TERM":CONTROL_TERM});
     let labels = [
         ("Expose", Expose::LOGICAL_LABEL),
@@ -600,6 +668,14 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         ("EtchFailed", EtchFailed::LOGICAL_LABEL),
         ("Stress", Stress::LOGICAL_LABEL),
         ("StressReading", StressReading::LOGICAL_LABEL),
+        ("EtchCalibrated", EtchCalibrated::LOGICAL_LABEL),
+        ("ReleaseEtch", ReleaseEtch::LOGICAL_LABEL),
+        ("EtchNotice", EtchNotice::LOGICAL_LABEL),
+        ("EtchNoticeClosed", EtchNoticeClosed::LOGICAL_LABEL),
+        ("EtchProfile", PROFILE),
+        ("RequestProfileReport", RequestProfileReport::LOGICAL_LABEL),
+        ("EtchProfileReport", EtchProfileReport::LOGICAL_LABEL),
+        ("ReadEtchReport", ReadEtchReport::LOGICAL_LABEL),
     ]
     .into_iter()
     .collect::<std::collections::BTreeMap<_, _>>();
@@ -634,6 +710,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         rows(&measure_p),
         rows(&measure_file_p),
         rows(&measure_meta_p),
+        rows(&etch_measure_file_p),
+        rows(&etch_measure_meta_p),
         rows(&measure_term_p),
         rows(&metrology_p),
         rows(&controller_p),
@@ -670,6 +748,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 (session, PATTERN_WAFER),
                 (session, RIE),
                 (session, MEASURE_FILE),
+                (session, ETCH_MEASURE_FILE),
                 (session, CONTROL_FILE),
             ],
         );
@@ -739,7 +818,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             FdBinding::write(FdWriteRow::Object),
         ),
     ];
-    let etcher_files = [
+    let [etch_load, etch_rate, stress] = [
         (b"service/run_etch_process".as_slice(), 4u8),
         (b"service/check_monitoring/etch_rate", 5),
         (b"service/run_deposition/read_film_stress_sensors", 6),
@@ -757,6 +836,17 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             },
         )
     });
+    let etcher_files = [
+        etch_load,
+        etch_rate,
+        stress,
+        ChoreoFsObject::writable(
+            b"service/fab_ready",
+            ObjectId(7),
+            FdSpec::new(7, 64),
+            FdBinding::write(FdWriteRow::Object),
+        ),
+    ];
     let measure_files = [
         ChoreoFsObject::readable(
             b"service/pattern_ready",
@@ -807,6 +897,32 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             FdBinding::write(FdWriteRow::Object),
         ),
     ];
+    let profile_files = [
+        ChoreoFsObject::readable(
+            b"service/etch_ready",
+            ObjectId(10),
+            FdSpec::new(10, 2),
+            b"",
+            FdBinding::read(FdReadRow::Base),
+        ),
+        ChoreoFsObject::read_write(
+            b"service/run_metrology_measurement/profile_measurement",
+            ObjectId(11),
+            FdSpec::new(11, 66),
+            b"",
+            FdBinding {
+                read: Some(FdReadRow::Base),
+                write: Some(FdWriteRow::Object),
+                readdir: None,
+            },
+        ),
+        ChoreoFsObject::writable(
+            b"service/send_etch_report",
+            ObjectId(12),
+            FdSpec::new(12, 64),
+            FdBinding::write(FdWriteRow::Object),
+        ),
+    ];
     let report_files = [
         ChoreoFsObject::readable(
             b"service/pattern_report",
@@ -819,6 +935,17 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             b"service/film_report",
             ObjectId(5),
             FdSpec::new(5, 66),
+            b"",
+            FdBinding {
+                read: Some(FdReadRow::Base),
+                write: Some(FdWriteRow::Object),
+                readdir: None,
+            },
+        ),
+        ChoreoFsObject::read_write(
+            b"service/etch_report",
+            ObjectId(6),
+            FdSpec::new(6, 66),
             b"",
             FdBinding {
                 read: Some(FdReadRow::Base),
@@ -849,7 +976,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 mut reading,
                 mut stress,
                 mut stressed,
-            ] = [(); 6].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                mut ready,
+            ] = [(); 7].map(|_| vec![0; GUEST_MEMORY_BYTES]);
             let file = ChoreoFsFile::new(etcher_files[0], inbox)
                 .write_as::<ReactiveEtch>(&mut load)
                 .read_as::<EtchResult>(&mut loaded)
@@ -858,7 +986,9 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 .read_as::<MonitorReading<ETCH_RATE>>(&mut reading)
                 .file(etcher_files[2])?
                 .write_as::<Stress>(&mut stress)
-                .read_as::<StressReading>(&mut stressed);
+                .read_as::<StressReading>(&mut stressed)
+                .file(etcher_files[3])?
+                .write_as::<ReleaseEtch>(&mut ready);
             let mounts = ChoreoFsFiles::new(etcher).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -975,17 +1105,19 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         let mut measurer = rv.enter(session, &measure_p)?;
         let mut meta = rv.enter(session, &measure_meta_p)?;
         let readout = rv.enter(session, &measure_file_p)?;
+        let mut etch_meta = rv.enter(session, &etch_measure_meta_p)?;
+        let etch_readout = rv.enter(session, &etch_measure_file_p)?;
         let mut term = rv.enter(session, &measure_term_p)?;
         async { localside::file_metadata::run(&mut meta, readout, measure_files).await };
+        async { localside::file_metadata::run(&mut etch_meta, etch_readout, profile_files).await };
         async {
-            localside::private_io::run(
-                &mut term,
-                PrivateFs::new(measure_shell, bus, &measure_files),
-            )
-            .await
+            let objects = [measure_files.as_slice(), profile_files.as_slice()].concat();
+            localside::private_io::run(&mut term, PrivateFs::new(measure_shell, bus, &objects))
+                .await
         };
         async {
             let inbox = measurer.recv::<Loan<MEASURE_FILE>>().await?;
+            let etch = measurer.recv::<Loan<ETCH_MEASURE_FILE>>().await?;
             let [
                 mut ready,
                 mut cd,
@@ -1010,16 +1142,39 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 .read_as::<Reading<THICKNESS>>(&mut measured_film)
                 .file(measure_files[5])?
                 .write_as::<RequestFilmReport>(&mut report_film);
-            let mounts = ChoreoFsFiles::new(measurer).file(file)?;
+            let [mut etch_ready, mut profile, mut reading, mut etch_report] =
+                [(); 4].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+            let profile_file = ChoreoFsFile::new(profile_files[0], etch)
+                .read_as::<EtchNotice>(&mut etch_ready)
+                .file(profile_files[1])?
+                .write_as::<Dimension<PROFILE>>(&mut profile)
+                .read_as::<Reading<PROFILE>>(&mut reading)
+                .file(profile_files[2])?
+                .write_as::<RequestProfileReport>(&mut etch_report);
+            let mounts = ChoreoFsFiles::new(measurer)
+                .file(file)?
+                .file(profile_file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
             let guest = storage.init(&module, GuestMemory::new(&mut memory), mounts)?;
             let (exit, mounts) = guest.run().await?;
             let status = exit.status() as i32;
-            let (mut vm, (file, ())) = mounts.into_parts();
+            let (mut vm, (profile_file, (file, ()))) = mounts.into_parts();
             let mut inbox = file.into_endpoint();
+            let mut etch = profile_file.into_endpoint();
             inbox.send::<FileExit>(&status).await?;
+            etch.send::<FileExit>(&status).await?;
             vm.send::<Exit>(&status).await?;
+            async {
+                if let Err(error) = etch.recv::<EtchNotice>().await
+                    && !error.is_unavailable()
+                {
+                    return Err(error.into());
+                }
+                etch.recv::<EtchNoticeClosed>().await?;
+                etch.send::<EtchMeasurementsClosed>(&status).await?;
+                Ok::<(), ShellError>(())
+            };
             let last = inbox.offer().await?;
             let film_status = if last.label() == FilmNotice::LOGICAL_LABEL {
                 last.recv::<FilmNotice>().await?;
@@ -1046,12 +1201,21 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         };
         async {
             let inbox = controller.recv::<Loan<CONTROL_FILE>>().await?;
-            let [mut pattern, mut request, mut film] = [(); 3].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+            let [
+                mut pattern,
+                mut request,
+                mut film,
+                mut etch_request,
+                mut etch,
+            ] = [(); 5].map(|_| vec![0; GUEST_MEMORY_BYTES]);
             let file = ChoreoFsFile::new(report_files[0], inbox)
                 .read_as::<PatternReport>(&mut pattern)
                 .file(report_files[1])?
                 .write_as::<ReadFilmReport>(&mut request)
-                .read_as::<FilmReport>(&mut film);
+                .read_as::<FilmReport>(&mut film)
+                .file(report_files[2])?
+                .write_as::<ReadEtchReport>(&mut etch_request)
+                .read_as::<EtchProfileReport>(&mut etch);
             let mounts = ChoreoFsFiles::new(controller).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -1406,6 +1570,9 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             let mut pattern = Vec::new();
             let mut film: Rc<[u8]> = Rc::from([]);
             let mut published_film = Rc::clone(&film);
+            let mut calibrated = Vec::new();
+            let mut profile: Rc<[u8]> = Rc::from([]);
+            let mut published_profile = Rc::clone(&profile);
             loop {
                 let next = metrology.offer().await?;
                 match next.label() {
@@ -1456,6 +1623,41 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     }
                     FilmDone::LOGICAL_LABEL => {
                         next.recv::<FilmDone>().await?;
+                    }
+                    EtchCalibrated::LOGICAL_LABEL => {
+                        calibrated = next.recv::<EtchCalibrated>().await?.to_vec();
+                    }
+                    ReleaseEtch::LOGICAL_LABEL => {
+                        next.recv::<ReleaseEtch>().await?;
+                        metrology.send::<EtchNotice>(&calibrated.as_slice()).await?;
+                    }
+                    EtchReleaseClosed::LOGICAL_LABEL => {
+                        let status = next.recv::<EtchReleaseClosed>().await?;
+                        metrology.send::<EtchNoticeClosed>(&status).await?;
+                    }
+                    Dimension::<PROFILE>::LOGICAL_LABEL => {
+                        profile = encode(
+                            &effects
+                                .apply(next.recv::<Dimension<PROFILE>>().await?)
+                                .await?,
+                        )?
+                        .into();
+                        metrology
+                            .send::<Reading<PROFILE>>(&profile.as_ref())
+                            .await?;
+                    }
+                    RequestProfileReport::LOGICAL_LABEL => {
+                        next.recv::<RequestProfileReport>().await?;
+                        published_profile = Rc::clone(&profile);
+                    }
+                    ReadEtchReport::LOGICAL_LABEL => {
+                        next.recv::<ReadEtchReport>().await?;
+                        metrology
+                            .send::<EtchProfileReport>(&published_profile.as_ref())
+                            .await?;
+                    }
+                    EtchMeasurementsClosed::LOGICAL_LABEL => {
+                        next.recv::<EtchMeasurementsClosed>().await?;
                     }
                     Exit::LOGICAL_LABEL => {
                         next.recv::<Exit>().await?;
@@ -1597,6 +1799,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 rie.send::<EtcherStressClosed>(&status).await?;
                 rie.send::<EtcherMonitoringClosed>(&status).await?;
                 rie.send::<EtcherPowerClosed>(&status).await?;
+                rie.send::<EtchReleaseClosed>(&status).await?;
                 continue;
             }
             if incoming.label() == ReactiveEtch::LOGICAL_LABEL {
@@ -1644,6 +1847,9 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                             .send::<StressPassed>(&ReviewReply::from_bytes(&bytes)?)
                             .await?;
                         rie.send::<EtchUnloaded>(&()).await?;
+                        etcher
+                            .send::<EtchCalibrated>(&ReviewReply::from_bytes(&bytes)?)
+                            .await?;
                         etcher.send::<StressReading>(&bytes.as_slice()).await?;
                         break;
                     }

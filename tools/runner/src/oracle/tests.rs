@@ -1103,6 +1103,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let mut runs = Vec::new();
     for (case, failure, lots, measurements) in [
         ("etcher-first", None, 1usize, 1),
+        ("etch-notice-unread", None, 1, 1),
         ("one-wafer", None, 1usize, 1),
         ("rate-before-exposure", None, 1, 1),
         ("film-withdrawn", None, 1, 1),
@@ -1158,7 +1159,10 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         let ((), outcome) = hibana_runtime::race(
             async {
                 async {
-                    if case == "etcher-first" {
+                    if matches!(case, "etcher-first" | "etch-notice-unread") {
+                        let early_release = guest.command(etcher,
+                            r#"echo '{"process":"read_film_stress_sensors"}' | dd of=/service/fab_ready oflag=nonblock"#.into()).await?;
+                        assert!(early_release["stdout"].as_str().is_some_and(|out| out.contains("Permission denied") || out.contains("temporarily unavailable")), "{early_release}");
                         let etch = shell_json_result(&guest.command(etcher,
                             r#"echo '{"process":"reactive_ion_etch"}' > /service/run_etch_process; cat /service/run_etch_process"#.into()).await?)?;
                         let rate = shell_json_result(&guest.command(etcher,
@@ -1173,6 +1177,24 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                             stress["data"]["inputs"],
                             json!([etch["data"]["receipt"], rate["data"]["receipt"]])
                         );
+                        let early_profile = guest.command(measurer,
+                            r#"echo '{"measurement":"profile_measurement"}' | dd of=/service/run_metrology_measurement/profile_measurement oflag=nonblock"#.into()).await?;
+                        assert!(early_profile["stdout"].as_str().is_some_and(|out| out.contains("Permission denied") || out.contains("temporarily unavailable")), "{early_profile}");
+                        assert_eq!(guest.command(etcher,
+                            r#"echo '{"process":"read_film_stress_sensors"}' > /service/fab_ready"#.into()).await?["stdout"], "wash> ");
+                        if case == "etcher-first" {
+                            let ready = shell_json_result(&guest.command(measurer, "cat /service/etch_ready".into()).await?)?;
+                            assert_eq!(ready, stress);
+                            let profile = shell_json_result(&guest.command(measurer,
+                                r#"echo '{"measurement":"profile_measurement"}' > /service/run_metrology_measurement/profile_measurement; cat /service/run_metrology_measurement/profile_measurement"#.into()).await?)?;
+                            assert_eq!(profile["success"], true, "{profile}");
+                            assert_eq!(profile["data"]["inputs"], json!([etch["data"]["receipt"], stress["data"]["receipt"]]));
+                            assert_eq!(guest.command(measurer,
+                                r#"echo '{"measurement":"profile_measurement"}' > /service/send_etch_report"#.into()).await?["stdout"], "wash> ");
+                            let report = shell_json_result(&guest.command(controller,
+                                r#"echo '{"measurement":"profile_measurement"}' > /service/etch_report; cat /service/etch_report"#.into()).await?)?;
+                            assert_eq!(report, profile);
+                        }
                     }
                     assert_eq!(guest.command(etcher, "exit 0".into()).await?["exit_status"], 0);
                     if alignment_first {
@@ -1444,7 +1466,11 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         assert_eq!(
             checked.calls.len(),
             3 * lots
-                + 3 * usize::from(case == "etcher-first")
+                + match case {
+                    "etcher-first" => 4,
+                    "etch-notice-unread" => 3,
+                    _ => 0,
+                }
                 + usize::from(matches!(case, "rate-before-exposure" | "film-withdrawn"))
                 + 3 * usize::from(matches!(
                     case,
@@ -1479,6 +1505,49 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             &mut used,
             |_| true,
         )?;
+        let etch_notice = if matches!(case, "etcher-first" | "etch-notice-unread") {
+            let stress = journal::one(checked.calls.values().filter(|call| {
+                call.agent == etcher && call.arguments["process"] == "read_film_stress_sensors"
+            }))?;
+            let (_, calibrated) = checked.unique_receive(
+                ("ETCH_RESIDENT", "METROLOGY", "EtchCalibrated"),
+                stress.result.0..rows.len(),
+                &mut used,
+                |frame| frame.value().is_ok_and(|value| value == *stress.result.1),
+            )?;
+            let (_, release) = checked.unique_receive(
+                ("ETCH_INBOX", "METROLOGY", "ReleaseEtch"),
+                calibrated.received..rows.len(),
+                &mut used,
+                |frame| frame.value().is_ok_and(|value| value == *stress.arguments),
+            )?;
+            let (_, notice) = checked.unique_receive(
+                ("METROLOGY", "ETCH_MEASURE_FILE", "EtchNotice"),
+                release.received..rows.len(),
+                &mut used,
+                |frame| frame.value().is_ok_and(|value| value == *stress.result.1),
+            )?;
+            if case == "etch-notice-unread" {
+                let exit = rows
+                    .iter()
+                    .position(|row| {
+                        row["direction"] == "to_runtime"
+                            && row["message"]["agent"] == measurer
+                            && row["message"]["command"] == "exit 0"
+                    })
+                    .ok_or("measurement shell did not exit")?;
+                assert!(exit < notice.received);
+                assert!(
+                    checked
+                        .calls
+                        .values()
+                        .all(|call| { call.arguments["measurement"] != "profile_measurement" })
+                );
+            }
+            Some(notice.received)
+        } else {
+            None
+        };
         let (film_close_id, closed) = checked.unique_receive(
             ("CVD_STAGE", "MEASURE_FILE", "FilmClosed"),
             film.received..rows.len(),
@@ -1533,11 +1602,20 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 {
                     ("Thickness", "METROLOGY", None)
                 }
+                "run_metrology_measurement"
+                    if call.arguments["measurement"] == "profile_measurement" =>
+                {
+                    ("EtchProfile", "METROLOGY", None)
+                }
                 "run_metrology_measurement" => ("CD", "METROLOGY", None),
                 _ => return Err(format!("unexpected instrument {}", call.tool).into()),
             };
             let source =
-                if matches!(label, "CD" | "Thickness") {
+                if label == "EtchProfile" {
+                    assert_eq!(call.agent, measurer);
+                    previous = etch_notice.ok_or("profile measurement has no released wafer")?;
+                    "ETCH_MEASURE_FILE"
+                } else if matches!(label, "CD" | "Thickness") {
                     assert_eq!(call.agent, measurer);
                     if label == "Thickness" {
                         previous = film.received;
@@ -1755,37 +1833,55 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 assert_eq!(call.result.1["data"]["inputs"], json!([load]));
                 assert_eq!(call.result.1["data"]["wafer_loads"]["cvd_growth"], *load);
             }
-            if label == "Thickness" {
-                let alignment = journal::one(checked.calls.values().filter(|prior| {
-                    prior.agent == depositor
-                        && prior.arguments["process"] == "read_alignment_sensors"
+            if matches!(label, "Thickness" | "EtchProfile") {
+                let (measure, publish, request, report, agent, prerequisite) =
+                    if label == "Thickness" {
+                        (
+                            "MEASURE_FILE",
+                            "RequestFilmReport",
+                            "ReadFilmReport",
+                            "FilmReport",
+                            depositor,
+                            "read_alignment_sensors",
+                        )
+                    } else {
+                        (
+                            "ETCH_MEASURE_FILE",
+                            "RequestProfileReport",
+                            "ReadEtchReport",
+                            "EtchProfileReport",
+                            etcher,
+                            "read_film_stress_sensors",
+                        )
+                    };
+                let calibrated = journal::one(checked.calls.values().filter(|prior| {
+                    prior.agent == agent && prior.arguments["process"] == prerequisite
                 }))?;
-                assert!(film.received < call.emitted);
                 assert!(
                     call.result.1["data"]["inputs"].as_array().is_some_and(
-                        |inputs| inputs.contains(&alignment.result.1["data"]["receipt"])
+                        |inputs| inputs.contains(&calibrated.result.1["data"]["receipt"])
                     )
                 );
                 let (_, result) = checked.unique_receive(
-                    ("METROLOGY", "MEASURE_FILE", "Thickness"),
+                    ("METROLOGY", measure, label),
                     call.result.0..rows.len(),
                     &mut used,
                     |frame| frame.value().is_ok_and(|value| value == *call.result.1),
                 )?;
                 let (_, requested) = checked.unique_receive(
-                    ("MEASURE_FILE", "METROLOGY", "RequestFilmReport"),
+                    (measure, "METROLOGY", publish),
                     result.received..rows.len(),
                     &mut used,
                     |frame| frame.value().is_ok_and(|value| value == *call.arguments),
                 )?;
                 let (_, read) = checked.unique_receive(
-                    ("CONTROL_FILE", "METROLOGY", "ReadFilmReport"),
+                    ("CONTROL_FILE", "METROLOGY", request),
                     requested.received..rows.len(),
                     &mut used,
                     |frame| frame.value().is_ok_and(|value| value == *call.arguments),
                 )?;
                 checked.unique_receive(
-                    ("METROLOGY", "CONTROL_FILE", "FilmReport"),
+                    ("METROLOGY", "CONTROL_FILE", report),
                     read.received..rows.len(),
                     &mut used,
                     |frame| frame.value().is_ok_and(|value| value == *call.result.1),
