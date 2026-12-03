@@ -379,6 +379,10 @@ fn calibration_instrument_handoffs_project() {
     assert_eq!(g::diagnose(&source()), None);
 }
 
+#[cfg(test)]
+#[path = "medium/finishing.rs"]
+mod finishing;
+
 #[hibana_runtime::scope]
 pub(super) async fn run(path: &str) -> ShellResult<()> {
     let source = source();
