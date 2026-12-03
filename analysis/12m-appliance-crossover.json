@@ -5,6 +5,48 @@
   "scripted_cases_model_calls": 0,
   "scored_comparisons": 0,
   "task_qualified": false,
+  "paired_loan_requests_20261203": {
+    "directory": "output/verification/12m-paired-order-before-loan-20261203",
+    "source_base": "5d6dc9aa38a52b010f7cedf8688e5f52311cde26",
+    "test_source_sha256": "153f4a4ce2faead639b84246983b65e5f91c02f1deaa1ce138ffca62f5439d54",
+    "test_binary_sha256": "fec72d5f3f79a6f932c65a857b5507d2037992c83b3ec327efc51a584147b0e5",
+    "hibana": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+    "hibana_dirty_patch_sha256": "279d524d40c2b8424405a5e888162ba3d7b777454747c3411f45937ac2b3b725",
+    "hibana_epf": "671a148720de9cf4e09c825a768113808faa3077",
+    "epf_binary_sha256": "456a4af75a81b706c91e619ac4a1fd605cf91bda964c377efc3777888b5d7217",
+    "projection_sha256": "0e35cf9c1221ee908ab2e8048b404828b3c61263202189695557d365463f5118",
+    "capture_test_log_sha256": "f752fc48090794e1949e1c9a710c14bf20d2842850baaf47cca520ac6f56b04e",
+    "kitchen_native_log_sha256": "10311e62600a702393cb73d5805bc203b0bf8e3d8fbd8e48e5a2ccd1f300e46b",
+    "kitchen_native_passes": 8,
+    "clippy_log_sha256": "3b059cdfa1d1e9e9ac18069cf7a25037783989e90701fe23b1ea4a25d6d3abf4",
+    "scope": "The rack holds the delegated submission views for all three recipes. Cooking receives the corresponding file request in each alternative; each paired grant follows its own request. The fixture exercises both request orders with real native Endpoints and synthetic appliance replies. It leaves the three-guest application and common score unchanged.",
+    "cases": {
+      "oven_then_stove": {
+        "capture": "capture",
+        "records": 246,
+        "accepted_sends": 53,
+        "capture_sha256": "4e93ca77155486bbbe7cce75364fa5791e67e496e2cc4b999025bc1c7c504861",
+        "certificate_sha256": "8fee552ae594315a6c114fdbab4d09703964a6b349948453032025cac0f21e02"
+      },
+      "stove_then_oven": {
+        "capture": "capture/stove-only",
+        "records": 144,
+        "accepted_sends": 29,
+        "capture_sha256": "3c2314b4663a7f35973e899ec428a558af8a8f01a353eeac709e6ffc1a3ac211",
+        "certificate_sha256": "74518d6e8a29545b79f471c6cb13608812df3097f54c62cbb939877560a8e74e"
+      },
+      "grants_without_requests": {
+        "captures": ["capture/premature-6", "capture/premature-7"],
+        "records_per_case": 46,
+        "accepted_sends_per_case": 5,
+        "additional_transport_sends_per_attempt": 0,
+        "capture_sha256": "26c26285b0892a2ee244364f70755f2e6e0bbeaf89bd12829aa7a90fb134181f",
+        "certificate_sha256": "21a179e9dcdabdea995b1c2b313bc908749c7c2ef3298d397becbe06302118ad"
+      }
+    },
+    "model_calls": 0,
+    "task_qualified": false
+  },
   "order_before_loan_on_20261202": {
     "evidence_directory": "output/verification/12m-order-before-loan.1dXRvO",
     "build_receipt_sha256": "b8af01ed7d6421b8db3eca6102a23172f70140fcabb4ed74c2aa42a72ea1dbf3",

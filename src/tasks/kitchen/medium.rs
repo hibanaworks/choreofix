@@ -1493,8 +1493,14 @@ mod tests {
                 3,
                 STOVE,
             >());
-        let oven_grant = g::send::<RACK, COOKING, Grant<OVEN, 9>>();
-        let stove_grant = g::send::<RACK, COOKING, Grant<STOVE, 10>>();
+        let oven_grant = g::seq(
+            g::send::<BASE_FILE_A, COOKING, Work<9, 0>>(),
+            g::send::<RACK, A, Grant<OVEN, 9>>(),
+        );
+        let stove_grant = g::seq(
+            g::send::<BASE_FILE_A, COOKING, Work<10, 0>>(),
+            g::send::<RACK, A, Grant<STOVE, 10>>(),
+        );
         let grants = g::par(
             g::route(g::seq(glaze.roll(), oven_grant), oven_grant),
             g::route(g::seq(sauce.roll(), stove_grant), stove_grant),
@@ -1502,21 +1508,18 @@ mod tests {
         let source = g::seq(
             mounts,
             g::seq(
-                g::par(grants, g::send::<BASE_FILE_A, COOKING, Submission<0>>()),
+                g::par(grants, g::send::<BASE_FILE_A, A, Submission<0>>()),
                 g::seq(
                     g::par(
-                        g::send::<COOKING, OVEN, Work<9, 0>>(),
-                        g::send::<COOKING, STOVE, Work<10, 0>>(),
+                        g::send::<A, OVEN, Work<9, 0>>(),
+                        g::send::<A, STOVE, Work<10, 0>>(),
                     ),
                     g::seq(
                         g::par(
-                            g::send::<OVEN, COOKING, Reply<OVEN>>(),
-                            g::send::<STOVE, COOKING, Reply<STOVE>>(),
+                            g::send::<OVEN, A, Reply<OVEN>>(),
+                            g::send::<STOVE, A, Reply<STOVE>>(),
                         ),
-                        g::par(
-                            g::send::<COOKING, BASE_FILE_A, FileResult<0>>(),
-                            returns::<COOKING>(),
-                        ),
+                        g::par(g::send::<A, BASE_FILE_A, FileResult<0>>(), returns::<A>()),
                     ),
                 ),
             ),
@@ -1540,7 +1543,8 @@ mod tests {
         );
         let id = SessionId::new(SESSION);
         let appetizer = project::<BASE_FILE_A>(&source);
-        for oven_orders in [4, 0] {
+        let chef_a = project::<A>(&source);
+        for (oven_orders, premature) in [(4, None), (0, None), (0, Some(OVEN)), (0, Some(STOVE))] {
             let (bus, _io, []) = Bus::open(
                 [],
                 [
@@ -1582,6 +1586,7 @@ mod tests {
                         .await?;
                     a.send::<Loan<BASE_FILE_A>>(rv.enter(id, &appetizer)?)
                         .await?;
+                    let mut chef = rv.enter(id, &chef_a)?;
                     c.send::<Loan<INGREDIENT_FILE_C>>(rv.enter(id, &glaze_file)?)
                         .await?;
                     c.send::<Loan<INGREDIENT_DATA_C>>(rv.enter(id, &glaze_data)?)
@@ -1591,6 +1596,31 @@ mod tests {
                     let mut appetizer = rack.recv::<Loan<BASE_FILE_A>>().await?;
                     let mut glaze_file = rack.recv::<Loan<INGREDIENT_FILE_C>>().await?;
                     let mut glaze_data = rack.recv::<Loan<INGREDIENT_DATA_C>>().await?;
+
+                    if let Some(device) = premature {
+                        bus.transport.take_observations().for_each(drop);
+                        let mut grant = std::pin::pin!(async {
+                            if device == OVEN {
+                                rack.send::<Grant<OVEN, 9>>(oven).await
+                            } else {
+                                rack.send::<Grant<STOVE, 10>>(stove).await
+                            }
+                        });
+                        std::future::poll_fn(|cx| {
+                            if let std::task::Poll::Ready(result) = grant.as_mut().poll(cx) {
+                                let error = result.expect_err("loan before paired order");
+                                assert!(error.is_unavailable(), "{error:?}");
+                            }
+                            std::task::Poll::Ready(())
+                        })
+                        .await;
+                        assert!(
+                            !bus.transport
+                                .take_observations()
+                                .any(|row| row["action"] == "send")
+                        );
+                        return Ok(());
+                    }
 
                     let sauce = imp::encode(&imp::expected(3).unwrap())?;
                     let glaze = imp::encode(&imp::expected(5).unwrap())?;
@@ -1608,7 +1638,7 @@ mod tests {
                     appetizer
                         .send::<Submission<0>>(&imp::Arguments::from_bytes(&base)?)
                         .await?;
-                    let paired = cook.recv::<Submission<0>>().await?;
+                    let paired = chef.recv::<Submission<0>>().await?;
 
                     for (visit, reply) in [b"first".as_slice(), b"second", b"third", b"fourth"]
                         .into_iter()
@@ -1689,23 +1719,34 @@ mod tests {
                     } else {
                         stove
                     };
+                    if oven_orders == 0 {
+                        appetizer.send::<Work<10, 0>>(&paired).await?;
+                        assert_eq!(cook.recv::<Work<10, 0>>().await?.as_bytes(), base);
+                        appetizer.send::<Work<9, 0>>(&paired).await?;
+                        assert_eq!(cook.recv::<Work<9, 0>>().await?.as_bytes(), base);
+                    } else {
+                        appetizer.send::<Work<9, 0>>(&paired).await?;
+                        assert_eq!(cook.recv::<Work<9, 0>>().await?.as_bytes(), base);
+                        appetizer.send::<Work<10, 0>>(&paired).await?;
+                        assert_eq!(cook.recv::<Work<10, 0>>().await?.as_bytes(), base);
+                    }
                     rack.send::<Grant<OVEN, 9>>(oven).await?;
                     rack.send::<Grant<STOVE, 10>>(stove).await?;
-                    let mut oven = cook.recv::<Grant<OVEN, 9>>().await?;
-                    let mut stove = cook.recv::<Grant<STOVE, 10>>().await?;
-                    cook.send::<Work<9, 0>>(&paired).await?;
-                    cook.send::<Work<10, 0>>(&paired).await?;
+                    let mut oven = chef.recv::<Grant<OVEN, 9>>().await?;
+                    let mut stove = chef.recv::<Grant<STOVE, 10>>().await?;
+                    chef.send::<Work<9, 0>>(&paired).await?;
+                    chef.send::<Work<10, 0>>(&paired).await?;
                     assert_eq!(oven.recv::<Work<9, 0>>().await?.as_bytes(), base);
                     assert_eq!(stove.recv::<Work<10, 0>>().await?.as_bytes(), base);
                     let reply = b"appetizer".as_slice();
                     oven.send::<Reply<OVEN>>(&reply).await?;
                     stove.send::<Reply<STOVE>>(&reply).await?;
-                    assert_eq!(cook.recv::<Reply<OVEN>>().await?, reply);
-                    assert_eq!(cook.recv::<Reply<STOVE>>().await?, reply);
-                    cook.send::<FileResult<0>>(&reply).await?;
+                    assert_eq!(chef.recv::<Reply<OVEN>>().await?, reply);
+                    assert_eq!(chef.recv::<Reply<STOVE>>().await?, reply);
+                    chef.send::<FileResult<0>>(&reply).await?;
                     assert_eq!(appetizer.recv::<FileResult<0>>().await?, reply);
-                    cook.send::<Returned<OVEN>>(oven).await?;
-                    cook.send::<Returned<STOVE>>(stove).await?;
+                    chef.send::<Returned<OVEN>>(oven).await?;
+                    chef.send::<Returned<STOVE>>(stove).await?;
                     let _oven = rack.recv::<Returned<OVEN>>().await?;
                     let _stove = rack.recv::<Returned<STOVE>>().await?;
                     Ok::<(), ShellError>(())
@@ -1716,7 +1757,9 @@ mod tests {
             if let Some(path) = evidence {
                 use std::{fs, io::Write, path::PathBuf};
                 let mut directory = PathBuf::from(path);
-                if oven_orders == 0 {
+                if let Some(device) = premature {
+                    directory.push(format!("premature-{device}"));
+                } else if oven_orders == 0 {
                     directory.push("stove-only");
                 }
                 fs::create_dir(&directory)?;
