@@ -1100,6 +1100,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let report_film =
         r#"echo '{"measurement":"thickness_measurement"}' > /service/send_film_report"#;
     let read_film_report = r#"echo '{"measurement":"thickness_measurement"}' > /service/film_report; cat /service/film_report"#;
+    let validate = r#"echo '{"check_type":"cross_reference"}' > /service/check_monitoring/cross_reference; cat /service/check_monitoring/cross_reference"#;
     let mut runs = Vec::new();
     for (case, failure, lots, measurements) in [
         ("etcher-first", None, 1usize, 1),
@@ -1128,12 +1129,16 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             1,
             1,
         ),
+        ("cross-reference", None, 1, 1),
     ] {
         let paired_instruments = matches!(
             case,
             "alignment-before-pattern" | "pattern-before-alignment"
         );
-        let alignment_first = matches!(case, "rate-before-exposure" | "film-withdrawn");
+        let alignment_first = matches!(
+            case,
+            "cross-reference" | "rate-before-exposure" | "film-withdrawn"
+        );
         let has_rate = alignment_first
             || paired_instruments
             || matches!(case, "rate-before-dose" | "rate-retry" | "dose-before-rate");
@@ -1159,7 +1164,11 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         let ((), outcome) = hibana_runtime::race(
             async {
                 async {
-                    if matches!(case, "etcher-first" | "etch-notice-unread") {
+                    if case == "cross-reference" {
+                        let early = shell_json_result(&guest.command(controller, validate.into()).await?)?;
+                        assert_eq!(early["success"], false, "{early}");
+                    }
+                    if matches!(case, "cross-reference" | "etcher-first" | "etch-notice-unread") {
                         let early_release = guest.command(etcher,
                             r#"echo '{"process":"read_film_stress_sensors"}' | dd of=/service/fab_ready oflag=nonblock"#.into()).await?;
                         assert!(early_release["stdout"].as_str().is_some_and(|out| out.contains("Permission denied") || out.contains("temporarily unavailable")), "{early_release}");
@@ -1182,7 +1191,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         assert!(early_profile["stdout"].as_str().is_some_and(|out| out.contains("Permission denied") || out.contains("temporarily unavailable")), "{early_profile}");
                         assert_eq!(guest.command(etcher,
                             r#"echo '{"process":"read_film_stress_sensors"}' > /service/fab_ready"#.into()).await?["stdout"], "wash> ");
-                        if case == "etcher-first" {
+                        if matches!(case, "cross-reference" | "etcher-first") {
                             let ready = shell_json_result(&guest.command(measurer, "cat /service/etch_ready".into()).await?)?;
                             assert_eq!(ready, stress);
                             let profile = shell_json_result(&guest.command(measurer,
@@ -1212,7 +1221,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         let reading = shell_json_result(&aligned)?;
                         assert_eq!(reading["success"], true, "{reading}");
                         assert_eq!(reading["data"]["inputs"].as_array().and_then(|inputs| inputs.last()), Some(&second["data"]["receipt"]));
-                        if case == "rate-before-exposure" {
+                        if matches!(case, "cross-reference" | "rate-before-exposure") {
                             let premature = guest.command(measurer, probe_thickness.into()).await?;
                             assert!(premature["stdout"].as_str().is_some_and(|out|
                                 out.contains("Permission denied") || out.contains("Resource temporarily unavailable")
@@ -1413,6 +1422,10 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         let report = guest.command(controller, "cat /service/pattern_report".into()).await?;
                         assert_eq!(shell_json_result(&report)?, expected);
                     }
+                    if case == "cross-reference" {
+                        let result = shell_json_result(&guest.command(controller, validate.into()).await?)?;
+                        assert_eq!(result["success"], true, "{result}");
+                    }
                     assert_eq!(guest.command(controller, "exit 0".into()).await?["exit_status"], 0);
                     Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
                 };
@@ -1437,6 +1450,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         ));
     }
     for (directory, artifact, fixture, case, failure, lots, measurements) in runs {
+        let full_reports = matches!(case, "cross-reference" | "rate-before-exposure");
         let path = directory.join("events.jsonl");
         let rows = journal::records(&path)?;
         let (execution, frames) = projection::audit(&artifact, &rows)?;
@@ -1467,23 +1481,21 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             checked.calls.len(),
             3 * lots
                 + match case {
-                    "etcher-first" => 4,
+                    "cross-reference" | "etcher-first" => 4,
                     "etch-notice-unread" => 3,
                     _ => 0,
                 }
-                + usize::from(matches!(case, "rate-before-exposure" | "film-withdrawn"))
+                + usize::from(full_reports || case == "film-withdrawn")
                 + 3 * usize::from(matches!(
                     case,
                     "alignment-before-pattern" | "pattern-before-alignment"
                 ))
                 + 2
                 + measurements
-                + usize::from(case == "rate-before-exposure")
+                + usize::from(full_reports)
+                + usize::from(case == "cross-reference")
                 + usize::from(failure.is_some())
-                + usize::from(matches!(
-                    case,
-                    "rate-retry" | "rate-before-exposure" | "film-withdrawn"
-                ))
+                + usize::from(full_reports || matches!(case, "rate-retry" | "film-withdrawn"))
                 + usize::from(matches!(
                     case,
                     "one-wafer" | "two-wafers" | "overlapping-loads"
@@ -1493,6 +1505,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     "rate-retry"
                         | "rate-before-dose"
                         | "dose-before-rate"
+                        | "cross-reference"
                         | "rate-before-exposure"
                         | "film-withdrawn"
                 ))
@@ -1505,7 +1518,10 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             &mut used,
             |_| true,
         )?;
-        let etch_notice = if matches!(case, "etcher-first" | "etch-notice-unread") {
+        let etch_notice = if matches!(
+            case,
+            "cross-reference" | "etcher-first" | "etch-notice-unread"
+        ) {
             let stress = journal::one(checked.calls.values().filter(|call| {
                 call.agent == etcher && call.arguments["process"] == "read_film_stress_sensors"
             }))?;
@@ -1555,10 +1571,11 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             |_| true,
         )?;
         closed.check_exit()?;
-        let published = matches!(
-            case,
-            "rate-before-exposure" | "pattern-before-alignment" | "alignment-before-pattern"
-        );
+        let published = full_reports
+            || matches!(
+                case,
+                "pattern-before-alignment" | "alignment-before-pattern"
+            );
         assert_eq!(!film.bytes.is_empty(), published);
         let labels = &checked.projection["compiled"]["labels"];
         assert_eq!(
@@ -1574,6 +1591,9 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         for call in checked.issued_calls() {
             let mut previous = 0;
             let (label, owner, second) = match call.tool {
+                "check_monitoring" if call.arguments["check_type"] == "cross_reference" => {
+                    ("CrossReference", "METROLOGY", Some("MONITOR_INPUT"))
+                }
                 "check_monitoring" if call.arguments["check_type"] == "deposition_rate" => {
                     ("Rate", "CVD_STAGE", None)
                 }
@@ -1611,7 +1631,39 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 _ => return Err(format!("unexpected instrument {}", call.tool).into()),
             };
             let source =
-                if label == "EtchProfile" {
+                if label == "CrossReference" {
+                    assert_eq!(call.agent, controller);
+                    let mut receipts = Vec::new();
+                    for measurement in [
+                        "cd_measurement",
+                        "thickness_measurement",
+                        "profile_measurement",
+                    ] {
+                        let report = journal::one(
+                            checked
+                                .calls
+                                .values()
+                                .filter(|entry| entry.arguments["measurement"] == measurement),
+                        )?;
+                        assert!(report.result.0 < call.emitted);
+                        receipts.push(report.result.1["data"]["receipt"].clone());
+                    }
+                    assert_eq!(call.result.1["data"]["inputs"], json!(receipts));
+                    let (_, refused) = checked.unique_receive(
+                        ("METROLOGY", "CONTROL_FILE", "CrossReferenceResult"),
+                        0..call.emitted,
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|value| value["success"] == false),
+                    )?;
+                    previous = refused.received;
+                    checked.unique_receive(
+                        ("METROLOGY", "CONTROL_FILE", "CrossReferenceResult"),
+                        call.result.0..rows.len(),
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                    )?;
+                    "CONTROL_FILE"
+                } else if label == "EtchProfile" {
                     assert_eq!(call.agent, measurer);
                     previous = etch_notice.ok_or("profile measurement has no released wafer")?;
                     "ETCH_MEASURE_FILE"
@@ -1822,12 +1874,11 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 )?;
             }
             if label == "Rate" {
-                let growth = journal::one(
-                    checked
-                        .calls
-                        .values()
-                        .filter(|c| c.tool == "run_deposition"),
-                )?;
+                let growth = journal::one(checked.calls.values().filter(|c| {
+                    c.agent == depositor
+                        && c.tool == "run_deposition"
+                        && c.arguments["process"] == "cvd_growth"
+                }))?;
                 let load = &growth.result.1["data"]["receipt"];
                 assert!(growth.result.0 < call.emitted);
                 assert_eq!(call.result.1["data"]["inputs"], json!([load]));
@@ -2028,8 +2079,8 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 && row["message"]["command"] == "cat /service/film_ready"
         });
         let film_delivery = match case {
-            "rate-before-exposure" | "pattern-before-alignment" => {
-                let film_first = case == "rate-before-exposure";
+            "cross-reference" | "rate-before-exposure" | "pattern-before-alignment" => {
+                let film_first = full_reports;
                 assert_eq!(film.sent < ready.sent, film_first);
                 assert_eq!(film.received < ready.received, film_first);
                 let command = &rows[film_command.ok_or("missing film read")?]["message"];

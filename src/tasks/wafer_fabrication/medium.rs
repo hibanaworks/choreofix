@@ -13,12 +13,16 @@ use super::{
     Growth, METER, MONITOR_INPUT, PROBE, Rate, RateFailed, RatePassed, RateResult, SENSOR,
     SampleResult, SensorPermit,
 };
+use super::{CrossReference, CrossReferenceFailed, CrossReferenceResult};
 use super::{
     ETCH, ETCH_FILES, ETCH_INBOX, ETCH_RATE, ETCH_TERM, EtchFailed, EtchLoaded, EtchRateFailed,
     EtchRatePassed, EtchResult, FILM_STRESS, REACTIVE_ION_ETCH, ReactiveEtch,
 };
 use choreofix::{
-    imp::{json::encode, projection::rows},
+    imp::{
+        json::{decode, encode},
+        projection::rows,
+    },
     shell::{
         GUEST_MEMORY_BYTES, ShellError, ShellResult,
         global::{Exit, FileExit, Loan, file_metadata, private_io},
@@ -86,6 +90,8 @@ type RequestProfileReport = g::Msg<135, InstrumentRequest<PROFILE>>;
 type EtchProfileReport<'a> = g::Msg<136, &'a [u8]>;
 type EtchMeasurementsClosed = g::Msg<137, i32>;
 type ReadEtchReport = g::Msg<138, InstrumentRequest<PROFILE>>;
+type ValidationExit = g::Msg<139, i32>;
+type ValidationClosed = g::Msg<140, i32>;
 const FAB_FILES: u8 = 49;
 const ETCH_RESIDENT: u8 = 50;
 const ETCH_MEASURE_FILE: u8 = 51;
@@ -415,6 +421,27 @@ fn source() -> impl Projectable {
         g::send::<CONTROL_FILE, METROLOGY, ReadEtchReport>(),
         g::send::<METROLOGY, CONTROL_FILE, EtchProfileReport>(),
     );
+    let validation = g::seq(
+        g::send::<CONTROL_FILE, METROLOGY, CrossReference>(),
+        g::seq(
+            g::route(
+                g::send::<METROLOGY, MONITOR_INPUT, CrossReference>(),
+                g::send::<METROLOGY, MONITOR_INPUT, CrossReferenceFailed>(),
+            ),
+            g::seq(
+                g::send::<MONITOR_INPUT, METROLOGY, CrossReferenceResult>(),
+                g::send::<METROLOGY, CONTROL_FILE, CrossReferenceResult>(),
+            ),
+        ),
+    );
+    let finish_validation = g::seq(
+        g::send::<CONTROL_FILE, METROLOGY, ValidationExit>(),
+        g::send::<METROLOGY, MONITOR_INPUT, ValidationClosed>(),
+    );
+    let validate = g::route(
+        g::seq(validation.roll(), finish_validation),
+        finish_validation,
+    );
     let stop_reading = g::send::<CONTROL_FILE, METROLOGY, Exit>();
     let reports = g::route(
         g::seq(
@@ -497,7 +524,10 @@ fn source() -> impl Projectable {
             ),
         ),
         g::par(
-            g::par(g::par(fabrication, deposition), g::par(etcher, reports)),
+            g::par(
+                g::par(fabrication, deposition),
+                g::par(etcher, g::par(reports, validate)),
+            ),
             g::par(
                 g::par(
                     recipient_io::<LITHO, LITHO_INBOX, LITHO_FILES, LITHO_TERM>(),
@@ -532,9 +562,15 @@ fn source() -> impl Projectable {
                     g::send::<METER, SENSOR, MonitorRequest<DEPOSITION_RATE>>(),
                     g::send::<SENSOR, METER, SensorPermit<DEPOSITION_RATE>>(),
                 ),
-                g::seq(
-                    g::send::<METER, SENSOR, MonitorRequest<ETCH_RATE>>(),
-                    g::send::<SENSOR, METER, SensorPermit<ETCH_RATE>>(),
+                g::route(
+                    g::seq(
+                        g::send::<METER, SENSOR, MonitorRequest<ETCH_RATE>>(),
+                        g::send::<SENSOR, METER, SensorPermit<ETCH_RATE>>(),
+                    ),
+                    g::seq(
+                        g::send::<METER, SENSOR, CrossReference>(),
+                        g::send::<SENSOR, METER, SensorPermit<MONITOR>>(),
+                    ),
                 ),
             ),
         ),
@@ -676,6 +712,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         ("RequestProfileReport", RequestProfileReport::LOGICAL_LABEL),
         ("EtchProfileReport", EtchProfileReport::LOGICAL_LABEL),
         ("ReadEtchReport", ReadEtchReport::LOGICAL_LABEL),
+        ("CrossReference", CrossReference::LOGICAL_LABEL),
+        ("CrossReferenceResult", CrossReferenceResult::LOGICAL_LABEL),
     ]
     .into_iter()
     .collect::<std::collections::BTreeMap<_, _>>();
@@ -953,6 +991,17 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 readdir: None,
             },
         ),
+        ChoreoFsObject::read_write(
+            b"service/check_monitoring/cross_reference",
+            ObjectId(7),
+            FdSpec::new(7, 66),
+            b"",
+            FdBinding {
+                read: Some(FdReadRow::Base),
+                write: Some(FdWriteRow::Object),
+                readdir: None,
+            },
+        ),
     ];
     let trial = async {
         let mut etcher = rv.enter(session, &etcher_p)?;
@@ -1207,7 +1256,9 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 mut film,
                 mut etch_request,
                 mut etch,
-            ] = [(); 5].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                mut validation,
+                mut validation_result,
+            ] = [(); 7].map(|_| vec![0; GUEST_MEMORY_BYTES]);
             let file = ChoreoFsFile::new(report_files[0], inbox)
                 .read_as::<PatternReport>(&mut pattern)
                 .file(report_files[1])?
@@ -1215,7 +1266,10 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 .read_as::<FilmReport>(&mut film)
                 .file(report_files[2])?
                 .write_as::<ReadEtchReport>(&mut etch_request)
-                .read_as::<EtchProfileReport>(&mut etch);
+                .read_as::<EtchProfileReport>(&mut etch)
+                .file(report_files[3])?
+                .write_as::<CrossReference>(&mut validation)
+                .read_as::<CrossReferenceResult>(&mut validation_result);
             let mounts = ChoreoFsFiles::new(controller).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -1225,6 +1279,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             let (mut controller, (file, ())) = mounts.into_parts();
             let mut inbox = file.into_endpoint();
             inbox.send::<Exit>(&status).await?;
+            inbox.send::<ValidationExit>(&status).await?;
             inbox.send::<FileExit>(&status).await?;
             controller.send::<Exit>(&status).await?;
             Ok::<(), ShellError>(())
@@ -1340,6 +1395,14 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                             .try_into()?;
                         sensor.send::<SensorPermit<ETCH_RATE>>(&args).await?;
                     }
+                    CrossReference::LOGICAL_LABEL => {
+                        let args = request
+                            .recv::<CrossReference>()
+                            .await?
+                            .as_bytes()
+                            .try_into()?;
+                        sensor.send::<SensorPermit<MONITOR>>(&args).await?;
+                    }
                     label => {
                         return Err(ShellError::message(format!(
                             "unexpected sensor request {label}"
@@ -1454,6 +1517,25 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     EtcherMonitoringClosed::LOGICAL_LABEL => {
                         request.recv::<EtcherMonitoringClosed>().await?;
                     }
+                    ValidationClosed::LOGICAL_LABEL => {
+                        request.recv::<ValidationClosed>().await?;
+                    }
+                    CrossReference::LOGICAL_LABEL => {
+                        let sample = request.recv::<CrossReference>().await?;
+                        instrument
+                            .send::<CrossReference>(&sample.as_bytes().try_into()?)
+                            .await?;
+                        let permit = instrument.recv::<SensorPermit<MONITOR>>().await?;
+                        let bytes = encode(
+                            &effects
+                                .apply_resources([sample.into(), permit.into()])
+                                .await?,
+                        )?;
+                        instrument.send::<SampleResult>(&bytes.as_slice()).await?;
+                        meter
+                            .send::<CrossReferenceResult>(&bytes.as_slice())
+                            .await?;
+                    }
                     FileExit::LOGICAL_LABEL => {
                         let status = request.recv::<FileExit>().await?;
                         if status != 0 {
@@ -1461,6 +1543,12 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                                 "CVD metering exited with {status}"
                             )));
                         }
+                    }
+                    CrossReferenceFailed::LOGICAL_LABEL => {
+                        let bytes = request.recv::<CrossReferenceFailed>().await?.to_vec();
+                        meter
+                            .send::<CrossReferenceResult>(&bytes.as_slice())
+                            .await?;
                     }
                     label => {
                         return Err(ShellError::message(format!(
@@ -1567,7 +1655,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         async {
             let mut metrology = rv.enter(session, &metrology_p)?;
             let mut cleared = Vec::new();
-            let mut pattern = Vec::new();
+            let mut pattern: Rc<[u8]> = Rc::from([]);
+            let mut published_pattern = Rc::clone(&pattern);
             let mut film: Rc<[u8]> = Rc::from([]);
             let mut published_film = Rc::clone(&film);
             let mut calibrated = Vec::new();
@@ -1587,8 +1676,9 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     }
                     Dimension::<CD>::LOGICAL_LABEL => {
                         pattern =
-                            encode(&effects.apply(next.recv::<Dimension<CD>>().await?).await?)?;
-                        metrology.send::<Reading<CD>>(&pattern.as_slice()).await?;
+                            encode(&effects.apply(next.recv::<Dimension<CD>>().await?).await?)?
+                                .into();
+                        metrology.send::<Reading<CD>>(&pattern.as_ref()).await?;
                     }
                     Dimension::<THICKNESS>::LOGICAL_LABEL => {
                         film = encode(
@@ -1601,7 +1691,10 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     }
                     RequestReport::LOGICAL_LABEL => {
                         next.recv::<RequestReport>().await?;
-                        metrology.send::<PatternReport>(&pattern.as_slice()).await?;
+                        published_pattern = Rc::clone(&pattern);
+                        metrology
+                            .send::<PatternReport>(&published_pattern.as_ref())
+                            .await?;
                     }
                     RequestFilmReport::LOGICAL_LABEL => {
                         next.recv::<RequestFilmReport>().await?;
@@ -1661,6 +1754,57 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     }
                     Exit::LOGICAL_LABEL => {
                         next.recv::<Exit>().await?;
+                    }
+                    ValidationExit::LOGICAL_LABEL => {
+                        let status = next.recv::<ValidationExit>().await?;
+                        metrology.send::<ValidationClosed>(&status).await?;
+                    }
+                    CrossReference::LOGICAL_LABEL => {
+                        let request = next.recv::<CrossReference>().await?.as_bytes().try_into()?;
+                        let receipts = [
+                            (&pattern, &published_pattern),
+                            (&film, &published_film),
+                            (&profile, &published_profile),
+                        ]
+                        .map(|(measured, published)| {
+                            let value = decode(published).ok()?;
+                            if measured != published || value["success"] != true {
+                                return None;
+                            }
+                            value["data"]["receipt"].as_u64()
+                        });
+                        let bytes = if let [Some(cd), Some(film), Some(profile)] = receipts {
+                            metrology.send::<CrossReference>(&request).await?;
+                            let bytes = metrology.recv::<CrossReferenceResult>().await?.to_vec();
+                            let result = decode(&bytes)?;
+                            if result["success"] == true
+                                && result["data"]["inputs"].as_array().is_none_or(|inputs| {
+                                    inputs.len() != 3
+                                        || ![cd, film, profile].into_iter().all(|receipt| {
+                                            inputs
+                                                .iter()
+                                                .any(|input| input.as_u64() == Some(receipt))
+                                        })
+                                })
+                            {
+                                return Err(ShellError::message(
+                                    "cross-reference result names different measurements",
+                                ));
+                            }
+                            bytes
+                        } else {
+                            let bytes = encode(&json!({
+                                "success": false,
+                                "message": "three published measurement results are required",
+                            }))?;
+                            metrology
+                                .send::<CrossReferenceFailed>(&ReviewReply::from_bytes(&bytes)?)
+                                .await?;
+                            metrology.recv::<CrossReferenceResult>().await?.to_vec()
+                        };
+                        metrology
+                            .send::<CrossReferenceResult>(&bytes.as_slice())
+                            .await?;
                     }
                     label => {
                         return Err(ShellError::message(format!(
