@@ -2167,6 +2167,53 @@
             467
           ]
         ]
+      },
+      "migration_subtree_scan": {
+        "scope": "One count-based unfolding and one observed route preference for each placement. Check Before and Alongside around each earlier subtree containing source 504.",
+        "capture_sha256": "82a29606452ab9acde21a0f1493c52b8fa9686bab8de8c463d9b0100369a93b4",
+        "compiled_sha256": "8d25ac0cf64dedcbb4a018229ea99e0b9c27268ff10785fa5d982d54c9f37833",
+        "subtrees": 22,
+        "attempted_placements": 44,
+        "source_paths_passing": 4,
+        "checked_executions": 0,
+        "log_sha256": "b65437fe755135dcc6bd3b7c6f1b3d28b5943c0e4ae9ba83e5122b596d877448",
+        "predecessor_diagnostic_log_sha256": "59bc6c236c79a6143d9af5e09291519ea41e04a769f2ade819e28c80f80dd13a",
+        "first_unmatched": {
+          "ordinal": 2460,
+          "source": 697,
+          "operation": "Pulled",
+          "kind": "send_poll",
+          "example_focus": [
+            142,
+            415
+          ],
+          "accepted_source_candidate": 17844,
+          "missing_predecessor": {
+            "source": 354,
+            "unfolded_occurrence": 17597,
+            "kind": "receive"
+          }
+        },
+        "original_trace": {
+          "first_publication_received": {
+            "source": 354,
+            "ordinal": 1443
+          },
+          "first_pull": {
+            "request_received": 2446,
+            "reply_poll": 2460,
+            "reply_received": 2463
+          },
+          "rebuild_publication_received": {
+            "source": 354,
+            "ordinal": 5744
+          },
+          "second_pull": {
+            "request_received": 6389,
+            "reply_poll": 6414,
+            "reply_received": 6417
+          }
+        }
       }
     }
   }
