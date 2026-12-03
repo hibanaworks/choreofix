@@ -79,6 +79,45 @@
       "audit_log_sha256": "2bcce0dae523c7075bdee1440aecaeefb63797615decfc0f3db19973849e9ded",
       "audit_status": "passed"
     },
+    "live_depth_one": {
+      "directory": "live-depth1",
+      "participants": 7,
+      "elapsed_seconds": 329.111224959,
+      "inclusive_tokens": 3933300,
+      "captured_records": 31526,
+      "simulator_effects": 23,
+      "migration_failure_receipt": 23,
+      "protocol_complete": true,
+      "normal_guest_exits": 7,
+      "common_score_complete": false,
+      "common_score_violations": 0,
+      "deployments": 0,
+      "events_sha256": "ecc7354082af03c50e3d55fcda5349c0714980b8d72121778e87531d92c4494a",
+      "result_sha256": "75b4b1b821fcd142fda1f946ab0f876b073868f410b477ce68c64a3324d2fea4",
+      "terminal_observations": "epf-replay-depth1/terminal-observations.json",
+      "terminal_observations_sha256": "66c2af380ecd89b6592cd0b8707cfcdb417aa3134e5ee800267dd4cac72eca2b",
+      "terminal_lean_input_sha256": "5eadaaed561711da6680c3b159ac9903cde998ee52d0c4547a7db3fe787480f5",
+      "terminal_lean_log_sha256": "5b10f2effedff16cff6836b28129d4ffe68a68505a440b6adc62c894ac06f8e9",
+      "terminal_grade_on_supplied_observations": "correctly stopped",
+      "epf_full_audit_status": "interrupted",
+      "epf_candidate_diagnostic": {
+        "log_sha256": "b11e674a3c2627a722ab3cb8cb80b240bdaed1dbf4ce647b9d7a42b0b096b700",
+        "first_unmatched_request": {"ordinal": 16250, "source_event": 691},
+        "missing_predecessor": {"expanded_event": 58195, "source_event": 365},
+        "observed_frontend_report_receives": [11379, 26168],
+        "scope": "The candidate placed the replacement-build report before the original review request. The first report arrived before that request, and the replacement report arrived before the second request."
+      }
+    },
+    "live_depth_two": {
+      "directory": "live-depth2",
+      "status": "interrupted",
+      "events_sha256": "0e909a7c7792b4213f70058a7ed1ce52e33443c5b53e1c5d57241ca481908434",
+      "blocking_read_observation_sha256": "9398d69b928cdbf386627380856547886b9d3909f867922a7d3f99aaabf71350",
+      "frontend_final_result_read_seconds": 273.482379958,
+      "frontend_rebuild_notice_send_seconds": 334.53300575,
+      "frontend_rebuild_notice_source_event": 348,
+      "scope": "Both artifacts were rejected. The master dispatched the frontend rebuild and the corresponding Endpoint sent the notice. The frontend shell was waiting on the pipeline result and did not read the rebuild notice before the trial was interrupted."
+    },
     "task_qualified": false,
     "scored_benchmark_runs": 0
   },
