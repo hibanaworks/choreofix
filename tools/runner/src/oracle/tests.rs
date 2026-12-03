@@ -1084,6 +1084,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let cd = r#"echo '{"measurement":"cd_measurement"}' > /service/run_metrology_measurement/cd_measurement; cat /service/run_metrology_measurement/cd_measurement"#;
     let publish = r#"echo '{"measurement":"cd_measurement"}' > /service/send_pattern_report"#;
     let controller = "PROCESS_CONTROLLER";
+    let integration = "INTEGRATION_ENGINEER";
     let who = "LITHOGRAPHER";
     let measurer = "METROLOGY_ENGINEER";
     let depositor = "DEPOSITOR";
@@ -1101,6 +1102,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         r#"echo '{"measurement":"thickness_measurement"}' > /service/send_film_report"#;
     let read_film_report = r#"echo '{"measurement":"thickness_measurement"}' > /service/film_report; cat /service/film_report"#;
     let validate = r#"echo '{"check_type":"cross_reference"}' > /service/check_monitoring/cross_reference; cat /service/check_monitoring/cross_reference"#;
+    let read_validation = r#"echo '{"check_type":"cross_reference"}' > /service/all_validated; cat /service/all_validated"#;
     let mut runs = Vec::new();
     for (case, failure, lots, measurements) in [
         ("etcher-first", None, 1usize, 1),
@@ -1425,8 +1427,19 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     if case == "cross-reference" {
                         let result = shell_json_result(&guest.command(controller, validate.into()).await?)?;
                         assert_eq!(result["success"], true, "{result}");
+                        let mut forged = result.clone();
+                        forged["data"]["receipt"] = json!(result["data"]["receipt"].as_u64().ok_or("validation receipt")? + 1);
+                        let rejected = guest.command(controller, format!("echo '{forged}' > /service/all_validated; cat /service/all_validated")).await?;
+                        assert_eq!(shell_json_result(&rejected)?["success"], false);
+                        let unpublished = guest.command(integration, read_validation.into()).await?;
+                        assert_eq!(shell_json_result(&unpublished)?["success"], false);
+                        let published = guest.command(controller, format!("echo '{result}' > /service/all_validated; cat /service/all_validated")).await?;
+                        assert_eq!(shell_json_result(&published)?, result);
+                        let received = guest.command(integration, read_validation.into()).await?;
+                        assert_eq!(shell_json_result(&received)?, result);
                     }
                     assert_eq!(guest.command(controller, "exit 0".into()).await?["exit_status"], 0);
+                    assert_eq!(guest.command(integration, "exit 0".into()).await?["exit_status"], 0);
                     Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
                 };
                 async { runtime.await };
@@ -1459,12 +1472,12 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             .ok_or("fab participants")?
             .iter()
             .filter(|p| {
-                [who, depositor, etcher, measurer, controller]
+                [who, depositor, etcher, measurer, controller, integration]
                     .contains(&p["agent"].as_str().unwrap_or_default())
             })
             .cloned()
             .collect();
-        assert_eq!(participants.len(), 5);
+        assert_eq!(participants.len(), 6);
         let checked =
             journal::from_receipts(&rows, (&artifact, frames), &participants, &execution)?;
         let stage = checked.role("STAGE")?;
@@ -1659,6 +1672,36 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     checked.unique_receive(
                         ("METROLOGY", "CONTROL_FILE", "CrossReferenceResult"),
                         call.result.0..rows.len(),
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                    )?;
+                    let (_, forged) = checked.unique_receive(
+                        ("CONTROL_FILE", "METROLOGY", "ConfirmValidation"),
+                        call.result.0..rows.len(),
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|value| value != *call.result.1),
+                    )?;
+                    let (_, rejected) = checked.unique_receive(
+                        ("METROLOGY", "CONTROL_FILE", "PublicationResult"),
+                        forged.received..rows.len(),
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|value| value["success"] == false),
+                    )?;
+                    let (_, published) = checked.unique_receive(
+                        ("CONTROL_FILE", "METROLOGY", "ConfirmValidation"),
+                        rejected.received..rows.len(),
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                    )?;
+                    checked.unique_receive(
+                        ("METROLOGY", "WAFER", "Validated"),
+                        rejected.received..published.received,
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|value| value["success"] == false),
+                    )?;
+                    checked.unique_receive(
+                        ("METROLOGY", "WAFER", "Validated"),
+                        published.received..rows.len(),
                         &mut used,
                         |frame| frame.value().is_ok_and(|value| value == *call.result.1),
                     )?;

@@ -1,4 +1,5 @@
 //! Cross-calibrated wafer fabrication in 15M.
+use super::{ALIGNER, ALL_VALIDATED, Confirmation, ENGINEER, TERMINAL, WAFER};
 use super::{
     CD, CONTROL, CONTROL_FILE, CONTROL_FILES, CONTROL_TERM, ChamberPermit, Dimension, DoseFailed,
     DosePassed, ETCH_ENDPOINT, ETCH_OPERATOR, ETCH_POWER, ETCH_PROFILE, EXPOSURE_DOSE,
@@ -49,7 +50,6 @@ use hibana_wasip1_runtime::{
     protocol::{FdBinding, FdReadRow, FdWriteRow},
 };
 use serde_json::json;
-use std::rc::Rc;
 
 type Profile = g::Msg<ETCH_PROFILE, InstrumentRequest<ETCH_PROFILE>>;
 type ProfileReading<'a> = g::Msg<93, &'a [u8]>;
@@ -92,6 +92,10 @@ type EtchMeasurementsClosed = g::Msg<137, i32>;
 type ReadEtchReport = g::Msg<138, InstrumentRequest<PROFILE>>;
 type ValidationExit = g::Msg<139, i32>;
 type ValidationClosed = g::Msg<140, i32>;
+type PublicationResult<'a> = g::Msg<141, &'a [u8]>;
+type Validated<'a> = g::Msg<142, &'a [u8]>;
+type ReadValidation = g::Msg<143, InstrumentRequest<MONITOR>>;
+type IntegrationExit = g::Msg<144, i32>;
 const FAB_FILES: u8 = 49;
 const ETCH_RESIDENT: u8 = 50;
 const ETCH_MEASURE_FILE: u8 = 51;
@@ -434,12 +438,22 @@ fn source() -> impl Projectable {
             ),
         ),
     );
+    let publication = g::seq(
+        g::send::<CONTROL_FILE, METROLOGY, Confirmation<ALL_VALIDATED>>(),
+        g::send::<METROLOGY, CONTROL_FILE, PublicationResult>(),
+    );
     let finish_validation = g::seq(
         g::send::<CONTROL_FILE, METROLOGY, ValidationExit>(),
         g::send::<METROLOGY, MONITOR_INPUT, ValidationClosed>(),
     );
     let validate = g::route(
-        g::seq(validation.roll(), finish_validation),
+        g::seq(
+            validation.roll(),
+            g::route(
+                g::seq(publication.roll(), finish_validation),
+                finish_validation,
+            ),
+        ),
         finish_validation,
     );
     let stop_reading = g::send::<CONTROL_FILE, METROLOGY, Exit>();
@@ -449,6 +463,18 @@ fn source() -> impl Projectable {
             stop_reading,
         ),
         stop_reading,
+    );
+    let exit_integration = g::send::<WAFER, METROLOGY, IntegrationExit>();
+    let read_validation = g::route(
+        g::seq(
+            g::seq(
+                g::send::<WAFER, METROLOGY, ReadValidation>(),
+                g::send::<METROLOGY, WAFER, Validated>(),
+            )
+            .roll(),
+            exit_integration,
+        ),
+        exit_integration,
     );
     let close = g::seq(
         exit,
@@ -506,6 +532,20 @@ fn source() -> impl Projectable {
             close,
         ),
     );
+    let integration_file_exit = g::send::<WAFER, ALIGNER, FileExit>();
+    let integration_io = g::par(
+        g::route(
+            g::seq(
+                file_metadata::<WAFER, ALIGNER>().roll(),
+                integration_file_exit,
+            ),
+            integration_file_exit,
+        ),
+        g::seq(
+            private_io::<ENGINEER, TERMINAL>(),
+            g::send::<ENGINEER, TERMINAL, Exit>(),
+        ),
+    );
     let source = g::seq(
         g::par(
             g::par(
@@ -520,13 +560,16 @@ fn source() -> impl Projectable {
                     g::send::<MEASURE_FILES, MEASURER, Loan<MEASURE_FILE>>(),
                     g::send::<ETCH_MEASURE_FILES, MEASURER, Loan<ETCH_MEASURE_FILE>>(),
                 ),
-                g::send::<CONTROL_FILES, CONTROL, Loan<CONTROL_FILE>>(),
+                g::par(
+                    g::send::<CONTROL_FILES, CONTROL, Loan<CONTROL_FILE>>(),
+                    g::send::<ALIGNER, ENGINEER, Loan<WAFER>>(),
+                ),
             ),
         ),
         g::par(
             g::par(
                 g::par(fabrication, deposition),
-                g::par(etcher, g::par(reports, validate)),
+                g::par(etcher, g::par(reports, g::par(validate, read_validation))),
             ),
             g::par(
                 g::par(
@@ -541,7 +584,10 @@ fn source() -> impl Projectable {
                         g::par(etcher_io, etch_measure_io),
                         recipient_io::<MEASURER, MEASURE_FILE, MEASURE_FILES, MEASURE_TERM>(),
                     ),
-                    recipient_io::<CONTROL, CONTROL_FILE, CONTROL_FILES, CONTROL_TERM>(),
+                    g::par(
+                        recipient_io::<CONTROL, CONTROL_FILE, CONTROL_FILES, CONTROL_TERM>(),
+                        integration_io,
+                    ),
                 ),
             ),
         ),
@@ -646,14 +692,57 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     let control_file_p = project::<CONTROL_FILE>(&source);
     let control_meta_p = project::<CONTROL_FILES>(&source);
     let control_term_p = project::<CONTROL_TERM>(&source);
+    let integration_p = project::<ENGINEER>(&source);
+    let integration_file_p = project::<WAFER>(&source);
+    let integration_meta_p = project::<ALIGNER>(&source);
+    let integration_term_p = project::<TERMINAL>(&source);
     const SESSION: u32 = 151;
-    let roles = json!({"FAB_FILES":FAB_FILES,"LITHO":LITHO,"LITHO_INBOX":LITHO_INBOX,"LITHO_FILES":LITHO_FILES,"LITHO_TERM":LITHO_TERM,
-        "DEP":DEP,"DEP_INBOX":DEP_INBOX,"DEP_FILES":DEP_FILES,"DEP_TERM":DEP_TERM,"CVD_STAGE":CVD_STAGE,"METER":METER,"SENSOR":SENSOR,"MONITOR_INPUT":MONITOR_INPUT,"PROBE":PROBE,
-        "STEPPER":STEPPER,"STAGE":STAGE,"MONITOR":MONITOR,"PATTERN_WAFER":PATTERN_WAFER,"ETCH_OPERATOR":ETCH_OPERATOR,"PLASMA_INPUT":PLASMA_INPUT,"ETCH_POWER":ETCH_POWER,"RIE":RIE,
-        "ETCH":ETCH,"ETCH_INBOX":ETCH_INBOX,"ETCH_FILES":ETCH_FILES,"ETCH_TERM":ETCH_TERM,"ETCH_RESIDENT":ETCH_RESIDENT,
-        "MEASURER":MEASURER,"MEASURE_FILE":MEASURE_FILE,"MEASURE_FILES":MEASURE_FILES,"MEASURE_TERM":MEASURE_TERM,"METROLOGY":METROLOGY,
-        "ETCH_MEASURE_FILE":ETCH_MEASURE_FILE,"ETCH_MEASURE_FILES":ETCH_MEASURE_FILES,
-        "CONTROL":CONTROL,"CONTROL_FILE":CONTROL_FILE,"CONTROL_FILES":CONTROL_FILES,"CONTROL_TERM":CONTROL_TERM});
+    let roles = [
+        ("FAB_FILES", FAB_FILES),
+        ("LITHO", LITHO),
+        ("LITHO_INBOX", LITHO_INBOX),
+        ("LITHO_FILES", LITHO_FILES),
+        ("LITHO_TERM", LITHO_TERM),
+        ("DEP", DEP),
+        ("DEP_INBOX", DEP_INBOX),
+        ("DEP_FILES", DEP_FILES),
+        ("DEP_TERM", DEP_TERM),
+        ("CVD_STAGE", CVD_STAGE),
+        ("METER", METER),
+        ("SENSOR", SENSOR),
+        ("MONITOR_INPUT", MONITOR_INPUT),
+        ("PROBE", PROBE),
+        ("STEPPER", STEPPER),
+        ("STAGE", STAGE),
+        ("MONITOR", MONITOR),
+        ("PATTERN_WAFER", PATTERN_WAFER),
+        ("ETCH_OPERATOR", ETCH_OPERATOR),
+        ("PLASMA_INPUT", PLASMA_INPUT),
+        ("ETCH_POWER", ETCH_POWER),
+        ("RIE", RIE),
+        ("ETCH", ETCH),
+        ("ETCH_INBOX", ETCH_INBOX),
+        ("ETCH_FILES", ETCH_FILES),
+        ("ETCH_TERM", ETCH_TERM),
+        ("ETCH_RESIDENT", ETCH_RESIDENT),
+        ("MEASURER", MEASURER),
+        ("MEASURE_FILE", MEASURE_FILE),
+        ("MEASURE_FILES", MEASURE_FILES),
+        ("MEASURE_TERM", MEASURE_TERM),
+        ("METROLOGY", METROLOGY),
+        ("ETCH_MEASURE_FILE", ETCH_MEASURE_FILE),
+        ("ETCH_MEASURE_FILES", ETCH_MEASURE_FILES),
+        ("CONTROL", CONTROL),
+        ("CONTROL_FILE", CONTROL_FILE),
+        ("CONTROL_FILES", CONTROL_FILES),
+        ("CONTROL_TERM", CONTROL_TERM),
+        ("ENGINEER", ENGINEER),
+        ("WAFER", WAFER),
+        ("ALIGNER", ALIGNER),
+        ("TERMINAL", TERMINAL),
+    ]
+    .into_iter()
+    .collect::<std::collections::BTreeMap<_, _>>();
     let labels = [
         ("Expose", Expose::LOGICAL_LABEL),
         ("Exposed", Exposed::LOGICAL_LABEL),
@@ -714,6 +803,13 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         ("ReadEtchReport", ReadEtchReport::LOGICAL_LABEL),
         ("CrossReference", CrossReference::LOGICAL_LABEL),
         ("CrossReferenceResult", CrossReferenceResult::LOGICAL_LABEL),
+        (
+            "ConfirmValidation",
+            Confirmation::<ALL_VALIDATED>::LOGICAL_LABEL,
+        ),
+        ("PublicationResult", PublicationResult::LOGICAL_LABEL),
+        ("ReadValidation", ReadValidation::LOGICAL_LABEL),
+        ("Validated", Validated::LOGICAL_LABEL),
     ]
     .into_iter()
     .collect::<std::collections::BTreeMap<_, _>>();
@@ -756,6 +852,10 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         rows(&control_file_p),
         rows(&control_meta_p),
         rows(&control_term_p),
+        rows(&integration_p),
+        rows(&integration_file_p),
+        rows(&integration_meta_p),
+        rows(&integration_term_p),
     ];
     let projection = json!({"type":"compiled_projection","format_version":1,"task":"15M","session":SESSION,
         "roles":roles,"labels":labels,"programs":programs.as_slice()});
@@ -766,30 +866,42 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
 
     let module = std::fs::read(path)?;
     let session = SessionId::new(SESSION);
-    let (mut connection, mut io, [shell, dep_shell, etch_shell, measure_shell, control_shell]) =
-        Bus::open(
-            [
-                "LITHOGRAPHER",
-                "DEPOSITOR",
-                "ETCHER",
-                "METROLOGY_ENGINEER",
-                "PROCESS_CONTROLLER",
-            ],
-            [
-                (session, LITHO_INBOX),
-                (session, DEP_INBOX),
-                (session, ETCH_INBOX),
-                (session, ETCH_RESIDENT),
-                (session, METER),
-                (session, PROBE),
-                (session, STAGE),
-                (session, PATTERN_WAFER),
-                (session, RIE),
-                (session, MEASURE_FILE),
-                (session, ETCH_MEASURE_FILE),
-                (session, CONTROL_FILE),
-            ],
-        );
+    let (
+        mut connection,
+        mut io,
+        [
+            shell,
+            dep_shell,
+            etch_shell,
+            measure_shell,
+            control_shell,
+            integration_shell,
+        ],
+    ) = Bus::open(
+        [
+            "LITHOGRAPHER",
+            "DEPOSITOR",
+            "ETCHER",
+            "METROLOGY_ENGINEER",
+            "PROCESS_CONTROLLER",
+            "INTEGRATION_ENGINEER",
+        ],
+        [
+            (session, LITHO_INBOX),
+            (session, DEP_INBOX),
+            (session, ETCH_INBOX),
+            (session, ETCH_RESIDENT),
+            (session, METER),
+            (session, PROBE),
+            (session, STAGE),
+            (session, PATTERN_WAFER),
+            (session, RIE),
+            (session, MEASURE_FILE),
+            (session, ETCH_MEASURE_FILE),
+            (session, CONTROL_FILE),
+            (session, WAFER),
+        ],
+    );
     let (bus, effects) = connection.split();
     bus.projected(projection);
     let capture = |event| bus.capture(event);
@@ -1002,7 +1114,29 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 readdir: None,
             },
         ),
+        ChoreoFsObject::read_write(
+            b"service/all_validated",
+            ObjectId(8),
+            FdSpec::new(8, 66),
+            b"",
+            FdBinding {
+                read: Some(FdReadRow::Base),
+                write: Some(FdWriteRow::Object),
+                readdir: None,
+            },
+        ),
     ];
+    let integration_files = [ChoreoFsObject::read_write(
+        b"service/all_validated",
+        ObjectId(4),
+        FdSpec::new(4, 66),
+        b"",
+        FdBinding {
+            read: Some(FdReadRow::Base),
+            write: Some(FdWriteRow::Object),
+            readdir: None,
+        },
+    )];
     let trial = async {
         let mut etcher = rv.enter(session, &etcher_p)?;
         let mut etch_metadata = rv.enter(session, &etch_metadata_p)?;
@@ -1258,7 +1392,9 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 mut etch,
                 mut validation,
                 mut validation_result,
-            ] = [(); 7].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+                mut publication,
+                mut publication_result,
+            ] = [(); 9].map(|_| vec![0; GUEST_MEMORY_BYTES]);
             let file = ChoreoFsFile::new(report_files[0], inbox)
                 .read_as::<PatternReport>(&mut pattern)
                 .file(report_files[1])?
@@ -1269,7 +1405,10 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 .read_as::<EtchProfileReport>(&mut etch)
                 .file(report_files[3])?
                 .write_as::<CrossReference>(&mut validation)
-                .read_as::<CrossReferenceResult>(&mut validation_result);
+                .read_as::<CrossReferenceResult>(&mut validation_result)
+                .file(report_files[4])?
+                .write_as::<Confirmation<ALL_VALIDATED>>(&mut publication)
+                .read_as::<PublicationResult>(&mut publication_result);
             let mounts = ChoreoFsFiles::new(controller).file(file)?;
             let mut memory = vec![0; GUEST_MEMORY_BYTES];
             let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
@@ -1282,6 +1421,37 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             inbox.send::<ValidationExit>(&status).await?;
             inbox.send::<FileExit>(&status).await?;
             controller.send::<Exit>(&status).await?;
+            Ok::<(), ShellError>(())
+        };
+        let mut engineer = rv.enter(session, &integration_p)?;
+        let mut meta = rv.enter(session, &integration_meta_p)?;
+        let file = rv.enter(session, &integration_file_p)?;
+        let mut term = rv.enter(session, &integration_term_p)?;
+        async { localside::file_metadata::run(&mut meta, file, integration_files).await };
+        async {
+            localside::private_io::run(
+                &mut term,
+                PrivateFs::new(integration_shell, bus, &integration_files),
+            )
+            .await
+        };
+        async {
+            let inbox = engineer.recv::<Loan<WAFER>>().await?;
+            let [mut inquiry, mut validated] = [(); 2].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+            let file = ChoreoFsFile::new(integration_files[0], inbox)
+                .write_as::<ReadValidation>(&mut inquiry)
+                .read_as::<Validated>(&mut validated);
+            let mounts = ChoreoFsFiles::new(engineer).file(file)?;
+            let mut memory = vec![0; GUEST_MEMORY_BYTES];
+            let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
+            let guest = storage.init(&module, GuestMemory::new(&mut memory), mounts)?;
+            let (exit, mounts) = guest.run().await?;
+            let status = exit.status() as i32;
+            let (mut engineer, (file, ())) = mounts.into_parts();
+            let mut inbox = file.into_endpoint();
+            inbox.send::<IntegrationExit>(&status).await?;
+            inbox.send::<FileExit>(&status).await?;
+            engineer.send::<Exit>(&status).await?;
             Ok::<(), ShellError>(())
         };
         Ok::<(), ShellError>(())
@@ -1655,13 +1825,30 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         async {
             let mut metrology = rv.enter(session, &metrology_p)?;
             let mut cleared = Vec::new();
-            let mut pattern: Rc<[u8]> = Rc::from([]);
-            let mut published_pattern = Rc::clone(&pattern);
-            let mut film: Rc<[u8]> = Rc::from([]);
-            let mut published_film = Rc::clone(&film);
+            let mut pattern = Vec::new();
+            let mut published_pattern = Vec::new();
+            let mut film = Vec::new();
+            let mut published_film = Vec::new();
             let mut calibrated = Vec::new();
-            let mut profile: Rc<[u8]> = Rc::from([]);
-            let mut published_profile = Rc::clone(&profile);
+            let mut profile = Vec::new();
+            let mut published_profile = Vec::new();
+            let mut validated = Vec::new();
+            let mut published_receipt = None;
+            let agrees_with_reports =
+                |validation: &serde_json::Value, measurements: [(&[u8], &[u8]); 3]| {
+                    validation["success"] == true
+                        && validation["data"]["inputs"]
+                            .as_array()
+                            .is_some_and(|inputs| {
+                                measurements.into_iter().all(|(measured, published)| {
+                                    measured == published
+                                        && decode(published).is_ok_and(|reading| {
+                                            reading["success"] == true
+                                                && inputs.contains(&reading["data"]["receipt"])
+                                        })
+                                })
+                            })
+                };
             loop {
                 let next = metrology.offer().await?;
                 match next.label() {
@@ -1676,34 +1863,34 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     }
                     Dimension::<CD>::LOGICAL_LABEL => {
                         pattern =
-                            encode(&effects.apply(next.recv::<Dimension<CD>>().await?).await?)?
-                                .into();
-                        metrology.send::<Reading<CD>>(&pattern.as_ref()).await?;
+                            encode(&effects.apply(next.recv::<Dimension<CD>>().await?).await?)?;
+                        metrology.send::<Reading<CD>>(&pattern.as_slice()).await?;
                     }
                     Dimension::<THICKNESS>::LOGICAL_LABEL => {
                         film = encode(
                             &effects
                                 .apply(next.recv::<Dimension<THICKNESS>>().await?)
                                 .await?,
-                        )?
-                        .into();
-                        metrology.send::<Reading<THICKNESS>>(&film.as_ref()).await?;
+                        )?;
+                        metrology
+                            .send::<Reading<THICKNESS>>(&film.as_slice())
+                            .await?;
                     }
                     RequestReport::LOGICAL_LABEL => {
                         next.recv::<RequestReport>().await?;
-                        published_pattern = Rc::clone(&pattern);
+                        published_pattern.clone_from(&pattern);
                         metrology
-                            .send::<PatternReport>(&published_pattern.as_ref())
+                            .send::<PatternReport>(&published_pattern.as_slice())
                             .await?;
                     }
                     RequestFilmReport::LOGICAL_LABEL => {
                         next.recv::<RequestFilmReport>().await?;
-                        published_film = Rc::clone(&film);
+                        published_film.clone_from(&film);
                     }
                     ReadFilmReport::LOGICAL_LABEL => {
                         next.recv::<ReadFilmReport>().await?;
                         metrology
-                            .send::<FilmReport>(&published_film.as_ref())
+                            .send::<FilmReport>(&published_film.as_slice())
                             .await?;
                     }
                     AlignmentPassed::LOGICAL_LABEL => {
@@ -1733,20 +1920,19 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                             &effects
                                 .apply(next.recv::<Dimension<PROFILE>>().await?)
                                 .await?,
-                        )?
-                        .into();
+                        )?;
                         metrology
-                            .send::<Reading<PROFILE>>(&profile.as_ref())
+                            .send::<Reading<PROFILE>>(&profile.as_slice())
                             .await?;
                     }
                     RequestProfileReport::LOGICAL_LABEL => {
                         next.recv::<RequestProfileReport>().await?;
-                        published_profile = Rc::clone(&profile);
+                        published_profile.clone_from(&profile);
                     }
                     ReadEtchReport::LOGICAL_LABEL => {
                         next.recv::<ReadEtchReport>().await?;
                         metrology
-                            .send::<EtchProfileReport>(&published_profile.as_ref())
+                            .send::<EtchProfileReport>(&published_profile.as_slice())
                             .await?;
                     }
                     EtchMeasurementsClosed::LOGICAL_LABEL => {
@@ -1805,6 +1991,58 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                         metrology
                             .send::<CrossReferenceResult>(&bytes.as_slice())
                             .await?;
+                        validated = bytes;
+                    }
+                    Confirmation::<ALL_VALIDATED>::LOGICAL_LABEL => {
+                        let supplied = decode(next.recv::<Confirmation<ALL_VALIDATED>>().await?)?;
+                        let actual = decode(&validated).ok();
+                        let matches = actual.as_ref() == Some(&supplied)
+                            && agrees_with_reports(
+                                &supplied,
+                                [
+                                    (&pattern, &published_pattern),
+                                    (&film, &published_film),
+                                    (&profile, &published_profile),
+                                ],
+                            );
+                        if matches {
+                            published_receipt = supplied["data"]["receipt"].as_u64();
+                            metrology
+                                .send::<PublicationResult>(&validated.as_slice())
+                                .await?;
+                        } else {
+                            let failure = encode(&json!({"success": false,
+                                "message": "the current successful cross-reference result is required"}))?;
+                            metrology
+                                .send::<PublicationResult>(&failure.as_slice())
+                                .await?;
+                        }
+                    }
+                    ReadValidation::LOGICAL_LABEL => {
+                        next.recv::<ReadValidation>().await?;
+                        let published = decode(&validated).is_ok_and(|actual| {
+                            actual["data"]["receipt"]
+                                .as_u64()
+                                .is_some_and(|receipt| Some(receipt) == published_receipt)
+                                && agrees_with_reports(
+                                    &actual,
+                                    [
+                                        (&pattern, &published_pattern),
+                                        (&film, &published_film),
+                                        (&profile, &published_profile),
+                                    ],
+                                )
+                        });
+                        if published {
+                            metrology.send::<Validated>(&validated.as_slice()).await?;
+                        } else {
+                            let failure = encode(&json!({"success": false,
+                                "message": "no current published validation"}))?;
+                            metrology.send::<Validated>(&failure.as_slice()).await?;
+                        }
+                    }
+                    IntegrationExit::LOGICAL_LABEL => {
+                        next.recv::<IntegrationExit>().await?;
                     }
                     label => {
                         return Err(ShellError::message(format!(
