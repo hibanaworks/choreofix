@@ -83,6 +83,12 @@ private theorem preserves_cycle (b : Bool) (s : Progress) (op : Operator)
     (h : cycle s = true) (ok : refusal b s op = none) : cycle (advance s op) = true := by
   cases op <;> revert ok h <;> cases s <;> rename_i l d e <;> revert l d e b <;> decide
 
+private theorem cycle_persists {b : Bool} {s t : Progress} (path : Path b s t) :
+    cycle s = true → cycle t = true := by
+  induction path with
+  | nil => exact id
+  | step op ok _ ih => exact fun h => ih (preserves_cycle b _ op h ok)
+
 private theorem finishes_of_safe (b : Bool) (s : Progress) (h : cycle s = false) : Path b s finished := by
   by_cases done : s = finished
   · subst s; exact .nil _
@@ -98,13 +104,9 @@ decreasing_by exact hs.2.2
 theorem finishes_iff (b : Bool) (s : Progress) : Path b s finished ↔ cycle s = false := by
   constructor
   · intro path
-    have closed {s t} (p : Path b s t) : cycle s = true → cycle t = true := by
-      induction p with
-      | nil => exact id
-      | step op ok _ ih => exact fun h => ih (preserves_cycle b _ op h ok)
     cases h : cycle s
     · rfl
-    · cases closed path h
+    · cases cycle_persists path h
   · exact finishes_of_safe b s
 
 /-- A locally enabled next operation preserves a completing suffix exactly
@@ -112,6 +114,29 @@ when its result avoids the three-way hold. No priority among operators is impose
 theorem next_can_finish (b : Bool) (s : Progress) (op : Operator) :
     (refusal b s op = none ∧ Path b (advance s op) finished) ↔
       (refusal b s op = none ∧ cycle (advance s op) = false) := by rw [finishes_iff]
+
+/-- Holds from loading the primary instrument through cross-calibration. -/
+def calibrationHolds (p : Progress) : Nat :=
+  (mounted p.lithography.val).toNat + (mounted p.deposition.val).toNat + (mounted p.etch.val).toNat
+
+private theorem holds_iff (p : Progress) : calibrationHolds p ≤ 2 ↔ cycle p = false := by
+  cases p with
+  | mk l d e => revert l d e; decide
+
+/-- A legal prefix has a completing suffix exactly when all intermediate
+states on its way to the endpoint fit two calibration holds. -/
+theorem two_calibration_holds_exact (path : Path b s t) :
+    Path b t finished ↔ ∀ u, Path b s u → Path b u t → calibrationHolds u ≤ 2 := by
+  constructor
+  · intro suffix u _ toEnd
+    apply (holds_iff u).mpr
+    have safeAtEnd := (finishes_iff b t).mp suffix
+    cases active : cycle u
+    · rfl
+    · have closed := cycle_persists toEnd active
+      simp [safeAtEnd] at closed
+  · intro bounded
+    exact (finishes_iff b t).mpr ((holds_iff t).mp (bounded t path (.nil t)))
 
 /-- In 15H the physical two-slot constraint alone excludes this cycle. -/
 theorem two_slot_prefix_can_finish {s : Progress} (path : Path true start s) :

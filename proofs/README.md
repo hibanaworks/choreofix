@@ -10,8 +10,13 @@ and three serial calls made by the three fabricators before reporting. In
 `finishes_iff` a state has a path to completion exactly when the three
 fabricators do not all still hold their initial instruments. Consequently
 `next_can_finish` characterizes every enabled choice that leaves a completing
-suffix. In 15H, `two_slot_prefix_can_finish` proves that every reachable
-prefix admits a completion under the two physical wafer slots.
+suffix. `two_calibration_holds_exact` characterizes complete-prefix
+admission. A legal prefix can finish exactly when every intermediate state
+holds at most two primary instruments awaiting cross-calibration. This
+holds for both models and allows any pair of fabricators to start. The
+count covers only the interval between mounting and cross-calibration.
+In 15H, `two_slot_prefix_can_finish` proves that every reachable prefix
+admits a completion under the two physical wafer slots.
 
 Run `lean +leanprover/lean4:v4.30.0 proofs/FabricationProgress.lean` to check
 the proof. Adding `--run` before the file and `15M` or `15H` after it emits
