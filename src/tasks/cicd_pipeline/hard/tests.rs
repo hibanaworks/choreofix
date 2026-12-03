@@ -113,10 +113,13 @@ where
         g::seq(
             g::send::<MASTER_DATA, MASTER_VM, Loan<MASTER_FILE>>(),
             g::par(
-                g::send::<REVIEW_DATA, REGISTRY_OWNER, Loan<REVIEW_FILE>>(),
+                g::seq(
+                    g::send::<REVIEW_DATA, REGISTRY_SERVICE, Loan<REVIEW_FILE>>(),
+                    g::send::<REVIEW_DATA, REGISTRY_OWNER, Loan<REVIEW_VM>>(),
+                ),
                 g::par(
-                    g::send::<QA_REGISTRY_DATA, REGISTRY_OWNER, Loan<QA_REGISTRY_FILE>>(),
-                    g::send::<RELEASE_DATA, REGISTRY_OWNER, Loan<RELEASE_FILE>>(),
+                    g::send::<QA_REGISTRY_DATA, REGISTRY_SERVICE, Loan<QA_REGISTRY_FILE>>(),
+                    g::send::<RELEASE_DATA, REGISTRY_SERVICE, Loan<RELEASE_FILE>>(),
                 ),
             ),
         ),
@@ -125,19 +128,16 @@ where
             g::par(
                 compile,
                 g::seq(
-                    g::send::<REGISTRY_OWNER, REGISTRY_SERVICE, RegistryLoan>(),
-                    g::seq(
-                        g::par(
-                            registry_access(),
-                            g::seq(
-                                g::send::<STAGING_ENV, ARTIFACT_STORE, StageClosed>(),
-                                g::send::<ARTIFACT_STORE, QA, StageClosed>(),
-                            ),
-                        ),
+                    g::par(
+                        registry_access(),
                         g::seq(
-                            g::send::<MASTER_FILE, ARTIFACT_STORE, RegistryClosed>(),
-                            g::send::<ARTIFACT_STORE, BUILD_MASTER, WorkspaceClosed>(),
+                            g::send::<STAGING_ENV, ARTIFACT_STORE, StageClosed>(),
+                            g::send::<ARTIFACT_STORE, QA, StageClosed>(),
                         ),
+                    ),
+                    g::seq(
+                        g::send::<MASTER_FILE, ARTIFACT_STORE, RegistryClosed>(),
+                        g::send::<ARTIFACT_STORE, BUILD_MASTER, WorkspaceClosed>(),
                     ),
                 ),
             ),
@@ -150,6 +150,7 @@ where
             BUILD_SERVER,
             ARTIFACT_STORE,
             REVIEW_FILE,
+            REVIEW_VM,
             QA_REGISTRY_FILE,
             RELEASE_FILE,
             MASTER_FILE,
@@ -176,6 +177,7 @@ where
     let release_file = rv.enter(session, &project::<RELEASE_FILE>(&source))?;
     let mut data = rv.enter(session, &project::<REVIEW_DATA>(&source))?;
     let file = rv.enter(session, &project::<REVIEW_FILE>(&source))?;
+    let review_vm = rv.enter(session, &project::<REVIEW_VM>(&source))?;
     let mut build_master = rv.enter(session, &project::<BUILD_MASTER>(&source))?;
     let mut master = rv.enter(session, &project::<MASTER_VM>(&source))?;
     let mut master_data = rv.enter(session, &project::<MASTER_DATA>(&source))?;
@@ -183,12 +185,14 @@ where
     master_data.send::<Loan<MASTER_FILE>>(master_file).await?;
     let mut report_file = master.recv::<Loan<MASTER_FILE>>().await?;
     data.send::<Loan<REVIEW_FILE>>(file).await?;
+    data.send::<Loan<REVIEW_VM>>(review_vm).await?;
     qa_data.send::<Loan<QA_REGISTRY_FILE>>(qa_file).await?;
     release_data
         .send::<Loan<RELEASE_FILE>>(release_file)
         .await?;
+    let mut review_vm = registry.recv::<Loan<REVIEW_VM>>().await?;
     let (mut review_file, mut qa_file, mut release_file) = async {
-        let [mut review, mut checkout, mut release] = registry.par()?;
+        let [mut review, mut checkout, mut release] = service.par()?;
         async { review.recv::<Loan<REVIEW_FILE>>().await };
         async { checkout.recv::<Loan<QA_REGISTRY_FILE>>().await };
         async { release.recv::<Loan<RELEASE_FILE>>().await };
@@ -257,8 +261,6 @@ where
         .await?;
     let pending = compiling.recv::<Compile<COMPONENT>>().await?;
     assert_eq!(pending.as_bytes(), other_component);
-    registry.send::<RegistryLoan>(store).await?;
-    let store = service.recv::<RegistryLoan>().await?;
     async {
         async { registry_store(store, &mut registry, &effects).await };
         async {
@@ -340,19 +342,18 @@ where
         review_file
             .send::<SubmitSecurityVerdict>(&submission)
             .await?;
+        let resubmitted_report =
+            crate::imp::json::decode(report_file.recv::<RegistryReport>().await?)?;
         let resubmitted =
             crate::imp::json::decode(review_file.recv::<SecurityVerdictReceipt>().await?)?;
         assert_eq!(resubmitted["status"], "invalid_review");
-        assert_eq!(
-            crate::imp::json::decode(report_file.recv::<RegistryReport>().await?)?,
-            resubmitted
-        );
+        assert_eq!(resubmitted_report, resubmitted);
         assert_eq!(
             crate::imp::json::decode(review_file.recv::<SecurityOrder>().await?)?,
             crate::imp::json::decode(candidate)?
         );
         if FIRST == FRONTEND_DEV {
-            review_file.send::<Exit>(&0).await?;
+            review_file.send::<FinishSecurityInspection>(&0).await?;
         }
         review_file.send::<WithdrawReview>(&0).await?;
         assert_eq!(
@@ -360,13 +361,14 @@ where
             "review_withdrawn"
         );
         if FIRST == BACKEND_DEV {
-            review_file.send::<Exit>(&0).await?;
+            review_file.send::<FinishSecurityInspection>(&0).await?;
         }
+        review_vm.send::<FinishSecurityReview>(&0).await?;
         assert!(report_file.recv::<RegistryReport>().await?.is_empty());
+        assert_eq!(review_file.recv::<SecurityReviewFinished>().await?, 0);
         report_file.send::<SecurityOrdersClosed>(&0).await?;
         let closed = build_master.recv::<SecurityOrdersClosed>().await?;
         build_master.send::<SecurityOrdersClosed>(&closed).await?;
-        assert_eq!(review_file.recv::<SecurityOrdersClosed>().await?, 0);
         if let Some(pulled) = qa_checkout {
             assert_eq!(
                 crate::imp::json::decode(report_file.recv::<QaWorkspaceReport>().await?)?,

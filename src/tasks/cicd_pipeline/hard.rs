@@ -96,6 +96,9 @@ type FrontendBuildFailed<'a> = g::Msg<220, ReviewReply<'a, false>>;
 type BackendBuildFailed<'a> = g::Msg<221, ReviewReply<'a, false>>;
 type RetryFrontendBuild = g::Msg<222, Arguments<FRONTEND_COMPONENT>>;
 type RetryBackendBuild = g::Msg<223, Arguments<BACKEND_COMPONENT>>;
+type FinishSecurityReview = g::Msg<224, i32>;
+type FinishSecurityInspection = g::Msg<225, i32>;
+type SecurityReviewFinished = g::Msg<226, i32>;
 type RegistryReport<'a> = g::Msg<120, &'a [u8]>;
 type MigrationReport<'a> = g::Msg<121, &'a [u8]>;
 type MigrationFileClosed = g::Msg<181, i32>;
@@ -190,11 +193,11 @@ fn registry_access() -> impl Projectable + Copy {
         ),
     )
     .roll();
-    let close_review = g::send::<REVIEW_FILE, ARTIFACT_STORE, Exit>();
+    let close_inspection = g::send::<REVIEW_FILE, ARTIFACT_STORE, FinishSecurityInspection>();
     let verdict = g::seq(
         g::send::<REVIEW_FILE, ARTIFACT_STORE, SubmitSecurityVerdict>(),
-        g::seq(
-            g::send::<ARTIFACT_STORE, REVIEW_FILE, SecurityVerdictReceipt>(),
+        g::par(
+            g::send::<REGISTRY_OWNER, REVIEW_FILE, SecurityVerdictReceipt>(),
             g::send::<ARTIFACT_STORE, MASTER_FILE, RegistryReport>(),
         ),
     );
@@ -220,7 +223,7 @@ fn registry_access() -> impl Projectable + Copy {
         g::send::<RELEASE_FILE, ARTIFACT_STORE, ReleaseRegistryClosed>(),
         g::send::<ARTIFACT_STORE, MASTER_FILE, ReleaseWorkspaceReport>(),
     );
-    let inspect = g::route(g::seq(inspections, close_review), close_review);
+    let inspect = g::route(g::seq(inspections, close_inspection), close_inspection);
     let request = g::seq(
         g::send::<MASTER_FILE, BUILD_MASTER, RequestSecurity>(),
         g::send::<BUILD_MASTER, ARTIFACT_STORE, ReviewCandidate>(),
@@ -244,8 +247,11 @@ fn registry_access() -> impl Projectable + Copy {
         answer,
     );
     let reviewer_closed = g::seq(
-        g::send::<ARTIFACT_STORE, REVIEW_FILE, SecurityOrdersClosed>(),
-        g::send::<ARTIFACT_STORE, MASTER_FILE, RegistryReport>(),
+        g::send::<REVIEW_VM, ARTIFACT_STORE, FinishSecurityReview>(),
+        g::par(
+            g::send::<REGISTRY_OWNER, REVIEW_FILE, SecurityReviewFinished>(),
+            g::send::<ARTIFACT_STORE, MASTER_FILE, RegistryReport>(),
+        ),
     );
     let review = g::route(g::seq(round.roll(), reviewer_closed), reviewer_closed);
     g::par(
@@ -375,28 +381,28 @@ async fn registry_store<'run>(
             SecurityOrdersClosed::LOGICAL_LABEL => {
                 next.recv::<SecurityOrdersClosed>().await?;
             }
-            label @ (WithdrawReview::LOGICAL_LABEL | <Exit as g::Message>::LOGICAL_LABEL) => {
-                let (exit, withdrawal) = if label == WithdrawReview::LOGICAL_LABEL {
-                    (None, next.recv::<WithdrawReview>().await)
-                } else {
-                    let status = next.recv::<Exit>().await?;
-                    // A delivered order's answer precedes the projected close.
-                    (Some(status), store.recv::<WithdrawReview>().await)
-                };
-                match withdrawal {
-                    Ok(_) => {
-                        let bytes = crate::imp::json::encode(&json!({
-                            "success":false, "status":"review_withdrawn", "request":review_candidate,
-                        }))?;
-                        store.send::<RegistryReport>(&bytes.as_slice()).await?;
-                    }
-                    Err(error) if exit.is_some() && error.is_unavailable() => {}
-                    Err(error) => return Err(error.into()),
+            FinishSecurityInspection::LOGICAL_LABEL => {
+                next.recv::<FinishSecurityInspection>().await?;
+            }
+            WithdrawReview::LOGICAL_LABEL => {
+                next.recv::<WithdrawReview>().await?;
+                let bytes = crate::imp::json::encode(&json!({
+                    "success":false, "status":"review_withdrawn", "request":review_candidate,
+                }))?;
+                store.send::<RegistryReport>(&bytes.as_slice()).await?;
+            }
+            FinishSecurityReview::LOGICAL_LABEL => {
+                let status = next.recv::<FinishSecurityReview>().await?;
+                async {
+                    async {
+                        publisher.send::<SecurityReviewFinished>(&status).await?;
+                    };
+                    async {
+                        store.send::<RegistryReport>(&&[][..]).await?;
+                    };
+                    Ok::<(), ShellError>(())
                 }
-                if let Some(status) = exit {
-                    store.send::<SecurityOrdersClosed>(&status).await?;
-                    store.send::<RegistryReport>(&&[][..]).await?;
-                }
+                .await?;
             }
             SubmitSecurityVerdict::LOGICAL_LABEL => {
                 let request = crate::imp::json::decode(
@@ -447,10 +453,18 @@ async fn registry_store<'run>(
                                 "error":"A rejected image needs a replacement build and a passing scan before approval."})
                 };
                 let bytes = crate::imp::json::encode(report)?;
-                store
-                    .send::<SecurityVerdictReceipt>(&bytes.as_slice())
-                    .await?;
-                store.send::<RegistryReport>(&bytes.as_slice()).await?;
+                async {
+                    async {
+                        publisher
+                            .send::<SecurityVerdictReceipt>(&bytes.as_slice())
+                            .await?;
+                    };
+                    async {
+                        store.send::<RegistryReport>(&bytes.as_slice()).await?;
+                    };
+                    Ok::<(), ShellError>(())
+                }
+                .await?;
                 if !current || !replaces_rejections {
                     let order = crate::imp::json::encode(&review_candidate)?;
                     store
@@ -1402,7 +1416,10 @@ fn source() -> impl Projectable {
             g::par(
                 g::send::<DATA, POOL, Loan<FILE>>(),
                 g::par(
-                    g::send::<REVIEW_DATA, REGISTRY_SERVICE, Loan<REVIEW_FILE>>(),
+                    g::seq(
+                        g::send::<REVIEW_DATA, REGISTRY_SERVICE, Loan<REVIEW_FILE>>(),
+                        g::send::<REVIEW_DATA, REGISTRY_OWNER, Loan<REVIEW_VM>>(),
+                    ),
                     g::par(
                         g::par(
                             g::send::<QA_DATA, TEST_OWNER, Loan<QA_FILE>>(),
@@ -1717,6 +1734,15 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("ReviewCandidate", ReviewCandidate::LOGICAL_LABEL),
         ("SecurityOrder", SecurityOrder::LOGICAL_LABEL),
         ("SecurityOrdersClosed", SecurityOrdersClosed::LOGICAL_LABEL),
+        ("FinishSecurityReview", FinishSecurityReview::LOGICAL_LABEL),
+        (
+            "SecurityReviewFinished",
+            SecurityReviewFinished::LOGICAL_LABEL,
+        ),
+        (
+            "FinishSecurityInspection",
+            FinishSecurityInspection::LOGICAL_LABEL,
+        ),
         ("WithdrawReview", WithdrawReview::LOGICAL_LABEL),
         ("QaOrder", QaOrder::LOGICAL_LABEL),
         ("QaDispatchReceipt", QaDispatchReceipt::LOGICAL_LABEL),
@@ -1808,6 +1834,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             FILE,
             ARTIFACT_STORE,
             REVIEW_FILE,
+            REVIEW_VM,
             MASTER_FILE,
             QA_FILE,
             TEST_ENV,
@@ -2806,6 +2833,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         };
         async {
             review_data.send::<Loan<REVIEW_FILE>>(review_file).await?;
+            review_data.send::<Loan<REVIEW_VM>>(review_vm).await?;
             notification_files::<REVIEW_FILE, REVIEW_DATA, _>(
                 &mut review_data.par()?,
                 files::SECURITY,
@@ -2821,6 +2849,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
             )
             .await
         };
+        let review_vm = registry.recv::<Loan<REVIEW_VM>>().await?;
         async { registry_store(asset, &mut registry, &effects).await };
         let inlet = test_owner.recv::<Loan<QA_FILE>>().await?;
         async {
@@ -3001,8 +3030,11 @@ pub async fn run(path: &str) -> ShellResult<()> {
                 return Err(error.into());
             }
             inlet.send::<FileExit>(&status).await?;
-            inlet.send::<Exit>(&status).await?;
-            vm.send::<Exit>(&status).await?;
+            inlet.send::<FinishSecurityInspection>(&status).await?;
+            async {
+                vm.send::<FinishSecurityReview>(&status).await?;
+                vm.send::<Exit>(&status).await?;
+            };
             loop {
                 let next = inlet.offer().await?;
                 match next.label() {
@@ -3013,8 +3045,8 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     WithdrawReview::LOGICAL_LABEL => {
                         next.send::<WithdrawReview>(&status).await?;
                     }
-                    SecurityOrdersClosed::LOGICAL_LABEL => {
-                        next.recv::<SecurityOrdersClosed>().await?;
+                    SecurityReviewFinished::LOGICAL_LABEL => {
+                        next.recv::<SecurityReviewFinished>().await?;
                         break;
                     }
                     label => {

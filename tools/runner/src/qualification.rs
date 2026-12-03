@@ -77,6 +77,11 @@ const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
         &["rollout"],
     ),
     (
+        "cicd_pipeline_boundary::database_can_exit_first_after_reading_release",
+        "16h-database-first-exit",
+        &["rollout"],
+    ),
+    (
         "cicd_pipeline_boundary::failed_test_migration_reaches_the_master_and_stops_before_deployment",
         "16h-migration-stop",
         &["migration-failure"],

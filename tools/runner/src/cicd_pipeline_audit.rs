@@ -606,7 +606,7 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
         let mut receipts: Vec<_> = frames_on(
             journal,
             (
-                "ARTIFACT_STORE",
+                "REGISTRY_OWNER",
                 "REVIEW_FILE",
                 "SecurityVerdictReceipt",
                 "REGISTRY_SERVICE",
@@ -688,14 +688,14 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
                     ),
                 )?
                 .filter(|(_, frame)| {
-                    receipt.sent < frame.sent
+                    submission.received < frame.sent
                         && submissions
                             .get(index + 1)
                             .is_none_or(|(next, _)| frame.sent < next.received)
                         && frame.value().is_ok_and(|report| report == value)
                 });
                 let (_, report) = one(reports)?;
-                reviews.push((receipt.sent, report.received, value));
+                reviews.push((submission.received, report.received, value));
             }
         }
         for (_, grant) in frames_on(
