@@ -1415,7 +1415,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         let stage = checked.role("STAGE")?;
         let stepper = checked.role("STEPPER")?;
         let monitor = checked.role("MONITOR")?;
-        let etch = checked.role("ETCH_CHAMBER")?;
+        let etch = checked.role("PATTERN_WAFER")?;
         let loans: Vec<_> = checked
             .frames
             .values()
@@ -1489,13 +1489,13 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     ("Rate", "CVD_STAGE", None)
                 }
                 "check_monitoring" if call.arguments["check_type"] == "etch_endpoint" => {
-                    ("Endpoint", "ETCH_CHAMBER", Some("MONITOR_INPUT"))
+                    ("Endpoint", "PATTERN_WAFER", Some("MONITOR_INPUT"))
                 }
                 "check_monitoring" => ("Dose", "STAGE", Some("MONITOR_INPUT")),
                 "run_etch_process" if call.arguments["process"] == "pattern_transfer_etch" => {
-                    ("Pattern", "ETCH_CHAMBER", Some("PLASMA_INPUT"))
+                    ("Pattern", "PATTERN_WAFER", Some("PLASMA_INPUT"))
                 }
-                "run_etch_process" => ("Profile", "STAGE", Some("ETCH_CHAMBER")),
+                "run_etch_process" => ("Profile", "STAGE", Some("PATTERN_WAFER")),
                 "run_stepper_exposure" if call.agent == depositor => {
                     ("ReadAlignment", "CVD_STAGE", Some("STEPPER"))
                 }
@@ -1607,6 +1607,32 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     previous + 1..call.emitted,
                     &mut used,
                     |frame| frame.value().is_ok_and(|value| value == *call.arguments),
+                )?;
+            }
+            if matches!(label, "Profile" | "Pattern") {
+                let (_, request) = checked.unique_receive(
+                    ("RIE", "ETCH_POWER", label),
+                    previous + 1..call.emitted,
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.arguments),
+                )?;
+                checked.unique_receive(
+                    ("ETCH_POWER", "RIE", "ChamberPermit"),
+                    request.received + 1..call.emitted,
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.arguments),
+                )?;
+                let outcome = match (label, call.result.1["success"].as_bool()) {
+                    ("Profile", Some(true)) => "ProfilePassed",
+                    ("Profile", _) => "ProfileFailed",
+                    (_, Some(true)) => "PatternLoaded",
+                    _ => "PatternFailed",
+                };
+                checked.unique_receive(
+                    ("RIE", "ETCH_POWER", outcome),
+                    call.result.0..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
                 )?;
             }
             if call.tool == "check_monitoring" {
@@ -1817,10 +1843,24 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             .filter(|frame| frame.payload.endpoint_role().map(u64::from) == Some(etch))
             .collect();
         let [loaded, unloaded] = chamber_transfers.as_slice() else {
-            return Err("expected one etch chamber round trip".into());
+            return Err("expected one pattern wafer round trip".into());
         };
         assert!(loaded.direction(checked.role("ETCH_OPERATOR")?, monitor));
         assert!(unloaded.direction(monitor, checked.role("ETCH_OPERATOR")?));
+        let rie = checked.role("RIE")?;
+        let permit_loan = journal::one(
+            checked
+                .frames
+                .values()
+                .filter(|frame| frame.payload.endpoint_role().map(u64::from) == Some(rie)),
+        )?;
+        assert!(permit_loan.direction(checked.role("ETCH_POWER")?, checked.role("ETCH_OPERATOR")?));
+        checked.unique_receive(
+            ("RIE", "ETCH_POWER", "PatternUnloaded"),
+            unloaded.received + 1..rows.len(),
+            &mut used,
+            |frame| frame.bytes.is_empty(),
+        )?;
         let (_, ready) = checked.unique_receive(
             ("METROLOGY", "MEASURE_FILE", "PatternReady"),
             0..rows.len(),

@@ -1,11 +1,12 @@
 //! Cross-calibrated wafer fabrication in 15M.
 use super::{
-    CD, CONTROL, CONTROL_FILE, CONTROL_FILES, CONTROL_TERM, Dimension, DoseFailed, DosePassed,
-    ETCH_CHAMBER, ETCH_ENDPOINT, ETCH_OPERATOR, ETCH_PROFILE, EXPOSURE_DOSE, EndpointFailed,
-    EndpointPassed, Expose, Exposed, FabReady, InstrumentRequest, LITHO, LITHO_FILES, LITHO_INBOX,
-    LITHO_TERM, MEASURE_FILE, MEASURE_FILES, MEASURE_TERM, MEASURER, METROLOGY, MONITOR,
-    MonitorReading, MonitorRequest, PLASMA_INPUT, PatternEtch, PatternFailed, PatternLoaded,
-    PatternResult, Reading, STAGE, STEPPER, THICKNESS, recipient_io,
+    CD, CONTROL, CONTROL_FILE, CONTROL_FILES, CONTROL_TERM, ChamberPermit, Dimension, DoseFailed,
+    DosePassed, ETCH_ENDPOINT, ETCH_OPERATOR, ETCH_POWER, ETCH_PROFILE, EXPOSURE_DOSE,
+    EndpointFailed, EndpointPassed, Expose, Exposed, FabReady, InstrumentRequest, LITHO,
+    LITHO_FILES, LITHO_INBOX, LITHO_TERM, MEASURE_FILE, MEASURE_FILES, MEASURE_TERM, MEASURER,
+    METROLOGY, MONITOR, MonitorReading, MonitorRequest, PATTERN_ETCH, PATTERN_WAFER, PLASMA_INPUT,
+    PatternEtch, PatternFailed, PatternLoaded, PatternResult, RIE, Reading, STAGE, STEPPER,
+    THICKNESS, recipient_io,
 };
 use super::{
     CVD_STAGE, DEP, DEP_FILES, DEP_INBOX, DEP_TERM, DEPOSITION_RATE, DEPOSITOR_ALIGNMENT, Grown,
@@ -50,7 +51,7 @@ type RequestReport = g::Msg<97, InstrumentRequest<CD>>;
 type PatternReport<'a> = g::Msg<98, &'a [u8]>;
 type ClearedPattern<'a> = g::Msg<99, ReviewReply<'a, true>>;
 type ReleasePattern = g::Msg<100, InstrumentRequest<ETCH_ENDPOINT>>;
-type MountedEtch<'a> = g::Msg<96, hibana::Endpoint<'a, ETCH_CHAMBER>>;
+type MountedEtch<'a> = g::Msg<96, hibana::Endpoint<'a, PATTERN_WAFER>>;
 type ReadAlignment = g::Msg<DEPOSITOR_ALIGNMENT, InstrumentRequest<DEPOSITOR_ALIGNMENT>>;
 type AlignmentReading<'a> = g::Msg<102, &'a [u8]>;
 type AlignmentPassed<'a> = g::Msg<103, ReviewReply<'a, true>>;
@@ -61,6 +62,7 @@ type RequestFilmReport = g::Msg<108, InstrumentRequest<THICKNESS>>;
 type FilmReport<'a> = g::Msg<109, &'a [u8]>;
 type ReadFilmReport = g::Msg<110, InstrumentRequest<THICKNESS>>;
 type FilmDone = g::Msg<111, i32>;
+type PatternUnloaded = g::Msg<112, ()>;
 type ReleaseFilm = g::Msg<105, InstrumentRequest<DEPOSITOR_ALIGNMENT>>;
 const FAB_FILES: u8 = 49;
 
@@ -75,7 +77,7 @@ fn source() -> impl Projectable {
     let read_dose = g::send::<MONITOR_INPUT, LITHO_INBOX, MonitorReading<EXPOSURE_DOSE>>();
     let passed_dose = g::seq(
         g::send::<STAGE, MONITOR_INPUT, DosePassed>(),
-        g::seq(g::send::<MONITOR, ETCH_CHAMBER, Loan<STAGE>>(), read_dose),
+        g::seq(g::send::<MONITOR, PATTERN_WAFER, Loan<STAGE>>(), read_dose),
     );
     let failed_dose = g::seq(
         g::send::<STAGE, MONITOR_INPUT, DoseFailed>(),
@@ -83,19 +85,31 @@ fn source() -> impl Projectable {
     );
     let profile = g::seq(
         g::send::<LITHO_INBOX, STAGE, Profile>(),
-        g::send::<STAGE, ETCH_CHAMBER, Profile>(),
-    );
-    let read_profile = g::send::<ETCH_CHAMBER, LITHO_INBOX, ProfileReading>();
-    let passed_profile = g::seq(
-        g::send::<ETCH_CHAMBER, STAGE, ProfilePassed>(),
         g::seq(
-            g::send::<ETCH_CHAMBER, STEPPER, Loan<STAGE>>(),
-            read_profile,
+            g::send::<STAGE, PATTERN_WAFER, Profile>(),
+            g::seq(
+                g::send::<RIE, ETCH_POWER, Profile>(),
+                g::send::<ETCH_POWER, RIE, ChamberPermit<ETCH_PROFILE>>(),
+            ),
+        ),
+    );
+    let read_profile = g::send::<PATTERN_WAFER, LITHO_INBOX, ProfileReading>();
+    let passed_profile = g::seq(
+        g::send::<PATTERN_WAFER, STAGE, ProfilePassed>(),
+        g::seq(
+            g::send::<RIE, ETCH_POWER, ProfilePassed>(),
+            g::seq(
+                g::send::<PATTERN_WAFER, STEPPER, Loan<STAGE>>(),
+                read_profile,
+            ),
         ),
     );
     let failed_profile = g::seq(
-        g::send::<ETCH_CHAMBER, STAGE, ProfileFailed>(),
-        g::seq(read_profile, profile),
+        g::send::<PATTERN_WAFER, STAGE, ProfileFailed>(),
+        g::seq(
+            g::send::<RIE, ETCH_POWER, ProfileFailed>(),
+            g::seq(read_profile, profile),
+        ),
     );
     let exposure_permit = g::send::<STAGE, STEPPER, SensorPermit<{ Expose::LOGICAL_LABEL }>>();
     let alignment_permit = g::send::<STAGE, STEPPER, SensorPermit<DEPOSITOR_ALIGNMENT>>();
@@ -126,35 +140,50 @@ fn source() -> impl Projectable {
         ),
     );
     let pattern = g::seq(
-        g::send::<LITHO_INBOX, ETCH_CHAMBER, PatternEtch>(),
-        g::send::<ETCH_CHAMBER, PLASMA_INPUT, PatternEtch>(),
+        g::send::<LITHO_INBOX, PATTERN_WAFER, PatternEtch>(),
+        g::seq(
+            g::send::<PATTERN_WAFER, PLASMA_INPUT, PatternEtch>(),
+            g::seq(
+                g::send::<RIE, ETCH_POWER, PatternEtch>(),
+                g::send::<ETCH_POWER, RIE, ChamberPermit<PATTERN_ETCH>>(),
+            ),
+        ),
     );
     let read_pattern = g::send::<PLASMA_INPUT, LITHO_INBOX, PatternResult>();
     let loaded = g::seq(
-        g::send::<PLASMA_INPUT, ETCH_CHAMBER, PatternLoaded>(),
+        g::send::<PLASMA_INPUT, PATTERN_WAFER, PatternLoaded>(),
         g::seq(
-            g::send::<ETCH_OPERATOR, MONITOR, MountedEtch>(),
-            read_pattern,
+            g::send::<RIE, ETCH_POWER, PatternLoaded>(),
+            g::seq(
+                g::send::<ETCH_OPERATOR, MONITOR, MountedEtch>(),
+                read_pattern,
+            ),
         ),
     );
     let retry = g::seq(
-        g::send::<PLASMA_INPUT, ETCH_CHAMBER, PatternFailed>(),
-        g::seq(read_pattern, pattern),
+        g::send::<PLASMA_INPUT, PATTERN_WAFER, PatternFailed>(),
+        g::seq(
+            g::send::<RIE, ETCH_POWER, PatternFailed>(),
+            g::seq(read_pattern, pattern),
+        ),
     );
     let inspect = g::seq(
-        g::send::<LITHO_INBOX, ETCH_CHAMBER, MonitorRequest<ETCH_ENDPOINT>>(),
+        g::send::<LITHO_INBOX, PATTERN_WAFER, MonitorRequest<ETCH_ENDPOINT>>(),
         g::seq(
-            g::send::<ETCH_CHAMBER, MONITOR_INPUT, MonitorRequest<ETCH_ENDPOINT>>(),
-            g::send::<MONITOR_INPUT, ETCH_CHAMBER, MonitorReading<ETCH_ENDPOINT>>(),
+            g::send::<PATTERN_WAFER, MONITOR_INPUT, MonitorRequest<ETCH_ENDPOINT>>(),
+            g::send::<MONITOR_INPUT, PATTERN_WAFER, MonitorReading<ETCH_ENDPOINT>>(),
         ),
     );
     let reading = g::send::<MONITOR_INPUT, LITHO_INBOX, MonitorReading<ETCH_ENDPOINT>>();
     let cleared = g::seq(
-        g::send::<ETCH_CHAMBER, MONITOR_INPUT, EndpointPassed>(),
-        g::seq(g::send::<MONITOR, ETCH_OPERATOR, MountedEtch>(), reading),
+        g::send::<PATTERN_WAFER, MONITOR_INPUT, EndpointPassed>(),
+        g::seq(
+            g::send::<MONITOR, ETCH_OPERATOR, MountedEtch>(),
+            g::par(g::send::<RIE, ETCH_POWER, PatternUnloaded>(), reading),
+        ),
     );
     let recheck = g::seq(
-        g::send::<ETCH_CHAMBER, MONITOR_INPUT, EndpointFailed>(),
+        g::send::<PATTERN_WAFER, MONITOR_INPUT, EndpointFailed>(),
         g::seq(reading, inspect),
     );
     let measurement = g::seq(
@@ -334,6 +363,7 @@ fn source() -> impl Projectable {
         source,
         g::seq(modes, g::send::<METER, SENSOR, SampleResult>()).roll(),
     );
+    let source = g::seq(g::send::<ETCH_POWER, ETCH_OPERATOR, Loan<RIE>>(), source);
     g::seq(
         g::seq(
             g::send::<SENSOR, CVD_STAGE, Loan<PROBE>>(),
@@ -369,9 +399,11 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     let stepper_p = project::<STEPPER>(&source);
     let stage_p = project::<STAGE>(&source);
     let monitor_p = project::<MONITOR>(&source);
-    let etch_p = project::<ETCH_CHAMBER>(&source);
+    let wafer_p = project::<PATTERN_WAFER>(&source);
     let operator_p = project::<ETCH_OPERATOR>(&source);
     let plasma_p = project::<PLASMA_INPUT>(&source);
+    let power_p = project::<ETCH_POWER>(&source);
+    let rie_p = project::<RIE>(&source);
     let measure_p = project::<MEASURER>(&source);
     let measure_file_p = project::<MEASURE_FILE>(&source);
     let measure_meta_p = project::<MEASURE_FILES>(&source);
@@ -382,21 +414,51 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     let control_meta_p = project::<CONTROL_FILES>(&source);
     let control_term_p = project::<CONTROL_TERM>(&source);
     const SESSION: u32 = 151;
-    let projection = json!({"type":"compiled_projection","format_version":1,"task":"15M","session":SESSION,
-        "roles":{"FAB_FILES":FAB_FILES,"LITHO":LITHO,"LITHO_INBOX":LITHO_INBOX,"LITHO_FILES":LITHO_FILES,"LITHO_TERM":LITHO_TERM,
+    let roles = json!({"FAB_FILES":FAB_FILES,"LITHO":LITHO,"LITHO_INBOX":LITHO_INBOX,"LITHO_FILES":LITHO_FILES,"LITHO_TERM":LITHO_TERM,
         "DEP":DEP,"DEP_INBOX":DEP_INBOX,"DEP_FILES":DEP_FILES,"DEP_TERM":DEP_TERM,"CVD_STAGE":CVD_STAGE,"METER":METER,"SENSOR":SENSOR,"MONITOR_INPUT":MONITOR_INPUT,"PROBE":PROBE,
-        "STEPPER":STEPPER,"STAGE":STAGE,"MONITOR":MONITOR,"ETCH_CHAMBER":ETCH_CHAMBER,"ETCH_OPERATOR":ETCH_OPERATOR,"PLASMA_INPUT":PLASMA_INPUT,
+        "STEPPER":STEPPER,"STAGE":STAGE,"MONITOR":MONITOR,"PATTERN_WAFER":PATTERN_WAFER,"ETCH_OPERATOR":ETCH_OPERATOR,"PLASMA_INPUT":PLASMA_INPUT,"ETCH_POWER":ETCH_POWER,"RIE":RIE,
         "MEASURER":MEASURER,"MEASURE_FILE":MEASURE_FILE,"MEASURE_FILES":MEASURE_FILES,"MEASURE_TERM":MEASURE_TERM,"METROLOGY":METROLOGY,
-        "CONTROL":CONTROL,"CONTROL_FILE":CONTROL_FILE,"CONTROL_FILES":CONTROL_FILES,"CONTROL_TERM":CONTROL_TERM},
-        "labels":{"Expose":Expose::LOGICAL_LABEL,"Exposed":Exposed::LOGICAL_LABEL,"Dose":EXPOSURE_DOSE,"Profile":ETCH_PROFILE,"ProfileReading":ProfileReading::LOGICAL_LABEL,
+        "CONTROL":CONTROL,"CONTROL_FILE":CONTROL_FILE,"CONTROL_FILES":CONTROL_FILES,"CONTROL_TERM":CONTROL_TERM});
+    let labels = json!({"Expose":Expose::LOGICAL_LABEL,"Exposed":Exposed::LOGICAL_LABEL,"Dose":EXPOSURE_DOSE,"Profile":ETCH_PROFILE,"ProfileReading":ProfileReading::LOGICAL_LABEL,"ProfilePassed":ProfilePassed::LOGICAL_LABEL,"ProfileFailed":ProfileFailed::LOGICAL_LABEL,
         "Rate":DEPOSITION_RATE,"RateResult":RateResult::LOGICAL_LABEL,"RatePassed":RatePassed::LOGICAL_LABEL,"RateFailed":RateFailed::LOGICAL_LABEL,"Permit":SensorPermit::<DEPOSITION_RATE>::LOGICAL_LABEL,"SampleResult":SampleResult::LOGICAL_LABEL,"Growth":Growth::LOGICAL_LABEL,"Grown":Grown::LOGICAL_LABEL,"ReadAlignment":DEPOSITOR_ALIGNMENT,"AlignmentReading":AlignmentReading::LOGICAL_LABEL,
         "AlignmentPassed":AlignmentPassed::LOGICAL_LABEL,"AlignmentFailed":AlignmentFailed::LOGICAL_LABEL,"ReleaseFilm":ReleaseFilm::LOGICAL_LABEL,"FilmNotice":FilmNotice::LOGICAL_LABEL,"FilmClosed":FilmClosed::LOGICAL_LABEL,
-        "Pattern":PatternEtch::LOGICAL_LABEL,"Endpoint":ETCH_ENDPOINT,"ClearedPattern":ClearedPattern::LOGICAL_LABEL,"ReleasePattern":ReleasePattern::LOGICAL_LABEL,"PatternReady":FabReady::<LITHO_INBOX>::LOGICAL_LABEL,"CD":CD,"RequestReport":RequestReport::LOGICAL_LABEL,"PatternReport":PatternReport::LOGICAL_LABEL,
-        "Thickness":THICKNESS,"RequestFilmReport":RequestFilmReport::LOGICAL_LABEL,"ReadFilmReport":ReadFilmReport::LOGICAL_LABEL,"FilmReport":FilmReport::LOGICAL_LABEL,"FilmDone":FilmDone::LOGICAL_LABEL},
-        "programs":[rows(&fab_files_p),rows(&vm_p),rows(&file_p),rows(&meta_p),rows(&term_p),rows(&stepper_p),rows(&stage_p),rows(&monitor_p),rows(&etch_p),
-        rows(&dep_p),rows(&dep_file_p),rows(&dep_meta_p),rows(&dep_term_p),rows(&cvd_p),rows(&sensor_p),rows(&meter_p),rows(&input_p),rows(&probe_p),
-        rows(&operator_p),rows(&plasma_p),rows(&measure_p),rows(&measure_file_p),rows(&measure_meta_p),rows(&measure_term_p),rows(&metrology_p),
-        rows(&controller_p),rows(&control_file_p),rows(&control_meta_p),rows(&control_term_p)]});
+        "Pattern":PatternEtch::LOGICAL_LABEL,"ChamberPermit":ChamberPermit::<PATTERN_ETCH>::LOGICAL_LABEL,"PatternLoaded":PatternLoaded::LOGICAL_LABEL,"PatternFailed":PatternFailed::LOGICAL_LABEL,"PatternUnloaded":PatternUnloaded::LOGICAL_LABEL,"Endpoint":ETCH_ENDPOINT,"ClearedPattern":ClearedPattern::LOGICAL_LABEL,"ReleasePattern":ReleasePattern::LOGICAL_LABEL,"PatternReady":FabReady::<LITHO_INBOX>::LOGICAL_LABEL,"CD":CD,"RequestReport":RequestReport::LOGICAL_LABEL,"PatternReport":PatternReport::LOGICAL_LABEL,
+        "Thickness":THICKNESS,"RequestFilmReport":RequestFilmReport::LOGICAL_LABEL,"ReadFilmReport":ReadFilmReport::LOGICAL_LABEL,"FilmReport":FilmReport::LOGICAL_LABEL,"FilmDone":FilmDone::LOGICAL_LABEL});
+    let programs = [
+        rows(&fab_files_p),
+        rows(&vm_p),
+        rows(&file_p),
+        rows(&meta_p),
+        rows(&term_p),
+        rows(&stepper_p),
+        rows(&stage_p),
+        rows(&monitor_p),
+        rows(&wafer_p),
+        rows(&dep_p),
+        rows(&dep_file_p),
+        rows(&dep_meta_p),
+        rows(&dep_term_p),
+        rows(&cvd_p),
+        rows(&sensor_p),
+        rows(&meter_p),
+        rows(&input_p),
+        rows(&probe_p),
+        rows(&operator_p),
+        rows(&plasma_p),
+        rows(&power_p),
+        rows(&rie_p),
+        rows(&measure_p),
+        rows(&measure_file_p),
+        rows(&measure_meta_p),
+        rows(&measure_term_p),
+        rows(&metrology_p),
+        rows(&controller_p),
+        rows(&control_file_p),
+        rows(&control_meta_p),
+        rows(&control_term_p),
+    ];
+    let projection = json!({"type":"compiled_projection","format_version":1,"task":"15M","session":SESSION,
+        "roles":roles,"labels":labels,"programs":programs});
     if path == "--projection" {
         println!("{projection}");
         return Ok(());
@@ -417,7 +479,8 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             (session, METER),
             (session, PROBE),
             (session, STAGE),
-            (session, ETCH_CHAMBER),
+            (session, PATTERN_WAFER),
+            (session, RIE),
             (session, MEASURE_FILE),
             (session, CONTROL_FILE),
         ],
@@ -755,6 +818,45 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         Ok::<(), ShellError>(())
     };
     let instruments = async {
+        async {
+            let mut power = rv.enter(session, &power_p)?;
+            power.send::<Loan<RIE>>(rv.enter(session, &rie_p)?).await?;
+            loop {
+                let request = power.offer().await?;
+                match request.label() {
+                    ETCH_PROFILE => {
+                        let args = InstrumentRequest::<ETCH_PROFILE>::try_from(
+                            request.recv::<Profile>().await?.as_bytes(),
+                        )?;
+                        power.send::<ChamberPermit<ETCH_PROFILE>>(&args).await?;
+                        let result = power.offer().await?;
+                        if result.label() == ProfilePassed::LOGICAL_LABEL {
+                            result.recv::<ProfilePassed>().await?;
+                        } else {
+                            result.recv::<ProfileFailed>().await?;
+                        }
+                    }
+                    PATTERN_ETCH => {
+                        let args = InstrumentRequest::<PATTERN_ETCH>::try_from(
+                            request.recv::<PatternEtch>().await?.as_bytes(),
+                        )?;
+                        power.send::<ChamberPermit<PATTERN_ETCH>>(&args).await?;
+                        let result = power.offer().await?;
+                        if result.label() == PatternLoaded::LOGICAL_LABEL {
+                            result.recv::<PatternLoaded>().await?;
+                            power.recv::<PatternUnloaded>().await?;
+                        } else {
+                            result.recv::<PatternFailed>().await?;
+                        }
+                    }
+                    label => {
+                        return Err(ShellError::message(format!(
+                            "unexpected etch request {label}"
+                        )));
+                    }
+                }
+            }
+        };
         async {
             let mut sensor = rv.enter(session, &sensor_p)?;
             sensor
@@ -1154,8 +1256,9 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             }
         };
         let mut operator = rv.enter(session, &operator_p)?;
-        let mut chamber = rv.enter(session, &etch_p)?;
+        let mut chamber = rv.enter(session, &wafer_p)?;
         let mut plasma = rv.enter(session, &plasma_p)?;
+        let mut rie = operator.recv::<Loan<RIE>>().await?;
         loop {
             let incoming = chamber.offer().await?;
             if incoming.label() == PatternEtch::LOGICAL_LABEL {
@@ -1164,22 +1267,26 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                     first.as_bytes(),
                 )?;
                 chamber.send::<PatternEtch>(&arguments).await?;
-                let second = plasma.recv::<PatternEtch>().await?;
-                let result = effects.apply_resources([first, second.into()]).await?;
+                let sample = plasma.recv::<PatternEtch>().await?;
+                let request = InstrumentRequest::<PATTERN_ETCH>::try_from(sample.as_bytes())?;
+                rie.send::<PatternEtch>(&request).await?;
+                let permit = rie.recv::<ChamberPermit<PATTERN_ETCH>>().await?;
+                let result = effects.apply_resources([first, permit.into()]).await?;
                 let bytes = encode(&result)?;
                 if result["success"] == true {
-                    plasma
-                        .send::<PatternLoaded>(&ReviewReply::from_bytes(&bytes)?)
-                        .await?;
+                    let loaded = ReviewReply::from_bytes(&bytes)?;
+                    plasma.send::<PatternLoaded>(&loaded).await?;
                     chamber.recv::<PatternLoaded>().await?;
+                    rie.send::<PatternLoaded>(&loaded).await?;
                     operator.send::<MountedEtch>(chamber).await?;
                     plasma.send::<PatternResult>(&bytes.as_slice()).await?;
                     chamber = operator.recv::<MountedEtch>().await?;
+                    rie.send::<PatternUnloaded>(&()).await?;
                 } else {
-                    plasma
-                        .send::<PatternFailed>(&ReviewReply::from_bytes(&bytes)?)
-                        .await?;
+                    let failure = ReviewReply::from_bytes(&bytes)?;
+                    plasma.send::<PatternFailed>(&failure).await?;
                     chamber.recv::<PatternFailed>().await?;
+                    rie.send::<PatternFailed>(&failure).await?;
                     plasma.send::<PatternResult>(&bytes.as_slice()).await?;
                 }
                 continue;
@@ -1189,22 +1296,25 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                 let first = ResourceReceipt::retain(stage.recv::<Profile>().await?);
                 let arguments = InstrumentRequest::<ETCH_PROFILE>::try_from(first.as_bytes())?;
                 stage.send::<Profile>(&arguments).await?;
-                let second = chamber.recv::<Profile>().await?;
-                let result = effects.apply_resources([first, second.into()]).await?;
+                let sample = chamber.recv::<Profile>().await?;
+                let request = InstrumentRequest::<ETCH_PROFILE>::try_from(sample.as_bytes())?;
+                rie.send::<Profile>(&request).await?;
+                let permit = rie.recv::<ChamberPermit<ETCH_PROFILE>>().await?;
+                let result = effects.apply_resources([first, permit.into()]).await?;
                 let bytes = encode(&result)?;
                 if result["success"] == true {
-                    chamber
-                        .send::<ProfilePassed>(&ReviewReply::from_bytes(&bytes)?)
-                        .await?;
+                    let passed = ReviewReply::from_bytes(&bytes)?;
+                    chamber.send::<ProfilePassed>(&passed).await?;
                     stage.recv::<ProfilePassed>().await?;
+                    rie.send::<ProfilePassed>(&passed).await?;
                     chamber.send::<Loan<STAGE>>(stage).await?;
                     chamber.send::<ProfileReading>(&bytes.as_slice()).await?;
                     break;
                 }
-                chamber
-                    .send::<ProfileFailed>(&ReviewReply::from_bytes(&bytes)?)
-                    .await?;
+                let failure = ReviewReply::from_bytes(&bytes)?;
+                chamber.send::<ProfileFailed>(&failure).await?;
                 stage.recv::<ProfileFailed>().await?;
+                rie.send::<ProfileFailed>(&failure).await?;
                 chamber.send::<ProfileReading>(&bytes.as_slice()).await?;
             }
         }

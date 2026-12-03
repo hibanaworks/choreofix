@@ -1,5 +1,55 @@
 {
   "task": "15M",
+  "physical_etch_admission": {
+    "directory": "output/verification/15m-physical-etch-admission-20261203",
+    "source_manifest_sha256": "79683bbb0119f28f65a3f899d65a83e4a193f86186b164f39a780a4ff147aa71",
+    "build_receipt_sha256": "e82d998c235e386b41d0aa2241bccdebbe58eff1108b0800a7595ae2ea2de94e",
+    "binary_sha256": "8bc816d507ffcab556a650ab3e67d59a8b3f483549ef5384ff96d46a7c7a056a",
+    "runner_test_binary_sha256": "d39deb6766cbbbed94372594f4aa5681eec27bef0a6ce58cd142085eb300b42c",
+    "cases": 19,
+    "wasm_participants": 4,
+    "epf_observations": 48482,
+    "effects": 150,
+    "etch_effects": {
+      "profile": 21,
+      "pattern": 20
+    },
+    "complete_business_scores": 0,
+    "score_violations": 0,
+    "model_calls": 0,
+    "audited_per_case": "One physical RIE Endpoint issue. Each OPC and pattern effect matches a distinct issued permit with the actual arguments. The pattern chamber releases after the wafer Endpoint returns from monitoring.",
+    "overlap_seconds": {
+      "alignment-before-pattern": 0.41360337496735156,
+      "pattern-before-alignment": 0.4429076249944046
+    },
+    "case_sha256": {
+      "opc-retry": {
+        "events.jsonl": "e20a17f7cb31515d69b9b01954a9239373c6b167c8386238ee78d510d67e4fa8",
+        "runtime-result.json": "8c9e45d29cc61a8033e15fc53aec7d0793577dd1ebb70c87c2516de05563485a",
+        "opc-audit.json": "6a4417f69c841370f0f5eeaa06682acaf3fcf86939627a5e7fac1edc4baba2fd"
+      },
+      "pattern-retry": {
+        "events.jsonl": "e45ed4f690e83bcda15488527a1578b999f4fab847c6f8de16681c42f74136aa",
+        "runtime-result.json": "3fea99b071ce2cc744ef2c72008a61b228782c3417cc8d1e8a49370918f0fe87",
+        "opc-audit.json": "1c296a87612f7b0c702daa74734d22e9810d7d630f381ea06ead771de64b2ec4"
+      },
+      "endpoint-retry": {
+        "events.jsonl": "eb7e210e65cdb3a5897a3f7b88b7d7e20c1840a6610c97f74ff5fe44aa7b8793",
+        "runtime-result.json": "e20312a0376597779a24a472df0634d3f436dcdcab89a8522edddec6d1268b31",
+        "opc-audit.json": "c091c86ae1e712c8d0758cf2a43f14a6cb21b3f3558ec3f3ec618a21d1cdb19e"
+      },
+      "alignment-before-pattern": {
+        "events.jsonl": "188c41bee4f552bc9feb356295bcdd00c833b83a4303d18a7fd632f3ad8e348d",
+        "runtime-result.json": "0b7293f16794bd24f9097639f1e9abfeeeb11a6e7fa96175cddf7d6c08ce1be0",
+        "opc-audit.json": "7b99ea82c9e751667adfa2068e31ae5a9049397821e22a1cb4d2b60020e22221"
+      },
+      "pattern-before-alignment": {
+        "events.jsonl": "aed9e26e70169824b24ef40da6fcede80fd75c59d680feee03b127ba84145ef6",
+        "runtime-result.json": "78395baf23a21bd1e3349e1bc412c3fbe4ad6227e3f079d81d211b743f27ac5b",
+        "opc-audit.json": "5c45b393b9fdd5143a6eea95cee3495cb06916adb689364f2b136a9e84a0a0b1"
+      }
+    }
+  },
   "film_metrology": {
     "directory": "output/verification/15m-film-metrology-20261203",
     "binary_sha256": "b7bbbb3b2334be1cac9223f851b0975362baa173a0b2ede438b0e3470f224628",
