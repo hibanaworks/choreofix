@@ -13,6 +13,10 @@ use super::{
     Growth, METER, MONITOR_INPUT, PROBE, Rate, RateFailed, RatePassed, RateResult, SENSOR,
     SampleResult, SensorPermit,
 };
+use super::{
+    ETCH, ETCH_FILES, ETCH_INBOX, ETCH_RATE, ETCH_TERM, EtchFailed, EtchLoaded, EtchRateFailed,
+    EtchRatePassed, EtchResult, FILM_STRESS, REACTIVE_ION_ETCH, ReactiveEtch,
+};
 use choreofix::{
     imp::{json::encode, projection::rows},
     shell::{
@@ -64,7 +68,17 @@ type ReadFilmReport = g::Msg<110, InstrumentRequest<THICKNESS>>;
 type FilmDone = g::Msg<111, i32>;
 type PatternUnloaded = g::Msg<112, ()>;
 type ReleaseFilm = g::Msg<105, InstrumentRequest<DEPOSITOR_ALIGNMENT>>;
+type Stress = g::Msg<FILM_STRESS, InstrumentRequest<FILM_STRESS>>;
+type StressReading<'a> = g::Msg<122, &'a [u8]>;
+type StressPassed<'a> = g::Msg<123, ReviewReply<'a, true>>;
+type StressFailed<'a> = g::Msg<124, ReviewReply<'a, false>>;
+type EtchUnloaded = g::Msg<125, ()>;
+type EtcherClosed = g::Msg<126, i32>;
+type EtcherStressClosed = g::Msg<127, i32>;
+type EtcherMonitoringClosed = g::Msg<128, i32>;
+type EtcherPowerClosed = g::Msg<129, i32>;
 const FAB_FILES: u8 = 49;
+const ETCH_RESIDENT: u8 = 50;
 
 fn source() -> impl Projectable {
     let dose = g::seq(
@@ -77,7 +91,7 @@ fn source() -> impl Projectable {
     let read_dose = g::send::<MONITOR_INPUT, LITHO_INBOX, MonitorReading<EXPOSURE_DOSE>>();
     let passed_dose = g::seq(
         g::send::<STAGE, MONITOR_INPUT, DosePassed>(),
-        g::seq(g::send::<MONITOR, PATTERN_WAFER, Loan<STAGE>>(), read_dose),
+        g::seq(g::send::<MONITOR, RIE, Loan<STAGE>>(), read_dose),
     );
     let failed_dose = g::seq(
         g::send::<STAGE, MONITOR_INPUT, DoseFailed>(),
@@ -86,11 +100,8 @@ fn source() -> impl Projectable {
     let profile = g::seq(
         g::send::<LITHO_INBOX, STAGE, Profile>(),
         g::seq(
-            g::send::<STAGE, PATTERN_WAFER, Profile>(),
-            g::seq(
-                g::send::<RIE, ETCH_POWER, Profile>(),
-                g::send::<ETCH_POWER, RIE, ChamberPermit<ETCH_PROFILE>>(),
-            ),
+            g::send::<RIE, ETCH_POWER, Profile>(),
+            g::send::<ETCH_POWER, RIE, ChamberPermit<ETCH_PROFILE>>(),
         ),
     );
     let read_profile = g::send::<PATTERN_WAFER, LITHO_INBOX, ProfileReading>();
@@ -140,9 +151,9 @@ fn source() -> impl Projectable {
         ),
     );
     let pattern = g::seq(
-        g::send::<LITHO_INBOX, PATTERN_WAFER, PatternEtch>(),
+        g::send::<LITHO_INBOX, RIE, PatternEtch>(),
         g::seq(
-            g::send::<PATTERN_WAFER, PLASMA_INPUT, PatternEtch>(),
+            g::send::<RIE, PLASMA_INPUT, PatternEtch>(),
             g::seq(
                 g::send::<RIE, ETCH_POWER, PatternEtch>(),
                 g::send::<ETCH_POWER, RIE, ChamberPermit<PATTERN_ETCH>>(),
@@ -215,6 +226,95 @@ fn source() -> impl Projectable {
         ),
     )
     .roll();
+    let load_etch = g::seq(
+        g::send::<ETCH_INBOX, RIE, ReactiveEtch>(),
+        g::seq(
+            g::send::<RIE, ETCH_POWER, ReactiveEtch>(),
+            g::send::<ETCH_POWER, RIE, ChamberPermit<REACTIVE_ION_ETCH>>(),
+        ),
+    );
+    let etch_reply = g::send::<ETCH_RESIDENT, ETCH_INBOX, EtchResult>();
+    let loaded_etch = g::seq(g::send::<RIE, ETCH_POWER, EtchLoaded>(), etch_reply);
+    let retry_etch = g::seq(
+        g::send::<RIE, ETCH_POWER, EtchFailed>(),
+        g::seq(etch_reply, load_etch),
+    );
+    let etch_rate = g::seq(
+        g::send::<ETCH_INBOX, ETCH_RESIDENT, MonitorRequest<ETCH_RATE>>(),
+        g::seq(
+            g::send::<ETCH_RESIDENT, MONITOR_INPUT, MonitorRequest<ETCH_RATE>>(),
+            g::send::<MONITOR_INPUT, ETCH_RESIDENT, MonitorReading<ETCH_RATE>>(),
+        ),
+    );
+    let rate_reply = g::send::<MONITOR_INPUT, ETCH_INBOX, MonitorReading<ETCH_RATE>>();
+    let passed_etch_rate = g::seq(
+        g::send::<ETCH_RESIDENT, MONITOR_INPUT, EtchRatePassed>(),
+        rate_reply,
+    );
+    let retry_etch_rate = g::seq(
+        g::send::<ETCH_RESIDENT, MONITOR_INPUT, EtchRateFailed>(),
+        g::seq(rate_reply, etch_rate),
+    );
+    let stress = g::seq(
+        g::send::<ETCH_INBOX, ETCH_RESIDENT, Stress>(),
+        g::seq(
+            g::send::<ETCH_RESIDENT, CVD_STAGE, Stress>(),
+            g::send::<CVD_STAGE, ETCH_RESIDENT, ChamberPermit<FILM_STRESS>>(),
+        ),
+    );
+    let stress_reply = g::send::<ETCH_RESIDENT, ETCH_INBOX, StressReading>();
+    let passed_stress = g::seq(
+        g::send::<ETCH_RESIDENT, CVD_STAGE, StressPassed>(),
+        g::seq(g::send::<RIE, ETCH_POWER, EtchUnloaded>(), stress_reply),
+    );
+    let retry_stress = g::seq(
+        g::send::<ETCH_RESIDENT, CVD_STAGE, StressFailed>(),
+        g::seq(stress_reply, stress),
+    );
+    let etcher_closed = g::seq(
+        g::send::<ETCH_INBOX, RIE, EtcherClosed>(),
+        g::par(
+            g::send::<RIE, CVD_STAGE, EtcherStressClosed>(),
+            g::par(
+                g::send::<RIE, MONITOR_INPUT, EtcherMonitoringClosed>(),
+                g::send::<RIE, ETCH_POWER, EtcherPowerClosed>(),
+            ),
+        ),
+    );
+    let reactive_etch = g::seq(
+        g::seq(
+            load_etch,
+            g::route(loaded_etch, g::seq(retry_etch.roll(), loaded_etch)),
+        ),
+        g::seq(
+            g::seq(
+                etch_rate,
+                g::route(
+                    passed_etch_rate,
+                    g::seq(retry_etch_rate.roll(), passed_etch_rate),
+                ),
+            ),
+            g::seq(
+                stress,
+                g::route(passed_stress, g::seq(retry_stress.roll(), passed_stress)),
+            ),
+        ),
+    );
+    let etcher = g::route(g::seq(reactive_etch.roll(), etcher_closed), etcher_closed);
+    let etcher_file_exit = g::send::<ETCH_INBOX, ETCH_FILES, FileExit>();
+    let etcher_io = g::par(
+        g::route(
+            g::seq(
+                file_metadata::<ETCH_INBOX, ETCH_FILES>().roll(),
+                etcher_file_exit,
+            ),
+            etcher_file_exit,
+        ),
+        g::seq(
+            private_io::<ETCH, ETCH_TERM>(),
+            g::send::<ETCH, ETCH_TERM, Exit>(),
+        ),
+    );
     let file_exit = g::send::<DEP_INBOX, DEP_FILES, FileExit>();
     let metadata = g::route(
         g::seq(file_metadata::<DEP_INBOX, DEP_FILES>().roll(), file_exit),
@@ -318,7 +418,10 @@ fn source() -> impl Projectable {
         g::par(
             g::par(
                 g::send::<LITHO_FILES, FAB_FILES, Loan<LITHO_INBOX>>(),
-                g::send::<DEP_FILES, FAB_FILES, Loan<DEP_INBOX>>(),
+                g::par(
+                    g::send::<DEP_FILES, FAB_FILES, Loan<DEP_INBOX>>(),
+                    g::send::<ETCH_FILES, ETCH, Loan<ETCH_INBOX>>(),
+                ),
             ),
             g::par(
                 g::send::<MEASURE_FILES, MEASURER, Loan<MEASURE_FILE>>(),
@@ -326,7 +429,10 @@ fn source() -> impl Projectable {
             ),
         ),
         g::par(
-            g::par(g::par(fabrication, deposition), film_reports),
+            g::par(
+                g::par(fabrication, deposition),
+                g::par(etcher, film_reports),
+            ),
             g::par(
                 g::par(
                     recipient_io::<LITHO, LITHO_INBOX, LITHO_FILES, LITHO_TERM>(),
@@ -336,7 +442,10 @@ fn source() -> impl Projectable {
                     ),
                 ),
                 g::par(
-                    recipient_io::<MEASURER, MEASURE_FILE, MEASURE_FILES, MEASURE_TERM>(),
+                    g::par(
+                        etcher_io,
+                        recipient_io::<MEASURER, MEASURE_FILE, MEASURE_FILES, MEASURE_TERM>(),
+                    ),
                     recipient_io::<CONTROL, CONTROL_FILE, CONTROL_FILES, CONTROL_TERM>(),
                 ),
             ),
@@ -353,9 +462,15 @@ fn source() -> impl Projectable {
                 g::send::<METER, SENSOR, MonitorRequest<ETCH_ENDPOINT>>(),
                 g::send::<SENSOR, METER, SensorPermit<ETCH_ENDPOINT>>(),
             ),
-            g::seq(
-                g::send::<METER, SENSOR, MonitorRequest<DEPOSITION_RATE>>(),
-                g::send::<SENSOR, METER, SensorPermit<DEPOSITION_RATE>>(),
+            g::route(
+                g::seq(
+                    g::send::<METER, SENSOR, MonitorRequest<DEPOSITION_RATE>>(),
+                    g::send::<SENSOR, METER, SensorPermit<DEPOSITION_RATE>>(),
+                ),
+                g::seq(
+                    g::send::<METER, SENSOR, MonitorRequest<ETCH_RATE>>(),
+                    g::send::<SENSOR, METER, SensorPermit<ETCH_RATE>>(),
+                ),
             ),
         ),
     );
@@ -363,7 +478,13 @@ fn source() -> impl Projectable {
         source,
         g::seq(modes, g::send::<METER, SENSOR, SampleResult>()).roll(),
     );
-    let source = g::seq(g::send::<ETCH_POWER, ETCH_OPERATOR, Loan<RIE>>(), source);
+    let source = g::seq(
+        g::seq(
+            g::send::<ETCH_POWER, ETCH_OPERATOR, Loan<RIE>>(),
+            g::send::<ETCH_POWER, ETCH_OPERATOR, Loan<ETCH_RESIDENT>>(),
+        ),
+        source,
+    );
     g::seq(
         g::seq(
             g::send::<SENSOR, CVD_STAGE, Loan<PROBE>>(),
@@ -408,6 +529,11 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     let plasma_p = project::<PLASMA_INPUT>(&source);
     let power_p = project::<ETCH_POWER>(&source);
     let rie_p = project::<RIE>(&source);
+    let etcher_p = project::<ETCH>(&source);
+    let etch_file_p = project::<ETCH_INBOX>(&source);
+    let etch_metadata_p = project::<ETCH_FILES>(&source);
+    let etch_term_p = project::<ETCH_TERM>(&source);
+    let etch_resident_p = project::<ETCH_RESIDENT>(&source);
     let measure_p = project::<MEASURER>(&source);
     let measure_file_p = project::<MEASURE_FILE>(&source);
     let measure_meta_p = project::<MEASURE_FILES>(&source);
@@ -421,13 +547,62 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
     let roles = json!({"FAB_FILES":FAB_FILES,"LITHO":LITHO,"LITHO_INBOX":LITHO_INBOX,"LITHO_FILES":LITHO_FILES,"LITHO_TERM":LITHO_TERM,
         "DEP":DEP,"DEP_INBOX":DEP_INBOX,"DEP_FILES":DEP_FILES,"DEP_TERM":DEP_TERM,"CVD_STAGE":CVD_STAGE,"METER":METER,"SENSOR":SENSOR,"MONITOR_INPUT":MONITOR_INPUT,"PROBE":PROBE,
         "STEPPER":STEPPER,"STAGE":STAGE,"MONITOR":MONITOR,"PATTERN_WAFER":PATTERN_WAFER,"ETCH_OPERATOR":ETCH_OPERATOR,"PLASMA_INPUT":PLASMA_INPUT,"ETCH_POWER":ETCH_POWER,"RIE":RIE,
+        "ETCH":ETCH,"ETCH_INBOX":ETCH_INBOX,"ETCH_FILES":ETCH_FILES,"ETCH_TERM":ETCH_TERM,"ETCH_RESIDENT":ETCH_RESIDENT,
         "MEASURER":MEASURER,"MEASURE_FILE":MEASURE_FILE,"MEASURE_FILES":MEASURE_FILES,"MEASURE_TERM":MEASURE_TERM,"METROLOGY":METROLOGY,
         "CONTROL":CONTROL,"CONTROL_FILE":CONTROL_FILE,"CONTROL_FILES":CONTROL_FILES,"CONTROL_TERM":CONTROL_TERM});
-    let labels = json!({"Expose":Expose::LOGICAL_LABEL,"Exposed":Exposed::LOGICAL_LABEL,"Dose":EXPOSURE_DOSE,"Profile":ETCH_PROFILE,"ProfileReading":ProfileReading::LOGICAL_LABEL,"ProfilePassed":ProfilePassed::LOGICAL_LABEL,"ProfileFailed":ProfileFailed::LOGICAL_LABEL,
-        "Rate":DEPOSITION_RATE,"RateResult":RateResult::LOGICAL_LABEL,"RatePassed":RatePassed::LOGICAL_LABEL,"RateFailed":RateFailed::LOGICAL_LABEL,"Permit":SensorPermit::<DEPOSITION_RATE>::LOGICAL_LABEL,"SampleResult":SampleResult::LOGICAL_LABEL,"Growth":Growth::LOGICAL_LABEL,"Grown":Grown::LOGICAL_LABEL,"ReadAlignment":DEPOSITOR_ALIGNMENT,"AlignmentReading":AlignmentReading::LOGICAL_LABEL,
-        "AlignmentPassed":AlignmentPassed::LOGICAL_LABEL,"AlignmentFailed":AlignmentFailed::LOGICAL_LABEL,"ReleaseFilm":ReleaseFilm::LOGICAL_LABEL,"FilmNotice":FilmNotice::LOGICAL_LABEL,"FilmClosed":FilmClosed::LOGICAL_LABEL,
-        "Pattern":PatternEtch::LOGICAL_LABEL,"ChamberPermit":ChamberPermit::<PATTERN_ETCH>::LOGICAL_LABEL,"PatternLoaded":PatternLoaded::LOGICAL_LABEL,"PatternFailed":PatternFailed::LOGICAL_LABEL,"PatternUnloaded":PatternUnloaded::LOGICAL_LABEL,"Endpoint":ETCH_ENDPOINT,"ClearedPattern":ClearedPattern::LOGICAL_LABEL,"ReleasePattern":ReleasePattern::LOGICAL_LABEL,"PatternReady":FabReady::<LITHO_INBOX>::LOGICAL_LABEL,"CD":CD,"RequestReport":RequestReport::LOGICAL_LABEL,"PatternReport":PatternReport::LOGICAL_LABEL,
-        "Thickness":THICKNESS,"RequestFilmReport":RequestFilmReport::LOGICAL_LABEL,"ReadFilmReport":ReadFilmReport::LOGICAL_LABEL,"FilmReport":FilmReport::LOGICAL_LABEL,"FilmDone":FilmDone::LOGICAL_LABEL});
+    let labels = [
+        ("Expose", Expose::LOGICAL_LABEL),
+        ("Exposed", Exposed::LOGICAL_LABEL),
+        ("Dose", EXPOSURE_DOSE),
+        ("Profile", ETCH_PROFILE),
+        ("ProfileReading", ProfileReading::LOGICAL_LABEL),
+        ("ProfilePassed", ProfilePassed::LOGICAL_LABEL),
+        ("ProfileFailed", ProfileFailed::LOGICAL_LABEL),
+        ("Rate", DEPOSITION_RATE),
+        ("RateResult", RateResult::LOGICAL_LABEL),
+        ("RatePassed", RatePassed::LOGICAL_LABEL),
+        ("RateFailed", RateFailed::LOGICAL_LABEL),
+        ("Permit", SensorPermit::<DEPOSITION_RATE>::LOGICAL_LABEL),
+        ("SampleResult", SampleResult::LOGICAL_LABEL),
+        ("Growth", Growth::LOGICAL_LABEL),
+        ("Grown", Grown::LOGICAL_LABEL),
+        ("ReadAlignment", DEPOSITOR_ALIGNMENT),
+        ("AlignmentReading", AlignmentReading::LOGICAL_LABEL),
+        ("AlignmentPassed", AlignmentPassed::LOGICAL_LABEL),
+        ("AlignmentFailed", AlignmentFailed::LOGICAL_LABEL),
+        ("ReleaseFilm", ReleaseFilm::LOGICAL_LABEL),
+        ("FilmNotice", FilmNotice::LOGICAL_LABEL),
+        ("FilmClosed", FilmClosed::LOGICAL_LABEL),
+        ("Pattern", PatternEtch::LOGICAL_LABEL),
+        (
+            "ChamberPermit",
+            ChamberPermit::<PATTERN_ETCH>::LOGICAL_LABEL,
+        ),
+        ("PatternLoaded", PatternLoaded::LOGICAL_LABEL),
+        ("PatternFailed", PatternFailed::LOGICAL_LABEL),
+        ("PatternUnloaded", PatternUnloaded::LOGICAL_LABEL),
+        ("Endpoint", ETCH_ENDPOINT),
+        ("ClearedPattern", ClearedPattern::LOGICAL_LABEL),
+        ("ReleasePattern", ReleasePattern::LOGICAL_LABEL),
+        ("PatternReady", FabReady::<LITHO_INBOX>::LOGICAL_LABEL),
+        ("CD", CD),
+        ("RequestReport", RequestReport::LOGICAL_LABEL),
+        ("PatternReport", PatternReport::LOGICAL_LABEL),
+        ("Thickness", THICKNESS),
+        ("RequestFilmReport", RequestFilmReport::LOGICAL_LABEL),
+        ("ReadFilmReport", ReadFilmReport::LOGICAL_LABEL),
+        ("FilmReport", FilmReport::LOGICAL_LABEL),
+        ("FilmDone", FilmDone::LOGICAL_LABEL),
+        ("ReactiveEtch", ReactiveEtch::LOGICAL_LABEL),
+        ("EtchResult", EtchResult::LOGICAL_LABEL),
+        ("EtchRate", ETCH_RATE),
+        ("EtchLoaded", EtchLoaded::LOGICAL_LABEL),
+        ("EtchFailed", EtchFailed::LOGICAL_LABEL),
+        ("Stress", Stress::LOGICAL_LABEL),
+        ("StressReading", StressReading::LOGICAL_LABEL),
+    ]
+    .into_iter()
+    .collect::<std::collections::BTreeMap<_, _>>();
     let programs = [
         rows(&fab_files_p),
         rows(&vm_p),
@@ -451,6 +626,11 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         rows(&plasma_p),
         rows(&power_p),
         rows(&rie_p),
+        rows(&etcher_p),
+        rows(&etch_file_p),
+        rows(&etch_metadata_p),
+        rows(&etch_term_p),
+        rows(&etch_resident_p),
         rows(&measure_p),
         rows(&measure_file_p),
         rows(&measure_meta_p),
@@ -462,7 +642,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         rows(&control_term_p),
     ];
     let projection = json!({"type":"compiled_projection","format_version":1,"task":"15M","session":SESSION,
-        "roles":roles,"labels":labels,"programs":programs});
+        "roles":roles,"labels":labels,"programs":programs.as_slice()});
     if path == "--projection" {
         println!("{projection}");
         return Ok(());
@@ -470,25 +650,29 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
 
     let module = std::fs::read(path)?;
     let session = SessionId::new(SESSION);
-    let (mut connection, mut io, [shell, dep_shell, measure_shell, control_shell]) = Bus::open(
-        [
-            "LITHOGRAPHER",
-            "DEPOSITOR",
-            "METROLOGY_ENGINEER",
-            "PROCESS_CONTROLLER",
-        ],
-        [
-            (session, LITHO_INBOX),
-            (session, DEP_INBOX),
-            (session, METER),
-            (session, PROBE),
-            (session, STAGE),
-            (session, PATTERN_WAFER),
-            (session, RIE),
-            (session, MEASURE_FILE),
-            (session, CONTROL_FILE),
-        ],
-    );
+    let (mut connection, mut io, [shell, dep_shell, etch_shell, measure_shell, control_shell]) =
+        Bus::open(
+            [
+                "LITHOGRAPHER",
+                "DEPOSITOR",
+                "ETCHER",
+                "METROLOGY_ENGINEER",
+                "PROCESS_CONTROLLER",
+            ],
+            [
+                (session, LITHO_INBOX),
+                (session, DEP_INBOX),
+                (session, ETCH_INBOX),
+                (session, ETCH_RESIDENT),
+                (session, METER),
+                (session, PROBE),
+                (session, STAGE),
+                (session, PATTERN_WAFER),
+                (session, RIE),
+                (session, MEASURE_FILE),
+                (session, CONTROL_FILE),
+            ],
+        );
     let (bus, effects) = connection.split();
     bus.projected(projection);
     let capture = |event| bus.capture(event);
@@ -555,6 +739,24 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             FdBinding::write(FdWriteRow::Object),
         ),
     ];
+    let etcher_files = [
+        (b"service/run_etch_process".as_slice(), 4u8),
+        (b"service/check_monitoring/etch_rate", 5),
+        (b"service/run_deposition/read_film_stress_sensors", 6),
+    ]
+    .map(|(path, fd)| {
+        ChoreoFsObject::read_write(
+            path,
+            ObjectId(fd.into()),
+            FdSpec::new(fd, 66),
+            b"",
+            FdBinding {
+                read: Some(FdReadRow::Base),
+                write: Some(FdWriteRow::Object),
+                readdir: None,
+            },
+        )
+    });
     let measure_files = [
         ChoreoFsObject::readable(
             b"service/pattern_ready",
@@ -626,6 +828,50 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         ),
     ];
     let trial = async {
+        let mut etcher = rv.enter(session, &etcher_p)?;
+        let mut etch_metadata = rv.enter(session, &etch_metadata_p)?;
+        let etch_file = rv.enter(session, &etch_file_p)?;
+        let mut etch_terminal = rv.enter(session, &etch_term_p)?;
+        async { localside::file_metadata::run(&mut etch_metadata, etch_file, etcher_files).await };
+        async {
+            localside::private_io::run(
+                &mut etch_terminal,
+                PrivateFs::new(etch_shell, bus, &etcher_files),
+            )
+            .await
+        };
+        async {
+            let inbox = etcher.recv::<Loan<ETCH_INBOX>>().await?;
+            let [
+                mut load,
+                mut loaded,
+                mut rate,
+                mut reading,
+                mut stress,
+                mut stressed,
+            ] = [(); 6].map(|_| vec![0; GUEST_MEMORY_BYTES]);
+            let file = ChoreoFsFile::new(etcher_files[0], inbox)
+                .write_as::<ReactiveEtch>(&mut load)
+                .read_as::<EtchResult>(&mut loaded)
+                .file(etcher_files[1])?
+                .write_as::<MonitorRequest<ETCH_RATE>>(&mut rate)
+                .read_as::<MonitorReading<ETCH_RATE>>(&mut reading)
+                .file(etcher_files[2])?
+                .write_as::<Stress>(&mut stress)
+                .read_as::<StressReading>(&mut stressed);
+            let mounts = ChoreoFsFiles::new(etcher).file(file)?;
+            let mut memory = vec![0; GUEST_MEMORY_BYTES];
+            let mut storage = Box::new(HibanaWasiGuestStorage::uninit());
+            let guest = storage.init(&module, GuestMemory::new(&mut memory), mounts)?;
+            let (exit, mounts) = guest.run().await?;
+            let status = exit.status() as i32;
+            let (mut vm, (file, ())) = mounts.into_parts();
+            let mut inbox = file.into_endpoint();
+            inbox.send::<EtcherClosed>(&status).await?;
+            inbox.send::<FileExit>(&status).await?;
+            vm.send::<Exit>(&status).await?;
+            Ok::<(), ShellError>(())
+        };
         let mut fab_files = rv.enter(session, &fab_files_p)?;
         let [mut photo_mount, mut cvd_mount] = fab_files.par()?;
         let vm = rv.enter(session, &vm_p)?;
@@ -825,6 +1071,9 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         async {
             let mut power = rv.enter(session, &power_p)?;
             power.send::<Loan<RIE>>(rv.enter(session, &rie_p)?).await?;
+            power
+                .send::<Loan<ETCH_RESIDENT>>(rv.enter(session, &etch_resident_p)?)
+                .await?;
             loop {
                 let request = power.offer().await?;
                 match request.label() {
@@ -852,6 +1101,26 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                         } else {
                             result.recv::<PatternFailed>().await?;
                         }
+                    }
+                    REACTIVE_ION_ETCH => {
+                        let args = request
+                            .recv::<ReactiveEtch>()
+                            .await?
+                            .as_bytes()
+                            .try_into()?;
+                        power
+                            .send::<ChamberPermit<REACTIVE_ION_ETCH>>(&args)
+                            .await?;
+                        let result = power.offer().await?;
+                        if result.label() == EtchLoaded::LOGICAL_LABEL {
+                            result.recv::<EtchLoaded>().await?;
+                            power.recv::<EtchUnloaded>().await?;
+                        } else {
+                            result.recv::<EtchFailed>().await?;
+                        }
+                    }
+                    EtcherPowerClosed::LOGICAL_LABEL => {
+                        request.recv::<EtcherPowerClosed>().await?;
                     }
                     label => {
                         return Err(ShellError::message(format!(
@@ -898,6 +1167,14 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                                 .as_bytes(),
                         )?;
                         sensor.send::<SensorPermit<DEPOSITION_RATE>>(&args).await?;
+                    }
+                    ETCH_RATE => {
+                        let args = request
+                            .recv::<MonitorRequest<ETCH_RATE>>()
+                            .await?
+                            .as_bytes()
+                            .try_into()?;
+                        sensor.send::<SensorPermit<ETCH_RATE>>(&args).await?;
                     }
                     label => {
                         return Err(ShellError::message(format!(
@@ -987,6 +1264,32 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
                         };
                         instrument.send::<SampleResult>(&result.as_slice()).await?;
                     }
+                    ETCH_RATE => {
+                        let mounted = request.recv::<MonitorRequest<ETCH_RATE>>().await?;
+                        instrument
+                            .send::<MonitorRequest<ETCH_RATE>>(&mounted.as_bytes().try_into()?)
+                            .await?;
+                        let permit = instrument.recv::<SensorPermit<ETCH_RATE>>().await?;
+                        let result = effects
+                            .apply_resources([mounted.into(), permit.into()])
+                            .await?;
+                        let bytes = encode(&result)?;
+                        instrument.send::<SampleResult>(&bytes.as_slice()).await?;
+                        meter
+                            .send::<MonitorReading<ETCH_RATE>>(&bytes.as_slice())
+                            .await?;
+                        let reported = if result["success"] == true {
+                            meter.recv::<EtchRatePassed>().await?.to_vec()
+                        } else {
+                            meter.recv::<EtchRateFailed>().await?.to_vec()
+                        };
+                        meter
+                            .send::<MonitorReading<ETCH_RATE>>(&reported.as_slice())
+                            .await?;
+                    }
+                    EtcherMonitoringClosed::LOGICAL_LABEL => {
+                        request.recv::<EtcherMonitoringClosed>().await?;
+                    }
                     FileExit::LOGICAL_LABEL => {
                         let status = request.recv::<FileExit>().await?;
                         if status != 0 {
@@ -1007,70 +1310,93 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         async {
             let mut stage = rv.enter(session, &cvd_p)?;
             let mut meter = stage.recv::<Loan<PROBE>>().await?;
-            let status = loop {
-                let next = stage.offer().await?;
-                if next.label() == Exit::LOGICAL_LABEL {
-                    let status = next.recv::<Exit>().await?;
-                    stage.send::<FilmClosed>(&status).await?;
-                    break status;
-                }
-                if next.label() == Growth::LOGICAL_LABEL {
-                    let result = effects.apply(next.recv::<Growth>().await?).await?;
-                    stage.send::<Grown>(&encode(&result)?.as_slice()).await?;
-                    continue;
-                }
-                if next.label() == ReadAlignment::LOGICAL_LABEL {
-                    let args = InstrumentRequest::<DEPOSITOR_ALIGNMENT>::try_from(
-                        next.recv::<ReadAlignment>().await?.as_bytes(),
-                    )?;
-                    stage.send::<ReadAlignment>(&args).await?;
-                    let outcome = stage.offer().await?;
-                    if outcome.label() == AlignmentFailed::LOGICAL_LABEL {
-                        outcome.recv::<AlignmentFailed>().await?;
+            let [mut deposition, mut stress] = stage.par()?;
+            async {
+                let stage = &mut deposition;
+                let status = loop {
+                    let next = stage.offer().await?;
+                    if next.label() == Exit::LOGICAL_LABEL {
+                        let status = next.recv::<Exit>().await?;
+                        stage.send::<FilmClosed>(&status).await?;
+                        break status;
+                    }
+                    if next.label() == Growth::LOGICAL_LABEL {
+                        let result = effects.apply(next.recv::<Growth>().await?).await?;
+                        stage.send::<Grown>(&encode(&result)?.as_slice()).await?;
                         continue;
                     }
-                    let bytes = outcome.recv::<AlignmentPassed>().await?.to_vec();
-                    stage.send::<AlignmentReading>(&bytes.as_slice()).await?;
-                    let next = stage.offer().await?;
-                    if next.label() == ReleaseFilm::LOGICAL_LABEL {
-                        next.recv::<ReleaseFilm>().await?;
-                        stage
-                            .send::<AlignmentPassed>(&ReviewReply::from_bytes(&bytes)?)
-                            .await?;
-                        break stage.recv::<Exit>().await?;
+                    if next.label() == ReadAlignment::LOGICAL_LABEL {
+                        let args = InstrumentRequest::<DEPOSITOR_ALIGNMENT>::try_from(
+                            next.recv::<ReadAlignment>().await?.as_bytes(),
+                        )?;
+                        stage.send::<ReadAlignment>(&args).await?;
+                        let outcome = stage.offer().await?;
+                        if outcome.label() == AlignmentFailed::LOGICAL_LABEL {
+                            outcome.recv::<AlignmentFailed>().await?;
+                            continue;
+                        }
+                        let bytes = outcome.recv::<AlignmentPassed>().await?.to_vec();
+                        stage.send::<AlignmentReading>(&bytes.as_slice()).await?;
+                        let next = stage.offer().await?;
+                        if next.label() == ReleaseFilm::LOGICAL_LABEL {
+                            next.recv::<ReleaseFilm>().await?;
+                            stage
+                                .send::<AlignmentPassed>(&ReviewReply::from_bytes(&bytes)?)
+                                .await?;
+                            break stage.recv::<Exit>().await?;
+                        }
+                        continue;
                     }
-                    continue;
-                }
-                let sample = next.recv::<Rate>().await?;
-                let args = InstrumentRequest::<DEPOSITION_RATE>::try_from(sample.as_bytes())?;
-                meter.send::<Rate>(&args).await?;
-                let permit = meter.recv::<SensorPermit<DEPOSITION_RATE>>().await?;
-                let result = effects
-                    .apply_resources([sample.into(), permit.into()])
-                    .await?;
-                let bytes = encode(&result)?;
-                if result["success"] == true {
-                    meter
-                        .send::<RatePassed>(&ReviewReply::from_bytes(&bytes)?)
+                    let sample = next.recv::<Rate>().await?;
+                    let args = InstrumentRequest::<DEPOSITION_RATE>::try_from(sample.as_bytes())?;
+                    meter.send::<Rate>(&args).await?;
+                    let permit = meter.recv::<SensorPermit<DEPOSITION_RATE>>().await?;
+                    let result = effects
+                        .apply_resources([sample.into(), permit.into()])
                         .await?;
-                } else {
-                    meter
-                        .send::<RateFailed>(&ReviewReply::from_bytes(&bytes)?)
-                        .await?;
+                    let bytes = encode(&result)?;
+                    if result["success"] == true {
+                        meter
+                            .send::<RatePassed>(&ReviewReply::from_bytes(&bytes)?)
+                            .await?;
+                    } else {
+                        meter
+                            .send::<RateFailed>(&ReviewReply::from_bytes(&bytes)?)
+                            .await?;
+                    }
+                    stage.send::<RateResult>(&bytes.as_slice()).await?;
+                };
+                if status != 0 {
+                    return Err(ShellError::message(format!(
+                        "depositor exited with {status}"
+                    )));
                 }
-                stage.send::<RateResult>(&bytes.as_slice()).await?;
-            };
-            if status != 0 {
-                return Err(ShellError::message(format!(
-                    "depositor exited with {status}"
-                )));
-            }
-            async {
-                stage.send::<FilmClosed>(&status).await?;
-                stage.send::<Exit>(&status).await?;
+                async {
+                    stage.send::<FilmClosed>(&status).await?;
+                    stage.send::<Exit>(&status).await?;
+                };
+                async {
+                    meter.send::<FileExit>(&status).await?;
+                };
+                Ok::<(), ShellError>(())
             };
             async {
-                meter.send::<FileExit>(&status).await?;
+                loop {
+                    let incoming = stress.offer().await?;
+                    if incoming.label() == EtcherStressClosed::LOGICAL_LABEL {
+                        incoming.recv::<EtcherStressClosed>().await?;
+                        break;
+                    }
+                    let request = incoming.recv::<Stress>().await?.as_bytes().try_into()?;
+                    stress.send::<ChamberPermit<FILM_STRESS>>(&request).await?;
+                    let result = stress.offer().await?;
+                    if result.label() == StressPassed::LOGICAL_LABEL {
+                        result.recv::<StressPassed>().await?;
+                    } else {
+                        result.recv::<StressFailed>().await?;
+                    }
+                }
+                Ok::<(), ShellError>(())
             };
             Ok::<(), ShellError>(())
         };
@@ -1263,14 +1589,77 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
         let mut chamber = rv.enter(session, &wafer_p)?;
         let mut plasma = rv.enter(session, &plasma_p)?;
         let mut rie = operator.recv::<Loan<RIE>>().await?;
+        let mut etcher = operator.recv::<Loan<ETCH_RESIDENT>>().await?;
         loop {
-            let incoming = chamber.offer().await?;
+            let incoming = rie.offer().await?;
+            if incoming.label() == EtcherClosed::LOGICAL_LABEL {
+                let status = incoming.recv::<EtcherClosed>().await?;
+                rie.send::<EtcherStressClosed>(&status).await?;
+                rie.send::<EtcherMonitoringClosed>(&status).await?;
+                rie.send::<EtcherPowerClosed>(&status).await?;
+                continue;
+            }
+            if incoming.label() == ReactiveEtch::LOGICAL_LABEL {
+                let first = ResourceReceipt::retain(incoming.recv::<ReactiveEtch>().await?);
+                rie.send::<ReactiveEtch>(&first.as_bytes().try_into()?)
+                    .await?;
+                let permit = rie.recv::<ChamberPermit<REACTIVE_ION_ETCH>>().await?;
+                let result = effects.apply_resources([first, permit.into()]).await?;
+                let bytes = encode(&result)?;
+                if result["success"] != true {
+                    rie.send::<EtchFailed>(&ReviewReply::from_bytes(&bytes)?)
+                        .await?;
+                    etcher.send::<EtchResult>(&bytes.as_slice()).await?;
+                    continue;
+                }
+                rie.send::<EtchLoaded>(&ReviewReply::from_bytes(&bytes)?)
+                    .await?;
+                etcher.send::<EtchResult>(&bytes.as_slice()).await?;
+                loop {
+                    let rate = etcher
+                        .recv::<MonitorRequest<ETCH_RATE>>()
+                        .await?
+                        .as_bytes()
+                        .try_into()?;
+                    etcher.send::<MonitorRequest<ETCH_RATE>>(&rate).await?;
+                    let measured = etcher.recv::<MonitorReading<ETCH_RATE>>().await?.to_vec();
+                    if super::decode(&measured)?["success"] == true {
+                        etcher
+                            .send::<EtchRatePassed>(&ReviewReply::from_bytes(&measured)?)
+                            .await?;
+                        break;
+                    }
+                    etcher
+                        .send::<EtchRateFailed>(&ReviewReply::from_bytes(&measured)?)
+                        .await?;
+                }
+                loop {
+                    let first = ResourceReceipt::retain(etcher.recv::<Stress>().await?);
+                    etcher.send::<Stress>(&first.as_bytes().try_into()?).await?;
+                    let permit = etcher.recv::<ChamberPermit<FILM_STRESS>>().await?;
+                    let result = effects.apply_resources([first, permit.into()]).await?;
+                    let bytes = encode(&result)?;
+                    if result["success"] == true {
+                        etcher
+                            .send::<StressPassed>(&ReviewReply::from_bytes(&bytes)?)
+                            .await?;
+                        rie.send::<EtchUnloaded>(&()).await?;
+                        etcher.send::<StressReading>(&bytes.as_slice()).await?;
+                        break;
+                    }
+                    etcher
+                        .send::<StressFailed>(&ReviewReply::from_bytes(&bytes)?)
+                        .await?;
+                    etcher.send::<StressReading>(&bytes.as_slice()).await?;
+                }
+                continue;
+            }
             if incoming.label() == PatternEtch::LOGICAL_LABEL {
                 let first = ResourceReceipt::retain(incoming.recv::<PatternEtch>().await?);
                 let arguments = InstrumentRequest::<{ PatternEtch::LOGICAL_LABEL }>::try_from(
                     first.as_bytes(),
                 )?;
-                chamber.send::<PatternEtch>(&arguments).await?;
+                rie.send::<PatternEtch>(&arguments).await?;
                 let sample = plasma.recv::<PatternEtch>().await?;
                 let request = InstrumentRequest::<PATTERN_ETCH>::try_from(sample.as_bytes())?;
                 rie.send::<PatternEtch>(&request).await?;
@@ -1298,10 +1687,7 @@ pub(super) async fn run(path: &str) -> ShellResult<()> {
             let mut stage = incoming.recv::<Loan<STAGE>>().await?;
             loop {
                 let first = ResourceReceipt::retain(stage.recv::<Profile>().await?);
-                let arguments = InstrumentRequest::<ETCH_PROFILE>::try_from(first.as_bytes())?;
-                stage.send::<Profile>(&arguments).await?;
-                let sample = chamber.recv::<Profile>().await?;
-                let request = InstrumentRequest::<ETCH_PROFILE>::try_from(sample.as_bytes())?;
+                let request = InstrumentRequest::<ETCH_PROFILE>::try_from(first.as_bytes())?;
                 rie.send::<Profile>(&request).await?;
                 let permit = rie.recv::<ChamberPermit<ETCH_PROFILE>>().await?;
                 let result = effects.apply_resources([first, permit.into()]).await?;

@@ -1,5 +1,50 @@
 {
   "task": "15M",
+  "etcher_wasm_20261203": {
+    "scope": "Five participants use real wash in Wasm with scripted commands. The etcher-first case exercises reactive ion etching, etch rate and film stress before lithography starts. The other cases exercise earlier fabrication and metrology workflows while the etcher leaves without opening an operation file.",
+    "directory": "output/verification/15m-etcher-wasi-20261203",
+    "source_base": "1f7797d99ab97de0ec7e15da422c7b24b1e034a3",
+    "source_manifest_sha256": "0113b5898f1d500b8e785d1c5e15c6f07b9b15d87cf67c135aa8fd03a4a21057",
+    "build_receipt": "exit-before-file-access-build/wafer-build-receipt.json",
+    "build_receipt_sha256": "94900ad6c0578f789efd4ef108d56ab4c1b657404a929a82e04ce15484f38d9b",
+    "binary_sha256": "1be8cd90f44afbbe8374b3a5bdc36387241c1ab6449c440b5e064ffcf92ca09a",
+    "hibana": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+    "hibana_dirty_patch_sha256": "279d524d40c2b8424405a5e888162ba3d7b777454747c3411f45937ac2b3b725",
+    "runner_test_source_sha256": "9aa1a891ca928200ad9393e0eb6163d535430bf9e31fc98cae638638416ef7a2",
+    "runner_test_binary_sha256": "ea00a353c7d501307836301a7e41b1bf6746bc449879fb8ada260bd729c49621",
+    "test_log_sha256": "081a3381af83ce8076abb8b71605bff493c06599a05944acd0dec934321a1920",
+    "trials": "trials-final",
+    "cases": 20,
+    "wasm_participants": 5,
+    "protocol_completions": 20,
+    "epf_observations": 52458,
+    "audited_effects": 159,
+    "common_score_completions": 0,
+    "common_score_violations": 0,
+    "etcher_first": {
+      "events_sha256": "5d4cc5ac43725a6df9ddc1d580866bb9810a54bc757f689e6e2c5ed84c43b559",
+      "audit_sha256": "0eda73171224b7dbbf761f53b5dd1a17c24eeed906a0c5b8c96bf753a703afb7",
+      "runtime_result_sha256": "123e9b4158a4c0909c7dcf1e6d83b81de6fc0d1e555c8d76bb2ea9a976059ff6",
+      "effect_receipts": [
+        {"operation": "reactive_ion_etch", "receipt": 1, "inputs": []},
+        {"operation": "etch_rate", "receipt": 2, "inputs": [1]},
+        {"operation": "read_film_stress_sensors", "receipt": 3, "inputs": [1, 2]}
+      ]
+    },
+    "15e_same_application_binary": {
+      "trials": "regression-15e",
+      "runner_test_binary_sha256": "1ab6b37b51a9906ebf731fee061891289bcfce08d6885a4e32444fef790789d4",
+      "test_log_sha256": "0f9c411e9c8b7df766b0034d76d808fce15f32fb1edfde953b5c9ffcbfb1a753",
+      "cases": 7,
+      "common_score_completions": 7,
+      "common_score_violations": 0,
+      "epf_observations": 58684,
+      "audited_effects": 144
+    },
+    "model_calls": 0,
+    "task_qualified": false,
+    "scored_benchmark_runs": 0
+  },
   "finishing_fixture_endpoint_20261203": {
     "scope": "One finishing pass through actual Endpoint transfers on two rendezvous runtimes over a single in-memory transport. The reference-datum request is represented by a unit message. This fixture does not run Wasm, model participants or the shared physical effects.",
     "source_base": "4aabd100",
