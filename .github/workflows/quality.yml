@@ -31,7 +31,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: hibanaworks/hibana
-          ref: d6689b8ac84f93cf457e3e4437524735b3d48f33
+          ref: df3faa0d5dba0a30c1d41f222d48f9ddc19a370f
           path: hibana
       - uses: ./hibana/.github/actions/checkout-runtime
       - name: Check out the recorded WASI runtime
