@@ -4849,5 +4849,68 @@
     },
     "task_qualified": false,
     "model_calls": 0
+  },
+  "conditional_dose_loan_20261206": {
+    "directory": "output/verification/15m-conditional-dose-loan.JoWsiE",
+    "baseline_directory": "output/verification/15m-integrated-main.8FPtrB",
+    "hibana_revision": "df3faa0d5dba0a30c1d41f222d48f9ddc19a370f",
+    "baseline_runtime_sha256": "be9664c06351553f9f03f3836113176502a529550c877888a8300d30f3ed7eef",
+    "runtime_sha256": "32f28a29f5ef164a99a51c4110fd1392a690aaf1b8472fd67485345511633bce",
+    "build_receipt_sha256": "857905f45d34b39e8d590a86a104819949234cf62476320841b25d680df5d328",
+    "runtime_source_sha256": "2c583b2e4346859f34ee54bfec2fa399e891c7f76968dbb07581e12ef2b0ffae",
+    "source_patch_sha256": "131bfff78a1fc03a525615407bba0011f5f7cc62b22f101d6c53accf67abb645",
+    "failure_backtrace_sha256": "e203e21d3736224c43938dc48bc6176891a7eee2da1579d405467d6dc3d4b84f",
+    "failure_caller_disassembly_sha256": "bf2f763c0d5eba0b27679665f6dfe28fa9172f47ae2d51caaf7f84dc68d1ea73",
+    "baseline_late_alignment": {
+      "exit_status": 101,
+      "events_sha256": "3d0be4756d39bef46e608bdbb1486fae27f9a1d4fa56be2edbd4c70d96982bee",
+      "test_log_sha256": "524ff623d6bb415076d6a0de1fea2bea0c78d1ef2204f3e8d2cdac50f1c53f52",
+      "complete": false,
+      "score_violations": 0
+    },
+    "cases": {
+      "cross-reference-late-alignment": {
+        "exit_status": 0,
+        "events_sha256": "34c40c2db958e7e4f7d82d850903a000254d580364fa281f28db0099991923c3",
+        "test_log_sha256": "5145e43ba41ac9dee4557c314b2ea21ac25afc29b765d7a27818207af889731e",
+        "audit_sha256": "e167db9db64009ef08115420790d6fcd989493caeccdf69b250f623627d55126",
+        "audited_effects": 27,
+        "epf_records": 11339,
+        "epf_status": "passed",
+        "complete": true,
+        "score_violations": 0
+      },
+      "cross-reference-etch-first": {
+        "exit_status": 0,
+        "events_sha256": "825c46d39b0260a399eb9fa57a744936c887ad9333e9c75ad2817efd17c61717",
+        "test_log_sha256": "fe76dcdcdd769d37de9c633e82f7c359fc1db8e877a08e136411e82096f434e5",
+        "audit_sha256": "1147e946ec376654aa6ce85bbb40a956e047bf2894515600fc7153c993570e47",
+        "audited_effects": 27,
+        "epf_records": 11437,
+        "epf_status": "passed",
+        "complete": true,
+        "score_violations": 0
+      },
+      "film-withdrawn": {
+        "exit_status": 0,
+        "events_sha256": "a1e55e0c2982ecfc6dc25c8d1e44a72ad305dd43d7c60cb47c4bd3c08ee1cc8b",
+        "test_log_sha256": "c291d4e9b23b36b27f34f75089945fc89c920736e9ab405d1ce7b968587b3a0a",
+        "audit_sha256": "cb8cffaef694b45d635eaf268a6570197399ae8bf78011d3c08811fdd5d12fc5",
+        "audited_effects": 10,
+        "epf_records": 3555,
+        "epf_status": "passed",
+        "complete": false,
+        "score_violations": 0
+      },
+      "two-wafers": {
+        "exit_status": 101,
+        "events_sha256": "23773f19d18ebab798bb3c05d2706b0c81fbdfe3e2820bc2052f7217e755604b",
+        "test_log_sha256": "898c792df7d43a8b4614847994e4535add0cf8a6d2b745ad2a341e1a7f2b3b5c"
+      }
+    },
+    "model_calls": 0,
+    "scored_benchmark": false,
+    "finding": "The exposure-first branch hands STAGE from DOSE_MONITOR to RIE once. After that successful move the monitor unconditionally awaited another loan. The debugger identifies the failed call as OwnedRecvFuture<53, 8>. The monitor now offers its projected next operation and accepts a loan when the choreography selects one.",
+    "remaining": "In two-wafers the first exposure, dose, profile and STAGE return succeed. The second exposure is refused before any further effect. The selected fabrication continuation currently moves from profile to pattern work and the independent CVD decision."
   }
 }

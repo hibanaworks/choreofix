@@ -3730,7 +3730,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
         async {
             let mut dose_monitor = rv.enter(session, &dose_monitor_p)?;
             loop {
-                let mut stage = dose_monitor.recv::<Loan<STAGE>>().await?;
+                let mut stage = dose_monitor.offer().await?.recv::<Loan<STAGE>>().await?;
                 loop {
                     let arguments = InstrumentRequest::<EXPOSURE_DOSE>::try_from(
                         stage
