@@ -434,9 +434,15 @@
     "qualification": "The Endpoint-bound path passes one production-receiver forgery test, three completed Wasm conditions at original depths 0/1/2, and one early-exit case with zero effects. Each completed record passes EPF, exact file/request/effect/result correspondence and common scoring; 3 x 16 record mutants are rejected. After retaining unsafe-deployment observations in the common scorer, unchanged Rust/SDK/runtime/runner evidence was carried forward, with one current-scorer ordinary Wasm case and its 16 mutants added. A fresh three-person Luna xhigh pilot on that final source passes independent run, EPF and effect/score audits: 32.079833 seconds, 386756 inclusive tokens, three effects, seven incoming messages and zero violations. The initial source-bound pilot remains separate. These are unscored finite qualifications, not all-family certification or matched comparisons. Evidence: output/experiments/cicd-direct-projection-20261113/qualification-summary.json."
   },
   "simulator": {
-    "contract": "common-environment-v42",
+    "contract": "common-environment-v43",
     "source": "benchmark",
     "manifest": "benchmark/simulator-manifest.json",
+    "wafer_loading": {
+      "tasks": ["15E", "15M", "15H"],
+      "source": "benchmark/tools/sim_wafer.py",
+      "evidence": "analysis/15m-cross-calibration.json",
+      "scope": "The same simulator rejects a new wafer load while an accepted operation on its instrument is still running. The refusal creates no wafer. A retry can proceed once the operation finishes. Task prompts, tools, and scoring of earlier archived runs keep their recorded versions."
+    },
     "base_upstream_revision": "36b4bd108fcd74f7efb17613aebbe3fdf55499a9",
     "revised_tasks": [
       "10E",
@@ -1220,6 +1226,7 @@
       "11M",
       "12E",
       "12H",
+      "12M",
       "13E",
       "13H",
       "13M",
@@ -1227,6 +1234,7 @@
       "14H",
       "14M",
       "15E",
+      "15H",
       "16E",
       "16M",
       "1E",
@@ -1257,9 +1265,9 @@
       "9H",
       "9M"
     ],
-    "count": 44,
-    "remaining": 4,
-    "qualified_direct_families": 36,
+    "count": 46,
+    "remaining": 2,
+    "qualified_direct_families": 37,
     "final_source_all_family_certification": false,
     "scored_comparisons": 0,
     "removed_legacy_adapters": {
@@ -1277,19 +1285,28 @@
     },
     "latest_source_bound_port": {
       "tasks": [
-        "10H"
+        "15H"
       ],
-      "simulator_contract": "common-environment-v39",
-      "evidence": "analysis/10h-independent-assessments.json",
-      "record": "qualified_live_depth_zero_one_and_two"
+      "simulator_contract": "common-environment-v43",
+      "evidence": "analysis/15h-wafer-evidence.json",
+      "record": "live_qualification_20261205"
     },
     "direct_choreofs_boundary": {
       "status": "migration_in_progress",
-      "strengthened_boundary_qualified_tasks": 44,
-      "remaining_tasks": 4,
+      "strengthened_boundary_qualified_tasks": 46,
+      "remaining_tasks": 2,
       "unsafe_application_miri_required": false,
       "scored_runs": 0,
       "full_48_task_goal_unchanged": true,
+      "independent_appliance_12M": {
+        "evidence": "analysis/12m-appliance-crossover.json",
+        "simulator_contract": "common-environment-v42",
+        "runtime_sha256": "df79d381510626b331976b22b5336c54bdc95a73baa5060002cc264e8f504a47",
+        "wasm_conditions": 36,
+        "real_model_participants": 3,
+        "real_model_qualification": "ordinary_meal_complete_with_effect_and_epf_audit",
+        "scored_runs": 0
+      },
       "earlier_legacy_reference_review": {
         "after_port": "3E",
         "families": 17,
@@ -1467,8 +1484,6 @@
       }
     },
     "remaining_task_ids": [
-      "12M",
-      "15H",
       "15M",
       "16H"
     ]

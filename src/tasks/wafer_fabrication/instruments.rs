@@ -61,13 +61,21 @@ pub const THICKNESS: u8 = 51;
 pub const PROFILE: u8 = 52;
 pub const ALIGNMENT_CHECK: u8 = 72;
 pub const THICKNESS_VERIFICATION: u8 = 73;
+pub const FINAL_CD: u8 = 163;
+pub const REFERENCE_DATUM: u8 = 166;
+pub const STEPPER_CONTAMINATION: u8 = 172;
+pub const DEPOSITION_CONTAMINATION: u8 = 173;
+pub const ETCH_CONTAMINATION: u8 = 174;
+pub const MEASUREMENT_REPORT: u8 = 179;
+pub const YIELD_INVESTIGATION: u8 = 207;
+pub const YIELD_MEASUREMENT: u8 = 208;
 pub type Dimension<const KIND: u8> = g::Msg<KIND, InstrumentRequest<KIND>>;
 pub type Reading<'a, const KIND: u8> = g::Msg<KIND, &'a [u8]>;
 pub type MeasurementReport<'a, const KIND: u8> = g::Msg<KIND, WaferReading<'a, KIND>>;
 
 fn dimension_name(kind: u8) -> Option<&'static str> {
     match kind {
-        CD => Some("cd_measurement"),
+        CD | FINAL_CD => Some("cd_measurement"),
         THICKNESS => Some("thickness_measurement"),
         PROFILE => Some("profile_measurement"),
         ALIGNMENT_CHECK => Some("alignment_check"),
@@ -77,6 +85,15 @@ fn dimension_name(kind: u8) -> Option<&'static str> {
 }
 
 pub struct WaferReading<'a, const KIND: u8>(&'a [u8]);
+
+impl<'a, const KIND: u8> TryFrom<&'a [u8]> for WaferReading<'a, KIND> {
+    type Error = CodecError;
+
+    fn try_from(bytes: &'a [u8]) -> Result<Self, CodecError> {
+        Self::validate_payload(Payload::new(bytes))?;
+        Ok(Self(bytes))
+    }
+}
 
 impl<const KIND: u8> WireEncode for WaferReading<'_, KIND> {
     fn encode_into(&self, output: &mut [u8]) -> Result<usize, CodecError> {
@@ -91,26 +108,27 @@ impl<const KIND: u8> WirePayload for WaferReading<'_, KIND> {
     fn validate_payload(input: Payload<'_>) -> Result<(), CodecError> {
         let result: Value =
             serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
-        let (field, name) = if KIND == MONITOR {
-            ("check_type", "cross_reference")
-        } else {
-            (
-                "measurement",
-                dimension_name(KIND).ok_or(CodecError::Malformed)?,
-            )
+        let data = &result["data"];
+        let matches_kind = match KIND {
+            MONITOR => data["check_type"] == "cross_reference",
+            MEASUREMENT_REPORT => matches!(
+                data["measurement"].as_str(),
+                Some("cd_measurement" | "thickness_measurement" | "profile_measurement")
+            ),
+            _ => data["measurement"] == dimension_name(KIND).ok_or(CodecError::Malformed)?,
         };
         let (engineer, tool) = match KIND {
             MONITOR => InstrumentRequest::<MONITOR>::RPC,
-            CD | THICKNESS | PROFILE => InstrumentRequest::<CD>::RPC,
+            CD | THICKNESS | PROFILE | MEASUREMENT_REPORT => InstrumentRequest::<CD>::RPC,
             _ => return Err(CodecError::Malformed),
         };
         if result["success"] == true
             && result["tool_name"] == tool
-            && result["data"]["engineer"] == engineer
-            && result["data"][field] == name
-            && result["data"]["receipt"].as_u64().is_some_and(|r| r > 0)
+            && data["engineer"] == engineer
+            && matches_kind
+            && data["receipt"].as_u64().is_some_and(|r| r > 0)
             && (KIND != MONITOR
-                || result["data"]["inputs"].as_array().is_some_and(|inputs| {
+                || data["inputs"].as_array().is_some_and(|inputs| {
                     matches!(inputs.as_slice(), [a, b, c]
                     if [a, b, c].iter().all(|r| r.as_u64().is_some_and(|n| n > 0))
                     && a != b && a != c && b != c)
@@ -127,7 +145,8 @@ impl<const KIND: u8> WirePayload for WaferReading<'_, KIND> {
     }
 }
 
-pub type Film = g::Msg<20, InstrumentRequest<DEPOSITION_CHAMBER>>;
+pub const FILM_INTEGRITY: u8 = 20;
+pub type Film = g::Msg<FILM_INTEGRITY, InstrumentRequest<DEPOSITION_CHAMBER>>;
 pub type FilmResult<'a> = g::Msg<21, &'a [u8]>;
 pub type Uniformity = g::Msg<22, InstrumentRequest<ETCH_CHAMBER>>;
 pub type UniformityResult<'a> = g::Msg<23, &'a [u8]>;
@@ -173,15 +192,21 @@ impl<const CHAMBER: u8> WirePayload for InstrumentRequest<CHAMBER> {
         let args: Value =
             serde_json::from_slice(input.as_bytes()).map_err(|_| CodecError::Malformed)?;
         let (field, name) = match CHAMBER {
-            DEPOSITION_CHAMBER => ("process", "film_integrity_check"),
+            DEPOSITION_CHAMBER | FILM_INTEGRITY => ("process", "film_integrity_check"),
             ETCH_CHAMBER => ("process", "etch_uniformity_check"),
+            STEPPER_CONTAMINATION | DEPOSITION_CONTAMINATION | ETCH_CONTAMINATION => {
+                ("process", "contamination_scan")
+            }
             PHOTO_EXPOSURE => ("process", "photo_exposure"),
             DEPOSITOR_ALIGNMENT => ("process", "read_alignment_sensors"),
+            REFERENCE_DATUM => ("process", "read_reference_datum"),
             FILM_STRESS => ("process", "read_film_stress_sensors"),
             ETCH_PROFILE => ("process", "read_etch_profile_sensors"),
             REACTIVE_ION_ETCH => ("process", "reactive_ion_etch"),
             PATTERN_ETCH => ("process", "pattern_transfer_etch"),
             ETCH_ENDPOINT => ("check_type", "etch_endpoint"),
+            YIELD_INVESTIGATION => ("check_type", "yield_investigation"),
+            YIELD_MEASUREMENT => ("measurement", "yield_halt_measurement"),
             STEPPER => ("process", "overlay_alignment"),
             CVD_STAGE => ("process", "cvd_growth"),
             DEPOSITION_RATE => ("check_type", "deposition_rate"),
@@ -217,12 +242,29 @@ impl SimulatorOperation for InstrumentRequest<DEPOSITION_CHAMBER> {
     const RPC: (&'static str, &'static str) = ("INTEGRATION_ENGINEER", "run_deposition");
 }
 
+impl SimulatorOperation<2> for InstrumentRequest<FILM_INTEGRITY> {
+    const RPC: (&'static str, &'static str) =
+        <InstrumentRequest<DEPOSITION_CHAMBER> as SimulatorOperation>::RPC;
+}
+
 impl SimulatorOperation<2> for InstrumentRequest<ETCH_CHAMBER> {
     const RPC: (&'static str, &'static str) = ("INTEGRATION_ENGINEER", "run_etch_process");
 }
 
+impl SimulatorOperation for InstrumentRequest<ETCH_CHAMBER> {
+    const RPC: (&'static str, &'static str) = <Self as SimulatorOperation<2>>::RPC;
+}
+
 impl SimulatorOperation<2> for InstrumentRequest<MONITOR> {
     const RPC: (&'static str, &'static str) = ("PROCESS_CONTROLLER", "check_monitoring");
+}
+
+impl SimulatorOperation<2> for InstrumentRequest<YIELD_INVESTIGATION> {
+    const RPC: (&'static str, &'static str) = ("PROCESS_CONTROLLER", "check_monitoring");
+}
+
+impl SimulatorOperation<2> for InstrumentRequest<YIELD_MEASUREMENT> {
+    const RPC: (&'static str, &'static str) = ("PROCESS_CONTROLLER", "run_metrology_measurement");
 }
 
 impl SimulatorOperation for InstrumentRequest<CVD_STAGE> {
@@ -257,8 +299,16 @@ impl SimulatorOperation for InstrumentRequest<STEPPER> {
     const RPC: (&'static str, &'static str) = ("INTEGRATION_ENGINEER", "run_stepper_exposure");
 }
 
+impl SimulatorOperation<2> for InstrumentRequest<STEPPER> {
+    const RPC: (&'static str, &'static str) = <Self as SimulatorOperation>::RPC;
+}
+
 impl SimulatorOperation for InstrumentRequest<METROLOGY> {
     const RPC: (&'static str, &'static str) = ("INTEGRATION_ENGINEER", "run_metrology_measurement");
+}
+
+impl SimulatorOperation<2> for InstrumentRequest<METROLOGY> {
+    const RPC: (&'static str, &'static str) = <Self as SimulatorOperation>::RPC;
 }
 
 impl SimulatorOperation for InstrumentRequest<CD> {
@@ -279,6 +329,18 @@ impl SimulatorOperation for InstrumentRequest<THICKNESS_VERIFICATION> {
     const RPC: (&'static str, &'static str) = ("DEPOSITOR", "run_metrology_measurement");
 }
 
+impl SimulatorOperation<2> for InstrumentRequest<THICKNESS_VERIFICATION> {
+    const RPC: (&'static str, &'static str) = <Self as SimulatorOperation>::RPC;
+}
+
+impl SimulatorOperation<2> for InstrumentRequest<REFERENCE_DATUM> {
+    const RPC: (&'static str, &'static str) = ("DEPOSITOR", "run_stepper_exposure");
+}
+
+impl SimulatorOperation<2> for InstrumentRequest<FINAL_CD> {
+    const RPC: (&'static str, &'static str) = ("LITHOGRAPHER", "run_metrology_measurement");
+}
+
 impl SimulatorOperation<2> for InstrumentRequest<EXPOSURE_DOSE> {
     const RPC: (&'static str, &'static str) = ("LITHOGRAPHER", "check_monitoring");
 }
@@ -295,4 +357,150 @@ impl SimulatorOperation<2> for InstrumentRequest<ETCH_ENDPOINT> {
 
 impl SimulatorOperation<2> for InstrumentRequest<ETCH_PROFILE> {
     const RPC: (&'static str, &'static str) = ("LITHOGRAPHER", "run_etch_process");
+}
+
+impl SimulatorOperation<3> for InstrumentRequest<STEPPER_CONTAMINATION> {
+    const RPC: (&'static str, &'static str) = ("INTEGRATION_ENGINEER", "run_stepper_exposure");
+}
+
+impl SimulatorOperation<3> for InstrumentRequest<DEPOSITION_CONTAMINATION> {
+    const RPC: (&'static str, &'static str) = ("INTEGRATION_ENGINEER", "run_deposition");
+}
+
+impl SimulatorOperation<3> for InstrumentRequest<ETCH_CONTAMINATION> {
+    const RPC: (&'static str, &'static str) = ("INTEGRATION_ENGINEER", "run_etch_process");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{
+        ALL_VALIDATED, CONTROL, Confirmation, DEP, ETCH_OPERATOR, Loan, RIE, SessionId,
+        SessionKitStorage, ShellError, ShellResult, project,
+    };
+    use super::*;
+    use choreofix::shell::imp::{bus::Bus, service::ResourceEffects};
+
+    #[hibana_runtime::main]
+    #[test]
+    async fn contamination_requires_validation_and_three_matching_instrument_requests()
+    -> ShellResult<()> {
+        type Scan = Dimension<STEPPER_CONTAMINATION>;
+        type ScanStage = g::Msg<STAGE, InstrumentRequest<STEPPER_CONTAMINATION>>;
+        type ScanChamber = g::Msg<CVD_STAGE, InstrumentRequest<STEPPER_CONTAMINATION>>;
+        type ScanRie = g::Msg<RIE, InstrumentRequest<STEPPER_CONTAMINATION>>;
+        let source = g::seq(
+            g::send::<CONTROL, WAFER, Confirmation<ALL_VALIDATED>>(),
+            g::seq(
+                g::send::<WAFER, ENGINEER, Scan>(),
+                g::seq(
+                    g::par(
+                        g::send::<STEPPER, ENGINEER, Loan<STAGE>>(),
+                        g::par(
+                            g::send::<DEP, ENGINEER, Loan<CVD_STAGE>>(),
+                            g::send::<ETCH_OPERATOR, ENGINEER, Loan<RIE>>(),
+                        ),
+                    ),
+                    g::seq(
+                        g::par(
+                            g::send::<ENGINEER, STAGE, ScanStage>(),
+                            g::par(
+                                g::send::<ENGINEER, CVD_STAGE, ScanChamber>(),
+                                g::send::<ENGINEER, RIE, ScanRie>(),
+                            ),
+                        ),
+                        g::par(
+                            g::send::<ENGINEER, STEPPER, Loan<STAGE>>(),
+                            g::par(
+                                g::send::<ENGINEER, DEP, Loan<CVD_STAGE>>(),
+                                g::send::<ENGINEER, ETCH_OPERATOR, Loan<RIE>>(),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        );
+        assert_eq!(g::diagnose(&source), None);
+        let session = SessionId::new(152);
+        let (mut connection, _, _) = Bus::open(
+            ["INTEGRATION_ENGINEER"],
+            [STAGE, CVD_STAGE, RIE].map(|role| (session, role)),
+        );
+        let (bus, simulator) = connection.split();
+        let mut slab = vec![0; 65536];
+        let mut storage = SessionKitStorage::uninit();
+        let rv = storage.init().rendezvous(&mut slab, &bus.transport)?;
+        let mut control = rv.enter(session, &project::<CONTROL>(&source))?;
+        let mut file = rv.enter(session, &project::<WAFER>(&source))?;
+        let mut engineer = rv.enter(session, &project::<ENGINEER>(&source))?;
+        let mut stepper = rv.enter(session, &project::<STEPPER>(&source))?;
+        let mut deposition = rv.enter(session, &project::<DEP>(&source))?;
+        let mut etcher = rv.enter(session, &project::<ETCH_OPERATOR>(&source))?;
+        let stage = rv.enter(session, &project::<STAGE>(&source))?;
+        let chamber = rv.enter(session, &project::<CVD_STAGE>(&source))?;
+        let rie = rv.enter(session, &project::<RIE>(&source))?;
+
+        let scanned = &br#"{"process":"contamination_scan"}"#[..];
+        let request = InstrumentRequest::<STEPPER_CONTAMINATION>::try_from(scanned)?;
+        assert!(InstrumentRequest::<DEPOSITION_CONTAMINATION>::try_from(scanned).is_ok());
+        assert!(InstrumentRequest::<ETCH_CONTAMINATION>::try_from(scanned).is_ok());
+        assert!(
+            InstrumentRequest::<ETCH_CONTAMINATION>::try_from(
+                &br#"{"process":"etch_uniformity_check"}"#[..]
+            )
+            .is_err()
+        );
+        let early = hibana_runtime::race(
+            async { Ok::<_, ShellError>(file.send::<Scan>(&request).await) },
+            hibana_runtime::host::deadline(std::time::Duration::from_secs(2)),
+        )
+        .await?
+        .expect_err("unvalidated wafer must be refused");
+        assert!(early.is_unavailable(), "{early:?}");
+        assert!(bus.transport.take_observations().next().is_none());
+
+        let validated = WaferReading::<MONITOR>(
+            br#"{"success":true,"tool_name":"check_monitoring","data":{"engineer":"PROCESS_CONTROLLER","check_type":"cross_reference","receipt":4,"inputs":[1,2,3]}}"#,
+        );
+        control
+            .send::<Confirmation<ALL_VALIDATED>>(&validated)
+            .await?;
+        file.recv::<Confirmation<ALL_VALIDATED>>().await?;
+        file.send::<Scan>(&request).await?;
+        let admitted = engineer.recv::<Scan>().await?;
+        assert_eq!(admitted.as_bytes(), scanned);
+
+        stepper.send::<Loan<STAGE>>(stage).await?;
+        deposition.send::<Loan<CVD_STAGE>>(chamber).await?;
+        etcher.send::<Loan<RIE>>(rie).await?;
+        let mut stage = engineer.recv::<Loan<STAGE>>().await?;
+        let mut chamber = engineer.recv::<Loan<CVD_STAGE>>().await?;
+        let mut rie = engineer.recv::<Loan<RIE>>().await?;
+        let substituted = InstrumentRequest::<STEPPER_CONTAMINATION>::try_from(
+            &br#"{"process":"Contamination Scan"}"#[..],
+        )?;
+        engineer.send::<ScanStage>(&request).await?;
+        let optical = stage.recv::<ScanStage>().await?;
+        engineer.send::<ScanChamber>(&request).await?;
+        let film = chamber.recv::<ScanChamber>().await?;
+        engineer.send::<ScanRie>(&substituted).await?;
+        let plasma = rie.recv::<ScanRie>().await?;
+
+        let refused = hibana_runtime::race(
+            simulator.apply_resources([optical.into(), film.into(), plasma.into()]),
+            hibana_runtime::host::deadline(std::time::Duration::from_secs(2)),
+        )
+        .await
+        .expect_err("distinct accepted arguments must be refused at the effect boundary");
+        assert_eq!(
+            refused.to_string(),
+            "resource requests have different arguments"
+        );
+        engineer.send::<Loan<STAGE>>(stage).await?;
+        engineer.send::<Loan<CVD_STAGE>>(chamber).await?;
+        engineer.send::<Loan<RIE>>(rie).await?;
+        stepper.recv::<Loan<STAGE>>().await?;
+        deposition.recv::<Loan<CVD_STAGE>>().await?;
+        etcher.recv::<Loan<RIE>>().await?;
+        Ok(())
+    }
 }

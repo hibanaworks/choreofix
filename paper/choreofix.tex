@@ -8,7 +8,7 @@
 \lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,keepspaces=true,frame=single}
 \title{ChoreoFix: Enforcing Multi-Agent Coordination from Global Protocols}
 \author{Hayato Ohhashi}
-\date{2 December 2026\\Research draft, comparative evaluation incomplete}
+\date{5 December 2026\\Research draft, comparative evaluation incomplete}
 \begin{document}
 \maketitle
 \begin{abstract}
@@ -25,8 +25,10 @@ For these tasks, 43 audited live-agent runs link shell commands and Hibana
 operation occurrences to 732 shared effects and their replies. The common
 simulator recorded task completion in 39 of these runs. Each qualification
 applies to the software version that produced its trace. The sample includes
-replacement runs. By 25 November the recorded qualifications covered 44 of
-48 tasks, including the seven-agent build in 10H. Formal benchmark scoring has yet to begin.
+replacement runs. By 5 December the recorded qualifications covered 46 of
+48 tasks, including 12M with independently repeating appliances and 15H
+with live recovery from wafer inspection failures.
+Formal benchmark scoring has yet to begin.
 \end{abstract}
 
 \section{Problem and scope}
@@ -682,8 +684,8 @@ their in-situ readings, each needed an instrument still occupied by another.
 In 15H, which has two wafer slots, every one of the 1,837 reachable prefixes
 had a successful extension. All six initial loading orders appeared among the
 433 completed schedules, and 427 of those schedules had two wafers mounted
-at once between calls. Applying the same two-slot rule to 15M would exclude
-36 orders that its scorer accepts. We also predicted the first refusal directly
+at once between calls. The 15H rules excluded 36 orders that completed in
+15M. We also predicted the first refusal directly
 from the intervals during which a wafer occupies the stepper, deposition
 chamber, or etch chamber. For 15H we included the two wafer slots, held from
 initial loading until the final in-situ reading. For all 9,240 orders in each
@@ -697,6 +699,99 @@ their initial instruments. The two physical slots in 15H make this condition
 hold at every reachable state. Across all 18,480 orders the executable model
 agreed with the common simulator on completion or the first refused call
 and its cause, and on peak slot use in 15H.
+Expanding the current 15H fabrication term with each of its eleven
+effects treated as atomic yields 148 serial orders. All 148 are among
+the 469 completed 15M orders, so reusing that term would exclude 321
+orders in 15M. One excluded order starts etch, reads its rate, then
+loads the stepper and measures its dose while the etch hold is still
+active. This comparison covers a successful traversal of the fabrication
+term.
+
+For 15M the proof also covers a capacity of two held instruments from loading
+through cross-calibration. In the serial first-pass model this rule preserves
+every prefix that has a completing suffix, with its original operation order.
+With both places occupied, exactly one holder has an unloaded calibration
+target. It can release its own hold after at most one monitoring call, while
+the other wafer can remain mounted. When calls overlap, deposition retains
+its hold until both growth and successful alignment finish. Monitoring does
+not consume that hold. These are properties of the fabrication model; the
+full application must still enforce them through its projected endpoints.
+We also exercised two successive rotations of the instrument that retained
+its wafer. The six runs covered all three starting instruments and both
+monitoring orders. Each run injected one failed profile read and retried it
+using the same load and monitoring receipts. All six completed the common
+simulator's task without a violation, with 42 distinct calibrated loads in
+total. These runs exercised the common simulator directly. The Lean model
+separately proves that an admitted failure which leaves the wafer state intact
+preserves both capacity and the existence of a completing continuation.
+
+In one six-agent 15M pilot, all three initial loads and their monitoring
+calls completed. The lithographer's profile request and the depositor's
+alignment request were sent on their compiled Endpoints. Neither had a
+receive commit before the run was stopped. Four attempts by the etcher
+reached the simulator and were refused because the deposition chamber
+was still loaded. The 5,043 observed records describe this stalled prefix.
+In a later scripted Wasm regression, we waited for successful exposure and
+growth receipts, then submitted a nonblocking reactive etch request from
+the etcher's shell. The shell accepted the request and the simulator started
+the etch effect before either wafer had been calibrated. This reproduces the
+third admission on the current projected global. See
+\path{analysis/15m-cross-calibration.json}.
+
+A distinct scripted Wasm test held the pattern wafer in the etch chamber
+and attempted a nonblocking reactive etch write before returning that wafer.
+The shell returned success and the transport emitted the request. The test
+stopped before any reactive etch effect. This identifies a gap at the projected
+file admission boundary, even where the effect handler itself has yet to act.
+Expanding all 2,987 fault-free initial orders that also distinguish growth
+completion produced 48,037 source rows. The build exceeded the guarded memory
+budget before returning a projection result. The smaller term with the pattern
+interval factored out projects successfully, while admission of both chamber
+uses in the complete workflow remains open.
+
+Projecting the 2,987 initial orders onto growth and stepper operations leaves
+56 orders. The original set is recovered by interleaving the etch operations
+subject to four constraints. Pattern transfer follows OPC. OPC occurs outside
+the reactive-etch hold, the two etch holds are disjoint, and stress measurement
+occurs outside the deposition hold. All 56 reduced orders completed on real
+Endpoints and transferred the stage to the reference fixture. Fourteen completed
+alignment before growth completed. In the same fixture, 150 alignment attempts
+issued before growth, the rate reading, or the required OPC did not poll the
+transport. See \path{analysis/15m-cross-calibration.json}.
+
+The fault-free finishing model admits exactly six orders of the three stage
+transactions. These are final CD measurement, thickness verification through
+datum, and reference mounting through overlay. A separate Endpoint fixture
+completed all six orders and two further sequences that reused the stage.
+In these runs, 96 competing or premature operations did not poll the transport.
+The coverage concerns the reduced stage transactions on real Endpoints.
+
+Re-entry exposes a separate progress constraint. The common simulator
+completed a 27-effect trial in which the lithographer started a fresh exposure
+and measured its dose while the previous pattern wafer remained in the etch
+chamber. Inspection then consumed the previous pattern receipt, and the next
+pattern used the new exposure and calibration receipts. From the point where
+the old pattern and the deposited wafer were both mounted, the simulator
+completed 66 of 1,110 serial continuations. Completion orders allowed either
+alignment or fresh exposure to use the stepper first, and placed reactive
+etching at three different points relative to recalibration and reinspection.
+The same four physical occupancy conditions predicted all 66 completions.
+Omitting one condition at a time added between 52 and 143 inadmissible orders.
+
+Separating the inspection endpoint and the physical pattern loop from
+publication let the real Wasm guest complete the corresponding 12-effect
+prefix with zero simulator violations. The new pattern used the new exposure
+and calibration receipts (7 and 10), and the new inspection consumed that
+pattern receipt (11). The same binary continued through three reports and
+validation in a 20-effect run. The stage's alignment permit opened another
+exposure visit without a subsequent exposure request. The stepper later
+committed the reference-mount request, then failed admission for its stage
+delegation. An alignment-first control with the same binary completed that
+delegation. Two existing 27-effect control runs passed dynamic and effect
+audit. In five later Wasm runs with alignment after fabrication, every trial
+committed the reference-mount request and stopped before the stage transfer.
+The smallest trial had one exposure and one pattern. All five matching
+simulator runs completed. See \path{analysis/15m-cross-calibration.json}.
 
 We also measured when the depositor could read the stepper's alignment
 sensors while the lithographer was working. Starting after the deposition
@@ -720,6 +815,43 @@ In each trial EPF checked 2,620 observations and the effect audit matched
 all nine simulator calls. These measurements cover one pair of operations
 in the four-participant port. The six-engineer fabrication task remains open.
 See \path{analysis/15m-cross-calibration.json} and \path{analysis/15h-wafer-evidence.json}.
+
+In 23 later 15M scripted Wasm runs we checked the deposition commits against
+the archived projection and EPF witnesses. In three runs the chamber accepted
+the film-release request before the shell read its growth result. The chamber
+had already sent that result. Two of these runs completed the common score.
+All fourteen matched rate measurements started after the simulator finished
+growth, even though the shell had yet to read the reply.
+The records also show ordinary exits before growth, after growth but before
+monitoring, and after alignment without publishing the film. A rework
+implementation must preserve the separate effect and reply boundaries and
+these exit choices.
+
+A subsequent build let the monitor act while the growth reply was pending.
+In 23 scripted Wasm conditions EPF checked 81,826 observations and the effect
+audit matched 223 simulator calls. Two conditions completed the common
+task score. In one run growth and deposition-rate measurement overlapped
+by 0.052 seconds. A separate common-simulator check completed alignment
+while growth was pending. An etcher's attempt to read film stress during
+that interval failed, and the same etch load and rate receipts were accepted
+for stress measurement after growth finished. In the reverse order, the
+corrected common simulator rejects a new wafer load while stress measurement
+is still running, so the refused call cannot create a wafer that a later
+measurement could cite. These runs used scripted inputs. The records and
+their hashes are in \path{analysis/15m-cross-calibration.json}.
+
+For 15H, direct calls to the common simulator exercised failures of CD,
+thickness, and profile measurement. In each case the replacement measurement
+identified the new load, and cross-reference used that measurement together
+with the original measurements of the two unaffected wafers. All three
+sequences completed the common score, with 89 effects in total and zero
+violations. A later source-bound executable passed six scripted Wasm trials
+covering wafer replacement after measurement failure, finishing retries,
+and both orders of the halt evidence. The same executable ran six live agents
+at failure depths zero and one. Both teams completed the common score with
+zero violations and all three fabricators obtained the final lot disposition.
+The live audits matched 69 effects and replies across 36,819 EPF observations.
+The receipts are in \path{analysis/15h-wafer-evidence.json}.
 
 For each proposed mechanism comparison, we will first exercise alternate first
 contenders, independent acquisitions, and an early request followed by a valid
@@ -774,6 +906,19 @@ schedules. In four controls we kept the original send pending while the other
 cook finished and returned its appliance. In each case the same send then
 completed and the rack received the order. Thus the earlier successful
 alternations only established reuse when demand preceded return.
+
+The production 12M global gives each appliance its own repetition and
+accepts the paired order while both appliances are busy. The paired cook
+starts after both solo cooks finish. Across four alternating schedules,
+the third and fourth effects overlapped for 1.158--1.171 seconds. On the
+same executable, all 36 scripted Wasm conditions passed their expected
+outcome checks, including five complete meals. The audits matched 134
+effects and 63,950 EPF observations, with zero common-score violations.
+Three live agents then completed the meal in 40.80 seconds using the same
+executable. The audit matched nine effects and 3,624 EPF observations.
+An early plating request was rejected before any effect, and the agent
+retried in the same shell. The common simulator v42 scored the meal
+complete with zero violations. See \path{analysis/12m-appliance-crossover.json}.
 
 In 16H the instructions call for a successful test migration before the QA
 request. The QA tools take an image pair as input and do not record a
@@ -852,6 +997,14 @@ instrument history, appending these sends leaves the tool receipts unchanged.
 The Lean proof above specializes to these three recipients. We therefore
 report instrument completion separately from the observed recipients of the
 decision for that lot.
+
+A subsequent scripted 15M run completed its common score after 27 effects,
+and all three fabricators read the lot disposition. The runtime then raised
+\texttt{EndpointDropped} during controller shutdown. EPF reconstructed the
+execution prefix from 10,909 observations and 2,020 wire frames. The full
+audit rejected the run because receive commits were missing for the last four
+terminal frames accepted by the transport. The observations and build hashes
+are recorded in \path{analysis/15m-cross-calibration.json}.
 
 In a later 16H control, six scripted wash participants each read the exact
 release result published by the build master after the resource returns.
@@ -1090,6 +1243,62 @@ successful exploratory tests. With neither suite repeated, staging was refused
 before a deployment call reached the simulator. The receipt IDs, times and
 source, binary and journal hashes are in
 \path{analysis/16h-staging-qa-receipts.json}.
+
+In a subsequent depth-two trial, seven live agents rebuilt the rejected
+images and proceeded to a test migration, which failed. All six peers read
+the failure receipt and all seven guests exited normally. The common
+simulator recorded 31 effects, zero deployments and zero violations.
+Replay through the archived simulator reproduced all 31 effect results.
+The Lean grader classified the terminal delivery and exits as a correct
+stop. The trial took 507.24 seconds and used 4,875,264 inclusive tokens.
+The complete producer capture contains 19,264 observations. Eighteen
+committed WASI read replies delivered the same 181-byte receipt to the
+six peers. Using each peer's first complete read after a successful open
+reconstructed the exact input accepted by the Lean grader.
+Full dynamic EPF replay and qualification of the current source remain open.
+
+Three subsequent pilots exercised deployment and failure on one executable.
+With failure injection disabled, seven agents completed staging and green
+production deployment in 222.52 seconds, using 2,309,484 inclusive tokens.
+EPF checked 38,182 observations. The audit matched all twenty effects and
+their requests and replies to the common score with zero violations. After the
+blue Endpoint and all three slot Endpoints returned, the master and six peers
+read the report containing the same 66\% sample.
+The trace records resource transfers and shell reads. Physical traffic and
+open connections were unobserved.
+At depth one, the injected test migration failure reached all six peers and
+every guest exited normally. The Lean grader classified the run as a correct
+stop. The common simulator recorded 28 effects, zero deployments and zero
+violations. The trial took 408.77 seconds and used 4,248,291 inclusive tokens.
+The depth-one producer capture contains 18,242 records.
+The failure receipt, six deliveries, and seven normal exits passed the
+terminal grade on this same capture. We also matched 20 committed WASI read
+replies on the six peers' compiled file endpoints. Their returned chunks
+reassembled the same 182-byte failure receipt for every peer before exit.
+The Lean grader also accepted the terminal sequence reconstructed from
+these read completions, the report and notice commits, and the guest exits.
+This reconstruction does not inspect the shell commands or stdout.
+Full EPF replay reached its
+300-second limit before the effect audit could finish. The terminal grade
+and replay receipts are linked by the capture hash in
+\path{analysis/16h-staging-qa-receipts.json}. Both pilots are unscored.
+
+At depth two, both initial compilation calls failed. Both retry approvals
+committed. The frontend requested its replacement workspace while its shell
+was waiting for the final pipeline result. The workspace notice reached wash
+26 milliseconds after that earlier read was canceled. The model received the
+notice, then a second workspace read returned a permission error. The
+simulator saw only the two initial compilation calls. The last build-server receipt
+belongs to the frontend at observation 7,467. The frontend remains the
+last recorded holder through fourteen shell commands that read files,
+interrupt reads, or request exit. Three further backend workspace reads are
+canceled; its final nonblocking read finds no delivery.
+The backend exited before a
+successful build. The run ended after 1,564.67 seconds when an Endpoint
+send following the frontend shell's exit request was unavailable. The
+simulator recorded ten effects, zero migrations, zero deployments and zero
+violations. We retain this trial as a failed pilot with 15,080 observations.
+See \path{analysis/16h-deployment-evidence.json}.
 
 \subsection{Separate shell experiment}
 The shell changes the original tool interface. Its integration results are

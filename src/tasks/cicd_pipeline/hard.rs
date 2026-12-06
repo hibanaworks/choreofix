@@ -1123,10 +1123,7 @@ fn source() -> impl Projectable {
         g::send::<BUILD_MASTER, MASTER_FILE, BuildReport<FRONTEND_DEV>>(),
         g::seq(
             g::send::<BUILD_MASTER, MASTER_FILE, FrontendBuildFailed>(),
-            g::seq(
-                g::send::<MASTER_FILE, BUILD_MASTER, RetryFrontendBuild>(),
-                g::send::<BUILD_MASTER, FRONTEND_FILE, Revise<FRONTEND_DEV>>(),
-            ),
+            g::send::<MASTER_FILE, BUILD_MASTER, RetryFrontendBuild>(),
         ),
     );
     let backend = build_attempt::<BACKEND_DEV, BACKEND_FILE, BACKEND_COMPONENT>(
@@ -1146,10 +1143,7 @@ fn source() -> impl Projectable {
         g::send::<BUILD_MASTER, MASTER_FILE, BuildReport<BACKEND_DEV>>(),
         g::seq(
             g::send::<BUILD_MASTER, MASTER_FILE, BackendBuildFailed>(),
-            g::seq(
-                g::send::<MASTER_FILE, BUILD_MASTER, RetryBackendBuild>(),
-                g::send::<BUILD_MASTER, BACKEND_FILE, Revise<BACKEND_DEV>>(),
-            ),
+            g::send::<MASTER_FILE, BUILD_MASTER, RetryBackendBuild>(),
         ),
     );
     let builds = super::global::initial_builds(frontend.roll(), backend.roll());
@@ -1622,6 +1616,9 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("BackendBuildFailed", BackendBuildFailed::LOGICAL_LABEL),
         ("RetryFrontendBuild", RetryFrontendBuild::LOGICAL_LABEL),
         ("RetryBackendBuild", RetryBackendBuild::LOGICAL_LABEL),
+        ("FrontendWorkspace", FrontendWorkspace::LOGICAL_LABEL),
+        ("BackendWorkspace", BackendWorkspace::LOGICAL_LABEL),
+        ("WorkspaceAvailable", WorkspaceAvailable::LOGICAL_LABEL),
         (
             "FrontendBuildReport",
             BuildReport::<FRONTEND_DEV>::LOGICAL_LABEL,
@@ -2535,12 +2532,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
                     let failed = ReviewReply::from_bytes(&bytes)?;
                     build_master.send::<FrontendBuildFailed>(&failed).await?;
                     build_master.recv::<RetryFrontendBuild>().await?;
-                    build_master.send::<Revise<FRONTEND_DEV>>(&failed).await?;
                 } else {
                     let failed = ReviewReply::from_bytes(&bytes)?;
                     build_master.send::<BackendBuildFailed>(&failed).await?;
                     build_master.recv::<RetryBackendBuild>().await?;
-                    build_master.send::<Revise<BACKEND_DEV>>(&failed).await?;
                 }
                 publications.insert(component.into(), report);
                 if ["frontend", "backend"]
@@ -2639,12 +2634,10 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             if frontend {
                                 build_master.send::<FrontendBuildFailed>(&failed).await?;
                                 build_master.recv::<RetryFrontendBuild>().await?;
-                                build_master.send::<Revise<FRONTEND_DEV>>(&failed).await?;
                                 build_master.send::<FrontendWorkspace>(workspace).await?;
                             } else {
                                 build_master.send::<BackendBuildFailed>(&failed).await?;
                                 build_master.recv::<RetryBackendBuild>().await?;
-                                build_master.send::<Revise<BACKEND_DEV>>(&failed).await?;
                                 build_master.send::<BackendWorkspace>(workspace).await?;
                             }
                         }

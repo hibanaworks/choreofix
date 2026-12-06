@@ -10,13 +10,70 @@ and three serial calls made by the three fabricators before reporting. In
 `finishes_iff` a state has a path to completion exactly when the three
 fabricators do not all still hold their initial instruments. Consequently
 `next_can_finish` characterizes every enabled choice that leaves a completing
-suffix. `two_calibration_holds_exact` characterizes complete-prefix
-admission. A legal prefix can finish exactly when every intermediate state
-holds at most two primary instruments awaiting cross-calibration. This
-holds for both models and allows any pair of fabricators to start. The
-count covers only the interval between mounting and cross-calibration.
+suffix. `two_calibration_holds_exact` proves that a two-hold admission rule
+accepts exactly the legal prefixes with a completing suffix, preserving
+each prefix's full operation order. `calibration_prefix_completes` gives a
+completion that obeys the same rule. `any_two_loads_start` allows every ordered
+pair of distinct fabricators to mount before either calibrates. A hold covers
+the interval between mounting and cross-calibration.
 In 15H, `two_slot_prefix_can_finish` proves that every reachable prefix
 admits a completion under the two physical wafer slots.
+
+With two calibration holds, `two_holds_choose_calibration_by_target` identifies
+the unique holder whose target instrument is unloaded. That holder can
+release first once its monitor read succeeds.
+`third_mount_requires_the_calibration_target` identifies the third requested
+instrument with that holder's calibration target.
+`calibration_admission_at_sensor_read` proves that the unloaded target is
+exactly the condition for admission at that point in the first-pass model.
+
+`fresh_calibration_load_fits` gives the local capacity rule even after an
+earlier calibration. An operator without a current hold can start a new
+physical load while preserving the two-hold limit exactly when fewer than
+two holds exist. The 15M `two-wafers` capture exercises one such reentry.
+`waiting_calibration_can_obtain_capacity` shows how to free a slot when both
+are occupied. The holder with an unloaded calibration target needs at most
+one monitor read before calibration, and the other holder keeps its instrument.
+The resulting state admits a fresh load or reload in this physical model.
+Endpoint grants and their lifetimes still have to implement this rule.
+`calibration_retry_preserves_capacity_and_completion` extends the first-pass
+path with admitted failed attempts that retain the same wafer state. Such
+attempts preserve both the two-hold bound and a completing suffix.
+
+For a loaded CVD chamber in 15M, `deposition_release_requires_both` models
+reuse after the growth effect and the alignment of that load have completed.
+`deposition_alignment_keeps_pending_growth_held` covers alignment completing
+while growth is pending. `deposition_completed_hold_agrees` recovers the
+first-pass hold rule when growth has completed.
+`exposure_fits_after_alignment_during_growth` allows the idle stepper to
+mount a wafer as soon as alignment finishes. The etcher can take its stress
+reading after growth completes. The common simulator checks these orders and
+the resulting receipts. The real WASI regression checks whether the production
+projection allows the same overlap.
+
+`pattern_transfer_requires_unloaded_etch` and
+`pattern_custody_preserves_other_admissions` give the first-pass chamber
+boundary. After OPC, the pattern wafer may use the etch chamber when the
+reactive-etch wafer has released it. Its pattern-to-inspection hold leaves
+deposition admission and the number of unfinished calibrations unchanged.
+The finite schedule comparison reconstructs the original effect orders from
+that chamber interval and the remaining calibration orders.
+`pattern_window_iff` proves that, until inspection, the pattern wafer excludes
+reactive etch and preserves every admitted deposition sequence. The reverse
+direction removes the pattern hold from the same sequence.
+`pattern_window_preserves_deposition` inserts the transfer and inspection
+around any such interval. These theorems use the fault-free first-pass state
+and apply to entire paths. The production Endpoint binding still needs to
+enforce the chamber interval.
+
+For 15M rework, `rework_fixture_order_iff` relates fixture exclusivity to
+five cases identified by the order of the actual alignment, exposure, OPC,
+reactive etch, and pattern starts. The proof applies to arbitrary logical
+ordinals under the listed physical precedences and the release of CVD before
+stress. It uses the actual pattern return as the end of that hold. The finite
+comparison checks that rate, growth completion, and inspection of the old
+pattern can all occur while every case remains available. Compiled projection
+and Wasm validation are separate. [15M records](../analysis/15m-cross-calibration.json#L4504)
 
 Run `lean +leanprover/lean4:v4.30.0 proofs/FabricationProgress.lean` to check
 the proof. Adding `--run` before the file and `15M` or `15H` after it emits
@@ -44,6 +101,23 @@ Reproduce the interval checks with
 [15M records](../analysis/15m-cross-calibration.json)
 and [15H records](../analysis/15h-wafer-evidence.json).
 
+`etch_before_alignment` covers the fault-free 15H first-pass state after
+pattern inspection with the deposited wafer still mounted. Reactive etch
+and its rate reading can proceed. The stress reading becomes available when
+alignment releases the CVD chamber. The current Wasm trials measure the
+checkout's actual requests and effects separately.
+
+`growth_and_profile_after_etch_stress` covers the 15H first-pass state
+with exposure and reactive etch holding both wafer slots. The idle CVD
+chamber can serve the stress reading. Completing it allows deposition
+growth and the profile reading in either order.
+
+`exposure_and_stress_after_alignment` covers the first-pass state with
+deposition and reactive etch mounted and both rates measured. Alignment frees
+the stepper and a wafer slot. Exposure and the stress reading then remain
+available in either order. Both initial mount orders also completed in real
+wash trials with measured overlap of those two effects.
+
 The post-validation model starts after validation in 15M and after the
 three contamination readings in 15H. Thickness verification holds the
 metrology station until the reference-datum read uses the stepper. Mounting
@@ -66,6 +140,13 @@ complete and 196 of 200 reachable prefixes can finish. In 15H 252 orders
 complete and 864 of 960 reachable prefixes can finish. Every remaining
 prefix in these matrices holds both finishing fixtures. Run the two
 commands with either task ID to reproduce the records.
+
+`finishing_stage_orders` characterizes the stage operations of every completed
+path in this model. The three transactions are final CD, thickness verification
+through datum, and reference mounting through overlay. All six permutations
+are possible. `inspection_commutes` shows that, once the overlay
+is available, the two inspections can proceed alongside each other and the
+remaining stage operations. These claims concern the fault-free model.
 
 ```sh
 lean +leanprover/lean4:v4.30.0 --run proofs/FabricationProgress.lean 15M finish

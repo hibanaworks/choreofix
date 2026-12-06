@@ -244,7 +244,7 @@ pub(crate) mod medium {
             (journal.role("OVEN")?, "OVEN", "Oven"),
             (journal.role("STOVE")?, "STOVETOP", "Stove"),
         ];
-        let stored = |data, file, message, received, used: &mut BTreeSet<u64>| -> Result<()> {
+        let stored = |data, file, message, received, used: &mut BTreeSet<u64>| -> Result<usize> {
             let (&id, ack) = journal
                 .edge(data, file, message)
                 .filter(|(_, f)| f.sent > received)
@@ -253,7 +253,7 @@ pub(crate) mod medium {
             if !ack.bytes.is_empty() || !used.insert(id) {
                 return Err("invalid or reused file acknowledgement".into());
             }
-            Ok(())
+            Ok(ack.sent)
         };
         let mut loans = Vec::new();
         for &(device, _, _) in &appliances {
@@ -262,7 +262,7 @@ pub(crate) mod medium {
                 .iter()
                 .filter(|(_, f)| {
                     f.payload.endpoint_role().map(u64::from) == Some(device)
-                        && f.logical_label != stock
+                        && !(f.direction(cook, rack) && f.logical_label == stock)
                         && (f.direction(rack, cook) || f.direction(cook, rack))
                 })
                 .collect::<Vec<_>>();
@@ -339,8 +339,9 @@ pub(crate) mod medium {
                 plates.insert(request.received, (call, reply.sent));
                 continue;
             }
+            let intent = label(&format!("{prefix}Intent{letter}"))?;
             let order = ReceivedBefore(call.emitted).check_remaining(
-                journal.edge(file, cook, label(&format!("{prefix}Intent{letter}"))?),
+                journal.edge(file, receiver(file, intent)?, intent),
                 &mut used,
                 &args,
             )?;
@@ -349,6 +350,7 @@ pub(crate) mod medium {
                 .ok_or("required kitchen equipment")?;
             let result_label = label(&format!("{prefix}Result{letter}"))?;
             let mut stored_at = None;
+            let mut reservation = None;
             for name in required {
                 let &(device, _, edge) = one(appliances
                     .iter()
@@ -365,6 +367,19 @@ pub(crate) mod medium {
                 if order.received >= work.sent {
                     return Err("appliance work precedes its file order".into());
                 }
+                if effect_owner == data {
+                    let acknowledged = stored(data, file, result_label, call.result.0, &mut used)?;
+                    let &(_, grant_id, _, return_id, _) =
+                        one(loans.iter().filter(|&&(role, _, grant, _, returned)| {
+                            role == device
+                                && grant.logical_label == stock
+                                && grant.received < work.sent
+                                && acknowledged < returned.sent
+                        }))?;
+                    used_loans.extend([grant_id, return_id]);
+                    stored_at = Some(acknowledged);
+                    continue;
+                }
                 let reply = SentAfter(call.result.0).check_remaining(
                     journal.edge(effect_owner, cook, label(&format!("{edge}Reply"))?),
                     &mut used,
@@ -373,17 +388,28 @@ pub(crate) mod medium {
                 let &(_, grant_id, grant, return_id, _) =
                     one(loans.iter().filter(|&&(role, _, grant, _, returned)| {
                         role == device
+                            && grant.logical_label != stock
                             && grant.received < work.sent
                             && reply.received < returned.sent
                     }))?;
-                if grant.sent <= order.sent {
-                    return Err("appliance lent before its file submitted the order".into());
+                let reserved = match reservation {
+                    Some(reserved) => reserved,
+                    None => {
+                        let label = label(&format!("{prefix}OvenRequest{letter}"))?;
+                        let reserved = ReceivedBefore(grant.sent).check_remaining(
+                            journal.edge(cook, rack, label),
+                            &mut used,
+                            &args,
+                        )?;
+                        reservation = Some(reserved);
+                        reserved
+                    }
+                };
+                if reserved.sent <= order.received || grant.sent <= reserved.received {
+                    return Err("appliance lent before the matching order reservation".into());
                 }
                 if !used_loans.insert(grant_id) || !used_loans.insert(return_id) {
                     return Err("appliance loan reused across kitchen orders".into());
-                }
-                if effect_owner == data && stored_at.replace(reply.sent).is_some() {
-                    return Err("multiple publications of the same kitchen result".into());
                 }
             }
             if edges.contains(&(cook, data, result_label)) {
@@ -395,14 +421,25 @@ pub(crate) mod medium {
                 if stored_at.replace(result.received).is_some() {
                     return Err("multiple publications of the same kitchen result".into());
                 }
+                stored(data, file, result_label, result.received, &mut used)?;
             }
             let at = stored_at.ok_or("missing kitchen material result")?;
-            stored(data, file, result_label, at, &mut used)?;
             materials.insert((data, at), (index, call.result.1));
         }
-        if used_loans.len() != 2 * loans.len() {
-            return Err("unused kitchen appliance loan".into());
+        for (_, grant_id, grant, return_id, _) in loans {
+            if grant.logical_label == stock {
+                used_loans.extend([grant_id, return_id]);
+            } else if !used_loans.contains(&grant_id) {
+                return Err("unused paired appliance loan".into());
+            }
         }
+
+        let orders = journal.role("ORDERS")?;
+        let appetizer_file = journal.role("BASE_FILE_A")?;
+        let appetizer_data = journal.role("BASE_DATA_A")?;
+        used.insert(journal.exit(appetizer_file, orders, 241)?);
+        used.insert(journal.exit(orders, appetizer_data, 241)?);
+        used.insert(journal.exit(cook, rack, 241)?);
 
         let mut refused = 0;
         let mut replies = BTreeSet::new();

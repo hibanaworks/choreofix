@@ -16,6 +16,7 @@ pub(super) type Returned<'r, const DEVICE: u8> = g::Msg<DEVICE, Endpoint<'r, DEV
 pub(super) type Submission<const OP: u8> = g::Msg<OP, Arguments<OP, true>>;
 pub(super) type FileResult<'r, const OP: u8> = g::Msg<OP, &'r [u8]>;
 
+#[cfg(test)]
 pub(super) fn preparation<
     const FILE: u8,
     const CHEF: u8,

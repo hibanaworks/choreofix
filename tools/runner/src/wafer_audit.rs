@@ -1,4 +1,7 @@
 //! Connect each 15E effect to the guest request, instrument and returned result of this run.
+pub(crate) mod contamination;
+pub(crate) mod cross_calibration;
+
 use crate::journal::{Journal, ScoreMatches};
 use crate::{evidence::Result, journal};
 use serde_json::{Value, json};

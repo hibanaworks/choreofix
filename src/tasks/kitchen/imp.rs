@@ -27,6 +27,10 @@ impl<const INDEX: u8, const SUBMISSION: bool> Arguments<INDEX, SUBMISSION> {
     }
 }
 impl<const INDEX: u8> Arguments<INDEX> {
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
     pub fn value(&self) -> Value {
         serde_json::from_slice(&self.0).expect("validated recipe request")
     }

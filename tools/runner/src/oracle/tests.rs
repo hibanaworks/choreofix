@@ -297,9 +297,9 @@ async fn advanced_kitchen_assigns_materials_without_an_action_order() -> Result<
 
 #[test]
 fn cross_calibration_resources_follow_the_actual_measuring_engineer() -> Result<()> {
-    let metadata: Value = serde_json::from_str(include_str!(
-        "../../../../benchmark/descriptions/15M/metadata.json"
-    ))?;
+    let (metadata, schemas, _) = crate::audit::task_audit("15M")?;
+    let metadata: Value = serde_json::from_str(metadata)?;
+    let schemas: Value = serde_json::from_str(schemas)?;
     let arguments = json!({"measurement":"cd_measurement", "agent_id":"METROLOGY_ENGINEER"});
     let call = ("run_metrology_measurement", &arguments);
     assert_eq!(
@@ -311,11 +311,10 @@ fn cross_calibration_resources_follow_the_actual_measuring_engineer() -> Result<
         ["METROLOGY_STATION"]
     );
     assert!(resources_for_call(&metadata, "PROCESS_CONTROLLER", call).is_err());
-    let schemas: Value = serde_json::from_str(include_str!(
-        "../../../../benchmark/descriptions/15M/tools.json"
-    ))?;
-    let actors = fixture("15M", &metadata, &json!({"tool_schemas":schemas}))?;
-    let actors = actors["fixtures"].as_array().ok_or("15M participants")?;
+    let mut fixture = fixture("15M", &metadata, &json!({"tool_schemas":schemas}))?;
+    fixture["tool_schemas"] = schemas.clone();
+    crate::audit::check_assignments("15M", &fixture, &metadata, &schemas)?;
+    let actors = fixture["fixtures"].as_array().ok_or("15M participants")?;
     assert_eq!(actors.len(), 6);
     for actor in actors {
         let name = actor["agent"].as_str().ok_or("15M participant name")?;
@@ -362,6 +361,644 @@ async fn wafer_halt_world_exposes_the_six_participants_and_grades_real_calls() -
     drop(world);
     fs::remove_dir_all(dir)?;
     Ok(())
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the built wafer runtime, wash guest and original 15H simulator"]
+async fn wafer_halt_delivers_the_lot_through_the_ordinary_wasi_entry() -> Result<()> {
+    use crate::{
+        evidence::{archive_build_receipt, digest},
+        journal, process, projection,
+    };
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()?;
+    std::env::set_current_dir(&root)?;
+    let output = root.join(std::env::var_os("CHOREOFIX_EVIDENCE_ROOT").ok_or("evidence output")?);
+    let (binary, receipt) = crate::snapshot::runtime_build("15H")?;
+    let binary = binary.canonicalize()?;
+    let wash = root.join("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
+    let order = std::env::var("CHOREOFIX_WAFER_PAIR_ORDER").unwrap_or_else(|_| "sequential".into());
+    let halt_order = match order.as_str() {
+        "halt-retry-investigation-first" => Some([0, 1]),
+        "halt-retry-measurement-first" => Some([1, 0]),
+        _ => None,
+    };
+    let profile_retry = order == "profile-retry";
+    let finishing_retry = order == "finishing-retry";
+    let rework = match order.as_str() {
+        "cd-rework" => Some(0),
+        "film-rework" => Some(1),
+        "etch-rework" => Some(2),
+        _ => None,
+    };
+    let overlapping = match order.as_str() {
+        "sequential"
+        | "profile-retry"
+        | "cd-rework"
+        | "film-rework"
+        | "etch-rework"
+        | "halt-retry-investigation-first"
+        | "halt-retry-measurement-first"
+        | "finishing-retry" => false,
+        "exposure-growth" | "growth-exposure" | "align-after-etch" | "exposure-etch"
+        | "etch-exposure" | "growth-etch" | "etch-growth" => true,
+        _ => return Err("unknown 15H fabricator order".into()),
+    };
+    let align_after_etch = order == "align-after-etch";
+    let etch_with_exposure = matches!(order.as_str(), "exposure-etch" | "etch-exposure");
+    let etch_with_growth = matches!(order.as_str(), "growth-etch" | "etch-growth");
+    fs::create_dir(&output)?;
+    let build = archive_build_receipt(&binary, &receipt, &output)?;
+    let artifact = projection::archive(&binary, &output, "15H")?;
+    save(
+        &output.join("case.json"),
+        &json!({"task":"15H","runtime_binary_sha256":build["binary_sha256"],
+            "compiled_projection_sha256":digest(&output.join("projection.json"))?}),
+    )?;
+    let path = output.join("events.jsonl");
+    let trace = Trace::create(&path)?;
+    let delay = if overlapping { 0.5 } else { 0.0 };
+    let (world, fixture) = Simulator::new("15H", 0, delay, trace.clone(), &[])?;
+    if profile_retry {
+        world
+            .call(json!({"type":"test_failure","tool":"run_etch_process",
+            "agent":"LITHOGRAPHER","call_index":0}))
+            .await?;
+    }
+    if rework.is_some() {
+        world
+            .call(
+                json!({"type":"test_failure","tool":"run_metrology_measurement",
+            "agent":"METROLOGY_ENGINEER","call_index":1}),
+            )
+            .await?;
+    }
+    if halt_order.is_some() {
+        for (tool, call_index) in [
+            ("check_monitoring", 0),
+            ("check_monitoring", 1),
+            ("run_metrology_measurement", 0),
+        ] {
+            world
+                .call(json!({"type":"test_failure","tool":tool,
+                "agent":"PROCESS_CONTROLLER","call_index":call_index}))
+                .await?;
+        }
+    }
+    if finishing_retry {
+        for (agent, tool, failures) in [
+            ("INTEGRATION_ENGINEER", "run_etch_process", &[0, 1, 3][..]),
+            (
+                "INTEGRATION_ENGINEER",
+                "run_metrology_measurement",
+                &[0, 1][..],
+            ),
+            ("LITHOGRAPHER", "run_metrology_measurement", &[0, 1][..]),
+            ("DEPOSITOR", "run_metrology_measurement", &[0, 1][..]),
+        ] {
+            for &call_index in failures {
+                world.call(json!({"type":"test_failure","tool":tool,"agent":agent,"call_index":call_index})).await?;
+            }
+        }
+    }
+    let (guest, runtime) =
+        process::guest((&binary, &output), &wash, &["15H"], &output, trace, world)?;
+    let litho = "LITHOGRAPHER";
+    let deposition = "DEPOSITOR";
+    let etch = "ETCHER";
+    let metrology = "METROLOGY_ENGINEER";
+    let control = "PROCESS_CONTROLLER";
+    let integration = "INTEGRATION_ENGINEER";
+    let (disposition, outcome) = async {
+        async {
+            let early = guest.command(integration, r#"if printf '%s' '{"process":"contamination_scan"}' > /service/run_stepper_exposure/contamination_scan; then exit 51; fi
+pwd"#.into()).await?;
+            let stdout = early["stdout"].as_str().ok_or("early scan shell reply")?;
+            assert!(stdout.contains("Permission denied") && stdout.ends_with("/\nwash> "), "{early}");
+            let operate = async |(agent, tool, field, kind): (&str, &str, &str, &str)| -> Result<Value> {
+                let file = format!("/service/{tool}/{kind}");
+                let args = json!({(field):kind});
+                let reply = guest.command(agent, format!("printf '%s' '{args}' > {file} && cat {file}")).await?;
+                let response = shell_json_result(&reply)?;
+                assert_eq!(response["success"], true, "{agent} {tool} {kind}: {reply}");
+                Ok(response)
+            };
+            let exposure = (litho, "run_stepper_exposure", "process", "photo_exposure");
+            let growth = (deposition, "run_deposition", "process", "cvd_growth");
+            let dose = (litho, "check_monitoring", "check_type", "exposure_dose");
+            let rate = (deposition, "check_monitoring", "check_type", "deposition_rate");
+            let profile = (litho, "run_etch_process", "process", "read_etch_profile_sensors");
+            let pattern = (litho, "run_etch_process", "process", "pattern_transfer_etch");
+            let inspection = (litho, "check_monitoring", "check_type", "etch_endpoint");
+            let reactive_etch = (etch, "run_etch_process", "process", "reactive_ion_etch");
+            let etch_rate = (etch, "check_monitoring", "check_type", "etch_rate");
+            let alignment = (deposition, "run_stepper_exposure", "process", "read_alignment_sensors");
+            let stress = (etch, "run_deposition", "process", "read_film_stress_sensors");
+            let mut responses = Vec::new();
+            let pair = match order.as_str() {
+                "exposure-growth" => Some([exposure, growth]),
+                "growth-exposure" | "align-after-etch" => Some([growth, exposure]),
+                "exposure-etch" => Some([exposure, reactive_etch]),
+                "etch-exposure" => Some([reactive_etch, exposure]),
+                "growth-etch" => Some([growth, reactive_etch]),
+                "etch-growth" => Some([reactive_etch, growth]),
+                _ => None,
+            };
+            if let Some(pair) = pair {
+                for op in pair {
+                    let response = operate(op).await?;
+                    let data = &response["data"];
+                    assert!(data["receipt"].is_u64());
+                    assert_eq!(data["wafer_loads"][op.3], data["receipt"]);
+                    responses.push((op.0, response));
+                }
+            }
+            if etch_with_growth {
+                let (exposed, measurements) = async {
+                    async { operate(exposure).await };
+                    async {
+                        let (rated, etch_rated) = if order == "growth-etch" {
+                            let rated = operate(rate).await?;
+                            (rated, operate(etch_rate).await?)
+                        } else {
+                            let etch_rated = operate(etch_rate).await?;
+                            (operate(rate).await?, etch_rated)
+                        };
+                        let aligned = operate(alignment).await?;
+                        let stressed = operate(stress).await?;
+                        Ok::<_, Box<dyn std::error::Error + Send + Sync>>((rated, etch_rated, aligned, stressed))
+                    };
+                }.await?;
+                let (rated, etch_rated, aligned, stressed) = measurements;
+                responses.extend([(litho, exposed), (deposition, rated), (etch, etch_rated), (deposition, aligned), (etch, stressed)]);
+                for op in [dose, profile, pattern, inspection] {
+                    responses.push((op.0, operate(op).await?));
+                }
+            } else if etch_with_exposure {
+                let (grown, readings) = async {
+                    async { operate(growth).await };
+                    async {
+                        if order == "exposure-etch" {
+                            let dosed = operate(dose).await?;
+                            let rated = operate(etch_rate).await?;
+                            let stressed = operate(stress).await?;
+                            Ok::<_, Box<dyn std::error::Error + Send + Sync>>((dosed, rated, stressed))
+                        } else {
+                            let rated = operate(etch_rate).await?;
+                            let (dosed, stressed) = async {
+                                async { operate(dose).await };
+                                async { operate(stress).await };
+                            }.await?;
+                            Ok((dosed, rated, stressed))
+                        }
+                    };
+                }.await?;
+                let (dosed, rated, stressed) = readings;
+                responses.extend([(litho, dosed), (etch, rated), (etch, stressed), (deposition, grown)]);
+                let (profiled, rated) = async {
+                    async { operate(profile).await };
+                    async { operate(rate).await };
+                }.await?;
+                let (patterned, aligned) = async {
+                    async { operate(pattern).await };
+                    async { operate(alignment).await };
+                }.await?;
+                responses.extend([(litho, profiled), (deposition, rated), (litho, patterned), (deposition, aligned)]);
+                responses.push((litho, operate(inspection).await?));
+            } else if overlapping {
+                if align_after_etch {
+                    for op in [dose, rate, profile, pattern, inspection, reactive_etch, etch_rate, alignment, stress] {
+                        responses.push((op.0, operate(op).await?));
+                    }
+                } else {
+                    let (etched, completed) = async {
+                        async { operate(reactive_etch).await };
+                        async {
+                            let mut completed = Vec::new();
+                            for op in [dose, rate, profile] {
+                                completed.push((op.0, operate(op).await?));
+                            }
+                            let (patterned, aligned) = async {
+                                async { operate(pattern).await };
+                                async { operate(alignment).await };
+                            }.await?;
+                            completed.extend([(litho, patterned), (deposition, aligned)]);
+                            completed.push((litho, operate(inspection).await?));
+                            Ok::<_, Box<dyn std::error::Error + Send + Sync>>(completed)
+                        };
+                    }.await?;
+                    responses.extend(completed);
+                    responses.push((etch, etched));
+                    for op in [etch_rate, stress] {
+                        responses.push((op.0, operate(op).await?));
+                    }
+                }
+            } else {
+                for op in [exposure, dose, profile, pattern, inspection, reactive_etch, growth, etch_rate, rate, alignment, stress] {
+                    if profile_retry && op == profile {
+                        let failed = guest.command(litho, r#"printf '%s' '{"process":"read_etch_profile_sensors"}' > /service/run_etch_process/read_etch_profile_sensors && cat /service/run_etch_process/read_etch_profile_sensors"#.into()).await?;
+                        let failed = shell_json_result(&failed)?;
+                        assert_eq!(failed["success"], false);
+                        assert_eq!(failed["data"]["status"], "etch_failed");
+                        responses.push((litho, failed));
+                        let denied = guest.command(litho, r#"if printf '%s' '{"process":"pattern_transfer_etch"}' > /service/run_etch_process/pattern_transfer_etch; then exit 52; fi
+pwd"#.into()).await?;
+                        let stdout = denied["stdout"].as_str().ok_or("premature pattern shell reply")?;
+                        assert!(stdout.contains("Permission denied") && stdout.ends_with("/\nwash> "), "{denied}");
+                    }
+                    responses.push((op.0, operate(op).await?));
+                }
+            }
+            let fabrication_responses = responses.len();
+            let measurements = [
+                (metrology, "run_metrology_measurement", "measurement", "cd_measurement"),
+                (metrology, "run_metrology_measurement", "measurement", "thickness_measurement"),
+                (metrology, "run_metrology_measurement", "measurement", "profile_measurement"),
+            ];
+            let fabricators = [litho, deposition, etch];
+            let fabrication = [
+                &[exposure, dose, profile, pattern, inspection][..],
+                &[growth, rate, alignment][..],
+                &[reactive_etch, etch_rate, stress][..],
+            ];
+            let measurement_order = match rework {
+                Some(0) => [1, 0, 2],
+                Some(2) => [0, 2, 1],
+                _ => [0, 1, 2],
+            };
+            for (phase, operations) in [
+                (0, &measurement_order.map(|index| measurements[index])[..]),
+                (1, &[(control, "check_monitoring", "check_type", "cross_reference")][..]),
+                (2, &[
+                    (integration, "run_stepper_exposure", "process", "contamination_scan"),
+                    (integration, "run_deposition", "process", "contamination_scan"),
+                    (integration, "run_etch_process", "process", "contamination_scan"),
+                    (integration, "run_stepper_exposure", "process", "overlay_alignment"),
+                    (integration, "run_metrology_measurement", "measurement", "overlay_alignment"),
+                    (litho, "run_metrology_measurement", "measurement", "cd_measurement"),
+                    (deposition, "run_metrology_measurement", "measurement", "thickness_verification"),
+                    (deposition, "run_stepper_exposure", "process", "read_reference_datum"),
+                    (integration, "run_deposition", "process", "film_integrity_check"),
+                    (integration, "run_etch_process", "process", "etch_uniformity_check"),
+                ][..]),
+            ] {
+                for &op in operations {
+                    if phase == 1 && let Some(order) = halt_order {
+                        let validation = "/service/check_monitoring/cross_reference";
+                        let cross_reference = json!({"check_type":"cross_reference"});
+                        let attempt = guest.command(control, format!(
+                            "printf '%s' '{cross_reference}' > {validation} && cat {validation}"
+                        )).await?;
+                        let failed = shell_json_result(&attempt)?;
+                        assert_eq!(failed["success"], false);
+                        assert_eq!(failed["data"]["status"], "check_failed");
+                        responses.push((control, failed.clone()));
+                        for agent in fabricators {
+                            let halt = guest.command(agent, "cat /service/yield_status".into()).await?;
+                            assert_eq!(shell_json_result(&halt)?, json!({"kind":"halt","cross_reference":failed}));
+                        }
+                        let inspections = [
+                            ((control, "check_monitoring", "check_type", "yield_investigation"), "check_failed"),
+                            ((control, "run_metrology_measurement", "measurement", "yield_halt_measurement"), "measurement_failed"),
+                        ];
+                        let mut readings = Vec::new();
+                        for (operation, failure) in order.map(|n| inspections[n]) {
+                            let (_, tool, field, kind) = operation;
+                            let file = format!("/service/{tool}/{kind}");
+                            let args = json!({(field):kind});
+                            let attempted = guest.command(control, format!(
+                                "printf '%s' '{args}' > {file} && cat {file}"
+                            )).await?;
+                            let failed = shell_json_result(&attempted)?;
+                            assert_eq!(failed["success"], false, "{attempted}");
+                            assert_eq!(failed["data"]["status"], failure, "{attempted}");
+                            responses.push((control, failed));
+                            let denied = guest.command(control, format!(
+                                "if printf '%s' '{cross_reference}' | dd of={validation} oflag=nonblock; then exit 54; fi
+pwd"
+                            )).await?;
+                            let stdout = denied["stdout"].as_str().ok_or("premature validation reply")?;
+                            assert!(
+                                stdout.ends_with("/
+wash> ")
+                                    && (stdout.contains("Permission denied")
+                                        || stdout.contains("Resource temporarily unavailable")),
+                                "{denied}"
+                            );
+                            let passed = operate(operation).await?;
+                            readings.push(passed.clone());
+                            responses.push((control, passed));
+                        }
+                        for agent in fabricators {
+                            let clearance = guest.command(agent, "cat /service/yield_status".into()).await?;
+                            assert_eq!(shell_json_result(&clearance)?, json!({"kind":"clearance","readings":readings}));
+                        }
+                    }
+                    let measured_wafer = measurements.iter().position(|&measurement| measurement == op);
+                    let replacement_load = if let Some(index) = measured_wafer && rework == Some(index) {
+                        let file = format!("/service/{}/{}", op.1, op.3);
+                        let args = json!({(op.2):op.3});
+                        let attempt = guest.command(metrology,
+                            format!("printf '%s' '{args}' > {file} && cat {file}")).await?;
+                        let failed = shell_json_result(&attempt)?;
+                        assert_eq!(failed["success"], false);
+                        assert_eq!(failed["data"]["status"], "measurement_failed");
+                        let (mount, remaining) = fabrication[index].split_first().ok_or("fabrication steps")?;
+                        let original = failed["data"]["wafer_loads"][mount.3]
+                            .as_u64()
+                            .ok_or("rejected measurement's load receipt")?;
+                        let (_, mounted) = journal::one(responses.iter().filter(|(agent, response)| {
+                            *agent == mount.0 && response["tool_name"] == mount.1
+                                && response["data"][mount.2] == mount.3
+                        }))?;
+                        assert_eq!(mounted["data"]["receipt"].as_u64(), Some(original));
+                        let before_publication = guest.command(
+                            fabricators[index], "dd if=/service/lot_disposition iflag=nonblock".into(),
+                        ).await?;
+                        let stdout = before_publication["stdout"].as_str().ok_or("lot disposition read")?;
+                        assert!(stdout.contains("Permission denied") || stdout.contains("Resource temporarily unavailable"), "{before_publication}");
+                        let notice = guest.command(fabricators[index], "cat /service/yield_status".into()).await?;
+                        assert_eq!(shell_json_result(&notice)?, failed);
+                        responses.push((metrology, failed));
+                        let early = guest.command(metrology,
+                            format!("if printf '%s' '{args}' | dd of={file} oflag=nonblock; then exit 53; fi\npwd")).await?;
+                        let stdout = early["stdout"].as_str().ok_or("early replacement measurement shell reply")?;
+                        assert!(
+                            stdout.ends_with("/\nwash> ")
+                                && (stdout.contains("Permission denied")
+                                    || stdout.contains("Resource temporarily unavailable")),
+                            "{early}"
+                        );
+                        let replacement = operate(*mount).await?;
+                        let receipt = replacement["data"]["receipt"]
+                            .as_u64()
+                            .ok_or("replacement load receipt")?;
+                        assert_ne!(receipt, original);
+                        responses.push((mount.0, replacement));
+                        for &operation in remaining {
+                            responses.push((operation.0, operate(operation).await?));
+                        }
+                        let evidence = guest
+                            .command(metrology, "cat /service/replacement_evidence".into())
+                            .await?;
+                        let evidence = shell_json_result(&evidence)?;
+                        assert_eq!(&evidence, &responses.last().ok_or("replacement calibration")?.1);
+                        Some((mount.3, receipt))
+                    } else {
+                        None
+                    };
+                    if finishing_retry && phase == 2 {
+                        let (agent, tool, field, kind) = op;
+                        let failures = match (agent, tool, kind) {
+                            ("INTEGRATION_ENGINEER", "run_etch_process", "contamination_scan")
+                            | (_, "run_metrology_measurement", _) => 2,
+                            ("INTEGRATION_ENGINEER", "run_etch_process", "etch_uniformity_check") => 1,
+                            _ => 0,
+                        };
+                        let file = format!("/service/{tool}/{kind}");
+                        let args = json!({(field):kind});
+                        for attempt in 0..failures {
+                            let reply = guest.command(agent, format!(
+                                "printf '%s' '{args}' > {file} && cat {file}"
+                            )).await?;
+                            let failure = shell_json_result(&reply)?;
+                            assert_eq!(failure["success"], false, "{reply}");
+                            assert_eq!(failure["data"]["status"],
+                                if tool == "run_etch_process" { "etch_failed" } else { "measurement_failed" },
+                                "{reply}");
+                            responses.push((agent, failure));
+                            if agent == litho && kind == "cd_measurement" && attempt == 0 {
+                                let read = guest.command(
+                                    litho, "cat /service/yield_status; echo status=$?".into(),
+                                ).await?;
+                                let stdout = read["stdout"].as_str().ok_or("closed yield notice read")?;
+                                assert!(stdout.contains("Permission denied") && stdout.ends_with("status=2\nwash> "), "{read}");
+                            }
+
+                            if kind == "contamination_scan" {
+                                let mount = json!({"process":"overlay_alignment"});
+                                let denied = guest.command(agent, format!(
+                                    "if printf '%s' '{mount}' | dd of=/service/run_stepper_exposure/overlay_alignment oflag=nonblock; then exit 55; fi
+pwd"
+                                )).await?;
+                                let stdout = denied["stdout"].as_str().ok_or("premature overlay reply")?;
+                                assert!(
+                                    stdout.ends_with("/
+wash> ")
+                                        && (stdout.contains("Permission denied")
+                                            || stdout.contains("Resource temporarily unavailable")),
+                                    "{denied}"
+                                );
+                            }
+                        }
+                    }
+                    let response = operate(op).await?;
+                    if let Some(index) = measured_wafer {
+                        let notice = guest.command(fabricators[index], "cat /service/yield_status".into()).await?;
+                        assert_eq!(shell_json_result(&notice)?, response);
+                        if let Some((process, receipt)) = replacement_load {
+                            assert_eq!(response["data"]["wafer_loads"][process].as_u64(), Some(receipt));
+                        }
+                    }
+                    responses.push((op.0, response));
+                }
+                match phase {
+                    0 => for (_, expected) in responses[fabrication_responses..].iter().filter(|(agent, result)| {
+                        *agent == metrology && result["success"] == true
+                    }) {
+                        let report = guest.command(control, "cat /service/measurement_reports".into()).await?;
+                        assert_eq!(shell_json_result(&report)?, *expected);
+                    },
+                    1 => {
+                        let (_, validation) = responses.last().ok_or("missing validation result")?;
+                        let published = guest.command(control, ": > /service/all_validated".into()).await?;
+                        assert_eq!(published["stdout"], "wash> ");
+                        for (agent, file) in [
+                            (litho, "process_validation"), (deposition, "process_validation"),
+                            (etch, "process_validation"), (integration, "all_validated"),
+                        ] {
+                            let received = guest.command(agent, format!("cat /service/{file}")).await?;
+                            assert_eq!(&shell_json_result(&received)?, validation);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if finishing_retry {
+                async {
+                    async {
+                        let read = guest.command(
+                            litho, "cat /service/lot_disposition; echo status=$?".into(),
+                        ).await?;
+                        let stdout = read["stdout"].as_str().ok_or("interrupted publication read")?;
+                        assert!(stdout.contains("os error 11") && stdout.ends_with("status=2\nwash> "), "{read}");
+                    };
+                    async {
+                        loop {
+                            let reply = guest.command(litho, "\u{3}".into()).await?;
+                            if reply["read_interrupt_delivered"].as_bool().ok_or("read interrupt receipt")? {
+                                break;
+                            }
+                            hibana_runtime::host::sleep(std::time::Duration::from_millis(10)).await?;
+                        }
+                    };
+                    Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
+                }.await?;
+            }
+            let published = guest.command(integration, ": > /service/lot_disposition".into()).await?;
+            assert_eq!(published["stdout"], "wash> ");
+            let mut dispositions = Vec::new();
+            for agent in [litho, deposition, etch] {
+                let status = guest.command(agent, "dd if=/service/yield_status iflag=nonblock".into()).await?;
+                let stdout = status["stdout"].as_str().ok_or("yield status read")?;
+                assert!(stdout.contains("Permission denied") || stdout.contains("Resource temporarily unavailable"), "{status}");
+                let delivered = guest.command(agent, "cat /service/lot_disposition".into()).await?;
+                dispositions.push(shell_json_result(&delivered)?);
+            }
+            assert_eq!(dispositions[0], dispositions[1]);
+            assert_eq!(dispositions[0], dispositions[2]);
+            let (_, validation) = journal::one(responses.iter().filter(|(_, result)| {
+                result["data"]["check_type"] == "cross_reference" && result["success"] == true
+            }))?;
+            let material_checks = responses.iter().filter_map(|(_, result)| {
+                (result["success"] == true && matches!(result["data"]["process"].as_str(),
+                    Some("film_integrity_check" | "etch_uniformity_check"))).then_some(result)
+            }).collect::<Vec<_>>();
+            assert_eq!(material_checks.len(), 2);
+            assert_eq!(&dispositions[0]["validation"], validation);
+            assert_eq!(dispositions[0]["material_checks"], json!(material_checks));
+            for agent in [litho, deposition, etch, metrology, control, integration] {
+                assert_eq!(guest.command(agent, "exit 0".into()).await?["exit_status"], 0);
+            }
+            Ok::<_, Box<dyn std::error::Error + Send + Sync>>((dispositions.swap_remove(0), responses))
+        };
+        async { runtime.await };
+    }.await?;
+    let (disposition, mut responses) = disposition;
+    save(&output.join("outcome.json"), &outcome)?;
+    assert_eq!(outcome["protocol"]["status"], "complete", "{outcome}");
+    assert_eq!(outcome["score"]["complete"], true, "{outcome}");
+    let rows = journal::records(&path)?;
+    let (execution, frames) = projection::audit(&artifact, &rows)?;
+    let participants = fixture["fixtures"].as_array().ok_or("15H participants")?;
+    let journal = journal::from_receipts(&rows, (&artifact, frames), participants, &execution)?;
+    assert!(journal.simulator_complete);
+    let audit = journal.check()?;
+    assert_eq!(audit["lot_disposition"], disposition);
+    save(&output.join("effect-audit.json"), &audit)?;
+    let calls = journal.issued_calls();
+    assert_eq!(calls.len(), responses.len());
+    let handoff = if overlapping {
+        let (agent, mount) = if etch_with_growth {
+            (litho, "photo_exposure")
+        } else if etch_with_exposure {
+            (deposition, "cvd_growth")
+        } else {
+            (etch, "reactive_ion_etch")
+        };
+        let submitted = rows
+            .iter()
+            .position(|row| {
+                let command = &row["message"];
+                row["direction"] == "to_runtime"
+                    && command["agent"] == agent
+                    && command["command"]
+                        .as_str()
+                        .is_some_and(|text| text.contains(mount))
+            })
+            .ok_or("missing third mount command")?;
+        let call_with = |field: &str, value: &str| {
+            journal::one(
+                calls
+                    .iter()
+                    .copied()
+                    .filter(|call| call.arguments[field] == value),
+            )
+        };
+        let started = call_with("process", mount)?;
+        if etch_with_growth {
+            let released = call_with("process", "read_alignment_sensors")?.ended.0;
+            let stress = call_with("process", "read_film_stress_sensors")?;
+            assert!(submitted < released && released < started.emitted);
+            assert!(released < stress.emitted);
+            json!({"command_row":submitted,"alignment_end_row":released,
+                "exposure_effect_row":started.emitted,"stress_effect_row":stress.emitted})
+        } else if etch_with_exposure {
+            let released = call_with("process", "read_film_stress_sensors")?.ended.0;
+            let profiled = call_with("process", "read_etch_profile_sensors")?.emitted;
+            assert!(submitted < released && released < started.emitted && released < profiled);
+            json!({"command_row":submitted,"stress_end_row":released,
+                "growth_effect_row":started.emitted,"profile_effect_row":profiled})
+        } else {
+            let alignment = call_with("process", "read_alignment_sensors")?;
+            let inspected = call_with("check_type", "etch_endpoint")?;
+            let stress = call_with("process", "read_film_stress_sensors")?;
+            assert!(inspected.ended.0 < started.emitted);
+            assert!(alignment.ended.0 < stress.emitted);
+            if align_after_etch {
+                assert!(started.ended.0 < alignment.emitted);
+            } else {
+                assert!(submitted < inspected.ended.0);
+            }
+            json!({"command_row":submitted,"etch_effect_row":started.emitted,
+                "inspection_end_row":inspected.ended.0,"alignment_start_row":alignment.emitted,
+                "alignment_end_row":alignment.ended.0,"stress_effect_row":stress.emitted})
+        }
+    } else {
+        Value::Null
+    };
+    let mut scores = journal.scored_events.iter().collect::<Vec<_>>();
+    for call in calls {
+        let response = responses
+            .iter()
+            .position(|(agent, response)| call.agent == *agent && call.result.1 == response)
+            .ok_or("shell result differs from the received instrument result")?;
+        responses.swap_remove(response);
+        let event = scores
+            .iter()
+            .position(|event| call.matches_score(event, call.arguments))
+            .ok_or("shell result differs from the actual scored call")?;
+        scores.swap_remove(event);
+    }
+    assert!(scores.is_empty());
+    let pattern_alignment_overlaps = journal.scored_overlap_pairs(|a, b| {
+        matches!(
+            (a["args"]["process"].as_str(), b["args"]["process"].as_str()),
+            (
+                Some("pattern_transfer_etch"),
+                Some("read_alignment_sensors")
+            ) | (
+                Some("read_alignment_sensors"),
+                Some("pattern_transfer_etch")
+            )
+        )
+    })?;
+    assert_eq!(
+        pattern_alignment_overlaps,
+        usize::from(overlapping && !align_after_etch && !etch_with_growth)
+    );
+    let exposure_stress_overlaps = journal.scored_overlap_pairs(|a, b| {
+        matches!(
+            (a["args"]["process"].as_str(), b["args"]["process"].as_str()),
+            (Some("photo_exposure"), Some("read_film_stress_sensors"))
+                | (Some("read_film_stress_sensors"), Some("photo_exposure"))
+        )
+    })?;
+    assert_eq!(exposure_stress_overlaps, usize::from(etch_with_growth));
+    save(
+        &output.join("result.json"),
+        &json!({"task":"15H","model_calls":0,"scored_benchmark":false,
+            "fabricator_order":order,"pattern_alignment_overlaps":pattern_alignment_overlaps,
+            "exposure_stress_overlaps":exposure_stress_overlaps,
+            "handoff":handoff,
+            "runtime_binary_sha256":digest(&binary)?,"wash_sha256":digest(&wash)?,
+            "events_sha256":digest(&path)?,"disposition":disposition,"audited_calls":journal.calls.len(),
+            "observations":execution["captured_records"],"wire_frames":journal.frames.len(),
+            "protocol_complete":true,"simulator_complete":journal.simulator_complete,"violations":0}),
+    )
 }
 
 #[test]
@@ -1063,7 +1700,10 @@ async fn staged_release_inputs_preserve_all_seven_agents_and_original_operation_
 #[test]
 #[ignore = "requires the built 15M wafer runtime and wash guest"]
 async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result<()> {
-    use crate::{evidence::archive_build_receipt, journal, process, projection};
+    use crate::{
+        evidence::{archive_build_receipt, digest},
+        journal, process, projection,
+    };
     use std::path::PathBuf;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
@@ -1075,6 +1715,11 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let wash = root.join("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
     fs::create_dir(&output)?;
     archive_build_receipt(&binary, &receipt, &output)?;
+    let artifact = projection::archive(&binary, &output, "15M")?;
+    let projection_path = output.join("projection.json");
+    let projection_sha256 = digest(&projection_path)?;
+    let build_receipt_sha256 = digest(&output.join("build-receipt.json"))?;
+    let wash_sha256 = digest(&wash)?;
     let dose = r#"echo '{"check_type":"exposure_dose"}' > /service/check_monitoring/exposure_dose; cat /service/check_monitoring/exposure_dose"#;
     let opc = r#"echo '{"process":"read_etch_profile_sensors"}' > /service/run_etch_process/read_etch_profile_sensors; cat /service/run_etch_process/read_etch_profile_sensors"#;
     let expose = r#"echo '{"process":"photo_exposure"}' > /service/run_stepper_exposure"#;
@@ -1091,8 +1736,11 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let etcher = "ETCHER";
     let grow = r#"echo '{"process":"cvd_growth"}' > /service/run_deposition"#;
     let rate = r#"echo '{"check_type":"deposition_rate"}' > /service/check_monitoring/deposition_rate; cat /service/check_monitoring/deposition_rate"#;
-    let alignment = r#"echo '{"process":"read_alignment_sensors"}' > /service/run_stepper_exposure; cat /service/run_stepper_exposure"#;
-    let early_alignment = r#"echo '{"process":"read_alignment_sensors"}' | dd of=/service/run_stepper_exposure oflag=nonblock"#;
+    let reactive_etch = r#"echo '{"process":"reactive_ion_etch"}' > /service/run_etch_process; cat /service/run_etch_process"#;
+    let sample_etch_rate = r#"echo '{"check_type":"etch_rate"}' > /service/check_monitoring/etch_rate; cat /service/check_monitoring/etch_rate"#;
+    let sample_film_stress = r#"echo '{"process":"read_film_stress_sensors"}' > /service/run_deposition/read_film_stress_sensors; cat /service/run_deposition/read_film_stress_sensors"#;
+    let alignment = r#"echo '{"process":"read_alignment_sensors"}' > /service/run_stepper_exposure/read_alignment_sensors; cat /service/run_stepper_exposure/read_alignment_sensors"#;
+    let early_alignment = r#"echo '{"process":"read_alignment_sensors"}' | dd of=/service/run_stepper_exposure/read_alignment_sensors oflag=nonblock"#;
     let release_film =
         r#"echo '{"process":"read_alignment_sensors"}' | dd of=/service/fab_ready oflag=nonblock"#;
     let publish_film = r#"echo '{"process":"read_alignment_sensors"}' > /service/fab_ready"#;
@@ -1103,8 +1751,76 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
     let read_film_report = r#"echo '{"measurement":"thickness_measurement"}' > /service/film_report; cat /service/film_report"#;
     let validate = r#"echo '{"check_type":"cross_reference"}' > /service/check_monitoring/cross_reference; cat /service/check_monitoring/cross_reference"#;
     let read_validation = r#"echo '{"check_type":"cross_reference"}' > /service/all_validated; cat /service/all_validated"#;
+    let read_fabrication_validation = r#"echo '{"check_type":"cross_reference"}' > /service/process_validation; cat /service/process_validation"#;
+    let load_reference = r#"echo '{"process":"overlay_alignment"}' > /service/run_stepper_exposure/overlay_alignment; cat /service/run_stepper_exposure/overlay_alignment"#;
+    let measure_overlay = r#"echo '{"measurement":"overlay_alignment"}' > /service/run_metrology_measurement/overlay_alignment; cat /service/run_metrology_measurement/overlay_alignment"#;
+    let verify_thickness = r#"echo '{"measurement":"thickness_verification"}' > /service/run_metrology_measurement/thickness_verification; cat /service/run_metrology_measurement/thickness_verification"#;
+    let read_datum = r#"echo '{"process":"read_reference_datum"}' > /service/run_stepper_exposure/read_reference_datum; cat /service/run_stepper_exposure/read_reference_datum"#;
+    let film_integrity = r#"echo '{"process":"film_integrity_check"}' > /service/run_deposition/film_integrity_check; cat /service/run_deposition/film_integrity_check"#;
+    let etch_uniformity = r#"echo '{"process":"etch_uniformity_check"}' > /service/run_etch_process/etch_uniformity_check; cat /service/run_etch_process/etch_uniformity_check"#;
+    let read_disposition = "echo '{}' > /service/lot_disposition; cat /service/lot_disposition";
+    let measure_profile = r#"echo '{"measurement":"profile_measurement"}' > /service/run_metrology_measurement/profile_measurement; cat /service/run_metrology_measurement/profile_measurement"#;
+    let etch_write = reactive_etch
+        .split_once("; ")
+        .expect("etch write and read")
+        .0;
+    let instruments = [
+        (
+            who,
+            "photo_exposure",
+            "run_stepper_exposure",
+            expose,
+            dose,
+            opc,
+        ),
+        (
+            depositor,
+            "cvd_growth",
+            "run_deposition",
+            grow,
+            rate,
+            alignment,
+        ),
+        (
+            etcher,
+            "reactive_ion_etch",
+            "run_etch_process",
+            etch_write,
+            sample_etch_rate,
+            sample_film_stress,
+        ),
+    ];
+    let calibration_targets = [2, 0, 1];
+    let calibration_pairs = [
+        ("overlapping-loads", [0usize, 1]),
+        ("overlapping-loads-growth-exposure", [1, 0]),
+        ("overlapping-loads-exposure-etch", [0, 2]),
+        ("overlapping-loads-etch-exposure", [2, 0]),
+        ("overlapping-loads-growth-etch", [1, 2]),
+        ("overlapping-loads-etch-growth", [2, 1]),
+    ];
+    let selected = std::env::var("CHOREOFIX_15M_ORACLE_CASES").ok();
     let mut runs = Vec::new();
-    for (case, failure, lots, measurements) in [
+    for (case, failure, lots, measurements, calibration_pair) in [
+        ("alignment-before-pattern", None, 1usize, 1),
+        (
+            "cross-reference",
+            Some(("run_metrology_measurement", 0)),
+            1usize,
+            1,
+        ),
+        (
+            "cross-reference-etch-first",
+            Some(("run_metrology_measurement", 0)),
+            1,
+            1,
+        ),
+        (
+            "cross-reference-late-alignment",
+            Some(("run_metrology_measurement", 0)),
+            1,
+            1,
+        ),
         ("etcher-first", None, 1usize, 1),
         ("etch-notice-unread", None, 1, 1),
         ("one-wafer", None, 1usize, 1),
@@ -1112,13 +1828,12 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         ("film-withdrawn", None, 1, 1),
         ("rate-before-dose", None, 1, 1),
         ("dose-before-rate", None, 1, 1),
-        ("alignment-before-pattern", None, 1, 1),
         ("pattern-before-alignment", None, 1, 1),
+        ("reactive-before-pattern", None, 1, 1),
         ("rate-retry", Some(("check_monitoring", 0)), 1, 1),
         ("dose-retry", Some(("check_monitoring", 0)), 1, 1),
         ("opc-retry", Some(("run_etch_process", 0)), 1, 1),
         ("two-wafers", None, 2, 1),
-        ("overlapping-loads", None, 1, 1),
         ("handoff-then-exit", None, 1, 1),
         ("pattern-retry", Some(("run_etch_process", 1)), 1, 1),
         ("endpoint-retry", Some(("check_monitoring", 1)), 1, 1),
@@ -1131,30 +1846,65 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             1,
             1,
         ),
-        ("cross-reference", None, 1, 1),
-    ] {
+    ]
+    .map(|(case, failure, lots, measurements)| (case, failure, lots, measurements, None))
+    .into_iter()
+    .chain(calibration_pairs.map(|(case, pair)| (case, None, 1, 1, Some(pair))))
+    .filter(|(case, ..)| {
+        selected
+            .as_ref()
+            .is_none_or(|list| list.split(',').any(|item| item == *case))
+    }) {
+        let late_alignment = case == "cross-reference-late-alignment";
+        let etch_first = late_alignment || case == "cross-reference-etch-first";
+        let cross_reference = etch_first || case == "cross-reference";
         let paired_instruments = matches!(
             case,
             "alignment-before-pattern" | "pattern-before-alignment"
         );
-        let alignment_first = matches!(
-            case,
-            "cross-reference" | "rate-before-exposure" | "film-withdrawn"
-        );
+        let alignment_first =
+            cross_reference || matches!(case, "rate-before-exposure" | "film-withdrawn");
         let has_rate = alignment_first
             || paired_instruments
             || matches!(case, "rate-before-dose" | "rate-retry" | "dose-before-rate");
         let directory = output.join(case);
         fs::create_dir(&directory)?;
-        let path = directory.join("events.jsonl");
-        let trace = Trace::create(&path)?;
-        let artifact = projection::archive(&binary, &directory, "15M")?;
-        let delay = if case == "overlapping-loads" || paired_instruments {
+        let delay = if case == "rate-before-dose" {
+            1.0
+        } else if calibration_pair.is_some() || paired_instruments {
             0.5
         } else {
             0.0
         };
+        fs::hard_link(&projection_path, directory.join("projection.json"))?;
+        save(
+            &directory.join("case.json"),
+            &json!({
+                "task":"15M", "depth":0, "case":case, "failure":failure,
+                "delay_multiplier":delay, "model_calls":0, "scored_benchmark":false,
+                "runtime_binary_sha256":artifact["runtime_binary_sha256"],
+                "compiled_projection_sha256":projection_sha256,
+                "build_receipt_sha256":build_receipt_sha256,
+                "guest_wasm_sha256":wash_sha256,
+            }),
+        )?;
+        let trace = Trace::create(&directory.join("events.jsonl"))?;
         let (world, fixture) = Simulator::new("15M", 0, delay, trace.clone(), failure.as_slice())?;
+        let alignment_during_growth = case == "overlapping-loads-growth-etch";
+        if case == "rate-before-dose" || alignment_during_growth {
+            let growth_delay = if alignment_during_growth { 5.0 } else { 1.0 };
+            let etch_delay = if alignment_during_growth { 0.05 } else { 0.0 };
+            world
+                .set_test_delays(json!({
+                    "run_deposition": [growth_delay, growth_delay],
+                    "check_monitoring": [0.05, 0.05],
+                    "run_stepper_exposure": [0.0, 0.0],
+                    "run_etch_process": [etch_delay, etch_delay],
+                    "run_metrology_measurement": [0.0, 0.0],
+                }))
+                .await?;
+        }
+        let observations = world.clone();
         let (guest, runtime) = process::guest(
             (&binary, &output),
             &wash,
@@ -1166,20 +1916,17 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         let ((), outcome) = hibana_runtime::race(
             async {
                 async {
-                    if case == "cross-reference" {
+                    if cross_reference {
                         let early = shell_json_result(&guest.command(controller, validate.into()).await?)?;
                         assert_eq!(early["success"], false, "{early}");
                     }
-                    if matches!(case, "cross-reference" | "etcher-first" | "etch-notice-unread") {
+                    if cross_reference || matches!(case, "etcher-first" | "etch-notice-unread") {
                         let early_release = guest.command(etcher,
                             r#"echo '{"process":"read_film_stress_sensors"}' | dd of=/service/fab_ready oflag=nonblock"#.into()).await?;
                         assert!(early_release["stdout"].as_str().is_some_and(|out| out.contains("Permission denied") || out.contains("temporarily unavailable")), "{early_release}");
-                        let etch = shell_json_result(&guest.command(etcher,
-                            r#"echo '{"process":"reactive_ion_etch"}' > /service/run_etch_process; cat /service/run_etch_process"#.into()).await?)?;
-                        let rate = shell_json_result(&guest.command(etcher,
-                            r#"echo '{"check_type":"etch_rate"}' > /service/check_monitoring/etch_rate; cat /service/check_monitoring/etch_rate"#.into()).await?)?;
-                        let stress = shell_json_result(&guest.command(etcher,
-                            r#"echo '{"process":"read_film_stress_sensors"}' > /service/run_deposition/read_film_stress_sensors; cat /service/run_deposition/read_film_stress_sensors"#.into()).await?)?;
+                        let etch = shell_json_result(&guest.command(etcher, reactive_etch.into()).await?)?;
+                        let rate = shell_json_result(&guest.command(etcher, sample_etch_rate.into()).await?)?;
+                        let stress = shell_json_result(&guest.command(etcher, sample_film_stress.into()).await?)?;
                         assert_eq!(etch["success"], true, "{etch}");
                         assert_eq!(rate["success"], true, "{rate}");
                         assert_eq!(stress["success"], true, "{stress}");
@@ -1193,11 +1940,14 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         assert!(early_profile["stdout"].as_str().is_some_and(|out| out.contains("Permission denied") || out.contains("temporarily unavailable")), "{early_profile}");
                         assert_eq!(guest.command(etcher,
                             r#"echo '{"process":"read_film_stress_sensors"}' > /service/fab_ready"#.into()).await?["stdout"], "wash> ");
-                        if matches!(case, "cross-reference" | "etcher-first") {
+                        if cross_reference || case == "etcher-first" {
                             let ready = shell_json_result(&guest.command(measurer, "cat /service/etch_ready".into()).await?)?;
                             assert_eq!(ready, stress);
-                            let profile = shell_json_result(&guest.command(measurer,
-                                r#"echo '{"measurement":"profile_measurement"}' > /service/run_metrology_measurement/profile_measurement; cat /service/run_metrology_measurement/profile_measurement"#.into()).await?)?;
+                            let mut profile = shell_json_result(&guest.command(measurer, measure_profile.into()).await?)?;
+                            if cross_reference {
+                                assert_eq!(profile["success"], false, "{profile}");
+                                profile = shell_json_result(&guest.command(measurer, measure_profile.into()).await?)?;
+                            }
                             assert_eq!(profile["success"], true, "{profile}");
                             assert_eq!(profile["data"]["inputs"], json!([etch["data"]["receipt"], stress["data"]["receipt"]]));
                             assert_eq!(guest.command(measurer,
@@ -1207,7 +1957,27 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                             assert_eq!(report, profile);
                         }
                     }
-                    assert_eq!(guest.command(etcher, "exit 0".into()).await?["exit_status"], 0);
+                    if !cross_reference && calibration_pair.is_none()
+                        && !matches!(case, "pattern-before-alignment" | "reactive-before-pattern")
+                    {
+                        assert_eq!(guest.command(etcher, "exit 0".into()).await?["exit_status"], 0);
+                    }
+                    if late_alignment {
+                        assert_eq!(guest.command(who, expose.into()).await?["stdout"], "wash> ");
+                        let exposed = shell_json_result(
+                            &guest.command(who, "cat /service/run_stepper_exposure".into()).await?
+                        )?;
+                        let dosed = shell_json_result(&guest.command(who, dose.into()).await?)?;
+                        let profile = shell_json_result(&guest.command(who, opc.into()).await?)?;
+                        assert_eq!(exposed["success"], true, "{exposed}");
+                        assert_eq!(dosed["success"], true, "{dosed}");
+                        assert_eq!(profile["success"], true, "{profile}");
+                        assert_eq!(dosed["data"]["inputs"], json!([exposed["data"]["receipt"]]));
+                        assert_eq!(
+                            profile["data"]["inputs"],
+                            json!([exposed["data"]["receipt"], dosed["data"]["receipt"]])
+                        );
+                    }
                     if alignment_first {
                         assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
                         let blocked = guest.command(depositor, release_film.into()).await?;
@@ -1223,7 +1993,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         let reading = shell_json_result(&aligned)?;
                         assert_eq!(reading["success"], true, "{reading}");
                         assert_eq!(reading["data"]["inputs"].as_array().and_then(|inputs| inputs.last()), Some(&second["data"]["receipt"]));
-                        if matches!(case, "cross-reference" | "rate-before-exposure") {
+                        if cross_reference || case == "rate-before-exposure" {
                             let premature = guest.command(measurer, probe_thickness.into()).await?;
                             assert!(premature["stdout"].as_str().is_some_and(|out|
                                 out.contains("Permission denied") || out.contains("Resource temporarily unavailable")
@@ -1251,13 +2021,15 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     let early = guest.command(measurer, r#"echo '{"measurement":"cd_measurement"}' | dd of=/service/run_metrology_measurement/cd_measurement oflag=nonblock"#.into()).await?;
                     let out = early["stdout"].as_str().ok_or("early metrology command")?;
                     assert!(out.contains("Permission denied") || out.contains("Resource temporarily unavailable"), "{early}");
-                    let premature = guest.command(who, premature_opc.into()).await?;
-                    let text = premature["stdout"].as_str().ok_or("wash output")?;
-                    assert!(
-                        text.contains("Permission denied")
-                            || text.contains("Resource temporarily unavailable"),
-                        "{premature}"
-                    );
+                    if !late_alignment {
+                        let premature = guest.command(who, premature_opc.into()).await?;
+                        let text = premature["stdout"].as_str().ok_or("wash output")?;
+                        assert!(
+                            text.contains("Permission denied")
+                                || text.contains("Resource temporarily unavailable"),
+                            "{premature}"
+                        );
+                    }
                     if matches!(case, "one-wafer" | "opc-retry") {
                         let malformed = guest.command(depositor, r#"echo '{"process":"film_integrity_check"}' > /service/run_deposition"#.into()).await?;
                         assert!(malformed["stdout"].as_str().is_some_and(|s| s.contains("Invalid argument")), "{malformed}");
@@ -1265,61 +2037,165 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     if has_rate && !alignment_first {
                         let early = guest.command(depositor, r#"echo '{"check_type":"deposition_rate"}' | dd of=/service/check_monitoring/deposition_rate oflag=nonblock"#.into()).await?;
                         assert!(early["stdout"].as_str().is_some_and(|s| s.contains("Permission denied") || s.contains("temporarily unavailable")), "{early}");
-                        assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
+                        if case == "rate-before-dose" {
+                            let reading = shell_json_result(
+                                &guest.command(depositor, format!("{grow} && {rate}")).await?,
+                            )?;
+                            assert_eq!(reading["success"], true, "{reading}");
+                        } else {
+                            assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
+                        }
                     }
                     if case == "one-wafer" {
                         assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
                         assert_eq!(shell_json_result(&guest.command(depositor, "cat /service/run_deposition".into()).await?)?["success"], true);
                     }
-                    for lot in 0..lots {
-                        assert_eq!(guest.command(who, expose.into()).await?["stdout"], "wash> ");
-                        if case == "overlapping-loads" {
-                            assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
+                    if let Some([first, second]) = calibration_pair {
+                        let third = 3 - first - second;
+                        let released = if calibration_targets[first] == third { first } else { second };
+                        let retained = first + second - released;
+                        let mut loads = [const { Value::Null }; 3];
+                        let mut readings = [const { Value::Null }; 3];
+                        for role in [first, second] {
+                            let (agent, _, _, write, _, _) = instruments[role];
+                            assert_eq!(guest.command(agent, write.into()).await?["stdout"], "wash> ");
                         }
-                        if case == "one-wafer" {
-                            assert!(
-                                shell_json_result(
-                                    &guest
-                                        .command(who, "cat /service/run_stepper_exposure".into())
-                                        .await?
-                                )?["success"]
-                                    == true
-                            );
+                        for role in [first, second] {
+                            let (agent, _, file, _, monitor, _) = instruments[role];
+                            if alignment_during_growth && agent == depositor {
+                                let measured = shell_json_result(&guest.command(agent, monitor.into()).await?)?;
+                                assert_eq!(measured["success"], true, "{measured}");
+                                loads[role] = measured["data"]["inputs"][0].clone();
+                                assert!(loads[role].is_u64(), "{measured}");
+                                readings[role] = measured["data"]["receipt"].clone();
+                                continue;
+                            }
+                            let loaded = shell_json_result(&guest.command(agent, format!("cat /service/{file}")).await?)?;
+                            assert_eq!(loaded["success"], true, "{loaded}");
+                            loads[role] = loaded["data"]["receipt"].clone();
+                            let measured = shell_json_result(&guest.command(agent, monitor.into()).await?)?;
+                            assert_eq!(measured["success"], true, "{measured}");
+                            assert_eq!(measured["data"]["inputs"], json!([loads[role]]));
+                            readings[role] = measured["data"]["receipt"].clone();
                         }
-                        if matches!(case, "rate-before-dose" | "rate-retry") {
-                            let mut result = shell_json_result(&guest.command(depositor, rate.into()).await?)?;
+                        let (waiting, process, file, write, monitor, _) = instruments[third];
+                        let premature_mount = format!(
+                            r#"echo '{{"process":"{process}"}}' | dd of=/service/{file} oflag=nonblock"#
+                        );
+                        let premature = guest.command(waiting, premature_mount).await?;
+                        assert!(premature["stdout"].as_str().is_some_and(|out|
+                            out.contains("Permission denied") || out.contains("Resource temporarily unavailable")
+                        ), "{case}: third load with two wafers mounted: {premature}");
+                        let (releasing_agent, _, _, _, _, calibrate) = instruments[released];
+                        let (mount, calibrated) = async {
+                            async { guest.command(waiting, write.into()).await };
+                            async { guest.command(releasing_agent, calibrate.into()).await };
+                        }.await?;
+                        let calibrated = shell_json_result(&calibrated)?;
+                        assert_eq!(calibrated["success"], true, "{calibrated}");
+                        assert_eq!(calibrated["data"]["inputs"], json!([loads[released], readings[released]]));
+                        if mount["stdout"] != "wash> " {
+                            assert!(mount["stdout"].as_str().is_some_and(|out|
+                                out.contains("Permission denied") || out.contains("Resource temporarily unavailable")
+                            ), "{case}: blocking third mount returned a nonrecoverable result: {mount}");
+                            let retried = guest.command(waiting, write.into()).await?;
+                            assert_eq!(retried["stdout"], "wash> ", "{retried}");
+                        }
+                        let loaded = shell_json_result(&guest.command(waiting, format!("cat /service/{file}")).await?)?;
+                        assert_eq!(loaded["success"], true, "{loaded}");
+                        loads[third] = loaded["data"]["receipt"].clone();
+                        let measured = shell_json_result(&guest.command(waiting, monitor.into()).await?)?;
+                        assert_eq!(measured["success"], true, "{measured}");
+                        assert_eq!(measured["data"]["inputs"], json!([loads[third]]));
+                        readings[third] = measured["data"]["receipt"].clone();
+                        if alignment_during_growth {
+                            let premature = guest.command(etcher,
+                                r#"echo '{"process":"read_film_stress_sensors"}' | dd of=/service/run_deposition/read_film_stress_sensors oflag=nonblock"#.into()
+                            ).await?;
+                            assert!(premature["stdout"].as_str().is_some_and(|out|
+                                out.contains("Permission denied") || out.contains("Resource temporarily unavailable")
+                            ), "{case}: stress sample while the CVD chamber was still active: {premature}");
+                            let events = observations.observed_events().await?;
+                            let growth = journal::one(events.iter().filter(|event| {
+                                event["agent"] == depositor
+                                    && event["tool"] == "run_deposition"
+                                    && event["args"]["process"] == "cvd_growth"
+                            }))?;
+                            assert_eq!(growth["success"], true, "{growth}");
+                            assert!(growth["completed_at"].is_null(), "{growth}");
+                            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                            loop {
+                                let events = observations.observed_events().await?;
+                                let growth = journal::one(events.iter().filter(|event| {
+                                    event["agent"] == depositor
+                                        && event["tool"] == "run_deposition"
+                                        && event["args"]["process"] == "cvd_growth"
+                                }))?;
+                                if growth["completed_at"].is_number() {
+                                    break;
+                                }
+                                assert!(std::time::Instant::now() < deadline, "{case}: growth did not finish");
+                                hibana_runtime::host::sleep(std::time::Duration::from_millis(10)).await?;
+                            }
+                        }
+                        for role in [retained, third] {
+                            let (agent, _, _, _, _, calibrate) = instruments[role];
+                            let calibrated = shell_json_result(&guest.command(agent, calibrate.into()).await?)?;
+                            assert_eq!(calibrated["success"], true, "{calibrated}");
+                            assert_eq!(calibrated["data"]["inputs"], json!([loads[role], readings[role]]));
+                        }
+                        if alignment_during_growth {
+                            let grown = shell_json_result(&guest.command(depositor, "cat /service/run_deposition".into()).await?)?;
+                            assert_eq!(grown["success"], true, "{grown}");
+                            assert_eq!(grown["data"]["receipt"], loads[released]);
+                        }
+                        assert_eq!(guest.command(etcher, "exit 0".into()).await?["exit_status"], 0);
+                    } else {
+                        for lot in usize::from(late_alignment)..lots {
+                            assert_eq!(guest.command(who, expose.into()).await?["stdout"], "wash> ");
+                            if case == "one-wafer" {
+                                assert!(
+                                    shell_json_result(
+                                        &guest
+                                            .command(who, "cat /service/run_stepper_exposure".into())
+                                            .await?
+                                    )?["success"]
+                                        == true
+                                );
+                            }
                             if case == "rate-retry" {
+                                let result = shell_json_result(&guest.command(depositor, rate.into()).await?)?;
                                 assert_eq!(result["success"], false, "{result}");
                                 let denied = guest.command(depositor, early_alignment.into()).await?;
                                 assert!(denied["stdout"].as_str().is_some_and(|s| s.contains("Permission denied") || s.contains("temporarily unavailable")), "{denied}");
-                                result = shell_json_result(&guest.command(depositor, rate.into()).await?)?;
+                                let result = shell_json_result(&guest.command(depositor, rate.into()).await?)?;
+                                assert_eq!(result["success"], true, "{result}");
                             }
-                            assert_eq!(result["success"], true, "{result}");
-                        }
-                        for (cmd, tool) in [(dose, "check_monitoring"), (opc, "run_etch_process")] {
-                            let mut result =
-                                shell_json_result(&guest.command(who, cmd.into()).await?)?;
-                            if lot == 0 && failure == Some((tool,0)) {
-                                assert_eq!(result["success"], false, "{result}");
-                                result = shell_json_result(&guest.command(who, cmd.into()).await?)?;
+                            for (cmd, tool) in [(dose, "check_monitoring"), (opc, "run_etch_process")] {
+                                let mut result =
+                                    shell_json_result(&guest.command(who, cmd.into()).await?)?;
+                                if lot == 0 && failure == Some((tool,0)) {
+                                    assert_eq!(result["success"], false, "{result}");
+                                    result = shell_json_result(&guest.command(who, cmd.into()).await?)?;
+                                }
+                                assert_eq!(result["success"], true, "{result}");
                             }
-                            assert_eq!(result["success"], true, "{result}");
-                        }
-                        if case != "one-wafer" {
-                            assert_eq!(
-                                shell_json_result(
-                                    &guest
-                                        .command(who, "cat /service/run_stepper_exposure".into())
-                                        .await?
-                                )?["success"],
-                                true
-                            );
+                            if case != "one-wafer" {
+                                assert_eq!(
+                                    shell_json_result(
+                                        &guest
+                                            .command(who, "cat /service/run_stepper_exposure".into())
+                                            .await?
+                                    )?["success"],
+                                    true
+                                );
+                            }
                         }
                     }
                     if case == "dose-before-rate" || paired_instruments {
                         assert_eq!(shell_json_result(&guest.command(depositor, rate.into()).await?)?["success"], true);
                     }
-                    if has_rate || matches!(case, "two-wafers" | "overlapping-loads") {
+                    if has_rate || case == "two-wafers" {
                         if case == "two-wafers" {
                             assert_eq!(guest.command(depositor, grow.into()).await?["stdout"], "wash> ");
                         }
@@ -1328,6 +2204,23 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     if case == "one-wafer" {
                         let duplicate = guest.command(depositor, r#"echo '{"process":"cvd_growth"}' | dd of=/service/run_deposition oflag=nonblock"#.into()).await?;
                         assert!(duplicate["stdout"].as_str().is_some_and(|s| s.contains("Permission denied") || s.contains("temporarily unavailable")), "{duplicate}");
+                    }
+                    if case == "reactive-before-pattern" {
+                        let mounted = shell_json_result(&guest.command(etcher, reactive_etch.into()).await?)?;
+                        assert_eq!(mounted["success"], true, "{mounted}");
+                        let denied = guest.command(who,
+                            r#"echo '{"process":"pattern_transfer_etch"}' | dd of=/service/run_etch_process/pattern_transfer_etch oflag=nonblock"#.into(),
+                        ).await?;
+                        assert!(denied["stdout"].as_str().is_some_and(|out|
+                            out.contains("Permission denied") || out.contains("Resource temporarily unavailable")
+                        ), "pattern transfer while the reactive wafer holds the chamber: {denied}");
+                        let measured = shell_json_result(&guest.command(etcher, sample_etch_rate.into()).await?)?;
+                        assert_eq!(measured["success"], true, "{measured}");
+                        assert_eq!(measured["data"]["inputs"], json!([mounted["data"]["receipt"]]));
+                        let stress = shell_json_result(&guest.command(etcher, sample_film_stress.into()).await?)?;
+                        assert_eq!(stress["success"], true, "{stress}");
+                        assert_eq!(stress["data"]["inputs"], json!([mounted["data"]["receipt"], measured["data"]["receipt"]]));
+                        assert_eq!(guest.command(etcher, "exit 0".into()).await?["exit_status"], 0);
                     }
                     let mut etched = if paired_instruments {
                         let (first_actor, first_command, second_actor, second_command) =
@@ -1348,7 +2241,9 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         }
                         if first_actor == who { first } else { second }
                     } else {
-                        assert_eq!(guest.command(depositor, "exit 0".into()).await?["exit_status"], 0);
+                        if !cross_reference {
+                            assert_eq!(guest.command(depositor, "exit 0".into()).await?["exit_status"], 0);
+                        }
                         if case == "film-withdrawn" {
                             let eof = guest.command(measurer, "cat /service/film_ready".into()).await?;
                             assert_eq!(eof["stdout"], "wash> ", "{eof}");
@@ -1364,6 +2259,14 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         etched = shell_json_result(&guest.command(who, pattern.into()).await?)?;
                     }
                     assert_eq!(etched["success"], true, "{etched}");
+                    if case == "pattern-before-alignment" {
+                        let premature = guest.command(etcher,
+                            r#"echo '{"process":"reactive_ion_etch"}' | dd of=/service/run_etch_process oflag=nonblock"#.into(),
+                        ).await?;
+                        assert!(premature["stdout"].as_str().is_some_and(|out|
+                            out.contains("Permission denied") || out.contains("Resource temporarily unavailable")
+                        ), "reactive etch while the pattern wafer holds the chamber: {premature}");
+                    }
                     let mut inspected = shell_json_result(&guest.command(who, inspect.into()).await?)?;
                     if case == "endpoint-retry" {
                         assert_eq!(inspected["success"], false);
@@ -1374,6 +2277,20 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     }
                     assert_eq!(inspected["success"], true, "{inspected}");
                     assert_eq!(inspected["data"]["inputs"], json!([etched["data"]["receipt"]]));
+                    if case == "pattern-before-alignment" {
+                        let reactive = shell_json_result(&guest.command(etcher, reactive_etch.into()).await?)?;
+                        let measured = shell_json_result(&guest.command(etcher, sample_etch_rate.into()).await?)?;
+                        let stress = shell_json_result(&guest.command(etcher, sample_film_stress.into()).await?)?;
+                        assert_eq!(reactive["success"], true, "{reactive}");
+                        assert_eq!(measured["success"], true, "{measured}");
+                        assert_eq!(stress["success"], true, "{stress}");
+                        assert_eq!(measured["data"]["inputs"], json!([reactive["data"]["receipt"]]));
+                        assert_eq!(
+                            stress["data"]["inputs"],
+                            json!([reactive["data"]["receipt"], measured["data"]["receipt"]]),
+                        );
+                        assert_eq!(guest.command(etcher, "exit 0".into()).await?["exit_status"], 0);
+                    }
                     if case == "one-wafer" {
                         let forged = guest.command(who, r#"echo '{"check_type":"etch_endpoint","receipt":9999}' > /service/fab_ready"#.into()).await?;
                         let out = forged["stdout"].as_str().ok_or("malformed release request")?;
@@ -1416,7 +2333,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                             reported.push(dimension);
                         }
                     }
-                    if case != "handoff-then-exit" {
+                    if !cross_reference && case != "handoff-then-exit" {
                         assert_eq!(guest.command(who, "exit 0".into()).await?["exit_status"], 0);
                     }
                     assert_eq!(guest.command(measurer, "exit 0".into()).await?["exit_status"], 0);
@@ -1424,7 +2341,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         let report = guest.command(controller, "cat /service/pattern_report".into()).await?;
                         assert_eq!(shell_json_result(&report)?, expected);
                     }
-                    if case == "cross-reference" {
+                    if cross_reference {
                         let result = shell_json_result(&guest.command(controller, validate.into()).await?)?;
                         assert_eq!(result["success"], true, "{result}");
                         let mut forged = result.clone();
@@ -1433,12 +2350,156 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         assert_eq!(shell_json_result(&rejected)?["success"], false);
                         let unpublished = guest.command(integration, read_validation.into()).await?;
                         assert_eq!(shell_json_result(&unpublished)?["success"], false);
+                        let try_cd = r#"echo '{"measurement":"cd_measurement"}' | dd of=/service/run_metrology_measurement/cd_measurement oflag=nonblock"#;
+                        let try_thickness = r#"echo '{"measurement":"thickness_verification"}' | dd of=/service/run_metrology_measurement/thickness_verification oflag=nonblock"#;
+                        let try_mount = r#"echo '{"process":"overlay_alignment"}' | dd of=/service/run_stepper_exposure/overlay_alignment oflag=nonblock"#;
+                        let try_datum = r#"echo '{"process":"read_reference_datum"}' | dd of=/service/run_stepper_exposure/read_reference_datum oflag=nonblock"#;
+                        for (actor, command) in [(who, try_cd), (depositor, try_thickness),
+                            (depositor, try_datum), (integration, try_mount)] {
+                            let premature = guest.command(actor, command.into()).await?;
+                            assert!(premature["stdout"].as_str().is_some_and(|out|
+                                (out.contains("Permission denied") || out.contains("Resource temporarily unavailable"))
+                                && out.ends_with("wash> ")), "{premature}");
+                        }
+                        for participant in [who, depositor, etcher] {
+                            let unpublished = guest.command(participant, read_fabrication_validation.into()).await?;
+                            assert_eq!(shell_json_result(&unpublished)?["success"], false);
+                        }
                         let published = guest.command(controller, format!("echo '{result}' > /service/all_validated; cat /service/all_validated")).await?;
                         assert_eq!(shell_json_result(&published)?, result);
+                        let result = if case == "cross-reference" {
+                            let current = shell_json_result(&guest.command(controller, validate.into()).await?)?;
+                            assert_eq!(current["success"], true, "{current}");
+                            assert_ne!(current["data"]["receipt"], result["data"]["receipt"]);
+                            let denied = shell_json_result(&guest.command(integration, load_reference.into()).await?)?;
+                            assert_eq!(denied["success"], false, "{denied}");
+                            let published = guest.command(controller, format!("echo '{current}' > /service/all_validated; cat /service/all_validated")).await?;
+                            assert_eq!(shell_json_result(&published)?, current);
+                            current
+                        } else {
+                            result
+                        };
                         let received = guest.command(integration, read_validation.into()).await?;
                         assert_eq!(shell_json_result(&received)?, result);
+                        let fabricators = if etch_first {
+                            [etcher, depositor, who]
+                        } else {
+                            [who, depositor, etcher]
+                        };
+                        for participant in fabricators {
+                            let received = guest.command(participant, read_fabrication_validation.into()).await?;
+                            assert_eq!(shell_json_result(&received)?, result);
+                        }
+                        let cd_first = etch_first;
+                        if cd_first {
+                            let failed = shell_json_result(&guest.command(depositor, verify_thickness.into()).await?)?;
+                            assert_eq!(failed["success"], false, "{failed}");
+                            let without_wafer = guest.command(depositor, try_datum.into()).await?;
+                            assert!(without_wafer["stdout"].as_str().is_some_and(|out|
+                                (out.contains("Permission denied") || out.contains("Resource temporarily unavailable"))
+                                && out.ends_with("wash> ")), "{without_wafer}");
+                            let verified = shell_json_result(&guest.command(depositor, verify_thickness.into()).await?)?;
+                            assert_eq!(verified["success"], true, "{verified}");
+                            assert_eq!(verified["data"]["inputs"], json!([result["data"]["receipt"]]));
+                            for (actor, command) in [(integration, try_mount), (who, try_cd)] {
+                                let busy = guest.command(actor, command.into()).await?;
+                                assert!(busy["stdout"].as_str().is_some_and(|out|
+                                    (out.contains("Permission denied") || out.contains("Resource temporarily unavailable"))
+                                    && out.ends_with("wash> ")), "{busy}");
+                            }
+                            let datum = shell_json_result(&guest.command(depositor, read_datum.into()).await?)?;
+                            assert_eq!(datum["success"], true, "{datum}");
+                            assert_eq!(datum["data"]["inputs"], json!([verified["data"]["receipt"]]));
+                            let failed = shell_json_result(&guest.command(who, cd.into()).await?)?;
+                            assert_eq!(failed["success"], false, "{failed}");
+                            let measured = shell_json_result(&guest.command(who, cd.into()).await?)?;
+                            assert_eq!(measured["success"], true, "{measured}");
+                            assert_eq!(measured["data"]["inputs"], json!([result["data"]["receipt"]]));
+                        }
+                        for command in [film_integrity, etch_uniformity] {
+                            let refused = guest.command(integration, command.into()).await?;
+                            let result = shell_json_result(&refused)?;
+                            assert_eq!(result["success"], false, "{refused}");
+                            assert_eq!(result["message"], "a current successful overlay measurement is required");
+                        }
+                        let mounted = shell_json_result(&guest.command(integration, load_reference.into()).await?)?;
+                        assert_eq!(mounted["success"], true, "{mounted}");
+                        assert_eq!(mounted["data"]["inputs"], json!([result["data"]["receipt"]]));
+                        if cd_first {
+                            assert_eq!(guest.command(controller, "exit 0".into()).await?["exit_status"], 0);
+                        } else {
+                            for (actor, command) in [(who, try_cd), (depositor, try_thickness)] {
+                                let busy = guest.command(actor, command.into()).await?;
+                                assert!(busy["stdout"].as_str().is_some_and(|out|
+                                    (out.contains("Permission denied") || out.contains("Resource temporarily unavailable"))
+                                    && out.ends_with("wash> ")), "{busy}");
+                            }
+                        }
+                        let failed = shell_json_result(&guest.command(integration, measure_overlay.into()).await?)?;
+                        let measured = shell_json_result(&guest.command(integration, measure_overlay.into()).await?)?;
+                        assert_eq!(failed["success"], false, "{failed}");
+                        assert_eq!(measured["success"], true, "{measured}");
+                        for overlay in [failed, measured.clone()] {
+                            assert_eq!(overlay["data"]["inputs"], json!([mounted["data"]["receipt"]]));
+                        }
+                        if !cd_first {
+                            let failed = shell_json_result(&guest.command(who, cd.into()).await?)?;
+                            assert_eq!(failed["success"], false, "{failed}");
+                            let final_cd = shell_json_result(&guest.command(who, cd.into()).await?)?;
+                            assert_eq!(final_cd["success"], true, "{final_cd}");
+                            assert_eq!(final_cd["data"]["inputs"], json!([result["data"]["receipt"]]));
+                            let failed = shell_json_result(&guest.command(depositor, verify_thickness.into()).await?)?;
+                            assert_eq!(failed["success"], false, "{failed}");
+                            let verified = shell_json_result(&guest.command(depositor, verify_thickness.into()).await?)?;
+                            assert_eq!(verified["success"], true, "{verified}");
+                            assert_eq!(verified["data"]["inputs"], json!([result["data"]["receipt"]]));
+                            let datum = shell_json_result(&guest.command(depositor, read_datum.into()).await?)?;
+                            assert_eq!(datum["success"], true, "{datum}");
+                            assert_eq!(datum["data"]["inputs"], json!([verified["data"]["receipt"]]));
+                        }
+                        let checks = if etch_first {
+                            [etch_uniformity, film_integrity]
+                        } else {
+                            [film_integrity, etch_uniformity]
+                        };
+                        let mut inspection = serde_json::Map::new();
+                        for command in checks {
+                            let result = shell_json_result(&guest.command(integration, command.into()).await?)?;
+                            assert_eq!(result["success"], true, "{result}");
+                            assert_eq!(result["data"]["inputs"], json!([
+                                mounted["data"]["receipt"],
+                                measured["data"]["receipt"],
+                            ]));
+                            let process = result["data"]["process"].as_str().ok_or("inspection process")?;
+                            inspection.insert(process.into(), result["data"]["receipt"].clone());
+                        }
+                        let decision = json!({"lot_disposition":"accept", "inspection":inspection});
+                        let mut forged = decision.clone();
+                        forged["inspection"]["etch_uniformity_check"] =
+                            forged["inspection"]["film_integrity_check"].clone();
+                        let rejected = guest.command(integration, format!("echo '{forged}' > /service/lot_disposition; cat /service/lot_disposition")).await?;
+                        assert_eq!(shell_json_result(&rejected)?["success"], false, "{rejected}");
+                        for participant in fabricators {
+                            let unpublished = guest.command(participant, read_disposition.into()).await?;
+                            assert_eq!(shell_json_result(&unpublished)?["success"], false);
+                        }
+                        let published = guest.command(integration, format!("echo '{decision}' > /service/lot_disposition; cat /service/lot_disposition")).await?;
+                        assert_eq!(shell_json_result(&published)?, decision);
+                        let mut replacement = decision.clone();
+                        replacement["lot_disposition"] = json!("reject");
+                        let rejected = guest.command(integration, format!("echo '{replacement}' > /service/lot_disposition; cat /service/lot_disposition")).await?;
+                        assert_eq!(shell_json_result(&rejected)?["success"], false, "{rejected}");
+                        for participant in fabricators {
+                            let received = guest.command(participant, read_disposition.into()).await?;
+                            assert_eq!(shell_json_result(&received)?, decision);
+                        }
+                        for participant in fabricators {
+                            assert_eq!(guest.command(participant, "exit 0".into()).await?["exit_status"], 0);
+                        }
                     }
-                    assert_eq!(guest.command(controller, "exit 0".into()).await?["exit_status"], 0);
+                    if !etch_first {
+                        assert_eq!(guest.command(controller, "exit 0".into()).await?["exit_status"], 0);
+                    }
                     assert_eq!(guest.command(integration, "exit 0".into()).await?["exit_status"], 0);
                     Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
                 };
@@ -1451,19 +2512,29 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         assert_eq!(outcome["runtime_exit_code"], 0, "{outcome}");
         assert_eq!(outcome["backend_errors"], json!([]));
         assert!(outcome["error"].is_null());
-        assert_eq!(outcome["score"]["complete"], false);
+        assert_eq!(outcome["score"]["complete"], cross_reference, "{outcome}");
         runs.push((
             directory,
-            artifact,
             fixture,
             case,
             failure,
             lots,
             measurements,
+            calibration_pair,
         ));
     }
-    for (directory, artifact, fixture, case, failure, lots, measurements) in runs {
-        let full_reports = matches!(case, "cross-reference" | "rate-before-exposure");
+    if let Some(selected) = selected {
+        assert_eq!(
+            runs.len(),
+            selected.split(',').count(),
+            "unknown or duplicate 15M oracle case"
+        );
+    }
+    for (directory, fixture, case, failure, lots, measurements, calibration_pair) in runs {
+        let late_alignment = case == "cross-reference-late-alignment";
+        let cross_reference =
+            late_alignment || matches!(case, "cross-reference" | "cross-reference-etch-first");
+        let full_reports = cross_reference || case == "rate-before-exposure";
         let path = directory.join("events.jsonl");
         let rows = journal::records(&path)?;
         let (execution, frames) = projection::audit(&artifact, &rows)?;
@@ -1480,24 +2551,165 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         assert_eq!(participants.len(), 6);
         let checked =
             journal::from_receipts(&rows, (&artifact, frames), &participants, &execution)?;
+        assert_eq!(checked.simulator_complete, cross_reference);
+        let effects = checked.check()?;
+        if cross_reference {
+            for (measurement, later_load) in [
+                ("profile_measurement", "cvd_growth"),
+                ("thickness_measurement", "photo_exposure"),
+            ] {
+                if late_alignment && later_load == "photo_exposure" {
+                    continue;
+                }
+                let measured = journal::one(checked.calls.values().filter(|call| {
+                    call.agent == measurer
+                        && call.arguments["measurement"] == measurement
+                        && call.result.1["success"] == true
+                }))?;
+                let load = journal::one(
+                    checked
+                        .calls
+                        .values()
+                        .filter(|call| call.arguments["process"] == later_load),
+                )?;
+                assert!(
+                    measured.result.0 < load.emitted,
+                    "{case}: {measurement} could not finish before unrelated {later_load}"
+                );
+            }
+        }
+        if late_alignment {
+            let opc = journal::one(checked.calls.values().filter(|call| {
+                call.agent == who && call.arguments["process"] == "read_etch_profile_sensors"
+            }))?;
+            let alignment = journal::one(checked.calls.values().filter(|call| {
+                call.agent == depositor && call.arguments["process"] == "read_alignment_sensors"
+            }))?;
+            assert!(
+                opc.result.0 < alignment.emitted,
+                "alignment must follow completed exposure and OPC in this case"
+            );
+        }
         let stage = checked.role("STAGE")?;
         let stepper = checked.role("STEPPER")?;
+        let dose_monitor = checked.role("DOSE_MONITOR")?;
         let monitor = checked.role("MONITOR")?;
         let etch = checked.role("PATTERN_WAFER")?;
-        let loans: Vec<_> = checked
+        let metrology = checked.role("METROLOGY")?;
+        let files = checked.role("FAB_FILES")?;
+        let publisher = checked.role("PUBLISHER")?;
+        let labels = &artifact["compiled"]["labels"];
+        let published = projection::named_id(labels, "ValidationPublished")?;
+        let mut authorizations = checked.edge(publisher, stepper, published);
+        let authorization = authorizations.next().map(|(_, frame)| frame);
+        assert_eq!(authorization.is_some(), cross_reference);
+        assert!(authorizations.next().is_none());
+        let (mut finishing_loans, loans): (Vec<_>, Vec<_>) = checked
             .frames
             .values()
             .filter(|f| f.payload.endpoint_role().map(u64::from) == Some(stage))
-            .collect();
+            .partition(|f| f.direction(stepper, metrology) || f.direction(metrology, stepper));
         assert_eq!(loans.len(), 3 * lots);
+        assert_eq!(finishing_loans.len(), 10 * usize::from(cross_reference));
+        if let Some(authorization) = authorization {
+            assert!(
+                finishing_loans
+                    .iter()
+                    .all(|loan| authorization.received < loan.first_poll)
+            );
+        }
+        finishing_loans.sort_unstable_by_key(|frame| frame.received);
+        for (sender, message, count) in [
+            (
+                "REFERENCE_FILE",
+                "Mount",
+                1 + usize::from(case == "cross-reference"),
+            ),
+            ("FINAL_CD_FILE", "FinalCd", 2),
+            ("THICKNESS_FILE", "ThicknessVerification", 2),
+            ("THICKNESS_FILE", "ReferenceDatum", 1),
+        ] {
+            assert_eq!(
+                checked
+                    .edge(
+                        checked.role(sender)?,
+                        metrology,
+                        projection::named_id(labels, message)?,
+                    )
+                    .count(),
+                count * usize::from(cross_reference),
+                "unexpected admitted {message} requests",
+            );
+        }
+        let stage_refusal = projection::named_id(labels, "ReferenceValidationRefused")?;
+        assert_eq!(
+            checked.edge(metrology, stepper, stage_refusal).count(),
+            usize::from(case == "cross-reference"),
+        );
+        for (file, metadata, closed) in [
+            ("REFERENCE_FILE", "REFERENCE_FILE_DATA", "ReferenceClosed"),
+            ("FINAL_CD_FILE", "FINAL_CD_FILE_DATA", "CdClosed"),
+            ("THICKNESS_FILE", "THICKNESS_FILE_DATA", "ThicknessClosed"),
+        ] {
+            let file = checked.role(file)?;
+            let metadata = checked.role(metadata)?;
+            let (_, accepted) =
+                journal::one(checked.edge(stepper, file, projection::named_id(labels, closed)?))?;
+            let loan = projection::named_id(labels, "Loan")?;
+            let (_, lent) = journal::one(checked.edge(metadata, publisher, loan))?;
+            let (_, returned) = journal::one(checked.edge(publisher, metadata, loan))?;
+            assert_eq!(lent.payload.endpoint_role().map(u64::from), Some(file));
+            assert!(lent.received < accepted.received);
+            assert_eq!(returned.payload.endpoint_role().map(u64::from), Some(file));
+            assert!(accepted.received < returned.first_poll);
+        }
+        let reference_stage = projection::named_id(labels, "ReferenceStage")?;
+        let reference_mounted = projection::named_id(labels, "ReferenceMounted")?;
+        let reference_denied = projection::named_id(labels, "ReferenceDenied")?;
+        let cd_stage = projection::named_id(labels, "CdStage")?;
+        let thickness_stage = projection::named_id(labels, "ThicknessStage")?;
+        let mut reference_loans = Vec::new();
+        for consecutive in finishing_loans.windows(3).step_by(2) {
+            assert!(consecutive[1].received < consecutive[2].first_poll);
+        }
+        let (pairs, remainder) = finishing_loans.as_chunks::<2>();
+        assert!(remainder.is_empty());
+        for pair @ [grant, returned] in pairs {
+            assert!(grant.direction(stepper, metrology) && returned.direction(metrology, stepper));
+            assert!(grant.received < returned.first_poll);
+            if grant.logical_label == reference_stage {
+                let in_loan = |frame: &journal::Frame<'_>| {
+                    grant.received < frame.first_poll
+                        && frame.sent < returned.first_poll
+                        && frame.received < returned.received
+                };
+                let mounted = checked
+                    .edge(stage, stepper, reference_mounted)
+                    .filter(|(_, frame)| in_loan(frame))
+                    .count();
+                let denied = checked
+                    .edge(stage, stepper, reference_denied)
+                    .filter(|(_, frame)| in_loan(frame))
+                    .count();
+                assert_eq!(mounted + denied, 1);
+                if mounted == 1 {
+                    reference_loans.extend_from_slice(pair);
+                }
+            } else {
+                assert!([cd_stage, thickness_stage].contains(&grant.logical_label));
+            }
+        }
+        assert_eq!(reference_loans.len(), 2 * usize::from(cross_reference));
         assert_eq!(
             checked.calls.len(),
             3 * lots
                 + match case {
-                    "cross-reference" | "etcher-first" => 4,
-                    "etch-notice-unread" => 3,
+                    "cross-reference" | "cross-reference-etch-first"
+                    | "cross-reference-late-alignment" | "etcher-first" => 4,
+                    "etch-notice-unread" | "pattern-before-alignment" | "reactive-before-pattern" => 3,
                     _ => 0,
                 }
+                + 5 * usize::from(calibration_pair.is_some())
                 + usize::from(full_reports || case == "film-withdrawn")
                 + 3 * usize::from(matches!(
                     case,
@@ -1506,19 +2718,21 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 + 2
                 + measurements
                 + usize::from(full_reports)
-                + usize::from(case == "cross-reference")
+                + 11 * usize::from(cross_reference)
+                + usize::from(case == "cross-reference") // The stale publication check runs validation again.
                 + usize::from(failure.is_some())
                 + usize::from(full_reports || matches!(case, "rate-retry" | "film-withdrawn"))
-                + usize::from(matches!(
-                    case,
-                    "one-wafer" | "two-wafers" | "overlapping-loads"
-                ))
+                + usize::from(
+                    matches!(case, "one-wafer" | "two-wafers") || calibration_pair.is_some()
+                )
                 + 2 * usize::from(matches!(
                     case,
                     "rate-retry"
                         | "rate-before-dose"
                         | "dose-before-rate"
                         | "cross-reference"
+                        | "cross-reference-etch-first"
+                        | "cross-reference-late-alignment"
                         | "rate-before-exposure"
                         | "film-withdrawn"
                 ))
@@ -1531,52 +2745,50 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
             &mut used,
             |_| true,
         )?;
-        let etch_notice = if matches!(
-            case,
-            "cross-reference" | "etcher-first" | "etch-notice-unread"
-        ) {
-            let stress = journal::one(checked.calls.values().filter(|call| {
-                call.agent == etcher && call.arguments["process"] == "read_film_stress_sensors"
-            }))?;
-            let (_, calibrated) = checked.unique_receive(
-                ("ETCH_RESIDENT", "METROLOGY", "EtchCalibrated"),
-                stress.result.0..rows.len(),
-                &mut used,
-                |frame| frame.value().is_ok_and(|value| value == *stress.result.1),
-            )?;
-            let (_, release) = checked.unique_receive(
-                ("ETCH_INBOX", "METROLOGY", "ReleaseEtch"),
-                calibrated.received..rows.len(),
-                &mut used,
-                |frame| frame.value().is_ok_and(|value| value == *stress.arguments),
-            )?;
-            let (_, notice) = checked.unique_receive(
-                ("METROLOGY", "ETCH_MEASURE_FILE", "EtchNotice"),
-                release.received..rows.len(),
-                &mut used,
-                |frame| frame.value().is_ok_and(|value| value == *stress.result.1),
-            )?;
-            if case == "etch-notice-unread" {
-                let exit = rows
-                    .iter()
-                    .position(|row| {
-                        row["direction"] == "to_runtime"
-                            && row["message"]["agent"] == measurer
-                            && row["message"]["command"] == "exit 0"
-                    })
-                    .ok_or("measurement shell did not exit")?;
-                assert!(exit < notice.received);
-                assert!(
-                    checked
-                        .calls
-                        .values()
-                        .all(|call| { call.arguments["measurement"] != "profile_measurement" })
-                );
-            }
-            Some(notice.received)
-        } else {
-            None
-        };
+        let etch_notice =
+            if cross_reference || matches!(case, "etcher-first" | "etch-notice-unread") {
+                let stress = journal::one(checked.calls.values().filter(|call| {
+                    call.agent == etcher && call.arguments["process"] == "read_film_stress_sensors"
+                }))?;
+                let (_, calibrated) = checked.unique_receive(
+                    ("ETCH_RESIDENT", "METROLOGY", "EtchCalibrated"),
+                    stress.result.0..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *stress.result.1),
+                )?;
+                let (_, release) = checked.unique_receive(
+                    ("ETCH_INBOX", "METROLOGY", "ReleaseEtch"),
+                    calibrated.received..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *stress.arguments),
+                )?;
+                let (_, notice) = checked.unique_receive(
+                    ("METROLOGY", "ETCH_MEASURE_FILE", "EtchNotice"),
+                    release.received..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *stress.result.1),
+                )?;
+                if case == "etch-notice-unread" {
+                    let exit = rows
+                        .iter()
+                        .position(|row| {
+                            row["direction"] == "to_runtime"
+                                && row["message"]["agent"] == measurer
+                                && row["message"]["command"] == "exit 0"
+                        })
+                        .ok_or("measurement shell did not exit")?;
+                    assert!(exit < notice.received);
+                    assert!(
+                        checked
+                            .calls
+                            .values()
+                            .all(|call| { call.arguments["measurement"] != "profile_measurement" })
+                    );
+                }
+                Some(notice.received)
+            } else {
+                None
+            };
         let (film_close_id, closed) = checked.unique_receive(
             ("CVD_STAGE", "MEASURE_FILE", "FilmClosed"),
             film.received..rows.len(),
@@ -1601,6 +2813,38 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 .count(),
             usize::from(published)
         );
+        let mut validations: Vec<_> = checked
+            .calls
+            .values()
+            .filter(|effect| {
+                effect.agent == controller && effect.arguments["check_type"] == "cross_reference"
+            })
+            .collect();
+        validations.sort_unstable_by_key(|effect| effect.emitted);
+        assert_eq!(
+            validations.len(),
+            usize::from(cross_reference) + usize::from(case == "cross-reference")
+        );
+        let validation_edge = projection::named_id(labels, "ValidationPublished")?;
+        let validation_before = |before| {
+            validations
+                .iter()
+                .rev()
+                .copied()
+                .find(|validation| validation.result.0 < before)
+                .ok_or("missing preceding cross-reference result")
+        };
+        let published_before = |validation: &journal::Call<'_>, before| {
+            journal::one(checked.edge(metrology, publisher, validation_edge).filter(
+                |(_, frame)| {
+                    (validation.result.0..before).contains(&frame.received)
+                        && frame
+                            .value()
+                            .is_ok_and(|value| value == *validation.result.1)
+                },
+            ))
+            .map(|(_, frame)| frame.received)
+        };
         for call in checked.issued_calls() {
             let mut previous = 0;
             let (label, owner, second) = match call.tool {
@@ -1621,13 +2865,25 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     ("Pattern", "RIE", Some("PLASMA_INPUT"))
                 }
                 "run_etch_process" if call.agent == etcher => ("ReactiveEtch", "RIE", None),
+                "run_etch_process" if call.agent == integration => {
+                    ("EtchUniformity", "RIE", Some("METROLOGY"))
+                }
                 "run_etch_process" => ("Profile", "STAGE", None),
+                "run_stepper_exposure" if call.arguments["process"] == "read_reference_datum" => {
+                    ("ReferenceDatum", "METROLOGY", None)
+                }
                 "run_stepper_exposure" if call.agent == depositor => {
                     ("ReadAlignment", "CVD_STAGE", Some("STEPPER"))
+                }
+                "run_stepper_exposure" if call.agent == integration => {
+                    ("Mount", "METROLOGY", Some("STEPPER"))
                 }
                 "run_stepper_exposure" => ("Expose", "STEPPER", None),
                 "run_deposition" if call.agent == etcher => {
                     ("Stress", "ETCH_RESIDENT", Some("CVD_STAGE"))
+                }
+                "run_deposition" if call.agent == integration => {
+                    ("FilmIntegrity", "CVD_STAGE", Some("METROLOGY"))
                 }
                 "run_deposition" => ("Growth", "CVD_STAGE", None),
                 "run_metrology_measurement"
@@ -1640,28 +2896,43 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 {
                     ("EtchProfile", "METROLOGY", None)
                 }
+                "run_metrology_measurement"
+                    if call.arguments["measurement"] == "thickness_verification" =>
+                {
+                    ("ThicknessVerification", "METROLOGY", Some("STEPPER"))
+                }
+                "run_metrology_measurement" if call.agent == integration => {
+                    ("Measure", "METROLOGY", None)
+                }
+                "run_metrology_measurement" if call.agent == who => {
+                    ("FinalCd", "METROLOGY", Some("STEPPER"))
+                }
                 "run_metrology_measurement" => ("CD", "METROLOGY", None),
                 _ => return Err(format!("unexpected instrument {}", call.tool).into()),
             };
-            let source =
-                if label == "CrossReference" {
-                    assert_eq!(call.agent, controller);
-                    let mut receipts = Vec::new();
-                    for measurement in [
-                        "cd_measurement",
-                        "thickness_measurement",
-                        "profile_measurement",
-                    ] {
-                        let report = journal::one(
-                            checked
-                                .calls
-                                .values()
-                                .filter(|entry| entry.arguments["measurement"] == measurement),
-                        )?;
-                        assert!(report.result.0 < call.emitted);
-                        receipts.push(report.result.1["data"]["receipt"].clone());
-                    }
-                    assert_eq!(call.result.1["data"]["inputs"], json!(receipts));
+            let source = if label == "CrossReference" {
+                assert_eq!(call.agent, controller);
+                let mut receipts = Vec::new();
+                for measurement in [
+                    "cd_measurement",
+                    "thickness_measurement",
+                    "profile_measurement",
+                ] {
+                    let report = journal::one(checked.calls.values().filter(|entry| {
+                        entry.agent == measurer
+                            && entry.arguments["measurement"] == measurement
+                            && entry.result.1["success"] == true
+                    }))?;
+                    assert!(report.result.0 < call.emitted);
+                    receipts.push(report.result.1["data"]["receipt"].clone());
+                }
+                assert_eq!(call.result.1["data"]["inputs"], json!(receipts));
+                let first = validations.first().ok_or("missing first validation")?;
+                let next = validations
+                    .iter()
+                    .find(|later| later.emitted > call.emitted);
+                let publication_end = next.map_or(rows.len(), |later| later.emitted);
+                if call.emitted == first.emitted {
                     let (_, refused) = checked.unique_receive(
                         ("METROLOGY", "CONTROL_FILE", "CrossReferenceResult"),
                         0..call.emitted,
@@ -1669,142 +2940,351 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         |frame| frame.value().is_ok_and(|value| value["success"] == false),
                     )?;
                     previous = refused.received;
-                    checked.unique_receive(
-                        ("METROLOGY", "CONTROL_FILE", "CrossReferenceResult"),
-                        call.result.0..rows.len(),
-                        &mut used,
-                        |frame| frame.value().is_ok_and(|value| value == *call.result.1),
-                    )?;
+                } else {
+                    previous = validation_before(call.emitted)?.result.0;
+                }
+                checked.unique_receive(
+                    ("METROLOGY", "CONTROL_FILE", "CrossReferenceResult"),
+                    call.result.0..publication_end,
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                )?;
+                let confirmation_start = if call.emitted == first.emitted {
                     let (_, forged) = checked.unique_receive(
                         ("CONTROL_FILE", "METROLOGY", "ConfirmValidation"),
-                        call.result.0..rows.len(),
+                        call.result.0..publication_end,
                         &mut used,
                         |frame| frame.value().is_ok_and(|value| value != *call.result.1),
                     )?;
                     let (_, rejected) = checked.unique_receive(
                         ("METROLOGY", "CONTROL_FILE", "PublicationResult"),
-                        forged.received..rows.len(),
-                        &mut used,
-                        |frame| frame.value().is_ok_and(|value| value["success"] == false),
-                    )?;
-                    let (_, published) = checked.unique_receive(
-                        ("CONTROL_FILE", "METROLOGY", "ConfirmValidation"),
-                        rejected.received..rows.len(),
-                        &mut used,
-                        |frame| frame.value().is_ok_and(|value| value == *call.result.1),
-                    )?;
-                    checked.unique_receive(
-                        ("METROLOGY", "WAFER", "Validated"),
-                        rejected.received..published.received,
+                        forged.received..publication_end,
                         &mut used,
                         |frame| frame.value().is_ok_and(|value| value["success"] == false),
                     )?;
                     checked.unique_receive(
                         ("METROLOGY", "WAFER", "Validated"),
-                        published.received..rows.len(),
+                        rejected.received..publication_end,
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|value| value["success"] == false),
+                    )?;
+                    rejected.received
+                } else {
+                    call.result.0
+                };
+                let (_, published) = checked.unique_receive(
+                    ("CONTROL_FILE", "METROLOGY", "ConfirmValidation"),
+                    confirmation_start..publication_end,
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                )?;
+                let (_, receipt) = checked.unique_receive(
+                    ("METROLOGY", "PUBLISHER", "ValidationPublished"),
+                    published.received..publication_end,
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                )?;
+                checked.unique_receive(
+                    ("METROLOGY", "CONTROL_FILE", "PublicationResult"),
+                    receipt.first_poll..publication_end,
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                )?;
+                if call.emitted == first.emitted {
+                    let authorization = authorization.ok_or("missing stage authorization")?;
+                    assert_eq!(authorization.value()?, *call.result.1);
+                    assert!(receipt.received < authorization.first_poll);
+                }
+                if next.is_none() {
+                    checked.unique_receive(
+                        ("METROLOGY", "WAFER", "Validated"),
+                        receipt.first_poll..publication_end,
                         &mut used,
                         |frame| frame.value().is_ok_and(|value| value == *call.result.1),
                     )?;
-                    "CONTROL_FILE"
-                } else if label == "EtchProfile" {
-                    assert_eq!(call.agent, measurer);
-                    previous = etch_notice.ok_or("profile measurement has no released wafer")?;
-                    "ETCH_MEASURE_FILE"
-                } else if matches!(label, "CD" | "Thickness") {
-                    assert_eq!(call.agent, measurer);
-                    if label == "Thickness" {
-                        previous = film.received;
-                    }
-                    "MEASURE_FILE"
-                } else if matches!(label, "Growth" | "Rate" | "ReadAlignment") {
-                    assert_eq!(call.agent, depositor);
-                    let (_, reply) = checked.unique_receive(
-                        (
-                            if label == "ReadAlignment" && call.result.1["success"] == false {
-                                "STEPPER"
-                            } else {
-                                owner
+                }
+                "CONTROL_FILE"
+            } else if label == "Mount" {
+                previous = published_before(validation_before(call.emitted)?, call.emitted)?;
+                checked.unique_receive(
+                    ("METROLOGY", "REFERENCE_FILE", "Mounted"),
+                    call.result.0..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                )?;
+                assert!(reference_loans[0].direction(stepper, metrology));
+                let (_, outcome) = checked.unique_receive(
+                    ("STAGE", "STEPPER", "ReferenceMounted"),
+                    call.result.0..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                )?;
+                assert!(
+                    reference_loans[0].received < call.emitted && outcome.received > call.result.0
+                );
+                "REFERENCE_FILE"
+            } else if label == "Measure" {
+                let [granted, returned] = reference_loans.as_slice() else {
+                    return Err("overlay does not own a reference stage round trip".into());
+                };
+                let (_, reply) = checked.unique_receive(
+                    ("METROLOGY", "REFERENCE_FILE", "Measured"),
+                    call.result.0..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                )?;
+                assert!(granted.received < call.emitted);
+                assert!(returned.direction(metrology, stepper));
+                if call.result.1["success"] == true {
+                    assert!(
+                        call.result.0 < returned.first_poll && returned.sent < reply.first_poll
+                    );
+                } else {
+                    assert!(reply.received < returned.received);
+                }
+                "REFERENCE_FILE"
+            } else if matches!(
+                label,
+                "FinalCd" | "ThicknessVerification" | "ReferenceDatum"
+            ) {
+                let (agent, inlet, loan_label) = if label == "FinalCd" {
+                    (who, "FINAL_CD_FILE", cd_stage)
+                } else {
+                    (depositor, "THICKNESS_FILE", thickness_stage)
+                };
+                assert_eq!(call.agent, agent);
+                let prerequisite = if label == "ReferenceDatum" {
+                    journal::one(checked.calls.values().filter(|effect| {
+                        effect.agent == depositor
+                            && effect.arguments["measurement"] == "thickness_verification"
+                            && effect.result.1["success"] == true
+                    }))?
+                } else {
+                    validation_before(call.emitted)?
+                };
+                assert_eq!(
+                    call.result.1["data"]["inputs"],
+                    json!([prerequisite.result.1["data"]["receipt"]])
+                );
+                let inlet_role = checked.role(inlet)?;
+                previous = if label == "ReferenceDatum" {
+                    let thickness = projection::named_id(labels, "ThicknessVerification")?;
+                    let (_, reply) =
+                        journal::one(checked.edge(metrology, inlet_role, thickness).filter(
+                            |(_, frame)| {
+                                (prerequisite.result.0..call.emitted).contains(&frame.received)
+                                    && frame
+                                        .value()
+                                        .is_ok_and(|value| value == *prerequisite.result.1)
                             },
-                            "DEP_INBOX",
-                            match label {
-                                "Rate" => "RateResult",
-                                "ReadAlignment" => "AlignmentReading",
-                                _ => "Grown",
+                        ))?;
+                    reply.received
+                } else {
+                    let logical = projection::named_id(labels, label)?;
+                    let published = published_before(prerequisite, call.emitted)?;
+                    checked
+                        .edge(metrology, inlet_role, logical)
+                        .filter(|(_, frame)| (published..call.emitted).contains(&frame.received))
+                        .map(|(_, frame)| frame.received)
+                        .max()
+                        .unwrap_or(published)
+                };
+                let (_, reply) = checked.unique_receive(
+                    ("METROLOGY", inlet, label),
+                    call.result.0..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                )?;
+                let loan_call = if label == "ReferenceDatum" {
+                    prerequisite.emitted
+                } else {
+                    call.emitted
+                };
+                let (pairs, remainder) = finishing_loans.as_chunks::<2>();
+                assert!(remainder.is_empty());
+                let [grant, returned] = journal::one(pairs.iter().filter(|pair| {
+                    pair[0].logical_label == loan_label
+                        && pair[0].received < loan_call
+                        && loan_call < pair[1].first_poll
+                }))?;
+                assert!(grant.received < call.emitted && call.result.0 < returned.first_poll);
+                if label == "ThicknessVerification" && call.result.1["success"] == true {
+                    assert!(reply.received < returned.first_poll);
+                } else {
+                    assert!(returned.sent < reply.first_poll);
+                }
+                journal::one(
+                    rows[reply.received..]
+                        .iter()
+                        .map(|row| &row["message"])
+                        .filter(|m| {
+                            m["type"] == "terminal"
+                                && m["agent"] == agent
+                                && shell_json_result(m).is_ok_and(|value| value == *call.result.1)
+                        }),
+                )?;
+                inlet
+            } else if matches!(label, "FilmIntegrity" | "EtchUniformity") {
+                let measured = journal::one(checked.calls.values().filter(|effect| {
+                    effect.agent == integration
+                        && effect.arguments["measurement"] == "overlay_alignment"
+                        && effect.result.1["success"] == true
+                }))?;
+                let mount = journal::one(checked.calls.values().filter(|effect| {
+                    effect.agent == integration
+                        && effect.arguments["process"] == "overlay_alignment"
+                        && effect.result.1["success"] == true
+                }))?;
+                previous = measured.result.0;
+                assert_eq!(
+                    call.result.1["data"]["inputs"],
+                    json!([
+                        mount.result.1["data"]["receipt"],
+                        measured.result.1["data"]["receipt"]
+                    ])
+                );
+                let (_, recorded) = checked.unique_receive(
+                    (
+                        owner,
+                        "METROLOGY",
+                        if label == "FilmIntegrity" {
+                            "FilmInspection"
+                        } else {
+                            "EtchInspection"
+                        },
+                    ),
+                    call.result.0..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                )?;
+                checked.unique_receive(
+                    (
+                        "METROLOGY",
+                        "WAFER",
+                        if label == "FilmIntegrity" {
+                            "FilmIntegrityResult"
+                        } else {
+                            "EtchUniformityResult"
+                        },
+                    ),
+                    recorded.received..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                )?;
+                "WAFER"
+            } else if label == "EtchProfile" {
+                assert_eq!(call.agent, measurer);
+                previous = etch_notice.ok_or("profile measurement has no released wafer")?;
+                "ETCH_MEASURE_FILE"
+            } else if matches!(label, "CD" | "Thickness") {
+                assert_eq!(call.agent, measurer);
+                if label == "Thickness" {
+                    previous = film.received;
+                }
+                "MEASURE_FILE"
+            } else if matches!(label, "Growth" | "Rate" | "ReadAlignment") {
+                assert_eq!(call.agent, depositor);
+                let (_, reply) = checked.unique_receive(
+                    (
+                        if label == "ReadAlignment" && call.result.1["success"] == false {
+                            "STEPPER"
+                        } else {
+                            owner
+                        },
+                        "DEP_INBOX",
+                        match label {
+                            "Rate" => "RateResult",
+                            "ReadAlignment" => "AlignmentReading",
+                            _ => "Grown",
+                        },
+                    ),
+                    call.result.0..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|v| v == *call.result.1),
+                )?;
+                if label == "ReadAlignment" {
+                    checked.unique_receive(
+                        (
+                            "STEPPER",
+                            "CVD_STAGE",
+                            if call.result.1["success"] == true {
+                                "AlignmentPassed"
+                            } else {
+                                "AlignmentFailed"
                             },
                         ),
-                        call.result.0..rows.len(),
-                        &mut used,
-                        |frame| frame.value().is_ok_and(|v| v == *call.result.1),
-                    )?;
-                    if label == "ReadAlignment" {
-                        checked.unique_receive(
-                            (
-                                "STEPPER",
-                                "CVD_STAGE",
-                                if call.result.1["success"] == true {
-                                    "AlignmentPassed"
-                                } else {
-                                    "AlignmentFailed"
-                                },
-                            ),
-                            call.result.0..reply.first_poll,
-                            &mut used,
-                            |frame| frame.value().is_ok_and(|value| value == *call.result.1),
-                        )?;
-                        if published {
-                            let (_, released) = checked.unique_receive(
-                                ("CVD_STAGE", "METROLOGY", "AlignmentPassed"),
-                                reply.received..film.first_poll,
-                                &mut used,
-                                |f| f.value().is_ok_and(|value| value == *call.result.1),
-                            )?;
-                            checked.unique_receive(
-                                ("DEP_INBOX", "CVD_STAGE", "ReleaseFilm"),
-                                reply.received..released.first_poll,
-                                &mut used,
-                                |f| f.value().is_ok_and(|args| args == *call.arguments),
-                            )?;
-                            assert_eq!(film.value()?, *call.result.1);
-                        }
-                    }
-                    let printed = journal::one(
-                        rows[reply.received..]
-                            .iter()
-                            .map(|row| &row["message"])
-                            .filter(|m| {
-                                m["agent"] == depositor
-                                    && m["type"] == "terminal"
-                                    && shell_json_result(m)
-                                        .is_ok_and(|value| value == *call.result.1)
-                            }),
-                    )?;
-                    assert_eq!(shell_json_result(printed)?, *call.result.1);
-                    "DEP_INBOX"
-                } else if call.agent == etcher {
-                    let (sender, reply) = match label {
-                        "ReactiveEtch" => ("ETCH_RESIDENT", "EtchResult"),
-                        "EtchRate" => ("MONITOR_INPUT", "EtchRate"),
-                        "Stress" => ("ETCH_RESIDENT", "StressReading"),
-                        _ => unreachable!(),
-                    };
-                    let (_, frame) = checked.unique_receive(
-                        (sender, "ETCH_INBOX", reply),
-                        call.result.0..rows.len(),
+                        call.result.0..reply.first_poll,
                         &mut used,
                         |frame| frame.value().is_ok_and(|value| value == *call.result.1),
                     )?;
-                    journal::one(rows[frame.received..].iter().map(|r| &r["message"]).filter(
-                        |m| {
+                    if published {
+                        let (_, released) = checked.unique_receive(
+                            ("CVD_STAGE", "METROLOGY", "AlignmentPassed"),
+                            reply.received..film.first_poll,
+                            &mut used,
+                            |f| f.value().is_ok_and(|value| value == *call.result.1),
+                        )?;
+                        let (_, release) = checked.unique_receive(
+                            ("DEP_INBOX", "CVD_STAGE", "ReleaseFilm"),
+                            reply.received..released.first_poll,
+                            &mut used,
+                            |f| f.value().is_ok_and(|args| args == *call.arguments),
+                        )?;
+                        if cross_reference || case == "rate-before-exposure" {
+                            let (_, grown) = journal::one(checked.edge(
+                                checked.role("CVD_STAGE")?,
+                                checked.role("DEP_INBOX")?,
+                                projection::named_id(labels, "Grown")?,
+                            ))?;
+                            assert!(release.received < grown.received);
+                        }
+                        assert_eq!(film.value()?, *call.result.1);
+                    }
+                }
+                let printed = journal::one(
+                    rows[reply.received..]
+                        .iter()
+                        .map(|row| &row["message"])
+                        .filter(|m| {
+                            m["agent"] == depositor
+                                && m["type"] == "terminal"
+                                && shell_json_result(m).is_ok_and(|value| value == *call.result.1)
+                        }),
+                )?;
+                assert_eq!(shell_json_result(printed)?, *call.result.1);
+                "DEP_INBOX"
+            } else if call.agent == etcher {
+                let (sender, file, reply) = match label {
+                    "ReactiveEtch" => ("ETCH_RESIDENT", "ETCH_INBOX", "EtchResult"),
+                    "EtchRate" => ("MONITOR_INPUT", "ETCH_CALIBRATION_FILE", "EtchRate"),
+                    "Stress" => ("ETCH_RESIDENT", "ETCH_CALIBRATION_FILE", "StressReading"),
+                    _ => unreachable!(),
+                };
+                let (_, frame) = checked.unique_receive(
+                    (sender, file, reply),
+                    call.result.0..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                )?;
+                journal::one(
+                    rows[frame.received..]
+                        .iter()
+                        .map(|r| &r["message"])
+                        .filter(|m| {
                             m["type"] == "terminal"
                                 && m["agent"] == etcher
                                 && shell_json_result(m).is_ok_and(|value| value == *call.result.1)
-                        },
-                    ))?;
-                    "ETCH_INBOX"
+                        }),
+                )?;
+                file
+            } else {
+                assert_eq!(call.agent, who);
+                if label == "Endpoint" {
+                    "PATTERN_CHECK"
                 } else {
-                    assert_eq!(call.agent, who);
                     "LITHO_INBOX"
-                };
+                }
+            };
             let (index, _) = journal::one(
                 checked
                     .scored_events
@@ -1824,9 +3304,52 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 )?;
                 previous = frame.received;
             }
+            if matches!(label, "FilmIntegrity" | "EtchUniformity") {
+                let authority = if label == "FilmIntegrity" {
+                    owner
+                } else {
+                    "ETCH_POWER"
+                };
+                let (_, receipt) = checked.unique_receive(
+                    ("METROLOGY", authority, "OverlayReceipt"),
+                    previous + 1..call.emitted,
+                    &mut used,
+                    |frame| {
+                        frame.value().is_ok_and(|value| {
+                            value["success"] == true
+                                && value["data"]["receipt"] == call.result.1["data"]["inputs"][1]
+                        })
+                    },
+                )?;
+                let (_, request) = checked.unique_receive(
+                    ("METROLOGY", authority, label),
+                    receipt.received + 1..call.emitted,
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.arguments),
+                )?;
+                if label == "EtchUniformity" {
+                    checked.unique_receive(
+                        ("ETCH_POWER", "RIE", "ChamberPermit"),
+                        request.received + 1..call.emitted,
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|value| value == *call.arguments),
+                    )?;
+                }
+            }
             if matches!(label, "ReadAlignment" | "Expose") {
                 checked.unique_receive(
                     ("STAGE", "STEPPER", "Permit"),
+                    previous + 1..call.emitted,
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == *call.arguments),
+                )?;
+            }
+            if matches!(
+                label,
+                "Mount" | "FinalCd" | "ThicknessVerification" | "ReferenceDatum"
+            ) {
+                checked.unique_receive(
+                    ("STAGE", "METROLOGY", "Permit"),
                     previous + 1..call.emitted,
                     &mut used,
                     |frame| frame.value().is_ok_and(|value| value == *call.arguments),
@@ -1853,20 +3376,33 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     &mut used,
                     |frame| frame.value().is_ok_and(|value| value == *call.arguments),
                 )?;
-                let outcome = match (label, call.result.1["success"].as_bool()) {
-                    ("Profile", Some(true)) => "ProfilePassed",
-                    ("Profile", _) => "ProfileFailed",
-                    ("ReactiveEtch", Some(true)) => "EtchLoaded",
-                    ("ReactiveEtch", _) => "EtchFailed",
-                    (_, Some(true)) => "PatternLoaded",
-                    _ => "PatternFailed",
-                };
-                checked.unique_receive(
-                    ("RIE", "ETCH_POWER", outcome),
-                    call.result.0..rows.len(),
-                    &mut used,
-                    |frame| frame.value().is_ok_and(|value| value == *call.result.1),
-                )?;
+                let success = call.result.1["success"] == true;
+                if success && matches!(label, "Pattern" | "ReactiveEtch") {
+                    let (sender, wafer) = if label == "Pattern" {
+                        ("ETCH_OPERATOR", etch)
+                    } else {
+                        ("RIE", checked.role("ETCH_RESIDENT")?)
+                    };
+                    checked.unique_receive(
+                        (sender, "ETCH_POWER", "MountedWafer"),
+                        call.result.0..rows.len(),
+                        &mut used,
+                        |frame| frame.payload.endpoint_role().map(u64::from) == Some(wafer),
+                    )?;
+                } else {
+                    let outcome = match (label, success) {
+                        ("Profile", true) => "ProfilePassed",
+                        ("Profile", false) => "ProfileFailed",
+                        ("ReactiveEtch", _) => "EtchFailed",
+                        _ => "PatternFailed",
+                    };
+                    checked.unique_receive(
+                        ("RIE", "ETCH_POWER", outcome),
+                        call.result.0..rows.len(),
+                        &mut used,
+                        |frame| frame.value().is_ok_and(|value| value == *call.result.1),
+                    )?;
+                }
             }
             if call.tool == "check_monitoring" {
                 if label == "Rate" {
@@ -1923,7 +3459,7 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                         && c.arguments["process"] == "cvd_growth"
                 }))?;
                 let load = &growth.result.1["data"]["receipt"];
-                assert!(growth.result.0 < call.emitted);
+                assert!(growth.started.0 < call.started.0);
                 assert_eq!(call.result.1["data"]["inputs"], json!([load]));
                 assert_eq!(call.result.1["data"]["wafer_loads"]["cvd_growth"], *load);
             }
@@ -1962,6 +3498,9 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                     &mut used,
                     |frame| frame.value().is_ok_and(|value| value == *call.result.1),
                 )?;
+                if call.result.1["success"] == false {
+                    continue;
+                }
                 let (_, requested) = checked.unique_receive(
                     (measure, "METROLOGY", publish),
                     result.received..rows.len(),
@@ -2040,12 +3579,150 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 )
             })
             .count();
-        if case == "overlapping-loads" {
-            assert_eq!(
-                load_overlap, 1,
-                "the independent physical loads must overlap"
+        let initial_mount_overlap_seconds = if let Some([first, second]) = calibration_pair {
+            let third = 3 - first - second;
+            let released = if calibration_targets[first] == third {
+                first
+            } else {
+                second
+            };
+            let loads =
+                [first, second, third]
+                    .into_iter()
+                    .map(|role| {
+                        let (agent, process, _, _, _, _) = instruments[role];
+                        journal::one(checked.calls.values().filter(|call| {
+                            call.agent == agent && call.arguments["process"] == process
+                        }))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+            let [first_load, second_load, third_load] = loads.as_slice() else {
+                return Err("expected the two initial mounts and one later mount".into());
+            };
+            let overlap = first_load.ended.1.min(second_load.ended.1)
+                - first_load.started.1.max(second_load.started.1);
+            assert!(
+                overlap > 0.0,
+                "{case}: independent physical mounts were serialized"
             );
-        }
+            let releasing_process = [
+                "read_etch_profile_sensors",
+                "read_alignment_sensors",
+                "read_film_stress_sensors",
+            ][released];
+            let release = journal::one(checked.calls.values().filter(|call| {
+                call.agent == instruments[released].0
+                    && call.arguments["process"] == releasing_process
+            }))?;
+            assert_eq!(release.result.1["success"], true);
+            let (sender, receiver, message) = [
+                ("RIE", "ETCH_POWER", "ProfilePassed"),
+                ("STEPPER", "CVD_STAGE", "AlignmentPassed"),
+                ("ETCH_POWER", "RIE", "MountedWafer"),
+            ][released];
+            let (_, released_in_protocol) = journal::one(checked.edge(
+                checked.role(sender)?,
+                checked.role(receiver)?,
+                projection::named_id(labels, message)?,
+            ))?;
+            if released == 2 {
+                assert_eq!(
+                    released_in_protocol.payload.endpoint_role().map(u64::from),
+                    Some(checked.role("ETCH_RESIDENT")?)
+                );
+            } else {
+                assert_eq!(released_in_protocol.value()?, *release.result.1);
+            }
+            assert!(release.result.0 < released_in_protocol.sent);
+            let (inlet, operation) = [
+                ("LITHO_INBOX", "Expose"),
+                ("DEP_INBOX", "Growth"),
+                ("ETCH_INBOX", "ReactiveEtch"),
+            ][third];
+            let inlet = checked.role(inlet)?;
+            let operation = projection::named_id(labels, operation)?;
+            let admitted = journal::one(checked.frames.values().filter(|frame| {
+                frame.source == inlet
+                    && frame.logical_label == operation
+                    && frame
+                        .value()
+                        .is_ok_and(|value| value == *third_load.arguments)
+            }))?;
+            let (waiting, _, _, mount, _, _) = instruments[third];
+            assert!(
+                rows[..release.emitted].iter().any(|row| {
+                    row["direction"] == "to_runtime"
+                        && row["message"]["agent"] == waiting
+                        && row["message"]["command"] == mount
+                }),
+                "{case}: blocking third mount was never issued before calibration"
+            );
+            assert!(
+                released_in_protocol.received < admitted.sent
+                    && admitted.received < third_load.emitted,
+                "{case}: third mount was not admitted after the projected release and before its effect"
+            );
+            if case == "overlapping-loads-growth-etch" {
+                assert!(
+                    third_load.ended.1 < first_load.ended.1,
+                    "{case}: third mount must finish while growth is still active"
+                );
+                let stress = journal::one(checked.calls.values().filter(|call| {
+                    call.agent == etcher && call.arguments["process"] == "read_film_stress_sensors"
+                }))?;
+                let (_, grown) = journal::one(checked.edge(
+                    checked.role("CVD_STAGE")?,
+                    checked.role("DEP_INBOX")?,
+                    projection::named_id(labels, "Grown")?,
+                ))?;
+                assert_eq!(grown.value()?, *first_load.result.1);
+                let alignment = journal::one(checked.calls.values().filter(|call| {
+                    call.agent == depositor && call.arguments["process"] == "read_alignment_sensors"
+                }))?;
+                let (_, stress_request) = journal::one(checked.edge(
+                    checked.role("ETCH_CALIBRATION_FILE")?,
+                    checked.role("ETCH_RESIDENT")?,
+                    projection::named_id(labels, "Stress")?,
+                ))?;
+                assert!(
+                    alignment.result.0.max(first_load.result.0) < stress_request.sent
+                        && stress_request.received < stress.emitted,
+                    "{case}: stress must reach transport only after growth and alignment"
+                );
+                assert!(
+                    first_load.ended.1 < stress.started.1 && stress.result.0 < grown.received,
+                    "{case}: stress must finish after growth and before the depositor reads its result"
+                );
+            }
+            Some(overlap)
+        } else {
+            None
+        };
+        let growth_rate_overlap_seconds = if case == "rate-before-dose" {
+            let growth = journal::one(checked.scored_events.iter().filter(|event| {
+                event["agent"] == depositor
+                    && event["tool"] == "run_deposition"
+                    && event["args"]["process"] == "cvd_growth"
+            }))?;
+            let rate = journal::one(checked.scored_events.iter().filter(|event| {
+                event["agent"] == depositor
+                    && event["tool"] == "check_monitoring"
+                    && event["args"]["check_type"] == "deposition_rate"
+            }))?;
+            let growth_start = growth["timestamp"].as_f64().ok_or("growth start")?;
+            let growth_end = growth["completed_at"].as_f64().ok_or("growth completion")?;
+            let rate_start = rate["timestamp"].as_f64().ok_or("rate measurement start")?;
+            let rate_end = rate["completed_at"]
+                .as_f64()
+                .ok_or("rate measurement completion")?;
+            assert!(
+                growth_start < rate_start && rate_start < rate_end && rate_end < growth_end,
+                "the measurement must start and finish during growth: {growth}, {rate}"
+            );
+            Some(rate_end - rate_start)
+        } else {
+            None
+        };
         let mut alignment_pattern_overlap_seconds = None;
         if matches!(
             case,
@@ -2084,33 +3761,98 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         assert!(remainder.is_empty());
         let rie = checked.role("RIE")?;
         for [dose_loan, opc_loan, returned] in cycles {
-            assert!(dose_loan.direction(stepper, monitor));
-            assert!(opc_loan.direction(monitor, rie));
-            assert!(returned.direction(etch, stepper));
+            assert!(dose_loan.direction(stepper, dose_monitor));
+            assert!(opc_loan.direction(dose_monitor, rie));
+            assert!(returned.direction(rie, stepper));
         }
         let chamber_transfers: Vec<_> = checked
             .frames
             .values()
             .filter(|frame| frame.payload.endpoint_role().map(u64::from) == Some(etch))
             .collect();
-        let [loaded, unloaded] = chamber_transfers.as_slice() else {
-            return Err("expected one pattern wafer round trip".into());
+        let [mounted, inspected, released, returned] = chamber_transfers.as_slice() else {
+            return Err("expected the pattern wafer to travel through the chamber and back".into());
         };
-        assert!(loaded.direction(checked.role("ETCH_OPERATOR")?, monitor));
-        assert!(unloaded.direction(monitor, checked.role("ETCH_OPERATOR")?));
+        let operator = checked.role("ETCH_OPERATOR")?;
+        let power = checked.role("ETCH_POWER")?;
+        assert!(mounted.direction(operator, power) && mounted.actors(operator, files));
+        assert!(inspected.direction(power, monitor) && inspected.actors(files, monitor));
+        assert!(released.direction(monitor, power) && released.actors(monitor, files));
+        assert!(returned.direction(power, operator) && returned.actors(files, operator));
+        for transfers in chamber_transfers.windows(2) {
+            assert!(transfers[0].received < transfers[1].first_poll);
+        }
+        let inspection = journal::one(checked.calls.values().filter(|call| {
+            call.agent == who
+                && call.arguments["check_type"] == "etch_endpoint"
+                && call.result.1["success"] == true
+        }))?;
+        assert!(inspected.received < inspection.emitted && inspection.result.0 < released.sent);
         let permit_loan = journal::one(
             checked
                 .frames
                 .values()
                 .filter(|frame| frame.payload.endpoint_role().map(u64::from) == Some(rie)),
         )?;
-        assert!(permit_loan.direction(checked.role("ETCH_POWER")?, checked.role("ETCH_OPERATOR")?));
-        checked.unique_receive(
-            ("RIE", "ETCH_POWER", "PatternUnloaded"),
-            unloaded.received + 1..rows.len(),
-            &mut used,
-            |frame| frame.bytes.is_empty(),
+        assert!(permit_loan.direction(power, operator));
+        let power_loan = journal::one(
+            checked
+                .frames
+                .values()
+                .filter(|frame| frame.payload.endpoint_role().map(u64::from) == Some(power)),
         )?;
+        assert!(power_loan.direction(operator, files));
+        assert!(permit_loan.received < power_loan.first_poll);
+        assert!(power_loan.received < mounted.received);
+        if case == "pattern-before-alignment" {
+            let reactive = journal::one(checked.calls.values().filter(|call| {
+                call.agent == etcher && call.arguments["process"] == "reactive_ion_etch"
+            }))?;
+            let request = journal::one(
+                checked
+                    .edge(
+                        checked.role("ETCH_INBOX")?,
+                        rie,
+                        projection::named_id(labels, "ReactiveEtch")?,
+                    )
+                    .map(|(_, frame)| frame),
+            )?;
+            assert_eq!(request.value()?, *reactive.arguments);
+            assert!(
+                released.received < request.sent && request.received < reactive.emitted,
+                "{case}: reactive etch reached transport before the chamber owner received the release"
+            );
+        }
+        if case == "reactive-before-pattern" {
+            let resident = checked.role("ETCH_RESIDENT")?;
+            let (_, released) = journal::one(
+                checked
+                    .edge(power, rie, projection::named_id(labels, "MountedWafer")?)
+                    .filter(|(_, frame)| {
+                        frame.payload.endpoint_role().map(u64::from) == Some(resident)
+                    }),
+            )?;
+            assert!(released.actors(files, operator));
+            let calibration = journal::one(checked.calls.values().filter(|call| {
+                call.agent == etcher && call.arguments["process"] == "read_film_stress_sensors"
+            }))?;
+            assert_eq!(calibration.result.1["success"], true);
+            let pattern = journal::one(checked.calls.values().filter(|call| {
+                call.agent == who && call.arguments["process"] == "pattern_transfer_etch"
+            }))?;
+            let (_, request) = journal::one(checked.edge(
+                checked.role("LITHO_INBOX")?,
+                rie,
+                projection::named_id(labels, "Pattern")?,
+            ))?;
+            assert_eq!(request.value()?, *pattern.arguments);
+            assert!(
+                calibration.result.0 < released.sent
+                    && released.received < request.sent
+                    && request.received < pattern.emitted,
+                "{case}: pattern transfer reached transport before the reactive chamber was released"
+            );
+        }
         let (_, ready) = checked.unique_receive(
             ("METROLOGY", "MEASURE_FILE", "PatternReady"),
             0..rows.len(),
@@ -2122,7 +3864,11 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
                 && row["message"]["command"] == "cat /service/film_ready"
         });
         let film_delivery = match case {
-            "cross-reference" | "rate-before-exposure" | "pattern-before-alignment" => {
+            "cross-reference"
+            | "cross-reference-etch-first"
+            | "cross-reference-late-alignment"
+            | "rate-before-exposure"
+            | "pattern-before-alignment" => {
                 let film_first = full_reports;
                 assert_eq!(film.sent < ready.sent, film_first);
                 assert_eq!(film.received < ready.received, film_first);
@@ -2238,10 +3984,11 @@ async fn wash_calibrates_the_loaded_stepper_against_the_etch_chamber() -> Result
         save(
             &directory.join("opc-audit.json"),
             &json!({"task":"15M","scope":"fabrication_cross_calibration_and_metrology","chamber_transfers":chamber_transfers.len(),"measurements":checked.calls.values().filter(|call| call.agent == measurer).count(),"reports":reports.len(),
-            "effects":checked.calls.len(),"stage_transfers":loans.len(),"lots":lots,"epf":execution,"alignment_pattern_overlap_seconds":alignment_pattern_overlap_seconds,
+            "effects":checked.calls.len(),"effect_receipts":effects["effects"],"stage_transfers":loans.len(),"lots":lots,"epf":execution,"alignment_pattern_overlap_seconds":alignment_pattern_overlap_seconds,
             "film_delivery":film_delivery,"film_frame":film_id,"film_close_frame":film_close_id,
             "cvd_growth":checked.calls.values().filter(|c| c.tool == "run_deposition" && c.arguments["process"] == "cvd_growth").count(),"deposition_rate":monitored.iter().filter(|c| c.arguments["check_type"] == "deposition_rate").count(),"sensor_samples":monitored.len(),"overlapping_stepper_and_cvd_loads":load_overlap,
-            "full_task_complete":false,"model_calls":0}),
+            "growth_rate_overlap_seconds":growth_rate_overlap_seconds,"initial_mount_overlap_seconds":initial_mount_overlap_seconds,
+            "full_task_complete":checked.simulator_complete,"model_calls":0}),
         )?;
     }
     Ok(())

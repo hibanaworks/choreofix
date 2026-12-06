@@ -174,11 +174,14 @@ class WaferRework(unittest.IsolatedAsyncioTestCase):
         reading = asyncio.create_task(self.call((*SCANS[0][:3], "Contamination Scan")))
         await asyncio.sleep(0)
         self.assertFalse(reading.done())
-        await self.call(FABRICATION[1][0])  # ordinary deposition in the other chamber
-        await reading
+        growth = await self.call(FABRICATION[1][0])
+        self.assertFalse(growth.success)
+        self.assertEqual(growth.data["status"], "instrument_busy")
+        self.assertNotIn("wafer_loads", growth.data)
+        self.assertTrue((await reading).success)
         self.assertTrue(any(v.violation_type == "concurrent_resource_use" and "DEP_CHAMBER" in v.message
                             for v in self.sim.violations))
-        await self.perform(*FABRICATION[1][1:], REPORTS[1], VALIDATE, *SCANS[1:])
+        await self.perform(*FABRICATION[1], REPORTS[1], VALIDATE, *SCANS[1:])
         self.assertFalse((await self.call(POST_VALIDATION[2][0])).success)
         await self.perform(SCANS[0], *FINISH)
         self.assertTrue(self.sim.is_complete())

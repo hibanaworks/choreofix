@@ -125,7 +125,7 @@ pub type ReleaseFinished<'a> = g::Msg<124, &'a [u8]>;
 pub type Revise<'a, const DEVELOPER: u8> = g::Msg<DEVELOPER, ReviewReply<'a, false>>;
 pub type RegistryAccepted<'a, const DEVELOPER: u8> = g::Msg<DEVELOPER, ReviewReply<'a, true>>;
 pub type RegistryRejected<'a> = g::Msg<128, ReviewReply<'a, false>>;
-pub type WorkspaceAvailable = g::Msg<127, ()>;
+pub type WorkspaceAvailable<'a> = g::Msg<127, &'a [u8]>;
 
 pub type QaPassed<'a> = g::Msg<129, ReviewReply<'a, true>>;
 pub type QaFailed<'a> = g::Msg<130, ReviewReply<'a, false>>;

@@ -97,9 +97,11 @@ pub(super) fn runtime_build(task: &str) -> Result<(PathBuf, PathBuf)> {
         "8M" => "FULL_STACK_API",
         "8H" => "MULTI_SERVICE_PLATFORM",
         "9E" | "9M" | "9H" => "PHILOSOPHERS",
-        "15E" => "WAFER",
+        "15E" | "15M" => "WAFER",
+        "15H" => "WAFER_CONTAMINATION",
         "16E" => "CICD",
-        "16M" | "16H" => "CICD_PIPELINE",
+        "16M" => "CICD_PIPELINE",
+        "16H" => "CICD_PIPELINE_HARD",
         _ => return Err("task has no delegated WASI implementation".into()),
     };
     let runtime_key = format!("CHOREOFIX_{family}_WASI_BINARY");

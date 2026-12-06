@@ -896,13 +896,18 @@ pub(crate) fn from_receipts<'a>(
                 let (sid, receipt) = acceptances
                     .remove(&id)
                     .ok_or("missing or reused EPF acceptance")?;
+                if m["session"] != sid || receipt["send_view"] != m["source"] {
+                    return Err(format!("frame {id} differs from its checked send").into());
+                }
                 let commit = &receipt["receive_commit"];
-                if m["session"] != sid
-                    || commit["source_event"] != m["frame_label"]
-                    || commit["view"] != m["target"]
-                    || receipt["send_view"] != m["source"]
-                {
-                    return Err("frame differs from its checked receive".into());
+                if commit.is_null() {
+                    return Err(format!(
+                        "frame {id} in session {sid} was accepted without a receive commit"
+                    )
+                    .into());
+                }
+                if commit["source_event"] != m["frame_label"] || commit["view"] != m["target"] {
+                    return Err(format!("frame {id} differs from its checked receive").into());
                 }
                 let first_poll = usize::try_from(
                     receipt["first_poll_row"]

@@ -18,3 +18,16 @@ hibana-epf = { path = "../hibana-epf" }
 [lints.rust]
 unsafe_code = "deny"
 long_running_const_eval = "forbid"
+
+[[bin]]
+name = "cicd-pipeline-hard-wasi"
+path = "src/bin/cicd-pipeline-hard-wasi.rs"
+# Both entry points share this module's unit tests. The medium target runs
+# them once, and the hard target has its own actual-Wasm qualification.
+test = false
+
+[[bin]]
+name = "wafer-contamination-wasi"
+path = "src/bin/wafer-contamination-wasi.rs"
+# The shared instrument and medium tests run under wafer-wasi.
+test = false

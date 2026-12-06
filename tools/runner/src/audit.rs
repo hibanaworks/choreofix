@@ -21,14 +21,29 @@ pub(crate) fn check_assignments(
 ) -> Result<()> {
     let operations = matches!(
         task,
-        "4H" | "7H" | "8M" | "8H" | "11M" | "11H" | "12M" | "12H" | "14H" | "15E" | "16M" | "16H"
+        "4H" | "7H"
+            | "8M"
+            | "8H"
+            | "11M"
+            | "11H"
+            | "12M"
+            | "12H"
+            | "14H"
+            | "15E"
+            | "15M"
+            | "15H"
+            | "16M"
+            | "16H"
     );
     if (operations || fixture.get("tool_schemas").is_some()) && fixture["tool_schemas"] != *schemas
     {
         return Err("tool schemas differ from the common task".into());
     }
     // These tasks choose resources from call arguments at run time.
-    let assigned_resources = matches!(task, "11M" | "11H" | "12M" | "12H" | "14H" | "16M" | "16H");
+    let assigned_resources = matches!(
+        task,
+        "11M" | "11H" | "12M" | "12H" | "14H" | "15H" | "16M" | "16H"
+    );
     let field = match task {
         "9E" | "9M" | "9H" => "forks",
         "1E" | "1M" | "1H" => "modules",
@@ -462,6 +477,8 @@ pub(crate) fn task_audit(task: &str) -> Result<(&'static str, &'static str, Effe
         "14M" => regulatory_discovery_audit,
         "14H" => multi_round_discovery_audit,
         "15E" => wafer_audit,
+        "15M" => wafer_audit::cross_calibration,
+        "15H" => wafer_audit::contamination,
         "16E" => cicd_audit,
         "16M" => cicd_pipeline_audit,
         "16H" => cicd_pipeline_audit,

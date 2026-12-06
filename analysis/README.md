@@ -321,6 +321,8 @@ The separate 7H cancellation record is in
 
 The [15E depth-zero pilot](15e-wafer-live.json) used six live agents. All 18 effects matched committed instrument requests, actual replies and the common world score. The seven scripted trials on the same binary cover 144 effects, including failures and retries.
 
+The [15H qualification](15h-wafer-evidence.json) binds the same executable to six scripted Wasm trials and two six-agent pilots at failure depths zero and one. The live audits matched 69 effects across 36,819 EPF observations. Both pilots delivered the final lot disposition to all three fabricators and completed the common task with zero violations.
+
 ### 4H service migration before deployment
 
 The [4H effect table](4h-preparation-effects.csv) identifies the shell request,

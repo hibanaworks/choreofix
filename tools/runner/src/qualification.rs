@@ -23,22 +23,22 @@ const PIPELINE_16M_TEST: &str =
     "cicd_pipeline_boundary::actual_wash_pipeline_recovers_builds_qa_and_deployment";
 const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
     (
-        "cicd_pipeline_boundary::release_deploys_tested_images_and_checks_both_canary_shares",
+        "cicd_pipeline_hard_boundary::release_deploys_tested_images_and_checks_both_canary_shares",
         "16h-rollout",
         &["rollout", "rollout-failed", "rollout-without-cutover"],
     ),
     (
-        "cicd_pipeline_boundary::first_canary_uses_and_returns_one_traffic_slot",
+        "cicd_pipeline_hard_boundary::first_canary_uses_and_returns_one_traffic_slot",
         "16h-first-canary",
         &["first-canary", "first-canary-failed"],
     ),
     (
-        "cicd_pipeline_boundary::production_deployment_uses_the_tested_staging_images",
+        "cicd_pipeline_hard_boundary::production_deployment_uses_the_tested_staging_images",
         "16h-green",
         &["green", "green-denied"],
     ),
     (
-        "cicd_pipeline_boundary::staging_uses_current_evidence_at_the_actual_deployment",
+        "cicd_pipeline_hard_boundary::staging_uses_current_evidence_at_the_actual_deployment",
         "16h-staging",
         &[
             "stage",
@@ -51,7 +51,7 @@ const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
-        "cicd_pipeline_boundary::migration_requires_security_approval_before_using_either_resource",
+        "cicd_pipeline_hard_boundary::migration_requires_security_approval_before_using_either_resource",
         "16h-migration",
         &[
             "exit-unused",
@@ -62,47 +62,47 @@ const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
-        "cicd_pipeline_boundary::actual_wash_qa_tests_the_images_published_by_both_developers",
+        "cicd_pipeline_hard_boundary::actual_wash_qa_tests_the_images_published_by_both_developers",
         "16h-published-images",
         &["frontend", "backend", "failed-retest"],
     ),
     (
-        "cicd_pipeline_boundary::release_can_checkout_again_after_the_other_shells_exit",
+        "cicd_pipeline_hard_boundary::release_can_checkout_again_after_the_other_shells_exit",
         "16h-late-release-checkout",
         &["frontend"],
     ),
     (
-        "cicd_pipeline_boundary::master_can_exit_after_all_six_peers_read_publication",
+        "cicd_pipeline_hard_boundary::master_can_exit_after_all_six_peers_read_publication",
         "16h-published-master-exit",
         &["rollout"],
     ),
     (
-        "cicd_pipeline_boundary::database_can_exit_first_after_reading_release",
+        "cicd_pipeline_hard_boundary::database_can_exit_first_after_reading_release",
         "16h-database-first-exit",
         &["rollout"],
     ),
     (
-        "cicd_pipeline_boundary::failed_test_migration_reaches_the_master_and_stops_before_deployment",
+        "cicd_pipeline_hard_boundary::failed_test_migration_reaches_the_master_and_stops_before_deployment",
         "16h-migration-stop",
         &["migration-failure"],
     ),
     (
-        "cicd_pipeline_boundary::initial_compile_failure_requires_the_masters_retry",
+        "cicd_pipeline_hard_boundary::initial_compile_failure_requires_the_masters_retry",
         "16h-initial-compile-retry",
         &["retry-compile-frontend", "retry-compile-backend"],
     ),
     (
-        "cicd_pipeline_boundary::security_rejection_rebuilds_only_the_frontend_publication",
+        "cicd_pipeline_hard_boundary::security_rejection_rebuilds_only_the_frontend_publication",
         "16h-security-rebuild-frontend",
         &["rebuild-frontend"],
     ),
     (
-        "cicd_pipeline_boundary::security_rejection_rebuilds_only_the_backend_publication",
+        "cicd_pipeline_hard_boundary::security_rejection_rebuilds_only_the_backend_publication",
         "16h-security-rebuild-backend",
         &["rebuild-backend"],
     ),
     (
-        "cicd_pipeline_boundary::security_rejection_can_republish_the_first_developer",
+        "cicd_pipeline_hard_boundary::security_rejection_can_republish_the_first_developer",
         "16h-rebuild-first-publisher",
         &["rebuild-frontend", "rebuild-backend"],
     ),
@@ -115,9 +115,10 @@ const LARGE_DOCUMENT_GROUPS: [(&str, usize); 4] = [
     ("manuscript_amendments", 6),
 ];
 
-const FAMILIES: [&str; 30] = [
+const FAMILIES: [&str; 31] = [
     "large_document",
     "cicd_pipeline",
+    "cicd_pipeline_hard",
     "full_stack_api",
     "survey_paper",
     "research_paper",
@@ -789,7 +790,7 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
         if filter.is_none() && family == "manufacturing" && completed != 2 {
             return Err("manufacturing qualification must execute both the total-order/recovery and contended-choice groups".into());
         }
-        if family == "cicd_pipeline" {
+        if matches!(family, "cicd_pipeline" | "cicd_pipeline_hard") {
             let medium = PIPELINE_16M_TEST.contains(&test_filter);
             let groups = PIPELINE_16H_GROUPS
                 .iter()
@@ -1234,13 +1235,7 @@ mod tests {
     #[test]
     fn pipeline_qualification_covers_the_real_wasm_test_groups() -> Result<()> {
         let listing = Command::new(std::env::current_exe()?)
-            .args([
-                "cicd_pipeline_boundary::",
-                "--ignored",
-                "--list",
-                "--format",
-                "terse",
-            ])
+            .args(["cicd_pipeline", "--ignored", "--list", "--format", "terse"])
             .output()?;
         assert!(listing.status.success());
         let names = String::from_utf8(listing.stdout)?;

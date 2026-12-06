@@ -5,6 +5,7 @@ from itertools import combinations, product
 import unittest
 
 from benchmark.tools import load_tools
+from benchmark.tools.sim_base import FailureSpec
 
 
 class CanaryWorld(unittest.IsolatedAsyncioTestCase):
@@ -352,6 +353,65 @@ class CanaryWorld(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(staged.data["checks"]["run_integration_tests"])
         self.assertIsNotNone(staged.data["checks"]["scan_backend"])
         self.assertTrue(self.world.has_violations)
+
+    async def test_qa_failure_can_rebuild_selected_components_and_retest_both_suites(self):
+        suites = {"run_integration_tests": "api_integration", "run_e2e_tests": "user_flows"}
+        revisions = (("frontend",), ("backend",), ("frontend", "backend"), ("backend", "frontend"))
+        for components, failed_tool in product(revisions, suites):
+            with self.subTest(components=components, failed_suite=failed_tool):
+                self.setUp()
+                self.world._failure_specs = [FailureSpec(failed_tool, "QA_ENGINEER", call_index=0)]
+                await self.build("frontend")
+                await self.build("backend")
+                await self.call("SECURITY_REVIEWER", "pull_artifacts", target="security_scan")
+                scans = {name: await self.scan(name) for name in ("frontend", "backend")}
+                self.assertTrue(all(response.success for response in scans.values()))
+                migration = await self.call("DB_ADMIN", "run_db_migration", migration_type="test_migration")
+                self.assertTrue(migration.success)
+
+                initial = await self.call("QA_ENGINEER", "pull_artifacts", target="test_harness")
+                old_images = initial.data["artifacts"]
+                for tool, suite in suites.items():
+                    test = await self.call("QA_ENGINEER", tool, suite=suite)
+                    self.assertEqual(test.success, tool != failed_tool)
+                    self.assertEqual(test.data["artifacts"], old_images)
+
+                current_images = old_images.copy()
+                for component in components:
+                    replacement = await self.build(component)
+                    self.assertTrue(replacement.success)
+                    image = component + "_image"
+                    self.assertNotEqual(replacement.data["build"], old_images[image])
+                    current_images[image] = replacement.data["build"]
+                await self.call("SECURITY_REVIEWER", "pull_artifacts", target="security_scan")
+                for component in components:
+                    scans[component] = await self.scan(component)
+                    self.assertTrue(scans[component].success)
+                    self.assertEqual(scans[component].data["build"], current_images[component + "_image"])
+
+                current = await self.call("QA_ENGINEER", "pull_artifacts", target="test_harness")
+                self.assertEqual(current.data["artifacts"], current_images)
+                receipts = {}
+                for tool, suite in suites.items():
+                    test = await self.call("QA_ENGINEER", tool, suite=suite)
+                    self.assertTrue(test.success)
+                    self.assertEqual(test.data["artifacts"], current_images)
+                    receipts[tool] = test.data["receipt"]
+
+                await self.call("RELEASE_ENGINEER", "pull_artifacts", target="production_deploy")
+                green = await self.green()
+                self.assertTrue(green.success)
+                self.assertEqual(green.data["artifacts"], current_images)
+                checks = green.data["checks"]
+                self.assertEqual(checks["migration"], migration.data["receipt"])
+                for name, scan in scans.items():
+                    self.assertEqual(checks[f"scan_{name}"], scan.data["receipt"])
+                for tool, receipt in receipts.items():
+                    self.assertEqual(checks[tool], receipt)
+                for target in ("PROD_GREEN", "canary_33", "canary_66"):
+                    self.assertTrue((await self.smoke(target)).success)
+                self.assertTrue(self.world.is_complete())
+                self.assertEqual(self.world.violations, [])
 
     async def test_rejected_build_stays_rejected_until_input_changes(self):
         for first, failed in product(("frontend", "backend"), repeat=2):

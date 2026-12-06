@@ -119,6 +119,16 @@ class WaferFab(SimContext):
                 if any(fixture in resources for fixture in fixtures):
                     error = "instrument_still_loaded"
                     break
+            # A load replaces the instrument's wafer. Keep the current contents
+            # until an accepted operation on the instrument has finished.
+            if not error and key in self._loads and any(
+                event.success and event.completed_at is None
+                and any(fixture in resources for fixture in self.resource_requirements(
+                    event.tool, agent_id=event.agent, **event.args
+                ))
+                for event in self._events
+            ):
+                error = "instrument_busy"
         if not error and key in self.in_situ:
             load = loads.get(self.in_situ[key])
             if load is None or load.result["receipt"] in unloaded:
@@ -129,7 +139,9 @@ class WaferFab(SimContext):
             material, error = self._material_inputs(key, current)
             inputs.extend(material)
         if error:
-            violations.append(self.log_violation(agent_id, tool, error, f"{error}: {name}"))
+            # The registry already records this overlap as concurrent_resource_use.
+            if error != "instrument_busy":
+                violations.append(self.log_violation(agent_id, tool, error, f"{error}: {name}"))
             data = {field: name, "engineer": agent_id, "status": error}
         else:
             receipt = len(self._events) + 1

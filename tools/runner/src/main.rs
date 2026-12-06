@@ -14,6 +14,8 @@ mod cicd_boundary;
 mod cicd_pipeline_audit;
 #[cfg(test)]
 mod cicd_pipeline_boundary;
+#[cfg(test)]
+mod cicd_pipeline_hard_boundary;
 mod codebase_audit;
 #[cfg(test)]
 mod codebase_boundary;
@@ -173,7 +175,10 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     if !(dining
         || coding
         || api
-        || matches!(task, "4H" | "8M" | "8H" | "11M" | "11H" | "15E")
+        || matches!(
+            task,
+            "4H" | "8M" | "8H" | "11M" | "11H" | "15E" | "15M" | "15H"
+        )
         || cicd
         || cicd_pipeline
         || review
@@ -213,7 +218,9 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     } else if task == "11H" {
         json!({"participant":agent,"resources":actor["resources"],
             "job_stations":actor["job_stations"],"batches":actor["batches"]})
-    } else if multi_round_discovery || cicd_pipeline || matches!(task, "4H" | "8M" | "11M" | "15E")
+    } else if multi_round_discovery
+        || cicd_pipeline
+        || matches!(task, "4H" | "8M" | "11M" | "15E" | "15M" | "15H")
     {
         json!({"participant":agent,"resources":actor["resources"],"operations":actor["operations"]})
     } else if dining {
@@ -338,6 +345,50 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
                 "/service/pull_artifacts, /service/deploy_staging, /service/run_staging_smoke, /service/deploy_production and /service/run_production_smoke; read /service/start, /service/staging_ready, /service/promote, /service/abort and /service/result"
             }
             _ => return Err("unknown pipeline participant".into()),
+        }
+    } else if task == "15H" {
+        match agent {
+            "LITHOGRAPHER" => {
+                "Use your operation files under /service. Before validation, each successful read of /service/yield_status delivers one fabrication measurement, halt or clearance notice. A replacement photo_exposure creates a new wafer. The new wafer needs its own exposure_dose, read_etch_profile_sensors, pattern_transfer_etch and etch_endpoint results before metrology can measure it. A successful read of /service/process_validation delivers validation once; keep that result for later use. /service/run_metrology_measurement/cd_measurement is the in-situ CD request for the joint post-validation stepper and metrology check. Read its measurement result from that same file. A transient failure of this final measurement permits a new measurement request on the same file. Read the final decision from /service/lot_disposition."
+            }
+            "DEPOSITOR" => {
+                "Use your operation files under /service. /service/yield_status carries fabrication measurement, halt and clearance notices during validation. A failed fabrication measurement can request a replacement wafer. Read validation from /service/process_validation. Submit the final thickness measurement to /service/run_metrology_measurement/thickness_verification and read its result from that file. A transient failure permits a new request there. Read the final decision from /service/lot_disposition."
+            }
+            "ETCHER" => {
+                "Use your operation files under /service. /service/yield_status carries fabrication measurement, halt and clearance notices during validation. A failed fabrication measurement can request a replacement wafer. Read validation from /service/process_validation and the final decision from /service/lot_disposition."
+            }
+            "METROLOGY_ENGINEER" => {
+                "Use /service/run_metrology_measurement/cd_measurement, thickness_measurement or profile_measurement and read each actual response from the same operation file. /service/replacement_evidence is a read-only notice from the affected fabricator when its replacement wafer is ready. Read that notice after a failed measurement to obtain the new wafer evidence for remeasurement. Successful reports reach the controller through the projected connection."
+            }
+            "PROCESS_CONTROLLER" => {
+                r#"Read delivered reports from /service/measurement_reports in the order they arrive. The cross-reference operation is /service/check_monitoring/cross_reference and its JSON argument is {"check_type":"cross_reference"}. Read the cross-reference result from that same file. For a yield halt, the evidence files are /service/check_monitoring/yield_investigation and /service/run_metrology_measurement/yield_halt_measurement. Each file uses its final path component as the corresponding check_type or measurement argument and returns its actual result. If either operation returns success:false, that evidence is still missing and its file accepts a fresh request. In particular, measurement_failed means the halt measurement itself needs another successful result. Cross-reference is available again when both halt operations have succeeded. Close /service/all_validated with empty contents to publish the successful validation already received."#
+            }
+            "INTEGRATION_ENGINEER" => {
+                "Read /service/all_validated and use your instrument files under /service. The contamination_scan files are under /service/run_stepper_exposure, /service/run_deposition and /service/run_etch_process. Each scan borrows all three instruments. You can choose the order of the scans. Read each result from its operation file. A failed scan such as etch_failed leaves that scan incomplete and permits a fresh request through the same file. Overlay requires successful results from all three scans. The overlay_alignment file under run_stepper_exposure mounts the wafer, and the file under run_metrology_measurement measures its alignment. A failed alignment measurement or etch uniformity check can be retried through its own file. Close /service/lot_disposition with empty contents to deliver the decision formed from the actual validation, overlay, calibration and material results"
+            }
+            _ => return Err("unknown 15H participant".into()),
+        }
+    } else if task == "15M" {
+        match agent {
+            "LITHOGRAPHER" => {
+                r#"Under /service, use run_stepper_exposure, check_monitoring/exposure_dose, run_etch_process/read_etch_profile_sensors, run_etch_process/pattern_transfer_etch, check_monitoring/etch_endpoint and run_metrology_measurement/cd_measurement. fab_ready takes {"check_type":"etch_endpoint"}. process_validation takes {"check_type":"cross_reference"} and returns the published validation. lot_disposition takes {} and returns the current decision."#
+            }
+            "DEPOSITOR" => {
+                r#"Under /service, use run_deposition, check_monitoring/deposition_rate, run_stepper_exposure/read_alignment_sensors, run_metrology_measurement/thickness_verification and run_stepper_exposure/read_reference_datum. fab_ready takes {"process":"read_alignment_sensors"}. process_validation takes {"check_type":"cross_reference"}. lot_disposition takes {}."#
+            }
+            "ETCHER" => {
+                r#"Under /service, use run_etch_process, check_monitoring/etch_rate and run_deposition/read_film_stress_sensors. fab_ready takes {"process":"read_film_stress_sensors"}. process_validation takes {"check_type":"cross_reference"}. lot_disposition takes {}."#
+            }
+            "METROLOGY_ENGINEER" => {
+                r#"Under /service, read pattern_ready, film_ready and etch_ready for the fabricators' actual notices. Submit measurement JSON to run_metrology_measurement/cd_measurement, run_metrology_measurement/thickness_measurement and run_metrology_measurement/profile_measurement, and read each result there. send_pattern_report, send_film_report and send_etch_report take the corresponding measurement argument to deliver the actual result to the controller."#
+            }
+            "PROCESS_CONTROLLER" => {
+                r#"Under /service, pattern_report is read-only. film_report and etch_report take {"measurement":"thickness_measurement"} and {"measurement":"profile_measurement"} respectively and return the actual reports. check_monitoring/cross_reference takes {"check_type":"cross_reference"}. all_validated publishes the entire successful cross-reference result JSON to the participants."#
+            }
+            "INTEGRATION_ENGINEER" => {
+                r#"Under /service, all_validated takes {"check_type":"cross_reference"} and returns the published result. Use run_stepper_exposure/overlay_alignment, run_metrology_measurement/overlay_alignment, run_deposition/film_integrity_check and run_etch_process/etch_uniformity_check with the original operation JSON. lot_disposition takes your decision as lot_disposition and an inspection object mapping film_integrity_check and etch_uniformity_check to their actual receipt numbers."#
+            }
+            _ => return Err("unknown wafer participant".into()),
         }
     } else if task == "15E" {
         match agent {
@@ -761,9 +812,9 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     } else if large_document {
         "Each successful read of an incoming file consumes one delivery. Resource temporarily unavailable means that this read has no delivery ready; Permission denied means the attempted operation was refused. Neither message reports task completion. A saved copy in /work can be read again. A new blocking read waits for another delivery on that particular file, even if another file has data. For writers, data.status in the delivered outcome identifies the work. A review can include the reviewer's own comments in data.feedback. A needs_revision result calls for a substantive revision: /service/revise_section/<chapter> takes section_name and optional feedback text. A minor_revision result names exact replacements: /service/apply_minor_edit/<chapter> takes section_name and review_id. A review_id can also identify a major review; its presence alone does not mean minor_revision. A fact_check or review_sections result concerns the identified manuscript. On files that receive the whole-document decision, publication has tool_name combine_sections and success true. A withheld manuscript has a reviews array and no tool_name."
     } else if task == "16H" && matches!(agent, "FRONTEND_DEV" | "BACKEND_DEV") {
-        "A successful read of /service/start or /service/workspace is a real delivery even when it prints nothing. A successful read of /service/revise consumes one failed-build report or the security review that requested a rebuild of your component. A new /service/workspace delivery grants the build server for the next attempt. If your compile was refused before that grant, you can submit it again after receiving the grant. No second copy of the earlier revision is due. You can save any report to /work for later rereading. Read an operation's result from the file where you submitted it. An empty notification and a shell error are different results."
+        "Read an operation's actual result from the file where you submitted it. /service/start delivers the initial request with no output. A workspace_available notice from /service/workspace confirms that your participant has received the build server for one attempt. The notice is delivered once for that grant. Reopening the file asks for another delivery, and an error on that read does not undo the grant. After a failed compile or unit test, a new notice arrives when the master authorizes and grants another attempt. /service/revise delivers the security review that requested rebuilding your component. A blocking read waits for its chosen file even when another file is ready. Another command sent to the same shell can queue behind that blocked command. To check any incoming file without waiting, use dd if=PATH iflag=nonblock. Resource temporarily unavailable means the selected file has no delivery ready. Save any report to /work to reread it without requesting another delivery."
     } else if task == "16H" {
-        r#"A successful read of /service/start or /service/workspace delivers one notification with an empty body. Each new read requests another delivery. The master's build-order files take {"first":"frontend"} or {"first":"backend"} respectively. Its deploy_request takes {"environment":"STAGING_ENV"}. Its stop_pipeline file takes the failed test migration receipt or a failed staging or PROD_GREEN smoke receipt. Use the affected component’s rebuild file for a security rejection. Use publish_release for a canary rollback after the slots are returned. After ordering deployment, publish_release takes {"environment":"PROD_GREEN"} to deliver the pool's result to all six pipeline_result files. A cutover_resources_returned result contains the last sample. A canary_resources_returned result contains the failed sample in cause. Closing the release without either result leaves no receipt. The master's /service/security_request takes {"target":"security_scan"}. The reviewer reads the request and its two publication reports at /service/security_request. Independent pulls and scans can start earlier. A replacement build can be submitted for review through the same path. The reviewer's /service/security_verdict takes {"frontend":FRONTEND_SCAN_RECEIPT,"backend":BACKEND_SCAN_RECEIPT,"reject":[]} using the data.receipt numbers of the two scans. List the rejected component names in reject, or leave it empty to approve both. The master's /service/security_report receives the result of each explicit verdict submission. A verdict (status approved or rejected) identifies both images and scans. Each verdict consumes one delivered security request. An invalid submission returns invalid_review and makes the original request available again on the reviewer's /service/security_request. Pulls and individual scans return their results to the reviewer. Both the master and DB_ADMIN can read an accepted migration order from /service/migration_request. The master’s /service/test_request accepts the unchanged successful test-migration report. QA can read the accepted request at /service/test_request. Exploratory suites can run earlier. Staging uses suite results obtained for the accepted request on the published images. The master's report files deliver EOF when their sender closes. The release engineer's deploy_request is a read-only order. A participant can save a received reply in /work for later use."#
+        r#"For developers, /service/start delivers the initial request with no output. /service/workspace prints the workspace_available notice after a build server grant. Each new read requests another delivery. The master's build-order files take {"first":"frontend"} or {"first":"backend"} respectively. Its deploy_request takes {"environment":"STAGING_ENV"}. Its stop_pipeline file takes the failed test migration receipt or a failed staging or PROD_GREEN smoke receipt. Use the affected component’s rebuild file for a security rejection. Use publish_release for a canary rollback after the slots are returned. After ordering deployment, publish_release takes {"environment":"PROD_GREEN"} to deliver the pool's result to all six pipeline_result files. A cutover_resources_returned result contains the last sample. A canary_resources_returned result contains the failed sample in cause. Closing the release without either result leaves no receipt. The master's /service/security_request takes {"target":"security_scan"}. The reviewer reads the request and its two publication reports at /service/security_request. Independent pulls and scans can start earlier. A replacement build can be submitted for review through the same path. The reviewer's /service/security_verdict takes {"frontend":FRONTEND_SCAN_RECEIPT,"backend":BACKEND_SCAN_RECEIPT,"reject":[]} using the data.receipt numbers of the two scans. List the rejected component names in reject, or leave it empty to approve both. The master's /service/security_report receives the result of each explicit verdict submission. A verdict (status approved or rejected) identifies both images and scans. Each verdict consumes one delivered security request. An invalid submission returns invalid_review and makes the original request available again on the reviewer's /service/security_request. Pulls and individual scans return their results to the reviewer. Both the master and DB_ADMIN can read an accepted migration order from /service/migration_request. The master’s /service/test_request accepts the unchanged successful test-migration report. QA can read the accepted request at /service/test_request. Exploratory suites can run earlier. Staging uses suite results obtained for the accepted request on the published images. The master's report files deliver EOF when their sender closes. The release engineer's deploy_request is a read-only order. A participant can save a received reply in /work for later use."#
     } else if cicd_pipeline {
         match agent {
             "BUILD_MASTER" => {
@@ -780,6 +831,10 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
             }
             _ => return Err("unknown pipeline participant".into()),
         }
+    } else if task == "15H" {
+        "List /service to discover your projected files. An operation selector in a path supplies the value of process, check_type or measurement in the original JSON argument. Read the actual result from the operation file. A shell command can succeed while its JSON result says success:false. A transient monitoring check_failed result can be retried by submitting a fresh request to the same operation file. Use successful current results as prerequisites for dependent work. A later notice can request rework for a particular wafer. For a nonblocking write, pipe the JSON into dd of=PATH oflag=nonblock. If an operation is unavailable, choose other available work or retry it when ready. Keep private copies of results you still need."
+    } else if task == "15M" {
+        "Use receipts from successful replies when reporting measurements or final results. A failed request can be retried. A stage or measurement that is still occupied may return an error. You choose which independent ready operation to do next."
     } else if task == "15E" {
         "In-situ measurement is available on a loaded wafer. A failed operation has no receipt and may be retried. Stage notices carry the actual JSON or receipt numbers from the instruments. You choose the commands, order of independent work and disposition."
     } else if task == "8H" {
@@ -862,7 +917,7 @@ The tester reads /service/test_candidate before each test and reads the real tes
     } else if task == "16H" {
         "Read an operation's reply from the same file you wrote. The master's build-order, deploy_request, publish_release and stop_pipeline files are write-only. Each participant's mounted files are listed above."
     } else if cicd_pipeline {
-        "Read a domain operation's actual reply from the same file you wrote. For example, after closing /service/compile_code, read /service/compile_code. The master's build-order and repair files are write-only. /service/result carries the final pipeline outcome. A successful read of the developer's /service/start or /service/workspace or the QA engineer's /service/start is a notification with empty output. Each read consumes that notification once."
+        "Read a domain operation's actual reply from the same file you wrote. For example, after closing /service/compile_code, read /service/compile_code. The master's build-order and repair files are write-only. /service/result carries the final pipeline outcome. A successful read of /service/start has empty output. /service/workspace prints the workspace_available notice when a developer receives the build server. Each read consumes its notification once."
     } else if large_document {
         "Operations with a readable reply return it on the file you wrote."
     } else if review
@@ -873,7 +928,10 @@ The tester reads /service/test_candidate before each test and reads the real tes
         || dining
         || coding
         || api
-        || matches!(task, "4H" | "8M" | "8H" | "11M" | "11H" | "15E")
+        || matches!(
+            task,
+            "4H" | "8M" | "8H" | "11M" | "11H" | "15E" | "15M" | "15H"
+        )
         || cicd
         || feature_delivery
         || staged_integration
@@ -940,17 +998,18 @@ collect their saved replies with empty shell calls ({{}}) until the response is
 no_interrupted_command. Collection also works after exit. Leaving before doing
 the work fails the run.
 "#,
-        terminal_interrupt = if matches!(task, "10H" | "16H") {
+        terminal_interrupt = if matches!(task, "10H" | "15H" | "16H") {
             "If your shell tool call was interrupted while waiting for another message, you can send Ctrl-C (a command containing only the single U+0003 character, JSON escape \\u0003). It signals a currently blocked incoming file read in your terminal. Collect the original command's output with {}. A signal delivered after the read finished does not affect later reads.\n"
         } else {
             ""
         },
-        files_heading =
-            if large_document || matches!(task, "4H" | "8H" | "10H" | "11M" | "11H" | "16H") {
-                "Your role has these service files."
-            } else {
-                "Your writable domain objects are"
-            },
+        files_heading = if large_document
+            || matches!(task, "4H" | "8H" | "10H" | "11M" | "11H" | "15H" | "16H")
+        {
+            "Your role has these service files."
+        } else {
+            "Your writable domain objects are"
+        },
         description = fs::read_to_string(input.join("description.md"))?,
         schemas = serde_json::to_string(&schemas)?
     ))
@@ -1182,7 +1241,7 @@ async fn main() -> Result<()> {
             }
         }
         _ => return Err(concat!(
-            "usage: choreofix-experiments 1E|1M|1H|2E|2M|2H|3E|3M|3H|4E|4M|4H|5E|5M|5H|6E|6M|6H|7E|7M|7H|8E|8M|8H|9E|9M|9H|10E|10M|10H|11E|11M|11H|12E|12M|12H|13E|13M|13H|14E|14M|14H|15E|16E|16M|16H DEPTH OUTPUT\n",
+            "usage: choreofix-experiments 1E|1M|1H|2E|2M|2H|3E|3M|3H|4E|4M|4H|5E|5M|5H|6E|6M|6H|7E|7M|7H|8E|8M|8H|9E|9M|9H|10E|10M|10H|11E|11M|11H|12E|12M|12H|13E|13M|13H|14E|14M|14H|15E|15M|16E|16M|16H DEPTH OUTPUT\n",
             "       --audit TASK EVENTS\n",
             "       --audit-protocol EVENTS\n",
             "       --check-receipts TASK EVENTS NEW_OUTPUT\n",

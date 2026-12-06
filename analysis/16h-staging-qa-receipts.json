@@ -1,5 +1,1037 @@
 {
   "task": "16H",
+  "parallel_qa_startup_failure_20261205": {
+    "directory": "output/verification/16h-qa-revisions-during-builds.7X9hZVCo",
+    "startup_evidence": "output/verification/16h-build-start-before-qa.6f3SQmYU/startup-failure.json",
+    "startup_evidence_sha256": "1fd0227df5862b2fed1892048e938aee495ccf358e8fb159b3301b9013b3260e",
+    "build_log_sha256": "ea489f0b8d32a918298c5d0f63d8110d4627a9d7f74ae80bf9a73f0bbc560fb8",
+    "projection_sha256": "78cb1d2e8948b70e89dd4ab231cd93ddf7644588adc4fbe91548c7d201a87d18",
+    "build_seconds": 79.86,
+    "long_running_const_eval": "forbid",
+    "projected_roles": 49,
+    "wasm_case": "stage-qa-revision-frontend",
+    "startup_notifications_sent": 0,
+    "model_calls": 0,
+    "task_qualified": false,
+    "scope": "The actual Wasm case failed with a send OutOfOrder before either build-start notification. Both notifications were inside the same arm of the newly added QA parallel scope. The preceding projection sent both notifications after the same first eight transport frames."
+  },
+  "qa_decision_during_workspace_loan_20261205": {
+    "directory": "output/verification/16h-qa-reply-during-rebuild.PHZJBgdc",
+    "trace_evidence": "output/verification/16h-qa-reply-during-rebuild.PHZJBgdc/repeat-dispatch-before-unavailable.json",
+    "trace_evidence_sha256": "ae309fdd500d5d7473144059e7b39b59dae81ace03cef8530169d99a0a98518a",
+    "events_sha256": "20a57db03e616ff2fc67b21e7bc22dc0c760c1ac7240856c00a6a99f30c33b8a",
+    "projection_sha256": "ca0179cf18b1f0cec8573316dcd3d47e77bc4c1b7a0dbee5894c6f479d6977d9",
+    "wasm_case": "stage-qa-revision-frontend",
+    "qa_dispatch_receive_ordinals": [5534, 5729, 5924],
+    "qa_decision_send_ordinals": [5536, 5731],
+    "terminal_error": "send Unavailable",
+    "model_calls": 0,
+    "task_qualified": false,
+    "scope": "The build master received the third revision after sending the frontend rebuild workspace. The preceding two revisions each produced an observed decision. The third produced no decision send poll or commit before the run failed. No parallel scope separates the workspace loan and revision decision into independent branches in this projection. This trace distinguishes the original revision failure from the build-start failure in the subsequent parallel candidate."
+  },
+  "separate_qa_order_and_revision_streams_20261205": {
+    "directory": "output/verification/16h-qa-revision-streams.0YMCBdxL",
+    "source_sha256": "1ea0ba009907c8bc7338d7709a1c420852669a886c8a6b7792d7d28a772bd3d6",
+    "input_manifest_sha256": "93ec84d5e29b1859cedd91e0a52960dff7df2a5907c3193601ff44dc5106246e",
+    "endpoint_log_sha256": "4eab6b1151e52dbfb4d411c899eb750949f841d7b7301dc68d6b948e6598c1b6",
+    "optional_dispatch_diagnostic_sha256": "f3778e8cc5c66a1561ab06f24df47cadf399668b2402a10725a43713ec414a5c",
+    "revision_counts": [
+      0,
+      2
+    ],
+    "projected_roles": 5,
+    "model_calls": 0,
+    "scope": "In the reduced native protocol, the build master receives and answers each revision evaluation. The order delivery and revision streams each close through their respective Endpoint. The actual Endpoint runs use one rendezvous, fixture payloads and no simulator effects."
+  },
+  "route_preference_archival_recheck_20261205": {
+    "directory": "../hibana-epf/output/verification/16h-route-pruning-par-fixture.WofRlfOy",
+    "audit_manifest_sha256": "34eae176e0a64f10bddf2d4be90afe8df48fdd2eca1643d6cfd88dfad8227a7e",
+    "epf_source_manifest_sha256": "53025babed015a331aa1db7b27c4204bb37788d594591d586de2d39f6c62a07c",
+    "runner_source_manifest_sha256": "3f483e84d9a96248b429241923fa204cca6ceb7c62894c915717f5bc13925f05",
+    "candidate_sha256": "2c0041d88ccd881ed0df6c5cb64b8d6425840c7d1a1ea24d55b71e20fd8500dc",
+    "native_epf_tests": 192,
+    "no_std_build": true,
+    "model_calls": 0,
+    "new_task_qualifications": 0,
+    "cases": {
+      "depth0": {
+        "audit_exit": 0,
+        "audit_seconds": 144.2,
+        "timing_log_sha256": "c2beb46147a2ea7a102dfc4255927b7eef168aa4c8237e82c0f104bf60276406",
+        "events_sha256": "22a6f91a3029dbba7adf0af5e57db68a67e2a637f3d16a246d2e0a0cf9fdcbf0",
+        "runtime_binary_sha256": "cfe360cb8724ea2257fe4503c0d09feba593add333246408e3210b1c9b23a2e4",
+        "audit_sha256": "335e2d337014e3933365bba6af32a5d5ea5dc01a6db82bbc67fe9c1d1ba4136a",
+        "captured_records": 38182,
+        "matched_effects": 20,
+        "violations": 0
+      },
+      "depth1": {
+        "audit_exit": 124,
+        "audit_seconds": 300.01,
+        "timing_log_sha256": "11432c7e03c37f32dbcfe5560784fb402606fd0c0d9a64c4d23a16f85854c3bf"
+      },
+      "depth2": {
+        "audit_exit": 124,
+        "audit_seconds": 300.01,
+        "timing_log_sha256": "7330e4d2cbc4e31e59981eb27870edece83f5b24b22185c8e4ec0e0e743e0c41"
+      }
+    },
+    "scope": "Reaudited existing live runs. Depth zero matched its prior audit byte for byte. Depths one and two reached a 300-second timeout and produced no EPF interpretation. Depth two uses its own archived binary. The candidate was restored to the original EPF source after the run."
+  },
+  "qa_rebuild_common_simulator_20261205": {
+    "record": "output/verification/16h-qa-revision-projection.2FwFR1dr/common-qa-revision.json",
+    "record_sha256": "080e9570bdd7a87a9d0c97832bc9d7f906af6e0276bacb26903c5edba22f10de",
+    "simulator_sha256": "30256a7cbd1c3301a6975fb8ccd88beb507df52c9ab9b8e4ec3e4e1c7eb75cba",
+    "test_source_sha256": "a2c2358bb16dbb97e9a3d66092c115230cbcc0bc381827dbf8bb1ebd52058699",
+    "first_failed_suites": ["api_integration", "user_flows"],
+    "replacement_orders": [["frontend"], ["backend"], ["frontend", "backend"], ["backend", "frontend"]],
+    "common_score_completions": 8,
+    "simulator_events": 240,
+    "violations": 0,
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "scope": "One revision cycle replaced the selected images, rescanned each replacement, reran both suites on the updated pair, and completed the rollout. Staging and green used fresh suite receipts and retained valid scans for unchanged images. These are direct common simulator runs. The separate wash candidate has pending projection and Endpoint validation."
+  },
+  "archived_live_effect_replay_20261205": {
+    "live_run_directory": "output/verification/16h-one-runtime-all-depths.8TgXVI4Z",
+    "audit_directory": "../hibana-epf/output/verification/16h-saved-effect-replay.ed3fxZeZ",
+    "audit_binary_sha256": "e0be1d1c879a113690b04df8b789994b107568a87b3a98ee3e4401cf15375d8d",
+    "audit_runner_and_runtime_source_manifest_sha256": "27a95a6a2574ed117fee61e2390b972e954413a2a5b38c0781cb03b539425a0a",
+    "runtime_binary_sha256": "cfe360cb8724ea2257fe4503c0d09feba593add333246408e3210b1c9b23a2e4",
+    "input_build_receipt_sha256": "22bf9a224962471ba28d764d13ae6bf73da546040d4b4e02c3ee81ad5bf8223f",
+    "build_receipt_sha256": "f16f045e8a0652711102775cd998bf7bbfd2574a751b122b1dfa3afcf654dcac",
+    "runtime_source_manifest_sha256": "f3b61107468395f7cb8f1feaf18219883739470dafc8e36e64160186135191bb",
+    "model": "gpt-6-luna",
+    "effort": "xhigh",
+    "cases": {
+      "depth0": {
+        "events_sha256": "22a6f91a3029dbba7adf0af5e57db68a67e2a637f3d16a246d2e0a0cf9fdcbf0",
+        "result_sha256": "53c27f5e7bf07b9144adb90bafab303fc5b34daf0222dc5fd72ed7d0f2bf30e8",
+        "projection_sha256": "7811979e965f8ea10a9d615fcdd4fce8087ce57e6cd76216d1d415d2274292f7",
+        "verified_participant_usage_journals": 7,
+        "inclusive_model_tokens": 2309484,
+        "cached_input_tokens": 2023168,
+        "model_tool_calls": 78,
+        "elapsed_seconds": 222.524958792,
+        "effect_report_sha256": "335e2d337014e3933365bba6af32a5d5ea5dc01a6db82bbc67fe9c1d1ba4136a",
+        "captured_records": 38182,
+        "matched_effects": 20,
+        "violations": 0,
+        "simulator_complete": true,
+        "audit_seconds": 114.31
+      },
+      "depth1": {
+        "events_sha256": "08f3175533f8af9563d55a5d5a3f8bf5c293c21632d16de9af25b6278597537b",
+        "result_sha256": "60a24bdb8d667ae84c4880f598602934ac8472eea715d502a892382bea5ac117",
+        "projection_sha256": "7811979e965f8ea10a9d615fcdd4fce8087ce57e6cd76216d1d415d2274292f7",
+        "verified_participant_usage_journals": 7,
+        "inclusive_model_tokens": 4248291,
+        "cached_input_tokens": 3896448,
+        "model_tool_calls": 137,
+        "elapsed_seconds": 408.771740375,
+        "captured_records": 18242,
+        "endpoint_commits": 6712,
+        "commit_origin_count": 383,
+        "raw_simulator_events": 28,
+        "simulator_complete": false,
+        "failed_migration_receipt": 24,
+        "matching_terminal_recipients": 6,
+        "successful_guest_exits": 7,
+        "deployments": 0,
+        "terminal_attribution": "output/verification/16h-qa-rebuild-cause.2zvy2x87/terminal-attribution.json",
+        "terminal_attribution_sha256": "b4ec1ba975ec6f0acf11146a48a7621713bd52c473a6c468d7115f18e644d6d5",
+        "audit_time_limit_seconds": 300,
+        "audit_status": "timed_out"
+      }
+    },
+    "new_model_calls": 0,
+    "new_task_qualifications": 0,
+    "scope": "The regular effect-audit entry point replayed archived real-model captures. It retained the executable digest, ordered EPF patch inputs and a runner and runtime manifest. The manifest omits the underlying EPF source tree, so this report has incomplete auditor-source provenance. Full live-run qualification and the depth-one audit remain open."
+  },
+  "merged_workspace_terminal_capture_20261205": {
+    "capture_root": "output/verification/16h-unified-workspace-receipt.iOMAP321/release_deploys_tested_images_and_checks_both_canary_shares/16h-rollout",
+    "build_receipt_sha256": "977d796de39f136ab1c2065293cb9c58424ddf011575ce68a21ad711653ebae3",
+    "model_calls": 0,
+    "scored_runs": 0,
+    "task_qualified": false,
+    "lean_source_sha256": "b50d0ea36574f4cafc736f693a9c9d83ba59802391b035f098e94c5ea9cb2f1f",
+    "lean_output_sha256": "6749459d75c7362f933b75d95685ad1426f3ca3933e4de95922867d65d60be15",
+    "tool_receipts_identical_excluding_clocks": 20,
+    "scope": "The terminal operations are committed Endpoint receives in the projected execution. The original common tool receipts observe the deployment through the 66% sample. Physical traffic measurements and live participant qualification remain separate.",
+    "cases": {
+      "rollout": {
+        "common_score_complete": true,
+        "effects": 20,
+        "observations": 9536,
+        "cutover_receives": 9,
+        "publication": "cutover_resources_returned",
+        "events_sha256": "e2ec47961bed78ed288443a97067c34f3613f31d7ba49e484b5eb64ae98ab33b"
+      },
+      "rollout-without-cutover": {
+        "common_score_complete": true,
+        "effects": 20,
+        "observations": 8004,
+        "cutover_receives": 0,
+        "publication": "closed_without_terminal_report",
+        "events_sha256": "93c7d506b470efe5d58b0fad1e59b438e4dd515d9a9a1fef4db1b68cabba5a6b"
+      },
+      "rollout-failed": {
+        "common_score_complete": false,
+        "effects": 20,
+        "observations": 9026,
+        "cutover_receives": 0,
+        "publication": "canary_resources_returned",
+        "events_sha256": "b6a5ecc2d108e6231e5e5521a70e241674ade4466e66885d2dbfcef819a30712"
+      }
+    },
+    "evidence": "output/verification/paper-capture-linkage.ftgxf8fX/16h-terminal-capture.json",
+    "evidence_sha256": "0ceed3f24d3e54141360a7c7ba09b45df03e456b51e36ffbb0ffec17a13b674a",
+    "source_manifest_sha256": "75ac99b2d7bf4ccb4bc5353a507718bf7a2758c076615ab9754ac1a22d198938"
+  },
+  "archived_rebuild_effect_receipts_20261204": {
+    "directory": "output/verification/16h-archived-rebuild-receipts.UjC5mDSb",
+    "events_sha256": "03bef16db4cf90f68e4b8f395d40c8a1e2340b98c7adf46749bbe717df4bfae3",
+    "projection_sha256": "8d8f6953efca338fd1a8ecb3c314cd0541d9e9b7c458cdc9c8c02a49f4fe3fa0",
+    "runtime_binary_sha256": "88357f72b01387b1ad46dabc17158195fce0f61151de255d162e70761212b968",
+    "runner_sha256": "c6ca2e549ee6afe31725b08853722deadd9259ae61cbdcd7f3d9597220fd3544",
+    "report_sha256": "1ba7fb046c710f6e0a5706094ea31e026494bbe04909deb850efd637f2961db7",
+    "input_checksums_sha256": "a4b38f53a8824c01ec9f425dd5f8f4fddb1b8399662358a9cc27a022285b6374",
+    "observations": 10344,
+    "matched_effects": 16,
+    "violations": 0,
+    "simulator_complete": false,
+    "task_qualified": false,
+    "scope": "The ordinary runner --audit 16H checked the archived scripted first-publisher rebuild journal. It used the same frozen capture and projection as the earlier standalone EPF certificate. The check linked all effects to the committed requests and recorded results, with no audit violations. This case stops before completing the whole simulator task and is outside the current-source live model qualification."
+  },
+  "current_live_depth2_epf_probe_20261204": {
+    "directory": "../hibana-epf/output/verification/16h-current-checker-depth2.BJh30M5d",
+    "checkpoint": 21826,
+    "capacity": 11409,
+    "limit_seconds": 8,
+    "input_hashes_sha256": "78d67c9e4786fa232bade346805acc3ca270862c55e5475b69f907b7e42ebdd4",
+    "log_sha256": "7994074f33d1d7a6df4097ea43cbff2bab2d1191f47d79017d39964da5ff2774",
+    "exit_status": 142,
+    "certificate_created": false,
+    "scope": "Replayed the original live depth-two capture with the checker that completed both 15M overlaps. The search was stopped after eight seconds and establishes no application qualification."
+  },
+  "current_security_rebuild_qualification_attempt_20261204": {
+    "directory": "output/verification/16h-canonical-security-rebuild.quysmUSS",
+    "prior_binary_rejected_by_consumer": {
+      "directory": "output/verification/16h-rebuild-effect-audit.dkFOsWnY",
+      "test_log_sha256": "ed1e9e872698577c40ea7bee53f7976cbf7f9d88c80889130e3fd76f24ec4c14",
+      "scope": "The boundary test rejected the previously archived runtime based on the actual Hibana revision or worktree patch before test execution."
+    },
+    "canonical_source_manifest_sha256": "f78b1fd2a5582a147b9e7352df1359dccf0dbb5c48fa411e26afa2edcc515c52",
+    "build_log_sha256": "c59baef412b21ac35e9f5f550f6ce7923e6427056fc2a376c88d2dfc3e4e7c39",
+    "build_command_sha256": "81547743c9544b5c949652607b1e515391459e4be7f207995c6c6d463b2f926a",
+    "scope": "The canonical cicd-pipeline-wasi build reached REENTRY_KNOWLEDGE in the complete 16H projection. No fresh runtime or effect audit completed.",
+    "epf": {
+      "directory": "../hibana-epf/output/verification/16h-enclosing-cut.AwzFbDUi",
+      "source_manifest_sha256": "faf3e3573f9bdeaff13fbff775df887528d9cb16f19266de6e099a513ad28634",
+      "native_tests_passed": 191,
+      "native_log_sha256": "69a69e87cb0d640c7cad9cdc16dd61d80773370438fae466af61a5f147416c33",
+      "clippy_log_sha256": "f4dcd3303cd539da1d7437a169575a70e5d1a1ebe80d6fcd0276f1778a59d800",
+      "pico_log_sha256": "6827436f11da1c468041acf0d9eb89691c60a1076a2bdecf9281601955e130b4",
+      "lean_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "saved_scripted_rebuild_certificate_sha256": "bc4631067ec80cf7d2c279efdfa32242ce1b5740c083dd80590bebfb122eba65",
+      "saved_15m_control_certificate_sha256": "8243e60eb0efc548da58cc2907ac7b06a491a2f9a651ca5d28cd5f9abc86c668"
+    },
+    "task_qualified": false
+  },
+  "security_rebuild_pooled_cut_certificate_20261204": {
+    "directory": "../hibana-epf/output/verification/16h-cut-constraints.FLHsvIJ6",
+    "epf_base": "fde3d7a4ac9679678cf2a26360e60013497d9f45",
+    "epf_source_manifest_sha256": "ea8c00373f760c72396043435cec18409de007d5eb36470464e3a6f7cea3b011",
+    "epf_source_patch_sha256": "1a0062116ec680df80f866a314cad33b02130ece197a5f192e8475dfb86a2480",
+    "hibana_source_manifest_sha256": "04bf938532f3f4b16cbbf99315b6c481464a0d0a733da15c7f6ce94d72303e51",
+    "epf_cli_sha256": "4f3ce0e5f922af20422d2b2a13d26f7a2b5e46014dd16cbe29fa7783e8959fee",
+    "epf_library_tests": {
+      "passed": 72,
+      "log_sha256": "d998aecbcc972ffa9f3fb3e70a5ec3d61b2ccee1dbfdbf9666c028be5a1a56d9"
+    },
+    "lean": {
+      "file": "hibana-epf/proofs/CompactSource.lean",
+      "source_sha256": "0ffdd3551337014ab0f61be193f8c313967a7ecc8cf4410c4399cc47af8c05c3",
+      "theorems": [
+        "occurrence_rank_window",
+        "route_visit_capacity"
+      ],
+      "command": "lean -j 1 -DwarningAsError=true proofs/CompactSource.lean",
+      "scope": "Rank windows count only occurrences in a candidate subtree. Each visit of a flat route contributes capacity to one arm."
+    },
+    "scripted_16h": {
+      "case": "output/verification/16h-current-wash.qLB30I/checked/16h-rebuild-first-publisher/rebuild-frontend",
+      "capture_directory": "output/verification/16h-current-wash.qLB30I/security-rebuild-replay",
+      "events_sha256": "03bef16db4cf90f68e4b8f395d40c8a1e2340b98c7adf46749bbe717df4bfae3",
+      "result_sha256": "30d62876790b887f1c23913ec532b254fbc1d7b758df92d31cc9a01117149da1",
+      "compiled_sha256": "4561757ec000c706b9b9ff0512d8af940c94f8be3eb0e9d83807d1bc65b96b00",
+      "capture_sha256": "14fe57dc95cfbe025f5f800d82c476c41bba5d22531015d891c65e04db3f84d3",
+      "session": 163,
+      "initial_derivation_capacity": 5269,
+      "producer_checkpoint": 10344,
+      "observations": 10344,
+      "expanded_source_events": 18166,
+      "send_acceptances": 1912,
+      "certificate_sha256": "bc4631067ec80cf7d2c279efdfa32242ce1b5740c083dd80590bebfb122eba65",
+      "duration_seconds": 3.01
+    },
+    "previously_certified_15m_control": {
+      "compiled_sha256": "dc8bd9bd15df6c351cc97dda91aa37fb2c1cd9bb70b6aaa4ec28bac4dde53c23",
+      "capture_sha256": "afd8284420f5dcbaa85896cb7860a9673ecb2ebea75ae697a884c0e6874fc53c",
+      "session": 151,
+      "initial_derivation_capacity": 5690,
+      "producer_checkpoint": 11167,
+      "send_acceptances": 2067,
+      "certificate_sha256": "8243e60eb0efc548da58cc2907ac7b06a491a2f9a651ca5d28cd5f9abc86c668",
+      "same_certificate_bytes": true,
+      "duration_seconds": 0.56
+    },
+    "live_16h_depth2_smoke": {
+      "capture_directory": "output/verification/16h-workspace-receipt-20261203/epf-replay-depth2",
+      "capture_sha256": "34aa5fcba7be1435788df04bcf9a6eface215e96cc2875fa901a2bbe7880ad10",
+      "compiled_sha256": "4561757ec000c706b9b9ff0512d8af940c94f8be3eb0e9d83807d1bc65b96b00",
+      "epf_cli_sha256": "67d0b1b3bf37eb49440ab118d5dbff15f77015a7dc067744afaf283bc1dbe7c3",
+      "session": 163,
+      "initial_derivation_capacity": 11409,
+      "producer_checkpoint": 21826,
+      "time_limit_seconds": 12,
+      "exit_status": 142,
+      "log_sha256": "0c0eb59352f03b9980b6072d1207ba323202de6d58ea81d598099b6eef2dcd39",
+      "certificate_produced": false
+    },
+    "model_calls": 0,
+    "task_qualified": false,
+    "scope": "The standard EPF CLI checks the generated source execution for the scripted rebuild capture. The later archived_rebuild_effect_receipts_20261204 entry records the ordinary runner's effect audit of the same capture. The live smoke stopped at its time limit and supplies no execution certificate."
+  },
+  "live_depth2_build_placement_probe_20261204": {
+    "directory": "../hibana-epf/output/verification/16h-live-seeds.UHfYqx7j",
+    "session": 163,
+    "producer_checkpoint": 21826,
+    "registry": {
+      "first_unmatched_ordinal": 4717,
+      "route": 296,
+      "production_pull_source_event": 714,
+      "production_pull_receive_ordinal": 4718,
+      "build_rejection_source_event": 366,
+      "build_rejection_receive_ordinals": [
+        6800,
+        8145
+      ]
+    },
+    "candidate_declines_rewrite": {
+      "retained_roll": 8374,
+      "old_focus": [
+        66,
+        99
+      ],
+      "earlier_event_count_before_remap": 231,
+      "earlier_event_count_after_remap": 66,
+      "log_sha256": "e9296a71017252c77fc2ef047a5f1353b465b48b58d20e5d976d0444d120ac33"
+    },
+    "reanchored_diagnostic_candidate": {
+      "conflict": "ParallelResource",
+      "resource_role": 2,
+      "source_events": [
+        497,
+        345
+      ],
+      "log_sha256": "0c4e36812be18dd97e38846c80805bb79fdabc1511c0e7ea4e4d98576f798153",
+      "patch_sha256": "55c194e5e891a9a5232008b0d7da0465520a8c503c9bbff1502beb9c7b73a649"
+    },
+    "scope": "Bounded diagnostic runs restricted to the initial choices. Removing visits from an earlier build subtree shortens the earlier proof, invalidating a surviving focus and making the rewrite fall back to the initial candidate. Replacing just that placement generates a distinct candidate, but its migration and compile retries still conflict on the build server. The replacement is not in the production source. Neither result decides whether the capture has a valid witness."
+  },
+  "live_depth2_shared_cut_probe_20261204": {
+    "directory": "../hibana-epf/output/verification/16h-rebuild-shared-seam.PdNXSrJN",
+    "actor_aligned_probe_directory": "../hibana-epf/output/verification/16h-aligned-actor-cut.7AJs35ya",
+    "source_event": 714,
+    "capture_sha256": "34aa5fcba7be1435788df04bcf9a6eface215e96cc2875fa901a2bbe7880ad10",
+    "observed_receive_ordinal": 4718,
+    "after_shared_insertion_seam": {
+      "static_path_check": "passed for the first candidate",
+      "required_receive_origin": 399,
+      "required_receive_observed_ordinals": [
+        7434,
+        8779
+      ],
+      "frontier_log_sha256": "0efb91fa02645f4b62034a516b48f1aa2bb5f14696980567999aca7ab4f56cc2"
+    },
+    "actor_aligned_cut": {
+      "resource_role": 2,
+      "unordered_source_events": [
+        497,
+        378
+      ],
+      "log_sha256": "e018df07720d04e083639bd3d555e7fc3aa0038c21ce0249347964a75537ff6a"
+    },
+    "scope": "Several resumed builds can be placed before the same checked suffix without the first candidate's prior parallel resource conflict. The registry still sees a later build rejection as a prerequisite of an already observed production pull. Aligning each observation with the same actor's own reset adds candidate cuts, but the selected one leaves the migration and a retry loan unordered. These are bounded probes, and no EPF certificate or task qualification was produced."
+  },
+  "rebuild_inside_selected_revision_arm": {
+    "directory": "../hibana-epf/output/verification/16h-retained-placement.ha1yby77",
+    "capture_directory": "output/verification/16h-current-wash.qLB30I/security-rebuild-replay",
+    "compiled_sha256": "4561757ec000c706b9b9ff0512d8af940c94f8be3eb0e9d83807d1bc65b96b00",
+    "capture_sha256": "14fe57dc95cfbe025f5f800d82c476c41bba5d22531015d891c65e04db3f84d3",
+    "checkpoint": 10344,
+    "rebuild_build_server_loan_poll": 4962,
+    "database_preparation_receive": 8383,
+    "frontend_revision_request_receives": [4509, 4942, 6372],
+    "frontend_revision_receives_at_build_master": [4525, 4959, 6389],
+    "frontend_revision_source_event": 530,
+    "recorded_choices": {
+      "frontend_revision_or_close": {"scope": 228, "compiled_arms": [[530, 537], [537, 540]], "observation": 4508, "arm": "left"},
+      "revision_replies": {"scope": 230, "observations": [4524, 4958, 6388], "arms": ["right", "left", "right"]}
+    },
+    "frontier_log_sha256": "50d1afff68710af31765500d195f21bf467145a5557137e5f4e5591136fe7062",
+    "nested_arms_log_sha256": "26a3cbe7c112be24be5819f8b52ce0c66bdd8bb4e085c9308e3a00f2e8b44ce8",
+    "restored_epf_binary_sha256": "78821178e1d7a434f8ec24d1c25b48772d87ff7a46c9cb2894b7c9c930a4348b",
+    "selected_arm_cut_lean": {
+      "log": "../hibana-epf/output/verification/selected-route-cut.ENOH0gBr/checked.log",
+      "log_sha256": "85fefe43f2793315d63ee2ddffdbc89f4f6ebf5d899ea00c6d3b74ca8e34341b",
+      "source_sha256": "384799c8265d49a86cef25f3a096756508e97907bc6063710ebde57a62c2e6d5",
+      "theorems": ["selected_route_continuation_cut", "selection_commutes_with_continuation_partition"],
+      "untrusted_axioms": 0,
+      "scope": "A closed cut within the selected arm gives a closed cut on route occurrences. Applying the same decision before or after the partition produces exactly the same ordered occurrences. Rust does not yet construct these cut witnesses."
+    },
+    "scope": "The two observation-guided proposals contain three visits of source event 530. The frontend arm is a route around the repeated revision and its close, so the cut enumerator exposes only the endpoints of that arm. It cannot nominate the seam between the second and third visits. The proposals instead place the build roll's resumed visit after the continuation. The diagnostic stopped after the two observation-guided proposals and did not run the general fallback search. Its code was removed and the release executable was rebuilt to the original hash. The full capture has no certificate yet.",
+    "model_calls": 0,
+    "task_qualified": false
+  },
+  "nested_parallel_sequence_cuts": {
+    "directory": "../hibana-epf/output/verification/16h-deep-arm-cut.wAZYCz",
+    "epf_base": "fde3d7a4ac9679678cf2a26360e60013497d9f45",
+    "epf_source_patch_sha256": "818fd7a86f4a796857ea0915ab5d25f57d157f054378461828625f2e49214cbe",
+    "epf_binary_sha256": "78821178e1d7a434f8ec24d1c25b48772d87ff7a46c9cb2894b7c9c930a4348b",
+    "compiled_sha256": "4561757ec000c706b9b9ff0512d8af940c94f8be3eb0e9d83807d1bc65b96b00",
+    "capture_sha256": "14fe57dc95cfbe025f5f800d82c476c41bba5d22531015d891c65e04db3f84d3",
+    "session": 163,
+    "checkpoint": 10344,
+    "derivation_capacity": 5269,
+    "native_tests_passed": 181,
+    "doctests_passed": 2,
+    "native_gate_log_sha256": "d0299d4221469e3e0610575e89bccecd28a2f7e740e2c0a654dc03143f60144d",
+    "lean_modules_checked": 6,
+    "lean_untrusted_axioms": 0,
+    "theorem": "sequence_association_preserves_precedence",
+    "focused_miri_tests_passed": 1,
+    "focused_miri_log_sha256": "874afb6d141be3857928505a6b360a752eb5aad54eb8f390cbbebb1bd867f264",
+    "replay_before_caching_first_visit_preferences": {
+      "limit_seconds": 60,
+      "exit_status": 142,
+      "certificate": false,
+      "profile_sha256": "cf0996952163904ff36d118b1f784a45bbef17e7c3a82b0dd7fbafb973173508"
+    },
+    "replay_after_caching_first_visit_preferences": {
+      "limit_seconds": 60,
+      "exit_status": 142,
+      "certificate": false,
+      "profile_sha256": "ecce0abc675e0868655f8160b5f31212ebd084acf1cae20937a8e40ad1f52ef2",
+      "audit_log_sha256": "658f8c70b80a1fe3efa60d4a069884bce591df765a971fbd7310ae84a16d9d22"
+    },
+    "scope": "A real Endpoint capture checks a retained visit placed at nested sequence boundaries in both parallel arms. The 16H rebuild capture still reached the diagnostic limit during route search. Its replay has no certificate.",
+    "model_calls": 0,
+    "task_qualified": false
+  },
+  "security_rebuild_checker_recheck_20261204": {
+    "directory": "../hibana-epf/output/verification/16h-rebuild-recheck.gsCdCL",
+    "capture_directory": "output/verification/16h-current-wash.qLB30I/security-rebuild-replay",
+    "compiled_sha256": "4561757ec000c706b9b9ff0512d8af940c94f8be3eb0e9d83807d1bc65b96b00",
+    "capture_sha256": "14fe57dc95cfbe025f5f800d82c476c41bba5d22531015d891c65e04db3f84d3",
+    "session": 163,
+    "checkpoint": 10344,
+    "derivation_capacity": 5269,
+    "diagnostic_limit_seconds_per_replay": 60,
+    "cases": {
+      "current_checker": {"exit_status": 142, "certificate": false, "binary_sha256": "78821178e1d7a434f8ec24d1c25b48772d87ff7a46c9cb2894b7c9c930a4348b"},
+      "observed_seeds_with_additional_route_choices": {"exit_status": 142, "certificate": false, "binary_sha256": "6d8bcc242f1cbd0a7a2ffd620cc04dbd2e5d1285b31f45dcd8d7ee55bc2bc406"},
+      "continuation_cut_ranked_by_same_producer_commits": {"exit_status": 142, "certificate": false, "binary_sha256": "5d446e0b58723805116a08a3d12d1d3cafe003e7dd29ff1f4d61228c9a8f40fb"}
+    },
+    "scope": "All three replays used the same unchanged complete capture. The first preferred attribution from the earlier diagnostic requires event 495 before the rebuild loan poll at ordinal 4962, although the matching DB preparation was received at ordinal 8383. Neither enumerating further routes in the observed seed nor ranking cuts by other committed observations in the same producer yielded a certificate within the diagnostic limit. The experimental EPF changes were removed. These runs measure search behavior and leave the correctness of the full captured execution open.",
+    "model_calls": 0,
+    "task_qualified": false
+  },
+  "security_rebuild_continuation_frontier_20261204": {
+    "directory": "../hibana-epf/output/verification/16h-rebuild-frontier.HOHJy6",
+    "checked_source": "../hibana-epf/output/verification/16h-build-return.ExtkPa",
+    "epf_source_patch_sha256": "ed6cd9afa78da47b6c4763dbb530373a856c617c5f8668c6892d45ec1913b555",
+    "epf_binary_sha256": "e7289e80e21da68cee02795a54758d4373056a4c551842f32ed2f46c3441a2e9",
+    "checkpoint": 10344,
+    "compiled_sha256": "4561757ec000c706b9b9ff0512d8af940c94f8be3eb0e9d83807d1bc65b96b00",
+    "capture_sha256": "14fe57dc95cfbe025f5f800d82c476c41bba5d22531015d891c65e04db3f84d3",
+    "original_preferred_candidates": {
+      "result": "ParallelResource",
+      "resource_role": 2,
+      "source_events": [347, 378],
+      "log_sha256": "7d054ddcbe377d0b33e202b7f1e20176886bc195a6d5c030dee7c0485bb6bba4"
+    },
+    "completed_continuation_placement": {
+      "result": "Both observation-guided candidates pass structural selection. The first attribution reaches the rebuild loan poll at ordinal 4962. The selected occurrence requires DB preparation source event 495, whose receive occurs later at ordinal 8383.",
+      "log_sha256": "1a4fc67729b83b445743126d2bd4c289ef49d4d4aedfa53b50fd6f60a5251e56",
+      "native_tests_passed": 181,
+      "doctests_passed": 2,
+      "native_gate_log_sha256": "43423b0c7c5b617476bc07eb54d609bf824736aadfb611572f8a7f6a8e560744",
+      "clippy": "passed",
+      "no_std_host_and_thumbv6m": "built",
+      "lean_modules_checked": 6,
+      "lean_untrusted_axioms": 0,
+      "compact_source_lean_log_sha256": "1517a65ce1a52c5d80972a4c28c01e9ed986749da8860ec19532818bbe84d5e3",
+      "unmodified_replay_limit_seconds": 45,
+      "unmodified_replay_exit_status": 142,
+      "unmodified_replay_log_sha256": "d304721184d80a69955a3e2f7ed79f82c86eac7beedcc70b0989323e2a32a9b4"
+    },
+    "candidate_placed_before_the_next_build_server_loan": {
+      "result": "Ordering the rebuild before DB preparation exposes a separate ParallelResource error between the DB migration request and the rebuild's registry loan. This one-resource search hint was removed.",
+      "directory": "../hibana-epf/output/verification/16h-loan-preparation.w7gcEe",
+      "epf_source_patch_sha256": "b4d9d0bd6fc6741e62592885342ed0564132e5d28b11909af4ceddd9f877fbae",
+      "resource_role": 3,
+      "source_events": [479, 357],
+      "log_sha256": "a4df5dfabbcfa3163a62066a28f3a0a4ac22d77d0db1f8a67f590543cff4b8f5"
+    },
+    "confirmed_capture_order": [
+      {"ordinal": 1507, "source_event": 378, "operation": "lend build server to backend"},
+      {"ordinal": 2237, "source_event": 397, "operation": "receive build server back from backend"},
+      {"ordinal": 4942, "source_event": 530, "operation": "registry receives the selected rebuild request"},
+      {"ordinal": 4964, "source_event": 347, "operation": "lend build server to frontend for rebuild"},
+      {"ordinal": 5877, "source_event": 357, "operation": "frontend receives registry endpoint during rebuild"},
+      {"ordinal": 5919, "source_event": 364, "operation": "receive build server back from frontend"},
+      {"ordinal": 5923, "source_event": 361, "operation": "receive registry endpoint back from frontend"},
+      {"ordinal": 6372, "source_event": 530, "operation": "registry receives a later request at the same source event"},
+      {"ordinal": 7903, "source_event": 479, "operation": "registry receives migration request"},
+      {"ordinal": 8387, "source_event": 497, "operation": "lend build server to DB engineer"}
+    ],
+    "scope": "The first build-server return is covered by the retained-visit placement regression. The complete capture still requires a placement between separate visits of a request in one continuation arm while ordering registry and build-server use in the sibling arm. The diagnostics examined only the first route candidate for each initial unfolding.",
+    "model_calls": 0,
+    "task_qualified": false
+  },
+  "current_wash_security_rebuild_replay_20261204": {
+    "directory": "output/verification/16h-current-wash.qLB30I",
+    "runtime_sha256": "88357f72b01387b1ad46dabc17158195fce0f61151de255d162e70761212b968",
+    "wash_sha256": "8a1ddb392f0ae60b15bd5529a80a9151a10e02af22d514aa2b7a78d42d5c016c",
+    "build_receipt_sha256": "0cd50c0999c69e5b045f5ac0c77194c04144a00337cbe79f681f00662f4e3a4d",
+    "source_manifest_sha256": "2c9dcd003743b44f5ef041ac8b93ca3c14b86092d6323136212726e473d45d9b",
+    "checked_cases": {
+      "migration-failure": {"effects": 11, "observations": 6192, "deployments": 0, "stop_recipients": 6},
+      "retry-compile-frontend": {"effects": 13, "observations": 7576, "deployments": 0, "stop_recipients": 6},
+      "retry-compile-backend": {"effects": 13, "observations": 7576, "deployments": 0, "stop_recipients": 6},
+      "rollout": {"effects": 20, "observations": 9538, "common_score_complete": true},
+      "rollout-failed": {"effects": 20, "observations": 9028, "common_score_complete": false},
+      "rollout-without-cutover": {"effects": 20, "observations": 8006, "common_score_complete": true}
+    },
+    "checked_effects": 97,
+    "checked_observations": 47916,
+    "common_score_violations": 0,
+    "security_rejection": {
+      "directory": "checked/16h-rebuild-first-publisher/rebuild-frontend",
+      "events_sha256": "03bef16db4cf90f68e4b8f395d40c8a1e2340b98c7adf46749bbe717df4bfae3",
+      "protocol_complete": true,
+      "observed_simulator_calls": 16,
+      "common_score_complete": false,
+      "common_score_violations": 0,
+      "checkpoint": 10344,
+      "full_audit": "The frontend published a replacement and the runtime completed after the migration failure. The test was still searching when explicitly stopped. The second case did not start.",
+      "sample_sha256": "4887316a5f5d800c8f432dca6cc7ccd23dedb490cf6bf69e6917cadc7060e5cd"
+    },
+    "epf_pruning_recheck": {
+      "directory": "security-rebuild-replay",
+      "epf_base": "fde3d7a4ac9679678cf2a26360e60013497d9f45",
+      "epf_source_patch_sha256": "8026387830b9022d027a0d077e0d5674ac00738de5238024607245e29c244403",
+      "epf_binary_sha256": "2f5307ad52c85f0a395535ec21b1a9ec8f073bb95bb6cac7cc561d0515068035",
+      "native_tests_passed": 180,
+      "doctests_passed": 2,
+      "clippy": "passed",
+      "no_std_thumbv6m": "built",
+      "compiled_sha256": "4561757ec000c706b9b9ff0512d8af940c94f8be3eb0e9d83807d1bc65b96b00",
+      "capture_sha256": "14fe57dc95cfbe025f5f800d82c476c41bba5d22531015d891c65e04db3f84d3",
+      "derivation_capacity": 5269,
+      "checkpoint": 10344,
+      "elapsed_seconds": 80.07,
+      "exit_status": 142,
+      "audit_log_sha256": "4594e696829efbea1aa4af79e37f4cd749dd8b3f93edb9d32c726961f38e3543",
+      "scope": "A binding or custody failure during source traversal prunes suffix choices after the failing row. A parallel resource conflict prunes choices after both conflicting occurrences. Accepted evidence still passes the existing execution checker. The release replay of the smaller rebuild capture reached the diagnostic limit during route search without a certificate."
+    },
+    "original_live_recheck": {
+      "directory": "../hibana-epf/output/verification/16h-current-capture.Mkuqkc",
+      "epf_source_patch_sha256": "f9d3529aa6c861c3933df6f5606902d4e10085a0a534af1f9c8d5c5b872e7c3e",
+      "depth1_checkpoint": 31526,
+      "depth2_checkpoint": 21826,
+      "diagnostic_limit_seconds_each": 95,
+      "exit_status_each": 142
+    },
+    "model_calls": 0,
+    "task_qualified": false
+  },
+  "parallel_continuation_cut_20261204": {
+    "directory": "output/verification/16h-continuation-cut.8zadO4",
+    "epf_base": "671a148720de9cf4e09c825a768113808faa3077",
+    "hibana_base": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+    "capture_sha256": "34aa5fcba7be1435788df04bcf9a6eface215e96cc2875fa901a2bbe7880ad10",
+    "checkpoint": 21826,
+    "registry_owner_order": [
+      {"ordinal": 4718, "source_event": 714, "operation": "receive production pull"},
+      {"ordinal": 9435, "source_event": 357, "operation": "lend artifact store to frontend"},
+      {"ordinal": 14091, "source_event": 530, "operation": "receive frontend rebuild request"},
+      {"ordinal": 15110, "source_event": 357, "operation": "lend artifact store to frontend again"},
+      {"ordinal": 19342, "source_event": 479, "operation": "receive migration request"},
+      {"ordinal": 21341, "source_event": 668, "operation": "receive staging result"}
+    ],
+    "common_subtree_trials": [
+      {
+        "source_bounds": [479, 530],
+        "unordered_resource_uses": [357, 530],
+        "log_sha256": "60c1daab991e8f99e37683dc3d82769e97189cc81fd2c25700b1d346325d50c2"
+      },
+      {
+        "source_bounds": [479, 550],
+        "unordered_resource_uses": [357, 668],
+        "log_sha256": "595f77b70bd4c70bbdd680254d918f50b6d13494ffaad4d5f78e9ff74e2a1dd7"
+      }
+    ],
+    "lean": {
+      "source": "hibana-epf/proofs/CompactSource.lean",
+      "source_sha256": "e27d42fcd2f8d169fc2dd75e8260357d4c02f545f3356141388d6f7c57260132",
+      "log_sha256": "c04181d381ced31f92460543af23cdce8386a78e4afb1460d23e831d28b8b2e3",
+      "toolchain": "leanprover/lean4:v4.30.0",
+      "scope": "Closure composes across the independent arms of parallel source, and stable partition by a closed cut preserves occurrences and does not invert structural source precedence. Complete words also require closure. This checks neither trace-to-cut extraction nor acceptance, route, custody, and resumption correspondence."
+    },
+    "scope": "The larger common subtree covers both migration and the server loan, but other artifact-store uses remain unordered. The same source loan occurs both before and after a continuation request, so a position chosen solely by static source identity loses a distinction needed in this record. Both trials use bounded seed diagnostics. EPF production sources were restored after replay.",
+    "model_calls": 0,
+    "task_qualified": false
+  },
+  "continuation_cut_conditions_20261204": {
+    "directory": "../hibana-epf/output/verification/16h-current-replay.q5rYLz",
+    "epf_base": "fde3d7a4ac9679678cf2a26360e60013497d9f45",
+    "hibana_base": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+    "depth2": {
+      "compiled_sha256": "4561757ec000c706b9b9ff0512d8af940c94f8be3eb0e9d83807d1bc65b96b00",
+      "capture_sha256": "34aa5fcba7be1435788df04bcf9a6eface215e96cc2875fa901a2bbe7880ad10",
+      "checkpoint": 21826,
+      "session": 163,
+      "derivation_capacity": 11409,
+      "diagnostic_limit_seconds": 35,
+      "exit_status": 142,
+      "outcome": "Interrupted by the diagnostic alarm without an audit certificate",
+      "audit_log_sha256": "9b9f20a1bba0a18882d659d6d7f5610c99dda8fe0d31a17f0e17a29425e41f46"
+    },
+    "depth1": {
+      "capture_sha256": "cdf8111ea688fb7ff993a980fe89c470d211f2087236d03a261b61d1681fc4be",
+      "parallel_scope": 16588,
+      "build_master_receive_order": [
+        { "ordinal": 16257, "source_event": 691, "operation": "first security request" },
+        { "ordinal": 26386, "source_event": 691, "operation": "second security request" }
+      ],
+      "build_master_send_order": [
+        { "ordinal": 17975, "source_event": 347, "operation": "replacement build loan" },
+        { "ordinal": 25990, "source_event": 365, "operation": "replacement build report" },
+        { "ordinal": 29810, "source_event": 505, "operation": "migration build loan" }
+      ]
+    },
+    "lean": {
+      "source": "hibana-epf/proofs/CompactSource.lean",
+      "source_sha256": "78fc68f1e71bf0a55fcccd21b8c8edff46fd2750627d7ff75e19636ee64e1218",
+      "log_sha256": "c6f7fdb155297782d33158135e09c75c436c428d1eb4da4fb0bba6a7e1cfa69d",
+      "untrusted_axioms": 0,
+      "scope": "For supplied early and late expanded occurrences, a closed continuation cut exists exactly when no required late occurrence is in the predecessor closure of the early occurrences. The finite rule constructs that least cut using the structural source order. Rust witness construction and the full execution certificate remain open."
+    },
+    "route_preference_recheck": {
+      "directory": "../hibana-epf/output/verification/16h-observed-branches.REB4ob",
+      "audit_source_sha256": "57a4b7e053fe3bdc20e8a85dbdb7c7dee7dae65b1f0a82821316e2b7b328e711",
+      "native_tests_passed": 177,
+      "clippy": "passed",
+      "no_std_thumbv6m": "built",
+      "scope": "A participant that observed the first choice but no later visit no longer prevents other producers or actors from suggesting a later arm. Visit counts stay within each actor and producer. The witness checker is unchanged.",
+      "depth1": {
+        "checkpoint": 31526,
+        "derivation_capacity": 16785,
+        "exit_status": 142,
+        "audit_log_sha256": "fdaffc4232c834896df8eddce80c32a74cd75d4bc4b922f84573ef9487124bab"
+      },
+      "depth2": {
+        "checkpoint": 21826,
+        "derivation_capacity": 11409,
+        "exit_status": 142,
+        "audit_log_sha256": "9b9f20a1bba0a18882d659d6d7f5610c99dda8fe0d31a17f0e17a29425e41f46"
+      },
+      "outcome": "Both original captures reached their 35-second diagnostic limit without a certificate."
+    },
+    "parallel_resumption_witness": {
+      "directory": "../hibana-epf/output/verification/parallel-resumption.WbLfeB",
+      "epf_source_patch_sha256": "79294d92cb7e379c339e5cf4d93804fd4695776b626a53348da78215d0484e55",
+      "hibana_source_patch_sha256": "279d524d40c2b8424405a5e888162ba3d7b777454747c3411f45937ac2b3b725",
+      "native_tests_passed": 179,
+      "native_log_sha256": "8f7e4cfb680fb38e176778d37fb85eb9f46d915d4643992ce3a97562594fd1a9",
+      "clippy": "passed",
+      "no_std_thumbv6m": "built",
+      "lean_source_sha256": "b2bf4c7b8d85d6afe8b43905442f815ac46517561f88ce26e686931dfef6f8fe",
+      "lean_log_sha256": "938c2d3149a900c54fc680117d60e54e9f80c102d3f24079cd681b4586b784aa",
+      "untrusted_axioms": 0,
+      "actual_endpoint_orders_checked": 2,
+      "scope": "EPF verifies a retained visit between the prefixes and suffixes of a parallel continuation. Its current observed seed proposes a cut at the immediate parallel continuation, when this subtree has one copy and each arm has an observed sequential boundary. Actual Endpoint captures exercised both orders of the early and late arms, and the checked witness preserved independence within each phase.",
+      "depth1": {
+        "compiled_sha256": "55f1f0c7ac47f0aea6822925cf46bcface2bcab0fccec6b3948d3ad2785ad0d0",
+        "capture_sha256": "cdf8111ea688fb7ff993a980fe89c470d211f2087236d03a261b61d1681fc4be",
+        "checkpoint": 31526,
+        "parallel_scope": 16588,
+        "parallel_bounds": [486, 691, 729],
+        "repeated_right_arm_request": { "source_event": 691, "roll": 8474, "roll_bounds": [691, 693] },
+        "diagnostic_limit_seconds": 35,
+        "exit_status": 142,
+        "audit_log_sha256": "ef8a16a4f6db5d0d549d7f27f3e5eaaa9a6096913d749992bac683c39bd63e25",
+        "outcome": "No certificate before the alarm. The right arm contains a nested, repeated security request. This requires selecting a cut in the expanded parallel continuation, including the individual security request visits."
+      }
+    },
+    "expanded_continuation_recheck": {
+      "directory": "../hibana-epf/output/verification/expanded-parallel-cut.RngdgE",
+      "epf_source_patch_sha256": "0ec6fe439beb0be3a3826bc24bc2302bf6eb516ecab77c4c8fe96a35949050c1",
+      "hibana_source_patch_sha256": "279d524d40c2b8424405a5e888162ba3d7b777454747c3411f45937ac2b3b725",
+      "native_tests_passed": 179,
+      "native_log_sha256": "5d4d5f6cce93ccbc0b11cde11f1e53f07e51a92965a3f8a220311b55be7c1125",
+      "clippy": "passed",
+      "no_std_thumbv6m": "built",
+      "actual_endpoint_orders_checked": 8,
+      "scope": "The observer searches checked expanded subtrees, counts separate occurrences of the same source operation across a cut, and retains the ordinary observed unfolding as another candidate. Actual Endpoint captures cover both arm orders, with one or two visits of the continuation roll, and the original retained roll either directly before the continuation or inside a parallel branch. The readiness scan now visits only ordered source intervals, and independent-visit separation is skipped when the proof has no independent visits.",
+      "depth1": {
+        "checkpoint": 31526,
+        "exit_status": 142,
+        "audit_log_sha256": "4bfb41119b9af0d0ddec83acc8b361736af3d58956cf19d1138e18fbaf540fb7",
+        "sample_sha256": "33478501890c16e0dad4952ab619a74a4fa5a8060f8aa655379220052736b49c",
+        "sampled_stage": "Interpreting capture records against the candidate source path, including fixed-prefix readiness"
+      },
+      "depth2": {
+        "checkpoint": 21826,
+        "exit_status": 142,
+        "audit_log_sha256": "4f4da22efd233d90b83745d4a1f0946e0f0ace428737d500399a91a5a8a624c2",
+        "sample_sha256": "2338af6ff3bc7d116231b1c9ac78d0e2f65bceaade5a5e507442b6b7091c558c",
+        "sampled_stage": "Constructing route-choice candidates and checking selected source paths"
+      },
+      "outcome": "Neither original capture produced a certificate within the 35-second diagnostic run. The samples locate active work during the runs; they do not establish that the histories are invalid."
+    },
+    "nested_parallel_recheck": {
+      "directory": "../hibana-epf/output/verification/16h-first-frontier.eo8gtc",
+      "epf_base": "fde3d7a4ac9679678cf2a26360e60013497d9f45",
+      "epf_source_patch_sha256": "1b907f7ca4e11053521fbd0e7961da8542b5f3040d055b4c310477ecff533ca8",
+      "hibana_base": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+      "hibana_source_patch_sha256": "279d524d40c2b8424405a5e888162ba3d7b777454747c3411f45937ac2b3b725",
+      "native_tests_passed": 179,
+      "native_log_sha256": "7fb6f9edf6730c5e3e7278921e76e316fd73451ae07f8ecfa6bb767e48305556",
+      "actual_endpoint_orders_checked": 12,
+      "clippy": "passed",
+      "no_std_thumbv6m": "built",
+      "lean": "CompactSource compiled with zero added axioms. A finite composition of closed cuts preserves the occurrences and the original sequential order.",
+      "lean_log_sha256": "275b5dd6c313d1faa5a40b3fac4427d03120517ee50d6dcf75dce18894e524b0",
+      "depth1": {
+        "checkpoint": 31526,
+        "initial_diagnostic_frontier": 16250,
+        "operation_at_frontier": "Send poll for the initial security request, source event 691",
+        "parallel_cut_candidate_steps": 5777,
+        "parallel_cut_candidate_word_events": 58606,
+        "parallel_cuts_proposed": 0,
+        "exit_status": 142,
+        "audit_log_sha256": "3890576d3497c7cba7232b4914bb87d3f2b429d1a4f9ab489e67e20792bca4a9"
+      },
+      "depth2": {
+        "checkpoint": 21826,
+        "initial_diagnostic_frontier": 4717,
+        "operation_at_frontier": "Route selection for fetching the production artifact",
+        "parallel_cut_candidate_steps": 3974,
+        "parallel_cut_candidate_word_events": 38717,
+        "parallel_cuts_proposed": 0,
+        "exit_status": 142,
+        "audit_log_sha256": "d9e984fbb06c9ab3a85ffe5d0be160b547253aa7310b5ae601a060d487bde66d"
+      },
+      "candidate_diagnostic_sha256": "25256b3a32d6a91cbf297f24baf0adbe8de9502324ee32fb5f320623bba99350",
+      "outcome": "The isolated Endpoint cases compose an outer retained visit with cuts in its nested parallel continuation. Neither archived capture produced a cut in the observed parallel seed or an audit certificate within the 35-second diagnostic replay. The frontiers are from separate, earlier instrumented replays. No new live run or task qualification was recorded."
+    },
+    "enclosing_continuation_recheck": {
+      "directory": "../hibana-epf/output/verification/16h-attribution.mYrqAY",
+      "epf_base": "fde3d7a4ac9679678cf2a26360e60013497d9f45",
+      "epf_source_patch_sha256": "c2fc1ba1fbf6554dcb78dd9bcb02c14003ce3a234f62c7100b61be7e8c579a6b",
+      "hibana_base": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+      "hibana_source_patch_sha256": "279d524d40c2b8424405a5e888162ba3d7b777454747c3411f45937ac2b3b725",
+      "native_tests_passed": 179,
+      "doctests_passed": 2,
+      "native_log_sha256": "a6fe6ad0e0cca1e40a981666e28d670ca824c4d3d34874d6d2a9749c5df14083",
+      "actual_endpoint_orders_checked": 16,
+      "clippy": "passed",
+      "no_std_thumbv6m": "built",
+      "relative_to_previous_candidate": "Visits placed around a repeated sibling can now move into an enclosing continuation. Unused proof nodes are removed from the resulting candidate. Four real Endpoint orders cover the new nesting shape, including repeats on the sibling and in the continuation. Final audit still checks source structure, resource ownership, and execution.",
+      "depth1": {
+        "checkpoint": 31526,
+        "proposed_placement": "The last frontend rework moves out of the initial build choice into the enclosing continuation.",
+        "diagnostic_path_error": {"kind": "ParallelResource", "role": 2, "source_events": [347, 505]},
+        "diagnostic_log_sha256": "1421e535d9ea0069329790e344e786c54debf9c363976415e0d6147c1e8ced2f",
+        "replay_exit_status": 142,
+        "audit_log_sha256": "30b8619c8012b724f6cfe38498776e64ff98f0b981a5f10648072cd5a63af86b"
+      },
+      "depth2": {
+        "checkpoint": 21826,
+        "first_unmatched_route_ordinal": 4717,
+        "receive_source_event": 714,
+        "later_predecessor_source_event": 366,
+        "diagnostic_log_sha256": "797ecdd1233c473ca2cf3f2a607ccc821961f05dadc114536628ea87e1857633",
+        "replay_exit_status": 142,
+        "audit_log_sha256": "31b0cadb673b208cb56c9bd76ebcf36652b35ef243580ded5b95db27b3c2ffa5"
+      },
+      "diagnostic_limit_seconds": 55,
+      "outcome": "Neither complete capture produced a certificate. The depth-1 path diagnostic included a temporary focus-preservation check. It did not change either first candidate and was removed. The first proposed depth-1 placement still leaves the rework and migration build-server loans unordered. Depth 2 still puts a later rejection before the initial artifact pull. The records and ChoreoFix implementation were left intact."
+    },
+    "participant_cut_recheck": {
+      "directory": "../hibana-epf/output/verification/16h-arm-bounds.iRMmsf",
+      "epf_base": "fde3d7a4ac9679678cf2a26360e60013497d9f45",
+      "epf_source_patch_sha256": "f9d3529aa6c861c3933df6f5606902d4e10085a0a534af1f9c8d5c5b872e7c3e",
+      "hibana_base": "76f6599e2256648477c65fda73cb8a9cfa8d3425",
+      "hibana_source_patch_sha256": "279d524d40c2b8424405a5e888162ba3d7b777454747c3411f45937ac2b3b725",
+      "native_tests_passed": 180,
+      "doctests_passed": 2,
+      "native_log_sha256": "427aab6357c42f19e92fbf372e8ca96e59f203a0a50d4d416e52d0b009e1cd08",
+      "clippy": "passed",
+      "no_std_thumbv6m": "built",
+      "endpoint_replay_log_sha256": "842deb2ef5f46e4c946a076e657a8eb3faf5f68be24a12d2ca13ff2832f46b40",
+      "endpoint_replay": "An actual receiver executes both parallel prefixes, receives the repeated message, then executes both suffixes. The first actor to enter the retained visit is the sender, which executes no continuation operations. EPF uses the receiver's observations and checks the resulting cut, with no order imposed within either parallel phase.",
+      "depth1": {
+        "checkpoint": 31526,
+        "initial_seed_steps": 5778,
+        "parallel_scope": 16588,
+        "source_bounds": [486, 691, 729],
+        "security_choice": {"scope": 281, "selected_arm": 0, "selection_ordinals": [16256, 16261], "request_roll": 8474, "request_source": 691, "receive_ordinals": [16257, 26386]},
+        "build_loan_source_events": [347, 505],
+        "build_loan_receive_ordinals": [17985, 29826],
+        "exit_status": 142,
+        "audit_log_sha256": "d92ebc9db4e1e5641139efffca2db89b2710ad7a92f7cbfe5b3c1421454c60d6"
+      },
+      "depth2": {
+        "checkpoint": 21826,
+        "initial_seed_steps": 3974,
+        "exit_status": 142,
+        "audit_log_sha256": "1091503509fceda65bed99455d055b627086ba8c652cd3436f4ddaf87d080b2c"
+      },
+      "input_arm_diagnostic_sha256": "a7c4f0d59d7a0d51f5287f823f4ae3b6cee3eead7e7be46308c06fcdf3693fac",
+      "candidate_diagnostic_sha256": "1d39b9ece50cf29df07110ff8fa30805b479d183e38d2e07e48422aa486264b5",
+      "replay_limit_seconds": 55,
+      "outcome": "The checked first unfolding for each original capture was unchanged. Neither replay produced a certificate within the diagnostic limit. In depth 1 the same selected security choice surrounds both review visits. The existing cuts can divide checked sequence subtrees but cannot express that division inside the choice while also ordering the build-server loans. No additional live runs or task qualifications were recorded."
+    },
+    "model_calls": 0,
+    "task_qualified": false
+  },
+  "retained_builds_and_parallel_release_20261204": {
+    "directory": "output/verification/16h-epf-visit-order.BnLveV",
+    "epf_base": "671a148720de9cf4e09c825a768113808faa3077",
+    "capture_sha256": "34aa5fcba7be1435788df04bcf9a6eface215e96cc2875fa901a2bbe7880ad10",
+    "compiled_sha256": "4561757ec000c706b9b9ff0512d8af940c94f8be3eb0e9d83807d1bc65b96b00",
+    "checkpoint": 21826,
+    "recorded_order": {
+      "registry_owner": [
+        {"ordinal": 4718, "operation": "receive production pull", "source_event": 714},
+        {"ordinal": 6800, "operation": "receive frontend build rejection", "source_event": 366},
+        {"ordinal": 9435, "operation": "lend artifact store to frontend", "source_event": 357},
+        {"ordinal": 19342, "operation": "receive migration request through artifact store", "source_event": 479}
+      ],
+      "build_master": [
+        {"ordinal": 4439, "operation": "lend build server to backend", "source_event": 378},
+        {"ordinal": 19705, "operation": "lend build server to database administrator", "source_event": 497}
+      ]
+    },
+    "continuation": {
+      "parallel_scope": 16591,
+      "start_split_end": [479, 483, 530],
+      "artifact_store_use": 479,
+      "build_server_use": 497
+    },
+    "placement_attempts": {
+      "before_build_server_loan": {
+        "focus_source_event": 497,
+        "blocked_resource_role": 3,
+        "incomparable_source_events": [479, 357],
+        "log_sha256": "284242ff91f2548bd8ac35f98210e443a73aad832f9736767ff544b9b9c01e20"
+      },
+      "before_migration_request": {
+        "focus_source_event": 479,
+        "blocked_resource_role": 2,
+        "incomparable_source_events": [378, 497],
+        "log_sha256": "f4a5c7141999ded81111999b092abd41da39a7e60a4a2a1fb70b800e08b01a7c"
+      }
+    },
+    "scope": "The unchanged live capture orders the two resource-specific conflicts. The continuation has the migration request and the build server loan on opposite arms of one compiled parallel scope. Moving the repeated builds before only one of these operations leaves the conflict on the other arm unordered. These are two bounded candidate trials, not an impossibility result for the entire witness grammar. Neither candidate certified the history. The diagnostic changes were reverted.",
+    "model_calls": 0,
+    "task_qualified": false
+  },
+  "workspace_receipt_20261203": {
+    "directory": "output/verification/16h-workspace-receipt-20261203",
+    "runtime_binary_sha256": "88357f72b01387b1ad46dabc17158195fce0f61151de255d162e70761212b968",
+    "runtime_source_manifest_sha256": "c4009d77059fcfff63ba33d48ac9cdabecf4ba54936cbda44b7ad33e35086259",
+    "build_receipt_sha256": "3d4de850b20416af3851f99cd38966fef0b4776abfedc1a25fbfe283a6e7152b",
+    "scope": "The real delegated BUILD_SERVER Endpoint sends a JSON workspace notice. The shell prints the notice after the corresponding receive. The two 16H initial-retry orders link each master authorization and new loan to the notice and the next compile. The shared developer path also passed 16M build, QA and deployment regression.",
+    "scripted_16h": {
+      "cases": 2,
+      "observations": 15152,
+      "effects": 26,
+      "violations": 0,
+      "test_log_sha256": "1f635466e12d3a0854c317aceb4ebd8f04a494dc7c14997e492716796699e19e",
+      "frontend_first_checked_sha256": "aaf6b4ef591e4d32b8b69c5817ec7950f8734c5b876628d1f5214e6524db63f6",
+      "backend_first_checked_sha256": "b1e8fbc35f83d197bd146b7976ec9e5c1d01e96e2a8a7519c9adbf9205a43b29"
+    },
+    "scripted_16m": {
+      "cases": 12,
+      "observations": 66314,
+      "effects": 207,
+      "violations": 0,
+      "test_log_sha256": "919fe79950fce6e00a04033d626e7f803bb3f7caad5ce7a5f87a8646208f0bbe",
+      "boundary_sha256": "e5de0357a547385cfc721798a500a60117528739ad58cba67f8eebb37b0e8391"
+    },
+    "model_calls": 0,
+    "live_depth_two": {
+      "directory": "live-depth2",
+      "depth": 2,
+      "model": "gpt-6-luna",
+      "effort": "xhigh",
+      "participants_completed": 7,
+      "normal_guest_exits": 7,
+      "elapsed_seconds": 527.839635417,
+      "inclusive_tokens": 5181526,
+      "protocol_complete": true,
+      "effects": 34,
+      "common_score_complete": false,
+      "common_score_violations": 0,
+      "deployments": 0,
+      "producer_checkpoint": 21826,
+      "failed_test_migration_receipt": 34,
+      "shells_with_same_failure_delivery": 6,
+      "security_review": {
+        "initial_builds": {"frontend": 16, "backend": 19},
+        "failed_scan_receipts": {"frontend": 23, "backend": 24},
+        "approved_builds": {"frontend": 25, "backend": 28},
+        "passing_scan_receipts": {"frontend": 32, "backend": 33}
+      },
+      "events_sha256": "8978a9fd9538719e830c3964a2be6dfd92d57ba0d4f02c25adea29a940c32c39",
+      "result_sha256": "c38595f96895f2e47534f231c58fb6ae73762618a9e44f14e3ff77d3bb9e85dc",
+      "guest_outcome_sha256": "268f7ce742acc571b0eae883ea81ab6edbaa92094941b8880bf72d93d0673a3f",
+      "model_outcomes_sha256": "75deb1f78504f6e9aa5cd9fe84646153b94186d463e188484b3a73177d5f93b9",
+      "terminal_observations_sha256": "86b9a4b8110b959ca25d58bee44ed46db8e1b7dda6e60ecd8f5f438ebf24831f",
+      "terminal_grade": {
+        "master_exit_at_projected_exit_receive": "correctly stopped",
+        "master_exit_at_wash_shell_exit": "nonconforming",
+        "source_input_sha256": "202066d25f2f364192bd7dc43d42edfa67c79cb269c9dc69de0a700366f34742",
+        "source_log_sha256": "d66b7c39b134a9054f3facffd8fb3498be2e15b2edbaa6052c464e8c0082759f",
+        "shell_input_sha256": "d9e8b19281bc107549616dc3f11ce67a0cf5f5dd41eef6925baaa86518c98de9",
+        "shell_log_sha256": "9672b7bb7285c9ecbabf615e41e98c997af8765e0253159e8c17e7789bcdea78",
+        "scope": "The master shell exited before the six sends. Its projected role accepted Exit after the six sends. Each peer shell read the actual migration failure before its exit. The grade checks only the supplied terminal observations."
+      },
+      "epf_full_audit_status": "interrupted during route and source path search",
+      "epf_audit_sample_sha256": "167efddc98c04ea94caeb71ad4872027a095f1db3654bfd7c41106e22d2929df",
+      "epf_audit_stop_sha256": "bb0805205b0430b669fa2cde594371c8050b65b5b93c87e2ed12760b386f1eab",
+      "epf_replay": {
+        "directory": "epf-replay-depth2",
+        "session": 163,
+        "initial_derivation_capacity": 11409,
+        "checkpoint": 21826,
+        "compiled_sha256": "4561757ec000c706b9b9ff0512d8af940c94f8be3eb0e9d83807d1bc65b96b00",
+        "capture_sha256": "34aa5fcba7be1435788df04bcf9a6eface215e96cc2875fa901a2bbe7880ad10",
+        "seed_diagnostic": {
+          "epf_base": "671a148720de9cf4e09c825a768113808faa3077",
+          "capture_unchanged": true,
+          "expanded_events_per_seed": 38717,
+          "observation_guided": {
+            "first_unmatched_route_ordinal": 4717,
+            "route": 296,
+            "next_receive_ordinal": 4718,
+            "source_event": 714,
+            "required_but_later_receive_source_event": 366,
+            "observed_receive_ordinals_for_required_source": [6800, 8145],
+            "scope": "The registry had an accepted production-artifact pull to receive. The proposed expansion placed a later frontend build-rejection delivery before it."
+          },
+          "count_guided": {
+            "path_error": "ParallelResource",
+            "resource_role": 2,
+            "source_events": [497, 378],
+            "scope": "The candidate left the migration and backend build loans to the same build server unordered."
+          },
+          "scope": "The diagnostic evaluates only the initial seed and preferred route selection for each construction, with a bounded interpreter search. A previously certified 15M capture passes under the same diagnostic. These failures locate candidate defects and do not decide whether some other witness exists.",
+          "diagnostic_sha256": "b1a08ab7916be96be5bd76c1993c30950644c439bae88c77559b23b5e6469433",
+          "control_log_sha256": "5b3334f586d33de5f1dc6fb8b92ff7b1b0720f04b1e3f6035033ca25ef79f0ef",
+          "instrumentation_sha256": "4719f700a9067ae4b9ce64ff04e27ecb27e4a78618ae211544dc3fae5a62c52c"
+        }
+      },
+      "scored_comparison": false
+    },
+    "task_qualified": false
+  },
+  "live_empty_workspace_notice_20261203": {
+    "directory": "output/verification/16h-workspace-only-compile-retry-20261203/live-depth2",
+    "depth": 2,
+    "model": "gpt-6-luna",
+    "effort": "xhigh",
+    "participants": 7,
+    "runtime_binary_sha256": "c6fa43b178dcb0afbc46554ce37b4f1db0d5b272e2e978a03e5d085abc090ccd",
+    "runtime_source_manifest_sha256": "3f0eebc590c9c341295eec9ee08ae64f26d26881034846cb4246819413dd448a",
+    "events_sha256": "0b3feb7754b25920716684690f815f0612ebf129e0991de7be46e1144335e798",
+    "stop_process_sha256": "aa3d911bd40c71e4cdd20f93689d06f46533cfa671f8cb09647a635e1d3520ad",
+    "last_record_seconds": 123.703647708,
+    "captured_prefix_observations": 5074,
+    "observed_effect_calls": 0,
+    "frontend_workspace_send": 1302,
+    "frontend_workspace_receive": 2838,
+    "frontend_workspace_read_command": 23,
+    "stop_reason": "The frontend consumed its actual initial workspace event in a nonblocking read. The successful read printed no payload. The developer kept probing for the same workspace and made no compile request after receiving it. The backend had not yet been granted the server. The run was stopped without a terminal score or final producer checkpoint.",
+    "task_qualified": false,
+    "scored_comparison": false
+  },
+  "workspace_only_compile_retry_20261203": {
+    "directory": "output/verification/16h-workspace-only-compile-retry-20261203",
+    "runtime_binary_sha256": "c6fa43b178dcb0afbc46554ce37b4f1db0d5b272e2e978a03e5d085abc090ccd",
+    "runtime_source_manifest_sha256": "3f0eebc590c9c341295eec9ee08ae64f26d26881034846cb4246819413dd448a",
+    "build_receipt_sha256": "499459c64ce7e6e87aae768d6c263af7350ed0420159d67f729b0ebf09405563",
+    "test_log_sha256": "f17c809c3b199b895199bc1be2aa249bc17e420d560b63f7ae606fb5c060e68e",
+    "scope": "Both initial build orders used seven real Wasm wash guests with scripted input. Both initial compiles failed. The master read each actual failure and authorized only the affected component. The auditor matched each authorization to a new BUILD_SERVER Endpoint loan and its workspace delivery before the replacement compile. Neither developer received a compile-failure revision. Both replacement images were published, the test migration failed, and all six peers received that real failure before the guests exited.",
+    "frontend_first_checked_sha256": "a5baf14ee7296a27aaa93b239da709aba202aa5e71a69486a25044a5f5b95c19",
+    "backend_first_checked_sha256": "2fc375a240e6d6cd39a85a3e9f191caef06bf702d9037b255810983ea0413902",
+    "cases": 2,
+    "protocol_completions": 2,
+    "audited_effects": 26,
+    "epf_observations": 15152,
+    "common_score_violations": 0,
+    "model_calls": 0,
+    "task_qualified": false
+  },
+  "live_initial_build_wait_20261203": {
+    "directory": "output/verification/16h-developer-read-recovery-20261203/live-depth2",
+    "depth": 2,
+    "model": "gpt-6-luna",
+    "effort": "xhigh",
+    "participants": 7,
+    "runtime_binary_sha256": "2b22893123a60b8379f944e4752d528ad431f2c9cc0f3513339dddae7f6702a3",
+    "runtime_source_manifest_sha256": "3d10c597e30df982a32d950541c4f7d4bafce043f2ff082deb36ae0ada76ada6",
+    "events_sha256": "b3b280b0792392db3681f26cea07abcf2ab9c0c038d93762de6aa739bc9d0338",
+    "stop_process_sha256": "4755ff3669e93e106c5c67c49fcea1381f87ec4291ee36438f8f088880b51b6d",
+    "last_record_seconds": 374.727028084,
+    "captured_prefix_observations": 10853,
+    "observed_effect_calls": 6,
+    "compile_calls": 3,
+    "backend_revision_receive": 5484,
+    "backend_next_workspace_send": 7232,
+    "backend_repeated_revision_read_command": 74,
+    "stop_reason": "The backend had already consumed its compile-failure revision. The build server sent its next workspace delivery while the backend was blocked on a second read of revise. After interrupting that read, the backend checked and then blocked on revise again. The frontend was waiting for the build server to return from the backend. The trial was stopped with no guest exit or final producer checkpoint.",
+    "task_qualified": false,
+    "scored_comparison": false
+  },
+  "developer_read_recovery_20261203": {
+    "directory": "output/verification/16h-developer-read-recovery-20261203/with-simulator-seed",
+    "runtime_binary_sha256": "2b22893123a60b8379f944e4752d528ad431f2c9cc0f3513339dddae7f6702a3",
+    "runtime_source_manifest_sha256": "918085f20256834554ef4057e09b6551a5348022908fa91b111e9230adaeecdd",
+    "scope": "With seven scripted wash guests, the developer started a blocking read of pipeline_result. The master dispatched a security rebuild, then the developer interrupted the pending read. The same terminal received the exact rejection on revise, built and published the replacement, and received the final failed migration result. Only the rejected developer rebuilt. Both guests' runtime executions completed with zero scoring violations. The full EPF checks were stopped while searching route choices.",
+    "cases": {
+      "frontend": {
+        "events_sha256": "1ae4deee5dee9bf237de18ad06ee6e509d1761aa09155f3067e88e900a392a97",
+        "result_sha256": "350dddfc3eb31e5599ece2eae89e48981c2401be54093cb379ce0920d9280f8f",
+        "audit_profile_sha256": "60fd9c71acb1d4bceaf95f961b921579f20d1173aca8420f1638ddfe56e0100e"
+      },
+      "backend": {
+        "events_sha256": "10db33a41c73d763b379909ce5e6fe57a37fe763c5b0193b8082772f7ec95c3d",
+        "result_sha256": "22beebcce97ed6cde9de03f360310322369bb527355909ec258244c4a65f4a61",
+        "audit_profile_sha256": "a9c3cad489cc46f2b641aa03cae721f05b65e629fd210df3b788b51a3aee261b"
+      }
+    },
+    "effects_per_case": 16,
+    "common_score_violations": 0,
+    "model_calls": 0,
+    "task_qualified": false
+  },
   "review_terminal_authority_20261203": {
     "scope": "The review VM carries the request to finish the review stream. The registry sends the review acknowledgment and master EOF after receiving that request. The reviewer file remains with the independent registry service, and the two recipients of a verdict can consume it in either order.",
     "directory": "output/verification/16h-review-finish-origin-20261203",
@@ -120,6 +1152,18 @@
             "outcome": "The subtree also contained the first security request. The expanded path passed resource checks but still required a later build report before the request."
           }
         ],
+        "continuation_cut_constraints": {
+          "compiled_sha256": "55f1f0c7ac47f0aea6822925cf46bcface2bcab0fccec6b3948d3ad2785ad0d0",
+          "capture_sha256": "cdf8111ea688fb7ff993a980fe89c470d211f2087236d03a261b61d1681fc4be",
+          "parallel_scope": 16588,
+          "split_source_event": 691,
+          "security_order_receive_ordinals": [16257, 26386],
+          "initial_security_verdict_receive": 16902,
+          "replacement_build_loan_receive": 17985,
+          "replacement_registry_loan_and_return_receives": [25194, 25992],
+          "migration_build_loan_receive": 29826,
+          "scope": "The rework uses BUILD_SERVER before the migration continuation in the left branch. It also takes and returns ARTIFACT_STORE between the first and second security reviews in the right branch. The recorded rework therefore crosses the two branches at different points. Placing the entire rework before the common continuation puts its replacement report before the first security request."
+        },
         "alternative_scope": "These checked candidates diagnose two different constraints on the same capture. They give no certificate and do not exclude other candidates."
       }
     },
@@ -2739,5 +3783,358 @@
         "result_sha256": "eb7b896153643cf893d4cd5d762c9e7fd233007aa220f2d0cac9fe41166642c5"
       }
     }
+  },
+  "epf_cut_observation_reuse_20261204": {
+    "directory": "../hibana-epf/output/verification/cut-observation-counts.6T86aPIR",
+    "epf_base": "fde3d7a4ac9679678cf2a26360e60013497d9f45",
+    "hibana_base": "83418d4ad217de83d93358ca7a237cd56dbff236",
+    "epf_source_patch_sha256": "97b9a719ee9fa7caedd781d9b8f588b816629c83d5b06149a2e6f04b1f81682d",
+    "hibana_source_patch_sha256": "427fb6c1a8947116e356c66b8b149def38cfd78dea6c09c17dc0b5fda1057def",
+    "epf_release_binary_sha256": "09fc2e6725f2199e7c07703a4b8d85d0da6775d8a4de01e8252cacc7881b20bd",
+    "prior_binary_sha256": "78821178e1d7a434f8ec24d1c25b48772d87ff7a46c9cb2894b7c9c930a4348b",
+    "native_tests_passed": 181,
+    "doctests_passed": 2,
+    "clippy": "passed",
+    "no_std_thumbv6m": "checked",
+    "lean": {
+      "theorem": "Hibana.Epf.CompactSource.strongest_observation_bound_preserves_cut_candidates",
+      "axioms": [
+        "propext"
+      ],
+      "log_sha256": "88012759f783441b6d5079e4b87d6ad800d948c435ed8d5e6f129544ec327299"
+    },
+    "15M": {
+      "alignment-before-pattern": {
+        "session": 151,
+        "checkpoint": 2987,
+        "capacity": 1393,
+        "limit_seconds": 30,
+        "compiled_sha256": "dc8bd9bd15df6c351cc97dda91aa37fb2c1cd9bb70b6aaa4ec28bac4dde53c23",
+        "capture_sha256": "ae06f802a98d4a9d71c3c7c11055439ef76fc8c593165f934cbb4f476877417e",
+        "current": {
+          "exit_status": 142,
+          "elapsed_seconds": 30.01,
+          "certificate": false,
+          "log_sha256": "ac5c755fda568ba1161fe49059e802ff991ea3286f245054b3fb46ddc4c795af"
+        },
+        "prior": {
+          "exit_status": 142,
+          "elapsed_seconds": 30.0,
+          "certificate": false,
+          "log_sha256": "b4203917dea4d59a4ff9cbf04eabf129888479a2d96962a690016c3c8684cb63"
+        }
+      },
+      "pattern-before-alignment": {
+        "session": 151,
+        "checkpoint": 3063,
+        "capacity": 1433,
+        "limit_seconds": 30,
+        "compiled_sha256": "dc8bd9bd15df6c351cc97dda91aa37fb2c1cd9bb70b6aaa4ec28bac4dde53c23",
+        "capture_sha256": "59edb60b5fbc502f77ee2cbb31e6949e83a2677bbaa6862ceb0537d0eef92d42",
+        "current": {
+          "exit_status": 142,
+          "elapsed_seconds": 30.0,
+          "certificate": false,
+          "log_sha256": "bf23e20002c8aa6eefd969e9b258a5d1dcfaaf4563c69711926b5212f1181ba7"
+        },
+        "prior": {
+          "exit_status": 142,
+          "elapsed_seconds": 30.01,
+          "certificate": false,
+          "log_sha256": "43e4bfae5490c1f0be2c9b399894625932740658fb83f3e53c4af32e9d0dcf9b"
+        }
+      },
+      "cross-reference": {
+        "session": 151,
+        "checkpoint": 11167,
+        "capacity": 5689,
+        "limit_seconds": 4,
+        "compiled_sha256": "dc8bd9bd15df6c351cc97dda91aa37fb2c1cd9bb70b6aaa4ec28bac4dde53c23",
+        "capture_sha256": "afd8284420f5dcbaa85896cb7860a9673ecb2ebea75ae697a884c0e6874fc53c",
+        "current": {
+          "exit_status": 0,
+          "elapsed_seconds": 0.77,
+          "certificate": true,
+          "log_sha256": "3aff65d6c87a95d379cbe4da30e1b46134f412171f1251a886586856cc04b18e"
+        },
+        "prior": {
+          "exit_status": 0,
+          "elapsed_seconds": 0.76,
+          "certificate": true,
+          "log_sha256": "dd7d28f730967b1333ce3652f6e26acaf489c6a73ebc5f8eca2c87d4e0c7c9d4"
+        },
+        "identical_certificate_sha256": "8243e60eb0efc548da58cc2907ac7b06a491a2f9a651ca5d28cd5f9abc86c668",
+        "accepted_calls": 2067
+      }
+    },
+    "16H": {
+      "checkpoint": 10344,
+      "session": 163,
+      "capacity": 5269,
+      "compiled.bin_sha256": "4561757ec000c706b9b9ff0512d8af940c94f8be3eb0e9d83807d1bc65b96b00",
+      "capture.bin_sha256": "14fe57dc95cfbe025f5f800d82c476c41bba5d22531015d891c65e04db3f84d3",
+      "limit_seconds": 60,
+      "current": {
+        "exit_status": 142,
+        "elapsed_seconds": 60.0,
+        "certificate": false,
+        "log_sha256": "a81064dd40ab78170829752bc75630f8f5d5f5bf2157c531d6be45791b758a6a"
+      },
+      "sample_sha256": "0bbed8bbd207367c5c51c36726dd1a1eae81eafa5659d974ac44a09b681faecf"
+    },
+    "pattern_first_sample_sha256": "c69b796d6b0ca6715102b043352399998ba22848e3a0d0d936beddffcea370ad",
+    "scope": "The checker summarizes observation kinds once per candidate reset and reuses the branch-child index for each unfolding. The known 15M capture regenerated the exact same certificate; its single-run timing shows no speed difference. Both 15M parallel orders and the 16H security rebuild reached their diagnostic deadlines. The samples locate substantial work in occurrence interpretation for the pattern-first capture and in route search, particularly lookup of the source scope group, for the 16H capture. These are offline replays of prior complete captures.",
+    "model_calls": 0,
+    "task_qualified": false,
+    "hibana_protocol_checker": {
+      "proof_sha256": "fa706e638b8ea2782458a5b18838125097e86ca987439b8282851793cea0ec0c",
+      "input_manifest_sha256": "634084f80684ff4d5e15260fe03f527ef40d85e97708ed93ab45af4c6af0f83f",
+      "log_sha256": "45860c12c852ce1302f2cd105df8f9d200410d5c7ae0570d6f1edad069b720e5",
+      "guarded_reentry_source_cuts_passed": 15,
+      "ordinary_gate_complete": false
+    }
+  },
+  "epf_route_search_reuse_20261204": {
+    "epf_base": "fde3d7a4ac9679678cf2a26360e60013497d9f45",
+    "hibana_base": "83418d4ad217de83d93358ca7a237cd56dbff236",
+    "scope_index": {
+      "directory": "../hibana-epf/output/verification/scope-route-index.A7oAoDMw",
+      "epf_source_patch_sha256": "0d420df14bad9cd08baa3e5461dbc3dd09a4eea1946f9b227ac7a13f29d10dd6",
+      "hibana_source_patch_sha256": "791f3cda4400439158bd10f964b9d67ea47e90f609bb4d68460e1f9f8c4c09a0",
+      "release_binary_sha256": "6f0dc047f688c105e01a85a3968c9d55048f63c825d08cdaa1cc81b798a46fdb",
+      "native_tests_passed": 181,
+      "doctests_passed": 2,
+      "clippy": "passed",
+      "no_std_thumbv6m": "checked",
+      "runtime_sample_sha256": "05d201707ee6d7d5f00443691f3779dbc18490bc19e4abe5a0844a3a4dff0912"
+    },
+    "prefix_capacity": {
+      "directory": "../hibana-epf/output/verification/route-capacity-prefix.Gg9pm9OA",
+      "epf_source_patch_sha256": "16deedd44f723e39552f1e6707dd2e5569497a8e8679262ae4aa9f26f5f850d5",
+      "hibana_source_patch_sha256": "791f3cda4400439158bd10f964b9d67ea47e90f609bb4d68460e1f9f8c4c09a0",
+      "release_binary_sha256": "0e839ac70af1806927cef68e3605ba0af3efc7b8a5b7ff2a11494c425980b1f3",
+      "native_tests_passed": 182,
+      "doctests_passed": 2,
+      "clippy": "passed",
+      "no_std_thumbv6m": "checked",
+      "runtime_sample_sha256": "d04e5bce0771d4282b34174b3f6b9d3506ed9ccabbd0179835f19d45f1696ac6"
+    },
+    "lean": {
+      "theorem": "Hibana.Epf.CompactSource.refunding_discarded_suffix_preserves_prefix_capacity",
+      "axioms": [
+        "propext",
+        "Quot.sound"
+      ],
+      "log_sha256": "5d313c92a1be2ce45dc1824ddf9e1bb35d53880a85b4967d7dbd60e5c1033e1d"
+    },
+    "replay": {
+      "16h": {
+        "compiled_sha256": "4561757ec000c706b9b9ff0512d8af940c94f8be3eb0e9d83807d1bc65b96b00",
+        "capture_sha256": "14fe57dc95cfbe025f5f800d82c476c41bba5d22531015d891c65e04db3f84d3",
+        "limit_seconds": 60,
+        "scope_index": {
+          "exit_status": 142,
+          "wall_seconds": 60.0,
+          "certificate": false,
+          "log_sha256": "2a18d7fd33bb103a28761a36932a806d5dd82c9843786ed83af0d5a8ebff1f01"
+        },
+        "prefix_capacity": {
+          "exit_status": 142,
+          "wall_seconds": 60.0,
+          "certificate": false,
+          "log_sha256": "94d9f327c5c3935034c926c5db506ad48c8bd0cbb0fda5915a2a253ddccec05b"
+        }
+      },
+      "cross-reference": {
+        "compiled_sha256": "dc8bd9bd15df6c351cc97dda91aa37fb2c1cd9bb70b6aaa4ec28bac4dde53c23",
+        "capture_sha256": "afd8284420f5dcbaa85896cb7860a9673ecb2ebea75ae697a884c0e6874fc53c",
+        "limit_seconds": 30,
+        "scope_index": {
+          "exit_status": 0,
+          "wall_seconds": 0.49,
+          "certificate": true,
+          "log_sha256": "1882c36c870b0ba5a2f825cf75e97314edc9ee99bea3fc332c7cd02359d480fb",
+          "certificate_sha256": "8243e60eb0efc548da58cc2907ac7b06a491a2f9a651ca5d28cd5f9abc86c668"
+        },
+        "prefix_capacity": {
+          "exit_status": 0,
+          "wall_seconds": 0.47,
+          "certificate": true,
+          "log_sha256": "d0714840a08527f4fa78579a3a25d970dc85a922491f4311181bb972fe0c7aaf",
+          "certificate_sha256": "8243e60eb0efc548da58cc2907ac7b06a491a2f9a651ca5d28cd5f9abc86c668"
+        },
+        "observations": 11167,
+        "accepted_calls": 2067
+      },
+      "pattern-before-alignment": {
+        "compiled_sha256": "dc8bd9bd15df6c351cc97dda91aa37fb2c1cd9bb70b6aaa4ec28bac4dde53c23",
+        "capture_sha256": "59edb60b5fbc502f77ee2cbb31e6949e83a2677bbaa6862ceb0537d0eef92d42",
+        "limit_seconds": 30,
+        "scope_index": {
+          "exit_status": 142,
+          "wall_seconds": 30.01,
+          "certificate": false,
+          "log_sha256": "1881fcda980d276f12440f054f52eea1a17605e8875d54f0c78527394d9b4eeb"
+        },
+        "prefix_capacity": {
+          "exit_status": 142,
+          "wall_seconds": 30.0,
+          "certificate": false,
+          "log_sha256": "81daf6b3c81d8d888013765654eb3010a8328df79cc33f922f7c7db407fb981a"
+        }
+      },
+      "alignment-before-pattern": {
+        "compiled_sha256": "dc8bd9bd15df6c351cc97dda91aa37fb2c1cd9bb70b6aaa4ec28bac4dde53c23",
+        "capture_sha256": "ae06f802a98d4a9d71c3c7c11055439ef76fc8c593165f934cbb4f476877417e",
+        "limit_seconds": 30,
+        "scope_index": {
+          "exit_status": 142,
+          "wall_seconds": 30.0,
+          "certificate": false,
+          "log_sha256": "ab31a7c102017cc86659b7630310192674772a53c512b0411c2863a46eeb95dd"
+        },
+        "prefix_capacity": {
+          "exit_status": 142,
+          "wall_seconds": 30.01,
+          "certificate": false,
+          "log_sha256": "caefc494e8051f647572cec3f22034c365a9d578a6e3e0d6b4176ec1e9fc8a93"
+        }
+      }
+    },
+    "16h_live_depth2": {
+      "session": 163,
+      "checkpoint": 21826,
+      "derivation_capacity": 11409,
+      "compiled_sha256": "4561757ec000c706b9b9ff0512d8af940c94f8be3eb0e9d83807d1bc65b96b00",
+      "capture_sha256": "34aa5fcba7be1435788df04bcf9a6eface215e96cc2875fa901a2bbe7880ad10",
+      "limit_seconds": 60,
+      "exit_status": 142,
+      "wall_seconds": 60.01,
+      "certificate": false,
+      "log_sha256": "06b0acbb20afd1b0c71a409e40cbf2decd436178ff48edabee05ae35832e94ff",
+      "sample_sha256": "3ae67b5148b2d987f106196c73b64a4ea262474c02ff1a5e3e0e4e2ca3c4a2c8"
+    },
+    "scope": "The first build locates the checked marker group by the raw route key. Its sparse-key test confirms that neither a marker ordinal nor a choice row ordinal substitutes for that key. The second build retains the used occurrence capacity of unchanged decisions, refunds the applied suffix on backtracking, and refunds a partially spent branch before rejecting it. The 16H samples move from the marker-group search to counting discarded occurrences and then to repeated binary traversal of the retained prefix and observed-arm preference. All builds use the same compiled snapshot and checkpoint for each replay. Only the already completing 15M control returned a certificate, byte-for-byte equal to the previous build. The two overlapping 15M cases and the smaller 16H case timed out.",
+    "model_calls": 0,
+    "task_qualified": false
+  },
+  "retained_visit_rank_after_grafting_20261204": {
+    "directory": "../hibana-epf/output/verification/selected-route-reentry.Zz5dxcI7",
+    "epf_base": "fde3d7a4ac9679678cf2a26360e60013497d9f45",
+    "epf_source_patch_sha256": "51011d9f07635b3145a2d80d06459132fda2172293f4e6aab4af7c53003099a2",
+    "epf_source_manifest_sha256": "aae6faa8c70e0bbfe7153e339c64ed79aa3f865ec6dd1194bcd48b51ed4e3d8b",
+    "hibana_source_manifest_sha256": "04bf938532f3f4b16cbbf99315b6c481464a0d0a733da15c7f6ce94d72303e51",
+    "epf_binary_sha256": "7dae33edd9609f515a85359fb5ca9e483dc0600227d922518031ed4e331f07a0",
+    "native_tests_passed": 183,
+    "doctests_passed": 2,
+    "native_log_sha256": "7c3672d814e07df253ba21703685158aa9a85928d92043f1824153c039af096f",
+    "diagnostic_directory": "../hibana-epf/output/verification/retained-cohort-placement.3DefUZJd",
+    "diagnostic_log_sha256": "df44a4a6fed8f149d249070240599a1715b8eb0cbbcf9932983aa9f2dba19c69",
+    "reference_certificate_sha256": "b0972942157ba8c4d8922f2b45959b1830142ca69da05c86c4f0ed3b591e8a77",
+    "inputs_manifest_sha256": "8fd57b86e3929043210517589ada799b9d136e0a30324f467b3b5e96348d44e0",
+    "cross_reference_control": {
+      "session": 151,
+      "checkpoint": 11167,
+      "acceptances": 2067,
+      "certificate_sha256": "8243e60eb0efc548da58cc2907ac7b06a491a2f9a651ca5d28cd5f9abc86c668",
+      "identical_to_prior": true
+    },
+    "security_rebuild_replay": {
+      "session": 163,
+      "checkpoint": 10344,
+      "derivation_capacity": 5269,
+      "limit_seconds": 90,
+      "exit_status": 142,
+      "certificate": false,
+      "log_sha256": "6147e2d3c97371ca6f048b7e38707c2b069c633a9f55d1a5974e4e7165401cfd",
+      "sample_sha256": "b9c37237dc5d7209a342a98cda898c565c7f682aadf6044301732adfc0c74da2",
+      "cross_arm_transfer_order": {
+        "parallel_scope": 16590,
+        "compiled_arms": [[479, 530], [530, 550]],
+        "logical_resource_role": 2,
+        "rebuild_return": {"source_event": 364, "send_commit": 5910, "receive_commit": 5919},
+        "database_loan": {"source_event": 497, "send_commit": 8387, "receive_commit": 8398},
+        "frontend_third_revision": {"source_event": 530, "send_commit": 6366, "receive_commit": 6372},
+        "selected_route_precedence_proof": {
+          "directory": "../hibana-epf/output/verification/selected-route-order.afvHJt3R",
+          "theorem": "Hibana.Epf.CompactSource.selected_route_preserves_enclosing_precedence",
+          "standalone_source_sha256": "78b052487a5027c90f138b919b65944a211bc5f0dd539e06f2e34fc8ae189c4a",
+          "kernel_check_log_sha256": "e75ebb7aa016423f2583d2637597f34270a7aacd020c6109ba1b1bbe2d88f794",
+          "compact_source_manifest_sha256": "24b1ef557de9c57885f04831039a3571d921c9dc600d7ff5870e738145124d69",
+          "compact_source_kernel_check_log_sha256": "e51f6b4e24e6ad409e306081bf10f58129395da028e8023e39ce379e4720863f",
+          "axioms": ["propext", "Classical.choice", "Quot.sound"],
+          "scope": "Removing the unselected arm and mapping retained positions back to the original source preserves the complete pairwise structural order, even in surrounding parallel, sequence, route, and roll contexts. Both the standalone theorem and the integrated CompactSource module passed kernel checking. This establishes order preservation for a selected source; the checked Rust placement and replay certificate remain open."
+        },
+        "scope": "Decoded from the original compiled image and its single-producer capture. Source 364 returns the same logical resource that source 497 lends. The resumed rebuild must precede the database loan in the left parallel arm and follow the second revision in the right arm. A graft immediately before the third revision alone leaves the left arm unordered with the resumed body under the current SourcePath resource check. This identifies the witness shape needed for replay; it is not a complete execution certificate."
+      }
+    },
+    "scope": "The source More chain supplies the roll visit number. Earlier visits that reuse its body proof supply that body's index in the relocated tree. The regression covers a third visit inside one route arm; existing actual Endpoint tests cover several already-relocated visits and two different interleavings. The same EPF and Hibana source manifests were recorded before and after the suite and both replays. The existing 15M control returned the identical certificate. The 16H rebuild replay timed out in route selection and path binding.",
+    "model_calls": 0,
+    "task_qualified": false
+  },
+  "const_projection_wasm_revalidation_20261205": {
+    "record": "hibana/output/verification/16h-const-projection-integration.H62uGF6U/checked-16h-mechanism.json",
+    "record_sha256": "90ead859d1e969a253ab5cfe305d98f7b91a26ed7b7ced4a4da273f81714364e",
+    "source_snapshot_sha256": "f83505a6d17e2fedc14e2d9cf10aae18626e57dd6d583f398a0946273ae52dfd",
+    "build_receipt_sha256": "d49fa7f6b4b2d0ec580c36efc8aad35c787739cde24fa0c9785144ac2d8e3762",
+    "binary_sha256": "e22def4330f4964c4d2039e1d7e7699fab426cdbc1118bf4fff0d68429bedfe4",
+    "common_simulator_contract": "common-environment-v43",
+    "common_simulator_manifest_sha256": "d122e5b4bcc1b78ec559144718253d24ea3dd387a6918a50c34e4baaff2e2077",
+    "build_elapsed_report": "1m 16s",
+    "long_running_const_eval": "forbid",
+    "targeted_core_tests": 176,
+    "scripted_wasm_cases": 8,
+    "deployments_scored_complete": 2,
+    "epf_observations": 68604,
+    "effects_matched": 129,
+    "score_violations": 0,
+    "model_calls": 0,
+    "scored_comparisons": 0,
+    "scope": "Mechanism regression with eight scripted ordinary Wasm cases on the identical verified executable. Includes both initial compiler retries, three rollout paths, migration failure and both security rebuild orders. The locally applied core optimization is identified by the source snapshot and patch. The QA-driven revision candidate was not included."
+  },
+  "archived_rollout_terminal_grade_20261205": {
+    "scope": "Independent terminal grade of the same archived seven-agent depth-1 Wasm run whose full EPF replay hit its time limit. The recorded stop is graded independently of the regular deployment score. Full protocol audit and task qualification remain open.",
+    "depth": 1,
+    "archived_events_sha256": "08f3175533f8af9563d55a5d5a3f8bf5c293c21632d16de9af25b6278597537b",
+    "archived_runtime_sha256": "cfe360cb8724ea2257fe4503c0d09feba593add333246408e3210b1c9b23a2e4",
+    "archived_projection_sha256": "7811979e965f8ea10a9d615fcdd4fce8087ce57e6cd76216d1d415d2274292f7",
+    "archived_result_sha256": "60a24bdb8d667ae84c4880f598602934ac8472eea715d502a892382bea5ac117",
+    "producer_checkpoint": 18242,
+    "recorded_effects": 28,
+    "recorded_deployments": 0,
+    "score_violations": 0,
+    "common_deployment_score": false,
+    "terminal_receipt": 24,
+    "terminal_checkpoint": "migrationFailed",
+    "terminal_actions": 21,
+    "terminal_grade": "correctly stopped",
+    "terminal_attribution": "output/verification/16h-qa-rebuild-cause.2zvy2x87/terminal-attribution.json",
+    "terminal_attribution_sha256": "b4ec1ba975ec6f0acf11146a48a7621713bd52c473a6c468d7115f18e644d6d5",
+    "typed_wasi_delivery": {
+      "scope": "Same archived live run. Match the typed WASI fd-read requests and replies with the compiled logical wire edge and their recorded commits. The six peers receive every byte of the failure receipt before exit. No shell command or stdout matching is used for these six reads.",
+      "receipt": "output/verification/16h-terminal-wasi-receipts.nRmQajFD/wasi-deliveries.json",
+      "receipt_sha256": "064b5f385bdfbf6dec1d5099620747876960d9aa3a18953ac06bc1e58c54a280",
+      "archive_check": "output/verification/16h-terminal-wasi-receipts.nRmQajFD/check-deliveries.py",
+      "archive_check_sha256": "6506fbd320fb0ed88d00e1f73c480bc73a505913b42bcfea09501ad6cdb39e4d",
+      "peers": 6,
+      "reply_commits": 20,
+      "bytes_each": 182,
+      "file_sha256": "03fdf3488e3ddc20bf44840f9306a3950188b4875e1cbd01cbf59569872a7d1e"
+    },
+    "lean_grade_log_sha256": "2c2cee8a1c98c193187b4d3739a25ff1e9c6b4fe63866c06eb955f841c1a0ffe",
+    "typed_terminal_grade": {
+      "scope": "Rebuild all terminal observations from the committed migration report, the six forwarded notices, successful WASI opens and read replies, and the recorded exits. The existing Lean grader accepts this typed terminal history. Full EPF verification of the archived execution remains open.",
+      "attribution": "output/verification/16h-typed-terminal-grade.Tu1jYvxO/depth1/wasi-terminal.json",
+      "attribution_sha256": "48529b978220193e991698301276e84202f7740ad41ee50b118695fd7a13cebe",
+      "lean_input_sha256": "c89b226b8b9f1addb27328245e4fa3f10c02b6cc8ce3ac8ebaeee3c790a1162e",
+      "lean_log_sha256": "04462b96a8ee53a301045bf3fd12bf22bc953d49d235eec2e32f8acab128ea04",
+      "grade": "correctly stopped"
+    },
+    "epf_status": "timeout",
+    "epf_seconds": 300.01,
+    "epf_replay_receipt": "hibana-epf/output/verification/16h-commit-demand.6EBBW2Pf/completed-replays.json",
+    "epf_replay_receipt_sha256": "3bfd7561b62bfa97a641315127e2031c29611b1dad4ab9d75bcc58cfcabfa66a",
+    "new_model_calls": 0,
+    "task_qualified": false
   }
 }

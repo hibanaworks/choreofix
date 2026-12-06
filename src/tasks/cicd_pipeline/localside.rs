@@ -58,7 +58,11 @@ pub async fn developer<const DEVELOPER: u8, const COMPONENT: u8>(
             }
         };
 
-        workspace.send::<WorkspaceAvailable>(&()).await?;
+        workspace
+            .send::<WorkspaceAvailable>(
+                &b"{\"status\":\"workspace_available\",\"resource\":\"BUILD_SERVER\"}\n".as_slice(),
+            )
+            .await?;
         let arguments = workspace.recv::<Compile<COMPONENT>>().await?;
         let compiled = effects.apply(arguments).await?;
         let bytes = encode(&compiled)?;

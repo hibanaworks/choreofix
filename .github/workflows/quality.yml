@@ -44,7 +44,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: hibanaworks/hibana-epf
-          ref: f92f2d1a801a819bb510c07037b1450aa11d4af3
+          ref: 671a148720de9cf4e09c825a768113808faa3077
           path: hibana-epf
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:

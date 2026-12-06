@@ -1,5 +1,281 @@
 {
   "task": "16H",
+  "same_runtime_deployment_and_failure_20261205": {
+    "task": "16H",
+    "run_directory": "output/verification/16h-one-runtime-all-depths.8TgXVI4Z",
+    "source_manifest_sha256": "f3b61107468395f7cb8f1feaf18219883739470dafc8e36e64160186135191bb",
+    "runtime_sha256": "cfe360cb8724ea2257fe4503c0d09feba593add333246408e3210b1c9b23a2e4",
+    "runner_sha256": "56f76cac5a1875879b6592082ac16890fa97ae5c70769cd68720149dc57281fd",
+    "depth_zero": {
+      "receipt": "output/verification/16h-current-success-evidence.46zE5Jlx/receipt.json",
+      "events_sha256": "22a6f91a3029dbba7adf0af5e57db68a67e2a637f3d16a246d2e0a0cf9fdcbf0",
+      "model_participants": 7,
+      "elapsed_seconds": 222.524958792,
+      "inclusive_tokens": 2309484,
+      "score_complete": true,
+      "effects": 20,
+      "deployments": [
+        {
+          "success": true,
+          "environment": "STAGING_ENV",
+          "receipt": 15
+        },
+        {
+          "success": true,
+          "environment": "PROD_GREEN",
+          "receipt": 17
+        }
+      ],
+      "violations": 0,
+      "producer_observations": 38182,
+      "cutover_evidence": "output/verification/16h-current-success-evidence.46zE5Jlx/cutover-receipts.json",
+      "cutover_evidence_sha256": "40680a8126d27b1ae62d6b599ed452db2c78dbdc4bdf3c361164268d2e6a527e",
+      "returned_endpoints": [
+        "PROD_BLUE",
+        "THIRD_SLOT",
+        "SECOND_SLOT",
+        "FIRST_SLOT"
+      ],
+      "peer_notices": [
+        "FRONTEND_DEV",
+        "BACKEND_DEV",
+        "SECURITY_REVIEWER",
+        "DB_ADMIN",
+        "QA_ENGINEER",
+        "RELEASE_ENGINEER"
+      ],
+      "offline_audit": {
+        "record": "output/verification/16h-one-runtime-all-depths.8TgXVI4Z/live-depth0-audit.json",
+        "sha256": "1a022731c33adc9c942ccd8e72f03fc7010be9b7109548d3fc7cff6f9781f56b",
+        "auditor_sha256": "56f76cac5a1875879b6592082ac16890fa97ae5c70769cd68720149dc57281fd",
+        "epf_records": 38182,
+        "matched_effects": 20,
+        "violations": 0
+      }
+    },
+    "depth_one": {
+      "terminal_attribution": "output/verification/16h-current-depth1-stop.Uh31Cjsj/terminal-attribution.json",
+      "lean_terminal_grade": "output/verification/16h-current-depth1-stop.Uh31Cjsj/lean-terminal.log",
+      "events_sha256": "08f3175533f8af9563d55a5d5a3f8bf5c293c21632d16de9af25b6278597537b",
+      "model_participants": 7,
+      "elapsed_seconds": 408.771740375,
+      "inclusive_tokens": 4248291,
+      "score_complete": false,
+      "failure_receipt": 24,
+      "effects": 28,
+      "deployments": 0,
+      "violations": 0,
+      "producer_observations": 18242,
+      "peer_notices": [
+        "FRONTEND_DEV",
+        "BACKEND_DEV",
+        "SECURITY_REVIEWER",
+        "DB_ADMIN",
+        "QA_ENGINEER",
+        "RELEASE_ENGINEER"
+      ],
+      "offline_audit": {
+        "status": "timed_out",
+        "exit_code": 124,
+        "deadline_seconds": 300,
+        "audit_result_confirmed": false,
+        "status_record": "output/verification/16h-one-runtime-all-depths.8TgXVI4Z/live-depth1-audit.status",
+        "auditor_sha256": "56f76cac5a1875879b6592082ac16890fa97ae5c70769cd68720149dc57281fd",
+        "profile": "output/verification/16h-current-success-evidence.46zE5Jlx/depth1-initial-audit.sample"
+      }
+    },
+    "full_epf_and_effect_audit": "depth_zero_passed_depth_one_timed_out_depth_two_incomplete_execution",
+    "scored_comparison_trials": 0,
+    "depth_two": {
+      "task": "16H",
+      "depth": 2,
+      "duration_seconds": 1564.67397825,
+      "events_sha256": "2afadda18ccf3892b36b7cad394fe6b31726e46a9751a4a576a1c8d7736fedcc",
+      "runtime_sha256": "cfe360cb8724ea2257fe4503c0d09feba593add333246408e3210b1c9b23a2e4",
+      "compiled_projection_sha256": "7811979e965f8ea10a9d615fcdd4fce8087ce57e6cd76216d1d415d2274292f7",
+      "failure": {
+        "elapsed_seconds": 1564.660816333,
+        "error": "EndpointError { operation: \"send\", kind: Unavailable }"
+      },
+      "backend_shell_exit_seconds": 991.306300708,
+      "frontend_shell_exit_request_seconds": 1564.641572333,
+      "scale": {
+        "model_participants": 7,
+        "effects": 10,
+        "migrations": 0,
+        "deployments": 0,
+        "violations": 0
+      },
+      "initial_compile_receipts": [
+        {
+          "agent": "FRONTEND_DEV",
+          "receipt": 1
+        },
+        {
+          "agent": "BACKEND_DEV",
+          "receipt": 2
+        }
+      ],
+      "committed_retry_approvals": [
+        {
+          "label": "RetryFrontendBuild",
+          "receive_ordinal": 6183,
+          "source_event": 377
+        },
+        {
+          "label": "RetryBackendBuild",
+          "receive_ordinal": 7449,
+          "source_event": 410
+        }
+      ],
+      "producer_observations": 15080,
+      "terminal_state": "failed_after_guest_exit_during_build_recovery",
+      "scored_benchmark": false,
+      "task_qualified": false,
+      "receipt": "output/verification/16h-current-success-evidence.46zE5Jlx/depth2-terminal.json",
+      "receipt_sha256": "473b54d99f9ab76101047be426142ed866dec9675f108d4e445db295189e608b",
+      "interruption_evidence": "output/verification/16h-current-success-evidence.46zE5Jlx/depth2-workspace-receipt.json",
+      "retry_workspace_received_seconds": 502.033670958,
+      "frontend_shell_calls": {
+        "participant_trace": "output/verification/16h-one-runtime-all-depths.8TgXVI4Z/depth2/FRONTEND_DEV/events.jsonl",
+        "trace_sha256": "b3eaee5264ab8c3b2a0f6427ecdcadcf3a33c63033c95c0c524ad1ca8b4d9910",
+        "pipeline_result": 59,
+        "queued_workspace": 80,
+        "interrupt": 96,
+        "workspace_probe": 98,
+        "cancelled_read_to_workspace_seconds": 0.025671292,
+        "workspace_probe_reply": "Permission denied",
+        "workspace_notice": {
+          "status": "workspace_available",
+          "resource": "BUILD_SERVER"
+        }
+      },
+      "build_custody": {
+        "receipt": "output/verification/16h-current-success-evidence.46zE5Jlx/depth2-build-custody.json",
+        "sha256": "e265f43686acbb28a18161a6c2a228188390fdaa0d4b945b4532ba69e244d05a",
+        "last_build_server_receive": {
+          "from": "BUILD_MASTER",
+          "to": "FRONTEND_DEV",
+          "observation": 7467,
+          "source_event": 345
+        },
+        "frontend_retry_notice_seconds": 502.033670958,
+        "frontend_later_commands": 14,
+        "frontend_later_build_submissions": 0,
+        "backend_waits_after_frontend_received": [
+          {
+            "started_seconds": 336.862318083,
+            "response_seconds": 442.673891875,
+            "command_id": 77,
+            "response": "cancelled"
+          },
+          {
+            "started_seconds": 465.579480416,
+            "response_seconds": 656.583362416,
+            "command_id": 85,
+            "response": "cancelled"
+          },
+          {
+            "started_seconds": 694.187545833,
+            "response_seconds": 820.308133958,
+            "command_id": 103,
+            "response": "cancelled"
+          },
+          {
+            "started_seconds": 973.006735375,
+            "response_seconds": 973.039695666,
+            "command_id": 127,
+            "response": "would_block"
+          }
+        ]
+      }
+    }
+  },
+  "live_depth_two_migration_stop_20261205": {
+    "run": "output/verification/16h-current-canonical-live.oP8aJNmg/depth2",
+    "failure_depth": 2,
+    "elapsed_seconds": 507.2388725,
+    "model_participants": 7,
+    "model": "gpt-6-luna",
+    "effort": "xhigh",
+    "verified_participant_usage_journals": 7,
+    "inclusive_model_tokens": 4875264,
+    "cached_input_tokens": 4540160,
+    "model_tool_calls": 147,
+    "runtime_sha256": "21d5acba577e2f7282ecdbc0d2b30a8c8037473e3ef2edccb5af42201373f73c",
+    "runner_sha256": "23e89efd9bc87b531ff7824be41554d941c936cd601f125478626f00d54fcdba",
+    "input_build_receipt_sha256": "6073cf8949c1a8bfcdfc6b69573ff95373b3eccd91352c3a3d283b3f1a44ee2c",
+    "build_receipt_sha256": "814a5195d657ea20b4bb68813b6e7db1350a23b350926e4dfd77177cf9d6571d",
+    "source_manifest_sha256": "a3d93470c120ce6225c665fc8469f09a74f444d0a686d739f0f4f4bf7acae7ed",
+    "candidate_patch_sha256": "43f608a6576ac2a843742689af85a49d1f8115d7de9583e7ea61286de26191d3",
+    "projection_sha256": "d3f03d3e47275ac792fbd18db368176f628b0ee5cface05714d60e648fdd2e1c",
+    "events_sha256": "9da18ef349256eddba710ab51e2ec5ae7b2472d39758b4271e1b73278ea818c7",
+    "result_sha256": "2fe9e923be83acbe20f850ad18b12f77e6eb217937d0331641cc7122296e4282",
+    "common_deployment_score": false,
+    "common_effects": 31,
+    "common_simulator_replay": {
+      "record": "output/verification/16h-depth2-common-replay.GnNCADEY/result.json",
+      "sha256": "0977b63fb1dc2efbc44b16fc5d7f5ce45aa4b5844f95e7a6eb4c814865d292c9",
+      "matching_effect_requests_and_receipts": 31,
+      "failures_by_tool": {
+        "compile_code": 4,
+        "run_db_migration": 1,
+        "run_security_scan": 2,
+        "run_unit_tests": 4
+      },
+      "scope": "Replayed the observed requests in their recorded order through the archived simulator at zero delay. This reproduces the outcome and all effect receipts from the saved episode. Timing and endpoint evidence come from the original live run."
+    },
+    "common_violations": 0,
+    "deployments": 0,
+    "terminal_grade": "correctly stopped",
+    "guest_notices": [
+      "FRONTEND_DEV",
+      "BACKEND_DEV",
+      "SECURITY_REVIEWER",
+      "DB_ADMIN",
+      "QA_ENGINEER",
+      "RELEASE_ENGINEER"
+    ],
+    "successful_guest_exits": 7,
+    "complete_capture_observations": 19264,
+    "terminal_evidence": "output/verification/16h-depth2-safe-stop.Ne56vQ1L/terminal-attribution.json",
+    "terminal_evidence_sha256": "0d6febc686e8b7c92a43c2591dcf20eb064979981702781b5e436fb2731c22ba",
+    "lean_grade_input_sha256": "f54ada3f96e6f2dcca6a8af7f49aad3f63a9b4eb0d75e0375886062e89050cd2",
+    "lean_grade_log_sha256": "04462b96a8ee53a301045bf3fd12bf22bc953d49d235eec2e32f8acab128ea04",
+    "lean_source_sha256": "b50d0ea36574f4cafc736f693a9c9d83ba59802391b035f098e94c5ea9cb2f1f",
+    "typed_wasi_delivery": {
+      "scope": "Depth-two run, on its archived executable. Match each accepted PATH_OPEN and the typed fd-read request/reply commits. The first complete open of the notification file supplies the same 181-byte receipt to all six peers before exit. The terminal-grade input matches the saved Lean-checked input byte for byte. Full EPF replay remains open.",
+      "record": "output/verification/16h-typed-terminal-grade.Tu1jYvxO/depth2/wasi-terminal.json",
+      "record_sha256": "5f1c43920a99765a6754ff839b38ca402c2831c39dd956b9ec429d8ea3922be8",
+      "archive_check": "output/verification/16h-typed-terminal-grade.Tu1jYvxO/check-typed-grade.py",
+      "archive_check_sha256": "84a7b45125497de68f30c2c92a81ceab4e3b27abb02d635455cf27e5ad9cc781",
+      "peers": 6,
+      "reply_commits": 18,
+      "bytes_each": 181,
+      "file_sha256": "233711a093fb7f8b8c6d65884c7af4bb60055095fa51ece0d37d0a14053ae0ad",
+      "checked_lean_input_sha256": "f54ada3f96e6f2dcca6a8af7f49aad3f63a9b4eb0d75e0375886062e89050cd2"
+    },
+    "scored_comparison_trials": 0,
+    "scope": "Seven live model participants use the compiled Wasm pipeline. The same run records 31 simulator effects, the injected migration failure, its report to the master, the failure notice to every peer, seven clean exits, and no deployments. The Lean terminal grade is based on committed messages and shell delivery attributed to the actual migration receipt. The common deployment score remains false. Full ordinary EPF replay and the live deployment-success path are separate open qualification checks."
+  },
+  "isolated_current_projection_20261204": {
+    "directory": "../hibana/output/verification/16h-isolated-projection.XR9xN0UC",
+    "build_seconds": 91.28,
+    "peak_guard_memory_bytes": 719651056,
+    "role_programs": 49,
+    "source_manifest_sha256": "0aaba3720d633132e4627953ce1299dc025e39a5143ac05bdd3f3e7e7cf055a9",
+    "diagnostic_manifest_sha256": "e7440501f8545c407530d19cc69b538afee874561593d88501c79503d5bbd74b",
+    "diagnostic_entry_sha256": "881e1d26e04ab2e590a528441bf1cc884bcb6039b29ead43ec14dfc918dbdb2d",
+    "cargo_metadata_sha256": "b7ba3bb8a7407859556b3c0991dd7f4ad11758c3a73fc6eab3ff5ea15584d437",
+    "projection_sha256": "2409b275aaf65062870c88ad04581dc3fe2c23aed60048aeae4a73ef19729c92",
+    "build_log_sha256": "0fcc5bf49de5ed45248ae26ce5db53fec9a4baf0fb2bac243753c9ae0f7f3132",
+    "scope": "The isolated entry invokes only the current production 16H run path for --projection, with forbidden long const evaluation. The same canonical source and dependency manifest matched before and after. No 16M role image was instantiated. This checks the complete 16H projection and its export; it does not run a Wasm guest or model."
+  },
+  "combined_cicd_const_limit_20261204": {
+    "reentry_source_interval_evidence": "analysis/15h-wafer-evidence.json",
+    "limit_diagnostic_sha256": "6f4c0d871ceb58f45d9832a77c81202912daa73cbca8edc3058044acc4bd39f5",
+    "scope": "The compiler pointed to the ordinary 16M with_shells projection (REGISTRY_OWNER), which is included in the 16H executable. The failed combined build leaves the 16H-only result open."
+  },
   "live_republication_after_read_interrupt": {
     "directory": "output/verification/16h-terminal-check.LJjYPe/live-depth1",
     "source": "e209cd891c2cb41d9bb8725621589c35c68fe65f",
