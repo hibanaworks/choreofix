@@ -201,6 +201,12 @@ async fn a_failed_candidate_moves_to_b_and_both_resources_guard_the_actual_commi
             .unwrap();
         }
         let mut unfolding = vec![Unfold::Source; capacity];
+        let mut prospective_unfolding = vec![
+            Unfold::Source;
+            protocol
+                .prospective_unfolding_capacity(unfolding.len())
+                .unwrap()
+        ];
         let mut order = vec![
             RecordId {
                 producer: 0,
@@ -231,6 +237,7 @@ async fn a_failed_candidate_moves_to_b_and_both_resources_guard_the_actual_commi
                 AuditStorage {
                     unfolding: &mut unfolding,
                     execution: ExecutionStorage {
+                        prospective_unfolding: &mut prospective_unfolding,
                         session: session.raw(),
                         observed_producers: &observed_producers,
                         order: &mut order,
@@ -330,10 +337,17 @@ async fn a_failed_candidate_moves_to_b_and_both_resources_guard_the_actual_commi
                     .execution_workspace_len(&captures, &changed)
                     .unwrap()
             ];
+            let mut prospective_check = vec![
+                Unfold::Source;
+                audit.path().prospective_unfolding_capacity().unwrap()
+            ];
             assert_eq!(
-                audit
-                    .path()
-                    .check_execution(&captures, &changed, &mut workspace),
+                audit.path().check_execution(
+                    &captures,
+                    &changed,
+                    &mut prospective_check,
+                    &mut workspace,
+                ),
                 Err(ExecutionError::Record { position }),
                 "one resource's actual receive cannot replace the other's receipt"
             );

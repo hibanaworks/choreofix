@@ -3,9 +3,15 @@ use crate::evidence::Result;
 use hibana::runtime::tap::{self, TapEvent};
 use hibana_epf::{
     Acceptance, AuditError, AuditStorage, Capture, ExecutionStorage, Protocol, RecordId, Unfold,
+    WeaveCut, WeaveCutEvidence, WeaveNode, WeaveSearchStorage,
+    host::{ExecutionEvidence, try_filled},
 };
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use sha2::Digest;
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    fmt::Write as _,
+};
 
 pub(crate) fn record(value: &Value) -> Result<TapEvent> {
     let [ordinal, kind, key, arg0, arg1] = value
@@ -152,6 +158,8 @@ pub(super) fn interpret(
         }
     }
     let count: usize = captures.iter().map(|c| c.records().len()).sum();
+    // This is a finite search budget, not a completeness bound for source
+    // contexts with no selected messages. Exhaustion remains an explicit error.
     let proof_limit = count
         .checked_mul(2)
         .and_then(|n| n.checked_add(1))
@@ -163,6 +171,11 @@ pub(super) fn interpret(
         .iter()
         .filter(|row| row.id() == tap::PROJECTED_SOURCE)
         .count();
+    let resolver_scopes: BTreeSet<_> = snapshot
+        .iter()
+        .filter(|row| row.id() == tap::PROJECTED_CHOICE && row.arg1() != 0)
+        .map(|row| row.causal_key())
+        .collect();
     for session in sessions {
         // Visits and branch selections inform the initial unfolding size.
         // The full trace still reaches EPF, including polls and diagnostics.
@@ -179,6 +192,7 @@ pub(super) fn interpret(
             .saturating_add(1)
             .max(source_events)
             .min(proof_limit);
+        let mut expanded_slots = source_events;
         let mut order = vec![
             RecordId {
                 producer: 0,
@@ -199,17 +213,38 @@ pub(super) fn interpret(
         ];
         loop {
             let mut derivation = vec![Unfold::Source; capacity];
-            let mut workspace = vec![
-                0;
+            let mut prospective_unfolding =
+                vec![
+                    Unfold::Source;
+                    protocol
+                        .prospective_unfolding_capacity(capacity)
+                        .map_err(|e| format!("EPF prospective source capacity: {e:?}"))?
+                ];
+            let mut workspace = try_filled(
                 protocol
-                    .audit_workspace_len(&captures, capacity)
-                    .map_err(|e| format!("EPF workspace: {e:?}"))?
-            ];
-            let audit = match protocol.audit(
+                    .weave_audit_workspace_len(&captures, capacity, expanded_slots)
+                    .map_err(|e| format!("EPF workspace: {e:?}"))?,
+                0,
+            )?;
+            let finite = protocol
+                .weave_storage_capacity(expanded_slots)
+                .map_err(|e| format!("EPF finite-order capacity: {e:?}"))?;
+            let mut nodes = try_filled(finite.nodes, WeaveNode::Original(0))?;
+            let mut cuts = try_filled(
+                finite.cuts,
+                WeaveCut {
+                    scope: 0,
+                    anchor: 0,
+                },
+            )?;
+            let mut cut_evidence = try_filled(finite.cuts, WeaveCutEvidence::new())?;
+            let mut geometry = try_filled(finite.geometry, 0)?;
+            let audit = match protocol.audit_with_weaves(
                 &captures,
                 AuditStorage {
                     unfolding: &mut derivation,
                     execution: ExecutionStorage {
+                        prospective_unfolding: &mut prospective_unfolding,
                         session,
                         observed_producers: &observed_producers,
                         order: &mut order,
@@ -217,25 +252,85 @@ pub(super) fn interpret(
                         acceptances: &mut acceptances,
                     },
                 },
+                WeaveSearchStorage {
+                    event_capacity: expanded_slots,
+                    nodes: &mut nodes,
+                    cuts: &mut cuts,
+                    evidence: &mut cut_evidence,
+                    geometry: &mut geometry,
+                },
                 &mut workspace,
             ) {
                 Ok(audit) => audit,
+                Err(AuditError::ExpandedCapacity { required, actual }) if required > actual => {
+                    // Grow only to this checked candidate's actual layout.
+                    // The separate derivation budget and all scorer/frame
+                    // semantics remain unchanged.
+                    expanded_slots = required;
+                    continue;
+                }
                 Err(AuditError::Exhausted { .. }) if capacity < proof_limit => {
                     capacity = capacity.saturating_mul(2).min(proof_limit);
                     continue;
                 }
                 Err(error) => return Err(format!("EPF dynamic eligibility: {error:?}").into()),
             };
-            let source = audit.path().unfolding();
-            let correspondence: Vec<_> = audit.execution().order.iter().zip(audit.execution().occurrences).map(|(id, occurrence)|
-            json!({"producer":streams.keys().nth(id.producer),"ordinal":id.ordinal,"occurrence":occurrence,
-                "source_event":occurrence.and_then(|event| source.origin(event))})
-        ).collect();
+            // Preserve the complete source derivation, static selections,
+            // exact nullable cuts, slot map proposal and captured occurrences.
+            // The host codec grants no authority; its decoded bytes must pass
+            // the SAME full checker as the CLI before they enter this report.
+            let witness_bytes = ExecutionEvidence::from_audit(&audit)
+                .encode()
+                .map_err(|e| format!("EPF witness encoding: {e}"))?;
+            ExecutionEvidence::decode(&witness_bytes)
+                .map_err(|e| format!("EPF witness decoding: {e}"))?
+                .check(protocol, &captures)
+                .map_err(|e| format!("EPF saved witness replay: {e}"))?;
+            let mut witness_hex = String::with_capacity(
+                witness_bytes
+                    .len()
+                    .checked_mul(2)
+                    .ok_or("EPF witness hex capacity overflow")?,
+            );
+            for byte in &witness_bytes {
+                write!(witness_hex, "{byte:02x}")?;
+            }
+            let witness = json!({"format":"HEPC","version":witness_bytes[7],
+                "encoding":"hex","bytes":witness_hex,
+                "sha256":format!("{:x}",sha2::Sha256::digest(&witness_bytes))});
+            let path = audit.path();
+            let source = path.unfolding();
+            let correspondence: Vec<_> = audit
+                .execution()
+                .order
+                .iter()
+                .zip(audit.execution().occurrences)
+                .map(|(id, occurrence)| {
+                    // These are the same expanded spans queried by EPF when it
+                    // checks resolver observations. An attribution may be any
+                    // event in the arm, rather than that arm's first message.
+                    let route_visits: Vec<_> = occurrence
+                        .iter()
+                        .flat_map(|&event| {
+                            resolver_scopes.iter().filter_map(move |&scope| {
+                                path.route_visit(event, scope).map(|visit| {
+                                    json!({"scope":scope,"span":visit.span,"right":visit.right})
+                                })
+                            })
+                        })
+                        .collect();
+                    json!({"producer":streams.keys().nth(id.producer),
+                        "ordinal":id.ordinal,"occurrence":occurrence,
+                        "source_event":occurrence.and_then(|event| source.origin(event)),
+                        "route_visits":route_visits})
+                })
+                .collect();
             // These are provenance links from the checked EPF witness, not another
             // execution model. A finite prefix may have an acceptance without a
-            // receive commit. An effect auditor must require its own requests'
-            // receive commits and the producer's ordered effect/capture contract.
+            // send/receive commit. An effect auditor must require its own
+            // relevant commits and the producer's ordered effect/capture contract.
             let mut poll_occurrences = BTreeMap::new();
+            let mut send_commits = BTreeMap::new();
             let mut receive_commits = BTreeMap::new();
             for (id, occurrence) in audit
                 .execution()
@@ -248,18 +343,23 @@ pub(super) fn interpret(
                 };
                 poll_occurrences.insert((id.producer, id.ordinal), *occurrence);
                 let event = captures[id.producer].records()[id.ordinal];
-                if event.id() == tap::ENDPOINT_RECV {
+                if matches!(event.id(), tap::ENDPOINT_SEND | tap::ENDPOINT_RECV) {
                     let producer = producer_ids[id.producer];
                     let journal_row = journal_positions
                         .get(&producer)
                         .and_then(|positions| positions.get(id.ordinal))
-                        .ok_or("receive commit has no original journal observation")?;
+                        .ok_or("endpoint commit has no original journal observation")?;
                     let receipt = json!({"producer":producer,"ordinal":id.ordinal,
                     "journal_row":journal_row,"occurrence":occurrence,
                     "source_event":source.origin(*occurrence),"actor":event.causal_key()>>8,
                     "view":event.arg1()>>24});
-                    if receive_commits.insert(*occurrence, receipt).is_some() {
-                        return Err("one source occurrence has multiple receive commits".into());
+                    let commits = if event.id() == tap::ENDPOINT_SEND {
+                        &mut send_commits
+                    } else {
+                        &mut receive_commits
+                    };
+                    if commits.insert(*occurrence, receipt).is_some() {
+                        return Err("one source occurrence has duplicate endpoint commits".into());
                     }
                 }
             }
@@ -284,9 +384,10 @@ pub(super) fn interpret(
                 "first_poll":acceptance.first_poll.ordinal,"before":acceptance.before,"frame_id":frame,
                 "occurrence":occurrence,"send_actor":call.causal_key()>>8,
                 "send_view":call.causal_key() as u8,
+                "send_commit":send_commits.get(occurrence),
                 "receive_commit":receive_commits.get(occurrence)}));
             }
-            reports.push(json!({"session":session,"expanded_events":source.event_count(),"order":correspondence,"acceptances":intervals}));
+            reports.push(json!({"session":session,"expanded_events":source.event_count(),"order":correspondence,"acceptances":intervals,"execution_witness":witness}));
             break;
         }
     }
@@ -345,6 +446,57 @@ mod tests {
         assert_eq!(report["sessions"][0]["order"][0]["producer"], 42);
         assert_eq!(report["sessions"][0]["order"][0]["source_event"], 0);
         assert_eq!(report["application_effects_certified"], false);
+        Ok(())
+    }
+
+    /// This reuses the existing static consumer fixture. Actual Endpoint TAP
+    /// roundtrips are checked separately by EPF's thirteen-prefix integration
+    /// test; this test does not manufacture an external runtime journal.
+    #[test]
+    fn serialized_host_witness_rechecks_the_same_static_consumer_fixture() -> Result<()> {
+        let (artifact, rows) = fixture();
+        let report = check(&artifact, &rows)?;
+        let saved: Value = serde_json::from_slice(&serde_json::to_vec(&report)?)?;
+        let evidence = &saved["sessions"][0]["execution_witness"];
+        assert_eq!(evidence["format"], "HEPC");
+        assert_eq!(evidence["encoding"], "hex");
+        assert_eq!(evidence["version"], 2);
+        let hex = evidence["bytes"].as_str().ok_or("saved HEPC hex")?;
+        assert!(hex.len().is_multiple_of(2));
+        let bytes = hex
+            .as_bytes()
+            .chunks_exact(2)
+            .map(|pair| u8::from_str_radix(std::str::from_utf8(pair)?, 16).map_err(Into::into))
+            .collect::<Result<Vec<_>>>()?;
+        assert_eq!(
+            evidence["sha256"],
+            format!("{:x}", sha2::Sha256::digest(&bytes))
+        );
+        let projection = crate::projection::Projection::new(&artifact["compiled"])?;
+        let mut storage = vec![
+            0;
+            Protocol::workspace_len(&projection.snapshot)
+                .map_err(|e| format!("fixture protocol workspace: {e:?}"))?
+        ];
+        let protocol = Protocol::new(&projection.snapshot, &mut storage)
+            .map_err(|e| format!("fixture protocol: {e:?}"))?;
+        let records = rows[1]["message"]["records"]
+            .as_array()
+            .ok_or("fixture records")?
+            .iter()
+            .map(record)
+            .collect::<Result<Vec<_>>>()?;
+        let checkpoint = u32::try_from(
+            rows[2]["message"]["checkpoint"]
+                .as_u64()
+                .ok_or("fixture checkpoint")?,
+        )?;
+        let captures = [Capture::new(&records, Some(checkpoint))
+            .map_err(|e| format!("fixture capture: {e:?}"))?];
+        let mut witness = ExecutionEvidence::decode(&bytes)?;
+        witness.check(protocol, &captures)?;
+        witness.session += 1;
+        assert!(witness.check(protocol, &captures).is_err());
         Ok(())
     }
 

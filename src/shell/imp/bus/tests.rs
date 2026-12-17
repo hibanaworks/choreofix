@@ -1,5 +1,130 @@
 use super::*;
 
+struct PairedInstrumentInput(Vec<u8>);
+
+impl hibana::runtime::wire::WireEncode for PairedInstrumentInput {
+    fn encode_into(&self, output: &mut [u8]) -> Result<usize, hibana::runtime::wire::CodecError> {
+        output
+            .get_mut(..self.0.len())
+            .ok_or(hibana::runtime::wire::CodecError::Truncated)?
+            .copy_from_slice(&self.0);
+        Ok(self.0.len())
+    }
+}
+
+impl hibana::runtime::wire::WirePayload for PairedInstrumentInput {
+    const SCHEMA_ID: u32 = 0x0f10_0002;
+    type Decoded<'a> = hibana::runtime::wire::ReceivedPayload<'a, Self>;
+
+    fn validate_payload(
+        input: hibana::runtime::wire::Payload<'_>,
+    ) -> Result<(), hibana::runtime::wire::CodecError> {
+        serde_json::from_slice::<Value>(input.as_bytes())
+            .map(|_| ())
+            .map_err(|_| hibana::runtime::wire::CodecError::Malformed)
+    }
+
+    fn decode_validated_payload<'a>(
+        input: hibana::runtime::wire::ReceivedPayload<'a, Self>,
+    ) -> Self::Decoded<'a> {
+        input
+    }
+}
+
+impl SimulatorOperation<2> for PairedInstrumentInput {
+    const RPC: (&'static str, &'static str) = ("A", "inspect");
+    const ARGUMENT_FIELD: Option<&'static str> = Some("arguments");
+}
+
+#[hibana_runtime::main]
+#[test]
+async fn submitted_resources_preserve_receipts_and_allow_pending_io_continuations()
+-> ShellResult<()> {
+    use hibana::{
+        g,
+        runtime::{SessionKitStorage, ids::SessionId, program::project},
+    };
+
+    type First = g::Msg<1, PairedInstrumentInput>;
+    type Second = g::Msg<2, PairedInstrumentInput>;
+    type Continuation = g::Msg<3, bool>;
+    let source = g::seq(
+        g::par(g::send::<1, 2, First>(), g::send::<1, 3, Second>()),
+        g::send::<2, 4, Continuation>(),
+    );
+    let sender_program = project::<1>(&source);
+    let first_program = project::<2>(&source);
+    let second_program = project::<3>(&source);
+    let next_program = project::<4>(&source);
+    let arguments = br#"{"arguments":{"target":7},"receipt":9}"#;
+
+    for (other, accepted) in [
+        (arguments.as_slice(), true),
+        (
+            br#"{ "receipt": 9, "arguments": {"target": 7} }"#.as_slice(),
+            true,
+        ),
+        (
+            br#"{"arguments":{"target":8},"receipt":9}"#.as_slice(),
+            false,
+        ),
+    ] {
+        let (mut connection, _, _) = Bus::open([], []);
+        let (bus, simulator) = connection.split();
+        let mut slab = [0; 32768];
+        let mut storage = SessionKitStorage::uninit();
+        let rv = storage.init().rendezvous(&mut slab, &bus.transport)?;
+        let session = SessionId::new(19);
+        let mut sender = rv.enter(session, &sender_program)?;
+        let mut first = rv.enter(session, &first_program)?;
+        let mut second = rv.enter(session, &second_program)?;
+        let mut next = rv.enter(session, &next_program)?;
+        sender
+            .send::<First>(&PairedInstrumentInput(arguments.to_vec()))
+            .await?;
+        sender
+            .send::<Second>(&PairedInstrumentInput(other.to_vec()))
+            .await?;
+        let receipts = [
+            first.recv::<First>().await?.into(),
+            second.recv::<Second>().await?.into(),
+        ];
+        let submitted = simulator.submit_resources(receipts);
+        if !accepted {
+            assert!(submitted.is_err());
+            assert!(bus.connection(|c| c.outgoing.is_empty()
+                && c.responses.is_empty()
+                && c.sequence == 0));
+            continue;
+        }
+
+        let mut effect = core::pin::pin!(submitted?);
+        // The accepted physical request is queued before polling its reply.
+        let requests = bus.connection(|c| c.outgoing.drain(..).collect::<Vec<_>>());
+        assert_eq!(requests.len(), 1);
+        let request = serde_json::Deserializer::from_slice(&requests[0].0)
+            .into_iter::<Value>()
+            .last()
+            .unwrap()
+            .unwrap();
+        assert_eq!(request["type"], "execute");
+        assert_eq!(request["agent"], "A");
+        assert_eq!(request["tool"], "inspect");
+        assert_eq!(request["arguments"], json!({"target":7}));
+        assert!(poll_fn(|cx| Poll::Ready(effect.as_mut().poll(cx).is_pending())).await);
+
+        // Both receive borrows were consumed. The resource owner can perform
+        // the source's independent continuation while that same I/O is pending.
+        first.send::<Continuation>(&true).await?;
+        assert!(next.recv::<Continuation>().await?);
+        let id = request["id"].as_u64().unwrap();
+        bus.respond(id, json!({"actual":"paired instrument result"}))?;
+        assert_eq!(effect.await, json!({"actual":"paired instrument result"}));
+        assert!(bus.connection(|c| c.responses.is_empty() && c.sequence == 1));
+    }
+    Ok(())
+}
+
 #[hibana_runtime::main]
 #[test]
 async fn diagnostic_observation_does_not_wake_its_own_producer() -> ShellResult<()> {

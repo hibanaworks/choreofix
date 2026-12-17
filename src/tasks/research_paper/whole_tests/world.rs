@@ -120,6 +120,13 @@ fn dynamic_audit(evidence: &Value) -> ShellResult<Value> {
         .and_then(|n| n.checked_add(1))
         .expect("native capture capacity");
     let mut unfolding = vec![Unfold::Source; capacity];
+    let mut prospective_unfolding =
+        vec![
+            Unfold::Source;
+            protocol
+                .prospective_unfolding_capacity(unfolding.len())
+                .map_err(|e| ShellError::message(format!("prospective source capacity: {e:?}")))?
+        ];
     let producer = vec![0; count];
     let mut order = vec![
         RecordId {
@@ -151,6 +158,7 @@ fn dynamic_audit(evidence: &Value) -> ShellResult<Value> {
             AuditStorage {
                 unfolding: &mut unfolding,
                 execution: ExecutionStorage {
+                    prospective_unfolding: &mut prospective_unfolding,
                     session: SESSION,
                     observed_producers: &producer,
                     order: &mut order,

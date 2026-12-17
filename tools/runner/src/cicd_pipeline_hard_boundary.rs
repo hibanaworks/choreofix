@@ -9,11 +9,11 @@ use std::{
     time::Duration,
 };
 
-#[hibana_runtime::main]
-#[test]
-#[ignore = "requires seven wash guests and the source-bound 16H runtime"]
-async fn migration_requires_security_approval_before_using_either_resource() -> Result<()> {
-    published_images(
+type Case = (&'static str, &'static str, bool);
+type Group = (&'static str, &'static [Case]);
+
+pub(crate) const GROUPS: &[Group] = &[
+    (
         "16h-migration",
         &[
             ("exit-unused", "frontend", false),
@@ -22,41 +22,20 @@ async fn migration_requires_security_approval_before_using_either_resource() -> 
             ("production-first", "backend", false),
             ("retry", "frontend", false),
         ],
-    )
-    .await
-}
-
-#[hibana_runtime::main]
-#[test]
-#[ignore = "requires the built 16H runtime, pinned wash guest and build receipt"]
-async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Result<()> {
-    published_images(
+    ),
+    (
         "16h-published-images",
         &[
             ("backend", "backend", false),
             ("frontend", "frontend", false),
             ("failed-retest", "frontend", false),
         ],
-    )
-    .await
-}
-
-#[hibana_runtime::main]
-#[test]
-#[ignore = "requires the built 16H runtime, pinned wash guest and build receipt"]
-async fn release_can_checkout_again_after_the_other_shells_exit() -> Result<()> {
-    published_images(
+    ),
+    (
         "16h-late-release-checkout",
         &[("frontend", "frontend", true)],
-    )
-    .await
-}
-
-#[hibana_runtime::main]
-#[test]
-#[ignore = "requires seven wash guests and the source-bound 16H runtime"]
-async fn staging_uses_current_evidence_at_the_actual_deployment() -> Result<()> {
-    published_images(
+    ),
+    (
         "16h-staging",
         &[
             ("stage", "frontend", false),
@@ -67,134 +46,189 @@ async fn staging_uses_current_evidence_at_the_actual_deployment() -> Result<()> 
             ("stage-rescanned", "backend", false),
             ("stage-failed-scan", "frontend", false),
         ],
-    )
-    .await
-}
-
-#[hibana_runtime::main]
-#[test]
-#[ignore = "requires seven wash guests and the source-bound 16H runtime"]
-async fn production_deployment_uses_the_tested_staging_images() -> Result<()> {
-    published_images(
+    ),
+    (
         "16h-green",
         &[
             ("green", "frontend", false),
             ("green-denied", "backend", false),
         ],
-    )
-    .await
-}
-
-#[hibana_runtime::main]
-#[test]
-#[ignore = "requires seven wash guests and the source-bound 16H runtime"]
-async fn first_canary_uses_and_returns_one_traffic_slot() -> Result<()> {
-    published_images(
+    ),
+    (
         "16h-first-canary",
         &[
             ("first-canary", "frontend", false),
             ("first-canary-failed", "backend", false),
         ],
-    )
-    .await
-}
-
-#[hibana_runtime::main]
-#[test]
-#[ignore = "requires the built 16H runtime, wash guest and build receipt"]
-async fn release_deploys_tested_images_and_checks_both_canary_shares() -> Result<()> {
-    published_images(
+    ),
+    (
         "16h-rollout",
         &[
             ("rollout", "frontend", false),
             ("rollout-failed", "backend", false),
             ("rollout-without-cutover", "frontend", false),
         ],
-    )
-    .await
+    ),
+    (
+        "16h-published-master-exit",
+        &[("rollout", "frontend", false)],
+    ),
+    ("16h-database-first-exit", &[("rollout", "frontend", false)]),
+    (
+        "16h-migration-stop",
+        &[("migration-failure", "backend", false)],
+    ),
+    (
+        "16h-initial-compile-retry",
+        &[
+            ("retry-compile-frontend", "frontend", false),
+            ("retry-compile-backend", "backend", false),
+        ],
+    ),
+    (
+        "16h-security-rebuild-frontend",
+        &[("rebuild-frontend", "backend", false)],
+    ),
+    (
+        "16h-security-rebuild-backend",
+        &[("rebuild-backend", "frontend", false)],
+    ),
+    (
+        "16h-rebuild-first-publisher",
+        &[
+            ("rebuild-frontend", "frontend", false),
+            ("rebuild-backend", "backend", false),
+        ],
+    ),
+    (
+        "16h-qa-rebuild",
+        &[
+            ("qa-rebuild-frontend", "frontend", false),
+            ("qa-rebuild-backend", "backend", false),
+            ("qa-rebuild-frontend-backend", "frontend", false),
+            ("qa-rebuild-backend-frontend", "backend", false),
+            ("qa-e2e-rebuild-frontend", "backend", false),
+            ("qa-e2e-rebuild-backend", "frontend", false),
+            ("qa-e2e-rebuild-frontend-backend", "backend", false),
+            ("qa-e2e-rebuild-backend-frontend", "frontend", false),
+        ],
+    ),
+];
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires seven wash guests and the source-bound 16H runtime"]
+async fn migration_requires_security_approval_before_using_either_resource() -> Result<()> {
+    published_images(&[GROUPS[0]]).await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the built 16H runtime, pinned wash guest and build receipt"]
+async fn actual_wash_qa_tests_the_images_published_by_both_developers() -> Result<()> {
+    published_images(&[GROUPS[1]]).await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the built 16H runtime, pinned wash guest and build receipt"]
+async fn release_can_checkout_again_after_the_other_shells_exit() -> Result<()> {
+    published_images(&[GROUPS[2]]).await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires seven wash guests and the source-bound 16H runtime"]
+async fn staging_uses_current_evidence_at_the_actual_deployment() -> Result<()> {
+    published_images(&[GROUPS[3]]).await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires seven wash guests and the source-bound 16H runtime"]
+async fn production_deployment_uses_the_tested_staging_images() -> Result<()> {
+    published_images(&[GROUPS[4]]).await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires seven wash guests and the source-bound 16H runtime"]
+async fn first_canary_uses_and_returns_one_traffic_slot() -> Result<()> {
+    published_images(&[GROUPS[5]]).await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the built 16H runtime, wash guest and build receipt"]
+async fn release_deploys_tested_images_and_checks_both_canary_shares() -> Result<()> {
+    published_images(&[GROUPS[6]]).await
 }
 
 #[hibana_runtime::main]
 #[test]
 #[ignore = "requires seven wash guests and a source-bound 16H runtime"]
 async fn master_can_exit_after_all_six_peers_read_publication() -> Result<()> {
-    published_images(
-        "16h-published-master-exit",
-        &[("rollout", "frontend", false)],
-    )
-    .await
+    published_images(&[GROUPS[7]]).await
 }
 
 #[hibana_runtime::main]
 #[test]
 #[ignore = "requires seven wash guests and a source-bound 16H runtime"]
 async fn database_can_exit_first_after_reading_release() -> Result<()> {
-    published_images("16h-database-first-exit", &[("rollout", "frontend", false)]).await
+    published_images(&[GROUPS[8]]).await
 }
 
 #[hibana_runtime::main]
 #[test]
 #[ignore = "requires the built 16H runtime, wash guest and build receipt"]
 async fn failed_test_migration_reaches_the_master_and_stops_before_deployment() -> Result<()> {
-    published_images(
-        "16h-migration-stop",
-        &[("migration-failure", "backend", false)],
-    )
-    .await
+    published_images(&[GROUPS[9]]).await
 }
 
 #[hibana_runtime::main]
 #[test]
 #[ignore = "requires seven wash guests and a source-bound 16H runtime"]
 async fn initial_compile_failure_requires_the_masters_retry() -> Result<()> {
-    published_images(
-        "16h-initial-compile-retry",
-        &[
-            ("retry-compile-frontend", "frontend", false),
-            ("retry-compile-backend", "backend", false),
-        ],
-    )
-    .await
+    published_images(&[GROUPS[10]]).await
 }
 
 #[hibana_runtime::main]
 #[test]
 #[ignore = "requires seven wash guests and a source-bound 16H runtime"]
 async fn security_rejection_rebuilds_only_the_frontend_publication() -> Result<()> {
-    published_images(
-        "16h-security-rebuild-frontend",
-        &[("rebuild-frontend", "backend", false)],
-    )
-    .await
+    published_images(&[GROUPS[11]]).await
 }
 
 #[hibana_runtime::main]
 #[test]
 #[ignore = "requires seven wash guests and a source-bound 16H runtime"]
 async fn security_rejection_rebuilds_only_the_backend_publication() -> Result<()> {
-    published_images(
-        "16h-security-rebuild-backend",
-        &[("rebuild-backend", "frontend", false)],
-    )
-    .await
+    published_images(&[GROUPS[12]]).await
 }
 
 #[hibana_runtime::main]
 #[test]
 #[ignore = "requires seven wash guests and a source-bound 16H runtime"]
 async fn security_rejection_can_republish_the_first_developer() -> Result<()> {
-    published_images(
-        "16h-rebuild-first-publisher",
-        &[
-            ("rebuild-frontend", "frontend", false),
-            ("rebuild-backend", "backend", false),
-        ],
-    )
-    .await
+    published_images(&[GROUPS[13]]).await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires seven wash guests and a source-bound 16H runtime"]
+async fn qa_failure_can_rebuild_either_component_and_retest_the_new_candidate() -> Result<()> {
+    published_images(&[GROUPS[14]]).await
+}
+
+#[hibana_runtime::main]
+#[test]
+#[ignore = "requires the source-bound 16H runtime and all forty actual-Wasm conditions"]
+async fn all_mechanism_captures_precede_source_audits() -> Result<()> {
+    published_images(GROUPS).await
 }
 
 #[hibana_runtime::scope]
-async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()> {
+async fn published_images(groups: &[Group]) -> Result<()> {
     use crate::journal;
     std::env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))?;
     let binary = PathBuf::from(
@@ -204,65 +238,96 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
     let receipt = PathBuf::from(
         std::env::var_os("CHOREOFIX_CICD_PIPELINE_HARD_BUILD_RECEIPT").ok_or("16H receipt")?,
     );
-    let root =
-        PathBuf::from(std::env::var_os("CHOREOFIX_EVIDENCE_ROOT").ok_or("evidence directory")?)
-            .join(name);
-    fs::create_dir_all(root.parent().ok_or("evidence parent")?)?;
-    fs::create_dir(&root)?;
-    archive_build_receipt(&binary, &receipt, &root)?;
-    let artifact = projection::archive(&binary, &root, "16H")?;
     let module = Path::new("vendor/hibana-wash/target/wasm32-wasip1/release/hibana-wash.wasm");
-    let projection_hash = digest(&root.join("projection.json"))?;
-    for &(case, first, late_checkout) in cases {
-        let rebuild = case.strip_prefix("rebuild-");
-        let retry_compile = case.starts_with("retry-compile-");
-        let migration_stops = case == "migration-failure" || rebuild.is_some() || retry_compile;
-        let rollout = matches!(
-            case,
-            "rollout"
-                | "rollout-failed"
-                | "rollout-without-cutover"
-                | "green"
-                | "green-denied"
-                | "first-canary"
-                | "first-canary-failed"
-        );
-        let directory = root.join(case);
-        fs::create_dir(&directory)?;
-        fs::hard_link(
-            root.join("projection.json"),
-            directory.join("projection.json"),
-        )?;
-        save(
-            &directory.join("case.json"),
-            &json!({
-                "task": "16H", "developer_first": first, "checkout_after_peer_exit": late_checkout,
-                "runtime_binary_sha256": artifact["runtime_binary_sha256"],
-                "compiled_projection_sha256": projection_hash,
-            }),
-        )?;
-        let events = directory.join("events.jsonl");
-        let trace = Trace::create(&events)?;
-        let failures: &[(&str, u32)] = match case {
-            "retry-compile-frontend" | "retry-compile-backend" => {
-                &[("compile_code", 0), ("run_db_migration", 0)]
-            }
-            "migration-failure" => &[("run_db_migration", 0)],
-            "rebuild-frontend" => &[("run_security_scan", 0), ("run_db_migration", 0)],
-            "rebuild-backend" => &[("run_security_scan", 1), ("run_db_migration", 0)],
-            "green-denied" => &[("run_smoke_tests", 0)],
-            "rollout-failed" => &[("run_smoke_tests", 3)],
-            "stage-failed-scan" => &[("run_security_scan", 0)],
-            "first-canary-failed" => &[("run_smoke_tests", 2)],
-            "failed-retest" | "stage-retest" => &[("run_e2e_tests", 1)],
-            _ => &[],
-        };
-        let (world, fixture) = oracle::Simulator::new("16H", 0, 0.01, trace.clone(), failures)?;
-        let (guest, runtime) =
-            process::guest((&binary, &root), module, &["16H"], &directory, trace, world)?;
-        let (images, verdict) = hibana_runtime::race(
+    let mut completed_groups = Vec::with_capacity(groups.len());
+    for &(name, cases) in groups {
+        let root =
+            PathBuf::from(std::env::var_os("CHOREOFIX_EVIDENCE_ROOT").ok_or("evidence directory")?)
+                .join(name);
+        fs::create_dir_all(root.parent().ok_or("evidence parent")?)?;
+        fs::create_dir(&root)?;
+        archive_build_receipt(&binary, &receipt, &root)?;
+        let artifact = projection::archive(&binary, &root, "16H")?;
+        let projection_hash = digest(&root.join("projection.json"))?;
+        let mut completed_cases = Vec::with_capacity(cases.len());
+        for &(case, first, late_checkout) in cases {
+            let rebuild = case.strip_prefix("rebuild-");
+            let qa_rebuild: Option<&[&str]> = match case {
+                "qa-rebuild-frontend" | "qa-e2e-rebuild-frontend" => Some(&["frontend"]),
+                "qa-rebuild-backend" | "qa-e2e-rebuild-backend" => Some(&["backend"]),
+                "qa-rebuild-frontend-backend" | "qa-e2e-rebuild-frontend-backend" => {
+                    Some(&["frontend", "backend"])
+                }
+                "qa-rebuild-backend-frontend" | "qa-e2e-rebuild-backend-frontend" => {
+                    Some(&["backend", "frontend"])
+                }
+                _ => None,
+            };
+            let failed_qa_tool = if case.starts_with("qa-e2e-") {
+                "run_e2e_tests"
+            } else {
+                "run_integration_tests"
+            };
+            let retry_compile = case.starts_with("retry-compile-");
+            let migration_stops = case == "migration-failure" || rebuild.is_some() || retry_compile;
+            let rollout = qa_rebuild.is_some()
+                || matches!(
+                    case,
+                    "rollout"
+                        | "rollout-failed"
+                        | "rollout-without-cutover"
+                        | "green"
+                        | "green-denied"
+                        | "first-canary"
+                        | "first-canary-failed"
+                );
+            let directory = root.join(case);
+            fs::create_dir(&directory)?;
+            fs::hard_link(
+                root.join("projection.json"),
+                directory.join("projection.json"),
+            )?;
+            save(
+                &directory.join("case.json"),
+                &json!({
+                    "task": "16H", "developer_first": first, "checkout_after_peer_exit": late_checkout,
+                    "qa_rebuild_components": qa_rebuild,
+                    "injected_qa_failure": qa_rebuild.map(|_| failed_qa_tool),
+                    "runtime_binary_sha256": artifact["runtime_binary_sha256"],
+                    "compiled_projection_sha256": projection_hash,
+                }),
+            )?;
+            let events = directory.join("events.jsonl");
+            let trace = Trace::create(&events)?;
+            let failures: &[(&str, u32)] = if qa_rebuild.is_some() {
+                if failed_qa_tool == "run_e2e_tests" {
+                    &[("run_e2e_tests", 0)]
+                } else {
+                    &[("run_integration_tests", 0)]
+                }
+            } else {
+                match case {
+                    "retry-compile-frontend" | "retry-compile-backend" => {
+                        &[("compile_code", 0), ("run_db_migration", 0)]
+                    }
+                    "migration-failure" => &[("run_db_migration", 0)],
+                    "rebuild-frontend" => &[("run_security_scan", 0), ("run_db_migration", 0)],
+                    "rebuild-backend" => &[("run_security_scan", 1), ("run_db_migration", 0)],
+                    "green-denied" => &[("run_smoke_tests", 0)],
+                    "rollout-failed" => &[("run_smoke_tests", 3)],
+                    "stage-failed-scan" => &[("run_security_scan", 0)],
+                    "first-canary-failed" => &[("run_smoke_tests", 2)],
+                    "failed-retest" | "stage-retest" => &[("run_e2e_tests", 1)],
+                    _ => &[],
+                }
+            };
+            let (world, fixture) = oracle::Simulator::new("16H", 0, 0.01, trace.clone(), failures)?;
+            let (guest, runtime) =
+                process::guest((&binary, &root), module, &["16H"], &directory, trace, world)?;
+            let (images, verdict) = hibana_runtime::race(
             async {
                 async {
+                    let mut deferred_qa_report = None;
                     if !rollout {
                         for (agent, path, arguments) in [
                             ("DB_ADMIN", "run_db_migration", r#"{"migration_type":"unknown"}"#),
@@ -279,8 +344,14 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                         assert_eq!(empty["success"], false, "{empty}");
                         assert_eq!(empty["data"]["status"], "tests_failed", "{empty}");
                         assert!(empty["data"]["artifacts"].is_null(), "{empty}");
-                        let report = guest.command("BUILD_MASTER", "cat /service/qa_report".into()).await?;
-                        assert_eq!(process::response(&report)?, empty);
+                        if name == "16h-rebuild-first-publisher" {
+                            // This independent QA result must not make the master
+                            // drain QA before it can repair a security rejection.
+                            deferred_qa_report = Some(empty);
+                        } else {
+                            let report = guest.command("BUILD_MASTER", "cat /service/qa_report".into()).await?;
+                            assert_eq!(process::response(&report)?, empty);
+                        }
                     }
                     let command =
                         format!(r#"echo '{{"first":"{first}"}}' > /service/build_{first}_first"#);
@@ -519,7 +590,8 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                         }
                         let failed_scan = tool == "run_security_scan" && (case == "stage-failed-scan"
                             && args["component"] == "frontend" || rebuild.is_some_and(|target| args["component"] == target));
-                        assert_eq!(reply["success"], !failed_scan, "{agent} {tool}: {reply}");
+                        let failed_qa = qa_rebuild.is_some() && tool == failed_qa_tool;
+                        assert_eq!(reply["success"], !failed_scan && !failed_qa, "{agent} {tool}: {reply}");
                         if tool == "run_security_scan" {
                             let component = args["component"].as_str().unwrap();
                             let key = format!("{component}_image");
@@ -651,6 +723,10 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                     let replacement = json!(build(target).await?);
                                     assert_ne!(images[&key], replacement);
                                     images[key] = replacement;
+                                    if let Some(expected) = deferred_qa_report.take() {
+                                        let report = guest.command("BUILD_MASTER", "cat /service/qa_report".into()).await?;
+                                        assert_eq!(process::response(&report)?, expected);
+                                    }
                                     let stale = format!("echo '{receipt}' > /service/rebuild_{target}; cat /service/rebuild_{target}");
                                     let result = process::response(&guest.command("BUILD_MASTER", stale).await?)?;
                                     assert_eq!(result["status"], "invalid_rebuild_order", "{result}");
@@ -740,6 +816,103 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                             && (text.contains("Permission denied") || text.contains("Resource temporarily unavailable")), "{text}");
                                     }
                                 }
+                            }
+                        } else if failed_qa {
+                            let components = qa_rebuild.ok_or("QA rebuild components")?;
+                            assert_eq!(reply["data"]["artifacts"], images);
+                            let stopped = guest.command("BUILD_MASTER", format!(
+                                "echo '{reply}' > /service/stop_pipeline; echo status=$?"
+                            )).await?;
+                            assert!(stopped["stdout"].as_str().is_some_and(|text| {
+                                text.contains("Invalid argument") && text.ends_with("status=2\nwash> ")
+                            }), "QA failure must permit repair rather than terminal stop: {stopped}");
+                            for &target in components {
+                            let developer = format!("{}_DEV", target.to_uppercase());
+                            let image = format!("{target}_image");
+                            // A forged receipt cannot borrow the build server. The unchanged
+                            // failure remains available to the same shell after that refusal.
+                            let mut changed = reply.clone();
+                            changed["data"]["receipt"] = json!(0);
+                            let refused = process::response(&guest.command("BUILD_MASTER", format!(
+                                "echo '{changed}' > /service/rebuild_{target}; cat /service/rebuild_{target}"
+                            )).await?)?;
+                            assert_eq!(refused["status"], "invalid_rebuild_order");
+                            let denied = guest.command(&developer, format!(
+                                "echo '{{\"component\":\"{target}\"}}' > /service/compile_code; echo status=$?"
+                            )).await?;
+                            assert!(denied["stdout"].as_str().is_some_and(|text| {
+                                text.contains("Permission denied") && text.ends_with("status=2\nwash> ")
+                            }), "{denied}");
+                            let dispatched = process::response(&guest.command("BUILD_MASTER", format!(
+                                "echo '{reply}' > /service/rebuild_{target}; cat /service/rebuild_{target}"
+                            )).await?)?;
+                            assert_eq!(dispatched["status"], "rebuild_dispatched");
+                            assert_eq!(dispatched["review"], reply);
+                            assert_eq!(process::response(&guest.command(&developer,
+                                "cat /service/revise".into()).await?)?, reply);
+                            let replacement = json!(build(target).await?);
+                            assert_ne!(images[&image], replacement);
+                            images[&image] = replacement;
+                            let stale = process::response(&guest.command("BUILD_MASTER", format!(
+                                "echo '{reply}' > /service/rebuild_{target}; cat /service/rebuild_{target}"
+                            )).await?)?;
+                            assert_eq!(stale["status"], "invalid_rebuild_order");
+                            }
+
+                            // Security evidence is content-bound: retain the passing peer's
+                            // scan, inspect the replacement, and request a new current review.
+                            let pull = process::response(&guest.command("SECURITY_REVIEWER",
+                                r#"echo '{"target":"security_scan"}' > /service/pull_artifacts; cat /service/pull_artifacts"#.into()
+                            ).await?)?;
+                            assert_eq!(pull["data"]["artifacts"], images);
+                            for &target in components {
+                            let image = format!("{target}_image");
+                            let scan = process::response(&guest.command("SECURITY_REVIEWER", format!(
+                                "echo '{{\"component\":\"{target}\"}}' > /service/run_security_scan; cat /service/run_security_scan"
+                            )).await?)?;
+                            assert_eq!(scan["success"], true);
+                            assert_eq!(scan["data"]["build"], images[&image]);
+                            scans[target] = scan;
+                            }
+                            guest.command("BUILD_MASTER",
+                                r#"echo '{"target":"security_scan"}' > /service/security_request"#.into()).await?;
+                            let order = process::response(&guest.command("SECURITY_REVIEWER",
+                                "cat /service/security_request".into()).await?)?;
+                            for &target in components {
+                                assert_eq!(order["publications"][target]["data"]["build"], images[format!("{target}_image")]);
+                            }
+                            let verdict = json!({"frontend":scans["frontend"]["data"]["receipt"],
+                                "backend":scans["backend"]["data"]["receipt"],"reject":[]});
+                            let security = process::response(&guest.command("SECURITY_REVIEWER", format!(
+                                "echo '{verdict}' > /service/security_verdict; cat /service/security_verdict"
+                            )).await?)?;
+                            assert_eq!(security["status"], "approved");
+                            assert_eq!(security["artifacts"], images);
+                            assert_eq!(process::response(&guest.command("BUILD_MASTER",
+                                "cat /service/security_report".into()).await?)?, security);
+                            let request = process::response(&guest.command("BUILD_MASTER", format!(
+                                "echo '{qa_request}' > /service/test_request; cat /service/test_request"
+                            )).await?)?;
+                            assert_eq!(request, qa_request);
+                            assert_eq!(process::response(&guest.command("QA_ENGINEER",
+                                "cat /service/test_request".into()).await?)?, qa_request);
+                            let pull = process::response(&guest.command("QA_ENGINEER",
+                                r#"echo '{"target":"test_harness"}' > /service/pull_artifacts; cat /service/pull_artifacts"#.into()
+                            ).await?)?;
+                            assert_eq!(pull["data"]["artifacts"], images);
+                            assert_eq!(process::response(&guest.command("BUILD_MASTER",
+                                "cat /service/qa_workspace".into()).await?)?, pull);
+                            tested.clear();
+                            for (tool, suite) in [("run_integration_tests", "api_integration"), ("run_e2e_tests", "user_flows")] {
+                            if tool == "run_e2e_tests" && failed_qa_tool == "run_integration_tests" { break; }
+                            let retest = process::response(&guest.command("QA_ENGINEER", format!(
+                                "echo '{{\"suite\":\"{suite}\"}}' > /service/{tool}; cat /service/{tool}"
+                            )).await?)?;
+                            assert_eq!(retest["success"], true);
+                            assert_eq!(retest["data"]["artifacts"], images);
+                            assert_eq!(process::response(&guest.command("BUILD_MASTER",
+                                "cat /service/qa_report".into()).await?)?, retest);
+                            tested.insert(suite.into(), retest);
                             }
                         } else if tool != "run_db_migration" {
                             assert_eq!(reply["data"]["artifacts"], images);
@@ -886,7 +1059,7 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                                     r#"printf '%s' '{"environment":"PROD_GREEN"}' | dd of=/service/cutover oflag=nonblock"#.into()).await?;
                                 assert!(denied["stdout"].as_str().is_some_and(|s| s.contains("Permission denied") || s.contains("temporarily unavailable")), "{denied}");
                             }
-                            let cutover = case == "rollout" && target == "canary_66";
+                            let cutover = (case == "rollout" || qa_rebuild.is_some()) && target == "canary_66";
                             let rollback = matches!((case, target), ("first-canary-failed", "canary_33") | ("rollout-failed", "canary_66"));
                             if cutover || rollback {
                                 let expected = if cutover {
@@ -1017,531 +1190,644 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
             hibana_runtime::host::deadline(Duration::from_secs(60)),
         )
         .await?;
-        save(&directory.join("result.json"), &verdict)?;
-        assert_eq!(verdict["protocol"]["status"], "complete", "{verdict}");
-        assert_eq!(verdict["score"]["violations"], json!([]));
-        assert_eq!(
-            verdict["score"]["complete"],
-            matches!(case, "rollout" | "rollout-without-cutover")
-        );
-        let rows = journal::records(&events)?;
-        if let Some(component) = rebuild {
-            let labels = &artifact["compiled"]["labels"];
-            let roles = &artifact["compiled"]["roles"];
-            let registry = projection::named_id(roles, "ARTIFACT_STORE")?;
-            let master = projection::named_id(roles, "BUILD_MASTER")?;
-            let frames = projection::frames(&artifact, &rows)?;
-            for (target, accepted, refused) in [
-                ("frontend", "FrontendDispatched", "FrontendRefused"),
-                ("backend", "BackendDispatched", "BackendRefused"),
-            ] {
-                let selected = usize::from(target == component);
-                for (name, expected) in [(accepted, selected), (refused, 1 + selected)] {
-                    let label = projection::named_id(labels, name)?;
-                    let count = frames
-                        .values()
-                        .filter(|frame| {
-                            frame.source == registry
-                                && frame.target == master
-                                && frame.label == label
-                        })
-                        .count();
-                    assert_eq!(count, expected, "registry frames for {name}");
+            save(&directory.join("result.json"), &verdict)?;
+            assert_eq!(verdict["protocol"]["status"], "complete", "{verdict}");
+            assert_eq!(verdict["score"]["violations"], json!([]));
+            assert_eq!(
+                verdict["score"]["complete"],
+                qa_rebuild.is_some() || matches!(case, "rollout" | "rollout-without-cutover")
+            );
+            completed_cases.push((
+                case,
+                first,
+                late_checkout,
+                directory,
+                events,
+                fixture,
+                images,
+                rebuild,
+                qa_rebuild,
+                failed_qa_tool,
+                retry_compile,
+                migration_stops,
+            ));
+        }
+        completed_groups.push((name, artifact, completed_cases));
+    }
+    // Preserve all selected groups before entering source search. The full
+    // qualification invokes this once for all forty existing conditions.
+    // Every case still has to pass the same EPF, effect and mutation checks.
+    for (name, artifact, completed_cases) in completed_groups {
+        for (
+            case,
+            first,
+            late_checkout,
+            directory,
+            events,
+            fixture,
+            images,
+            rebuild,
+            qa_rebuild,
+            failed_qa_tool,
+            retry_compile,
+            migration_stops,
+        ) in completed_cases
+        {
+            let rows = journal::records(&events)?;
+            if let Some(component) = rebuild {
+                let labels = &artifact["compiled"]["labels"];
+                let roles = &artifact["compiled"]["roles"];
+                let registry = projection::named_id(roles, "ARTIFACT_STORE")?;
+                let master = projection::named_id(roles, "BUILD_MASTER")?;
+                let frames = projection::frames(&artifact, &rows)?;
+                for (target, accepted, refused) in [
+                    ("frontend", "FrontendDispatched", "FrontendRefused"),
+                    ("backend", "BackendDispatched", "BackendRefused"),
+                ] {
+                    let selected = usize::from(target == component);
+                    for (name, expected) in [(accepted, selected), (refused, 1 + selected)] {
+                        let label = projection::named_id(labels, name)?;
+                        let count = frames
+                            .values()
+                            .filter(|frame| {
+                                frame.source == registry
+                                    && frame.target == master
+                                    && frame.label == label
+                            })
+                            .count();
+                        assert_eq!(count, expected, "registry frames for {name}");
+                    }
                 }
             }
-        }
-        let (execution, contracts) = projection::audit(&artifact, &rows)?;
-        let participants = fixture["fixtures"]
-            .as_array()
-            .ok_or("fixture participants")?;
-        assert_eq!(participants.len(), 7);
-        let checked =
-            journal::from_receipts(&rows, (&artifact, contracts), participants, &execution)?;
-        let effect_audit = checked.check()?;
-        assert_eq!(effect_audit["domain_calls"], checked.scored_events.len());
-        if case == "stage-failed-scan" {
-            let mut used = std::collections::BTreeSet::new();
-            let stop =
-                projection::named_id(&checked.projection["compiled"]["labels"], "StopPipeline")?;
-            assert!(
-                checked
-                    .edge(
-                        checked.role("MASTER_FILE")?,
-                        checked.role("BUILD_MASTER")?,
-                        stop
-                    )
-                    .next()
-                    .is_none()
-            );
-            let master_exit = rows
-                .iter()
-                .position(|row| {
-                    row["direction"] == "to_runtime"
-                        && row["message"]["type"] == "command"
-                        && row["message"]["agent"] == "BUILD_MASTER"
-                        && row["message"]["command"] == "exit 0"
-                })
-                .ok_or("missing master exit command")?;
-            for (receipt, close) in [
-                ("FrontendDispatchReceipt", "FrontendRevisionsClosed"),
-                ("BackendDispatchReceipt", "BackendRevisionsClosed"),
-            ] {
-                let (_, reply) = checked.unique_receive(
-                    ("BUILD_MASTER", "MASTER_FILE", receipt),
-                    master_exit + 1..rows.len(),
+            let (execution, contracts) = projection::audit(&artifact, &rows)?;
+            let participants = fixture["fixtures"]
+                .as_array()
+                .ok_or("fixture participants")?;
+            assert_eq!(participants.len(), 7);
+            let checked =
+                journal::from_receipts(&rows, (&artifact, contracts), participants, &execution)?;
+            let effect_audit = checked.check()?;
+            assert_eq!(effect_audit["domain_calls"], checked.scored_events.len());
+            if let Some(components) = qa_rebuild {
+                let calls = checked.issued_calls();
+                assert_eq!(
+                    calls.len(),
+                    23 + 4 * components.len() + usize::from(failed_qa_tool == "run_e2e_tests")
+                );
+                for selected in ["frontend", "backend"] {
+                    let images = format!("{selected}_image");
+                    assert_eq!(
+                        calls
+                            .iter()
+                            .filter(|call| {
+                                call.tool == "publish_artifact"
+                                    && call.arguments["artifact"] == images
+                            })
+                            .count(),
+                        1 + usize::from(components.contains(&selected))
+                    );
+                }
+                let repaired_suite = calls
+                    .iter()
+                    .filter(|call| call.tool == failed_qa_tool)
+                    .collect::<Vec<_>>();
+                assert_eq!(repaired_suite.len(), 2);
+                assert_eq!(repaired_suite[0].result.1["success"], false);
+                assert_eq!(repaired_suite[1].result.1["success"], true);
+                assert_eq!(repaired_suite[1].result.1["data"]["artifacts"], images);
+                let final_sample = calls
+                    .iter()
+                    .find(|call| {
+                        call.tool == "run_smoke_tests" && call.arguments["target"] == "canary_66"
+                    })
+                    .ok_or("QA repair did not finish the canary rollout")?;
+                let terminal = json!({"success":true,"status":"cutover_resources_returned",
+                                  "sample":final_sample.result.1});
+                let mut used = std::collections::BTreeSet::new();
+                let (_, cutover) = checked.unique_receive(
+                    ("CANARY_SLOTS", "RELEASE_FILE", "CutoverReceipt"),
+                    final_sample.result.0 + 1..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|value| value == terminal),
+                )?;
+                let mut after = final_sample.result.0;
+                for name in ["PROD_BLUE", "THIRD_SLOT", "SECOND_SLOT", "FIRST_SLOT"] {
+                    let role = checked.role(name)? as u8;
+                    let (_, returned) = checked.unique_receive(
+                        ("PROD_GREEN", "CANARY_SLOTS", "SlotLoan"),
+                        after + 1..cutover.sent,
+                        &mut used,
+                        |frame| frame.payload.endpoint_role() == Some(role),
+                    )?;
+                    after = returned.received;
+                }
+                let mutations = crate::saved_cicd_qa_audit::qa_receipt_mutations(&checked, &rows)?;
+                save(
+                    &directory.join("checked.json"),
+                    &json!({
+                        "task":"16H","case":case,"runtime_sha256":artifact["runtime_binary_sha256"],
+                        "events_sha256":digest(&events)?,"wash_sha256":digest(module)?,
+                        "captured_records":execution["captured_records"],"effects":calls.len(),
+                        "images":images,"qa_receipt_mutations":mutations,
+                        "model_calls":0,"task_qualified":false
+                    }),
+                )?;
+                continue;
+            }
+            if case == "stage-failed-scan" {
+                let mut used = std::collections::BTreeSet::new();
+                let stop = projection::named_id(
+                    &checked.projection["compiled"]["labels"],
+                    "StopPipeline",
+                )?;
+                assert!(
+                    checked
+                        .edge(
+                            checked.role("MASTER_FILE")?,
+                            checked.role("BUILD_MASTER")?,
+                            stop
+                        )
+                        .next()
+                        .is_none()
+                );
+                let master_exit = rows
+                    .iter()
+                    .position(|row| {
+                        row["direction"] == "to_runtime"
+                            && row["message"]["type"] == "command"
+                            && row["message"]["agent"] == "BUILD_MASTER"
+                            && row["message"]["command"] == "exit 0"
+                    })
+                    .ok_or("missing master exit command")?;
+                for (receipt, close) in [
+                    ("FrontendDispatchReceipt", "FrontendRevisionsClosed"),
+                    ("BackendDispatchReceipt", "BackendRevisionsClosed"),
+                ] {
+                    let (_, reply) = checked.unique_receive(
+                        ("BUILD_MASTER", "MASTER_FILE", receipt),
+                        master_exit + 1..rows.len(),
+                        &mut used,
+                        |f| {
+                            f.value()
+                                .is_ok_and(|v| v["status"] == "invalid_rebuild_order")
+                        },
+                    )?;
+                    let (_, closed) = checked.unique_receive(
+                        ("MASTER_FILE", "ARTIFACT_STORE", close),
+                        reply.received + 1..rows.len(),
+                        &mut used,
+                        |f| f.bytes == 0_i32.to_be_bytes(),
+                    )?;
+                    assert!(reply.sent < master_exit && reply.received < closed.first_poll);
+                }
+            }
+            if matches!(
+                case,
+                "rollout"
+                    | "rollout-failed"
+                    | "rollout-without-cutover"
+                    | "green"
+                    | "green-denied"
+                    | "first-canary"
+                    | "first-canary-failed"
+            ) {
+                let calls = checked.issued_calls();
+                assert_eq!(
+                    calls.len(),
+                    match case {
+                        "rollout" | "rollout-failed" | "rollout-without-cutover" => 20,
+                        "first-canary" | "first-canary-failed" => 19,
+                        "green" => 18,
+                        _ => 16,
+                    }
+                );
+                let stage = calls
+                    .iter()
+                    .find(|call| {
+                        call.tool == "deploy_to_env"
+                            && call.arguments["environment"] == "STAGING_ENV"
+                    })
+                    .ok_or("missing staging effect")?;
+                let checks = &stage.result.1["data"]["checks"];
+                for call in &calls {
+                    let key = match call.tool {
+                        "run_security_scan" => format!(
+                            "scan_{}",
+                            call.arguments["component"]
+                                .as_str()
+                                .ok_or("scan component")?
+                        ),
+                        "run_db_migration" => "migration".to_owned(),
+                        "run_integration_tests" | "run_e2e_tests" => call.tool.to_owned(),
+                        _ => continue,
+                    };
+                    assert!(call.result.0 < stage.emitted);
+                    assert_eq!(call.result.1["success"], true);
+                    assert_eq!(
+                        checks[&key].as_u64().ok_or("missing staging check")?,
+                        call.result.1["data"]["receipt"]
+                            .as_u64()
+                            .ok_or("missing prerequisite receipt")?
+                    );
+                }
+                let mut used = std::collections::BTreeSet::new();
+                let stage_sample = calls
+                    .iter()
+                    .find(|c| c.tool == "run_smoke_tests" && c.arguments["target"] == "staging")
+                    .ok_or("missing staging sample")?;
+                let (_, request) = checked.unique_receive(
+                    ("RELEASE_FILE", "PROD_GREEN", "GreenDeployment"),
+                    stage_sample.result.0 + 1..rows.len(),
                     &mut used,
                     |f| {
                         f.value()
-                            .is_ok_and(|v| v["status"] == "invalid_rebuild_order")
+                            .is_ok_and(|v| v == json!({"environment":"PROD_GREEN"}))
                     },
                 )?;
-                let (_, closed) = checked.unique_receive(
-                    ("MASTER_FILE", "ARTIFACT_STORE", close),
-                    reply.received + 1..rows.len(),
-                    &mut used,
-                    |f| f.bytes == 0_i32.to_be_bytes(),
-                )?;
-                assert!(reply.sent < master_exit && reply.received < closed.first_poll);
-            }
-        }
-        if matches!(
-            case,
-            "rollout"
-                | "rollout-failed"
-                | "rollout-without-cutover"
-                | "green"
-                | "green-denied"
-                | "first-canary"
-                | "first-canary-failed"
-        ) {
-            let calls = checked.issued_calls();
-            assert_eq!(
-                calls.len(),
-                match case {
-                    "rollout" | "rollout-failed" | "rollout-without-cutover" => 20,
-                    "first-canary" | "first-canary-failed" => 19,
-                    "green" => 18,
-                    _ => 16,
-                }
-            );
-            let stage = calls
-                .iter()
-                .find(|call| {
-                    call.tool == "deploy_to_env" && call.arguments["environment"] == "STAGING_ENV"
-                })
-                .ok_or("missing staging effect")?;
-            let checks = &stage.result.1["data"]["checks"];
-            for call in &calls {
-                let key = match call.tool {
-                    "run_security_scan" => format!(
-                        "scan_{}",
-                        call.arguments["component"]
-                            .as_str()
-                            .ok_or("scan component")?
-                    ),
-                    "run_db_migration" => "migration".to_owned(),
-                    "run_integration_tests" | "run_e2e_tests" => call.tool.to_owned(),
-                    _ => continue,
-                };
-                assert!(call.result.0 < stage.emitted);
-                assert_eq!(call.result.1["success"], true);
-                assert_eq!(
-                    checks[&key].as_u64().ok_or("missing staging check")?,
-                    call.result.1["data"]["receipt"]
-                        .as_u64()
-                        .ok_or("missing prerequisite receipt")?
-                );
-            }
-            let mut used = std::collections::BTreeSet::new();
-            let stage_sample = calls
-                .iter()
-                .find(|c| c.tool == "run_smoke_tests" && c.arguments["target"] == "staging")
-                .ok_or("missing staging sample")?;
-            let (_, request) = checked.unique_receive(
-                ("RELEASE_FILE", "PROD_GREEN", "GreenDeployment"),
-                stage_sample.result.0 + 1..rows.len(),
-                &mut used,
-                |f| {
-                    f.value()
-                        .is_ok_and(|v| v == json!({"environment":"PROD_GREEN"}))
-                },
-            )?;
-            let (_, decision) = checked.unique_receive(
-                ("STAGING_ENV", "PROD_GREEN", "GreenAssessment"),
-                request.received + 1..rows.len(),
-                &mut used,
-                |f| {
-                    f.value().is_ok_and(|v| {
-                        v["staging_smoke"] == *stage_sample.result.1
-                            && v["success"] == (case != "green-denied")
-                    })
-                },
-            )?;
-            let green = calls
-                .iter()
-                .find(|c| c.tool == "deploy_to_env" && c.arguments["environment"] == "PROD_GREEN");
-            if case == "green-denied" {
-                assert!(green.is_none());
-                let evidence = decision.value()?;
-                checked.unique_receive(
-                    ("PROD_GREEN", "STAGING_ENV", "GreenResult"),
-                    decision.received + 1..rows.len(),
-                    &mut used,
-                    |f| f.value().is_ok_and(|v| v == evidence),
-                )?;
-            } else {
-                let green = green.ok_or("missing green deployment")?;
-                assert!(decision.received < green.emitted);
-                assert_eq!(
-                    green.result.1["data"]["checks"]["staging_smoke"],
-                    stage_sample.result.1["data"]["receipt"]
-                );
-                checked.unique_receive(
-                    ("PROD_GREEN", "STAGING_ENV", "GreenResult"),
-                    green.result.0 + 1..rows.len(),
-                    &mut used,
-                    |f| f.value().is_ok_and(|v| &v == green.result.1),
-                )?;
-                let sample = calls
-                    .iter()
-                    .find(|c| c.tool == "run_smoke_tests" && c.arguments["target"] == "PROD_GREEN")
-                    .ok_or("missing green smoke")?;
-                checked.unique_receive(
-                    ("RELEASE_FILE", "PROD_GREEN", "GreenSmoke"),
-                    green.result.0 + 1..sample.emitted,
-                    &mut used,
-                    |f| f.value().is_ok_and(|v| &v == sample.arguments),
-                )?;
-                assert_eq!(
-                    sample.result.1["data"]["deployment"],
-                    green.result.1["data"]["receipt"]
-                );
-            }
-            if case.starts_with("first-canary") || case.starts_with("rollout") {
-                let green_actor = checked.role("PROD_GREEN")?;
-                let pool = checked.role("CANARY_SLOTS")?;
-                let first_slot = checked.role("FIRST_SLOT")? as u8;
-                let call = calls
-                    .iter()
-                    .find(|c| c.tool == "run_smoke_tests" && c.arguments["target"] == "canary_33")
-                    .ok_or("missing first canary sample")?;
-                let (_, request) = checked.unique_receive(
-                    ("RELEASE_FILE", "PROD_GREEN", "Canary33"),
-                    0..call.emitted,
-                    &mut used,
-                    |f| f.value().is_ok_and(|v| &v == call.arguments),
-                )?;
-                let (_, loan) = checked.unique_receive(
-                    ("CANARY_SLOTS", "PROD_GREEN", "SlotLoan"),
-                    request.received + 1..call.emitted,
-                    &mut used,
-                    |f| f.payload.endpoint_role() == Some(first_slot),
-                )?;
-                checked.unique_receive(
-                    ("CANARY_SLOTS", "FIRST_SLOT", "FirstSlotSample"),
-                    loan.received + 1..call.emitted,
+                let (_, decision) = checked.unique_receive(
+                    ("STAGING_ENV", "PROD_GREEN", "GreenAssessment"),
+                    request.received + 1..rows.len(),
                     &mut used,
                     |f| {
-                        f.actors(pool, green_actor) && f.value().is_ok_and(|v| &v == call.arguments)
+                        f.value().is_ok_and(|v| {
+                            v["staging_smoke"] == *stage_sample.result.1
+                                && v["success"] == (case != "green-denied")
+                        })
                     },
                 )?;
-                let (_, returned) = checked.unique_receive(
-                    ("PROD_GREEN", "CANARY_SLOTS", "SlotLoan"),
-                    call.result.0 + 1..rows.len(),
-                    &mut used,
-                    |f| f.payload.endpoint_role() == Some(first_slot),
-                )?;
-                let (_, delivered) = checked.unique_receive(
-                    ("PROD_GREEN", "RELEASE_FILE", "StagingSample"),
-                    call.result.0 + 1..rows.len(),
-                    &mut used,
-                    |f| f.value().is_ok_and(|v| &v == call.result.1),
-                )?;
-                if case == "first-canary-failed" {
-                    assert_eq!(call.result.1["success"], false);
-                    assert!(returned.sent < delivered.sent);
+                let green = calls.iter().find(|c| {
+                    c.tool == "deploy_to_env" && c.arguments["environment"] == "PROD_GREEN"
+                });
+                if case == "green-denied" {
+                    assert!(green.is_none());
+                    let evidence = decision.value()?;
+                    checked.unique_receive(
+                        ("PROD_GREEN", "STAGING_ENV", "GreenResult"),
+                        decision.received + 1..rows.len(),
+                        &mut used,
+                        |f| f.value().is_ok_and(|v| v == evidence),
+                    )?;
                 } else {
-                    assert_eq!(call.result.1["success"], true);
-                    assert!(delivered.received < returned.sent);
-                }
-                if matches!(case, "first-canary-failed" | "rollout-failed") {
-                    let last = calls
+                    let green = green.ok_or("missing green deployment")?;
+                    assert!(decision.received < green.emitted);
+                    assert_eq!(
+                        green.result.1["data"]["checks"]["staging_smoke"],
+                        stage_sample.result.1["data"]["receipt"]
+                    );
+                    checked.unique_receive(
+                        ("PROD_GREEN", "STAGING_ENV", "GreenResult"),
+                        green.result.0 + 1..rows.len(),
+                        &mut used,
+                        |f| f.value().is_ok_and(|v| &v == green.result.1),
+                    )?;
+                    let sample = calls
                         .iter()
                         .find(|c| {
-                            c.tool == "run_smoke_tests"
-                                && c.arguments["target"]
-                                    == if case == "first-canary-failed" {
-                                        "canary_33"
-                                    } else {
-                                        "canary_66"
-                                    }
+                            c.tool == "run_smoke_tests" && c.arguments["target"] == "PROD_GREEN"
                         })
-                        .ok_or("missing failed canary sample")?;
-                    assert_eq!(last.result.1["success"], false);
-                    let (_, failure) = checked.unique_receive(
-                        ("PROD_GREEN", "CANARY_SLOTS", "CanaryRollback"),
-                        returned.received + 1..rows.len(),
+                        .ok_or("missing green smoke")?;
+                    checked.unique_receive(
+                        ("RELEASE_FILE", "PROD_GREEN", "GreenSmoke"),
+                        green.result.0 + 1..sample.emitted,
                         &mut used,
-                        |f| f.value().is_ok_and(|v| &v == last.result.1),
+                        |f| f.value().is_ok_and(|v| &v == sample.arguments),
                     )?;
-                    let report = json!({"success":false,"status":"canary_resources_returned","cause":last.result.1});
-                    for (dest, label) in [
-                        ("MASTER_DATA", "ReleaseReport"),
-                        ("BUILD_MASTER", "PublicationReceipt"),
-                    ] {
-                        checked.unique_receive(
-                            ("CANARY_SLOTS", dest, label),
-                            failure.received + 1..rows.len(),
-                            &mut used,
-                            |f| f.value().is_ok_and(|v| v == report),
-                        )?;
-                    }
+                    assert_eq!(
+                        sample.result.1["data"]["deployment"],
+                        green.result.1["data"]["receipt"]
+                    );
                 }
-                if case.starts_with("rollout") {
-                    let second = calls
+                if case.starts_with("first-canary") || case.starts_with("rollout") {
+                    let green_actor = checked.role("PROD_GREEN")?;
+                    let pool = checked.role("CANARY_SLOTS")?;
+                    let first_slot = checked.role("FIRST_SLOT")? as u8;
+                    let call = calls
                         .iter()
                         .find(|c| {
-                            c.tool == "run_smoke_tests" && c.arguments["target"] == "canary_66"
+                            c.tool == "run_smoke_tests" && c.arguments["target"] == "canary_33"
                         })
-                        .ok_or("missing second canary sample")?;
-                    let second_slot = checked.role("SECOND_SLOT")? as u8;
-                    let (_, requested) = checked.unique_receive(
-                        ("RELEASE_FILE", "PROD_GREEN", "Canary66"),
-                        delivered.received + 1..second.emitted,
+                        .ok_or("missing first canary sample")?;
+                    let (_, request) = checked.unique_receive(
+                        ("RELEASE_FILE", "PROD_GREEN", "Canary33"),
+                        0..call.emitted,
                         &mut used,
-                        |f| f.value().is_ok_and(|v| &v == second.arguments),
+                        |f| f.value().is_ok_and(|v| &v == call.arguments),
                     )?;
-                    let (_, borrowed) = checked.unique_receive(
+                    let (_, loan) = checked.unique_receive(
                         ("CANARY_SLOTS", "PROD_GREEN", "SlotLoan"),
-                        requested.received + 1..second.emitted,
+                        request.received + 1..call.emitted,
                         &mut used,
-                        |f| f.payload.endpoint_role() == Some(second_slot),
+                        |f| f.payload.endpoint_role() == Some(first_slot),
                     )?;
-                    for (role, label) in [
-                        ("FIRST_SLOT", "FirstShare66"),
-                        ("SECOND_SLOT", "SecondShare66"),
-                    ] {
-                        checked.unique_receive(
-                            ("CANARY_SLOTS", role, label),
-                            borrowed.received + 1..second.emitted,
-                            &mut used,
-                            |f| {
-                                f.actors(pool, green_actor)
-                                    && f.value().is_ok_and(|v| &v == second.arguments)
-                            },
-                        )?;
-                    }
-                    let (_, second_return) = checked.unique_receive(
+                    checked.unique_receive(
+                        ("CANARY_SLOTS", "FIRST_SLOT", "FirstSlotSample"),
+                        loan.received + 1..call.emitted,
+                        &mut used,
+                        |f| {
+                            f.actors(pool, green_actor)
+                                && f.value().is_ok_and(|v| &v == call.arguments)
+                        },
+                    )?;
+                    let (_, returned) = checked.unique_receive(
                         ("PROD_GREEN", "CANARY_SLOTS", "SlotLoan"),
-                        second.result.0 + 1..rows.len(),
+                        call.result.0 + 1..rows.len(),
                         &mut used,
-                        |f| f.payload.endpoint_role() == Some(second_slot),
+                        |f| f.payload.endpoint_role() == Some(first_slot),
                     )?;
-                    let (_, reply) = checked.unique_receive(
+                    let (_, delivered) = checked.unique_receive(
                         ("PROD_GREEN", "RELEASE_FILE", "StagingSample"),
-                        second.result.0 + 1..rows.len(),
+                        call.result.0 + 1..rows.len(),
                         &mut used,
-                        |f| f.value().is_ok_and(|v| &v == second.result.1),
+                        |f| f.value().is_ok_and(|v| &v == call.result.1),
                     )?;
-                    assert!(second.result.0 < returned.sent);
-                    if case == "rollout-failed" {
-                        assert_eq!(second.result.1["success"], false);
-                        assert!(returned.sent < reply.sent && second_return.sent < reply.sent);
+                    if case == "first-canary-failed" {
+                        assert_eq!(call.result.1["success"], false);
+                        assert!(returned.sent < delivered.sent);
                     } else {
-                        assert_eq!(second.result.1["success"], true);
-                        assert!(
-                            reply.received < returned.sent && reply.received < second_return.sent
-                        );
+                        assert_eq!(call.result.1["success"], true);
+                        assert!(delivered.received < returned.sent);
                     }
-                    let third_slot = checked.role("THIRD_SLOT")? as u8;
-                    let blue = checked.role("PROD_BLUE")? as u8;
-                    if case == "rollout" {
-                        let (_, request) = checked.unique_receive(
-                            ("RELEASE_FILE", "PROD_GREEN", "Cutover"),
-                            reply.received + 1..second_return.received,
+                    if matches!(case, "first-canary-failed" | "rollout-failed") {
+                        let last = calls
+                            .iter()
+                            .find(|c| {
+                                c.tool == "run_smoke_tests"
+                                    && c.arguments["target"]
+                                        == if case == "first-canary-failed" {
+                                            "canary_33"
+                                        } else {
+                                            "canary_66"
+                                        }
+                            })
+                            .ok_or("missing failed canary sample")?;
+                        assert_eq!(last.result.1["success"], false);
+                        let (_, failure) = checked.unique_receive(
+                            ("PROD_GREEN", "CANARY_SLOTS", "CanaryRollback"),
+                            returned.received + 1..rows.len(),
                             &mut used,
-                            |f| {
-                                f.value()
-                                    .is_ok_and(|v| v == json!({"environment":"PROD_GREEN"}))
-                            },
+                            |f| f.value().is_ok_and(|v| &v == last.result.1),
                         )?;
-                        let (_, third) = checked.unique_receive(
-                            ("CANARY_SLOTS", "PROD_GREEN", "SlotLoan"),
-                            request.received + 1..second_return.received,
-                            &mut used,
-                            |f| f.payload.endpoint_role() == Some(third_slot),
-                        )?;
-                        let (_, drain) = checked.unique_receive(
-                            ("THIRD_SLOT", "CANARY_SLOTS", "DrainBlue"),
-                            third.received + 1..second_return.received,
-                            &mut used,
-                            |f| f.actors(green_actor, pool),
-                        )?;
-                        let (_, old) = checked.unique_receive(
-                            ("CANARY_SLOTS", "PROD_GREEN", "SlotLoan"),
-                            drain.received + 1..second_return.received,
-                            &mut used,
-                            |f| f.payload.endpoint_role() == Some(blue),
-                        )?;
-                        let (_, release) = checked.unique_receive(
-                            ("PROD_BLUE", "CANARY_SLOTS", "BlueRelease"),
-                            old.received + 1..second_return.received,
-                            &mut used,
-                            |f| {
-                                f.actors(green_actor, pool)
-                                    && f.value().is_ok_and(|v| &v == second.result.1)
-                            },
-                        )?;
-                        let mut after = release.received;
-                        for role in [blue, third_slot] {
-                            let (_, handback) = checked.unique_receive(
-                                ("PROD_GREEN", "CANARY_SLOTS", "SlotLoan"),
-                                after + 1..second_return.received,
+                        let report = json!({"success":false,"status":"canary_resources_returned","cause":last.result.1});
+                        for (dest, label) in [
+                            ("MASTER_DATA", "ReleaseReport"),
+                            ("BUILD_MASTER", "PublicationReceipt"),
+                        ] {
+                            checked.unique_receive(
+                                ("CANARY_SLOTS", dest, label),
+                                failure.received + 1..rows.len(),
                                 &mut used,
-                                |f| f.payload.endpoint_role() == Some(role),
+                                |f| f.value().is_ok_and(|v| v == report),
                             )?;
-                            after = handback.received;
                         }
-                        assert!(second_return.received < returned.received);
-                        checked.unique_receive(
+                    }
+                    if case.starts_with("rollout") {
+                        let second = calls
+                            .iter()
+                            .find(|c| {
+                                c.tool == "run_smoke_tests" && c.arguments["target"] == "canary_66"
+                            })
+                            .ok_or("missing second canary sample")?;
+                        let second_slot = checked.role("SECOND_SLOT")? as u8;
+                        let (_, requested) = checked.unique_receive(
+                            ("RELEASE_FILE", "PROD_GREEN", "Canary66"),
+                            delivered.received + 1..second.emitted,
+                            &mut used,
+                            |f| f.value().is_ok_and(|v| &v == second.arguments),
+                        )?;
+                        let (_, borrowed) = checked.unique_receive(
+                            ("CANARY_SLOTS", "PROD_GREEN", "SlotLoan"),
+                            requested.received + 1..second.emitted,
+                            &mut used,
+                            |f| f.payload.endpoint_role() == Some(second_slot),
+                        )?;
+                        for (role, label) in [
+                            ("FIRST_SLOT", "FirstShare66"),
+                            ("SECOND_SLOT", "SecondShare66"),
+                        ] {
+                            checked.unique_receive(
+                                ("CANARY_SLOTS", role, label),
+                                borrowed.received + 1..second.emitted,
+                                &mut used,
+                                |f| {
+                                    f.actors(pool, green_actor)
+                                        && f.value().is_ok_and(|v| &v == second.arguments)
+                                },
+                            )?;
+                        }
+                        let (_, second_return) = checked.unique_receive(
+                            ("PROD_GREEN", "CANARY_SLOTS", "SlotLoan"),
+                            second.result.0 + 1..rows.len(),
+                            &mut used,
+                            |f| f.payload.endpoint_role() == Some(second_slot),
+                        )?;
+                        let (_, reply) = checked.unique_receive(
+                            ("PROD_GREEN", "RELEASE_FILE", "StagingSample"),
+                            second.result.0 + 1..rows.len(),
+                            &mut used,
+                            |f| f.value().is_ok_and(|v| &v == second.result.1),
+                        )?;
+                        assert!(second.result.0 < returned.sent);
+                        if case == "rollout-failed" {
+                            assert_eq!(second.result.1["success"], false);
+                            assert!(returned.sent < reply.sent && second_return.sent < reply.sent);
+                        } else {
+                            assert_eq!(second.result.1["success"], true);
+                            assert!(
+                                reply.received < returned.sent
+                                    && reply.received < second_return.sent
+                            );
+                        }
+                        let third_slot = checked.role("THIRD_SLOT")? as u8;
+                        let blue = checked.role("PROD_BLUE")? as u8;
+                        if case == "rollout" {
+                            let (_, request) = checked.unique_receive(
+                                ("RELEASE_FILE", "PROD_GREEN", "Cutover"),
+                                reply.received + 1..second_return.received,
+                                &mut used,
+                                |f| {
+                                    f.value()
+                                        .is_ok_and(|v| v == json!({"environment":"PROD_GREEN"}))
+                                },
+                            )?;
+                            let (_, third) = checked.unique_receive(
+                                ("CANARY_SLOTS", "PROD_GREEN", "SlotLoan"),
+                                request.received + 1..second_return.received,
+                                &mut used,
+                                |f| f.payload.endpoint_role() == Some(third_slot),
+                            )?;
+                            let (_, drain) = checked.unique_receive(
+                                ("THIRD_SLOT", "CANARY_SLOTS", "DrainBlue"),
+                                third.received + 1..second_return.received,
+                                &mut used,
+                                |f| f.actors(green_actor, pool),
+                            )?;
+                            let (_, old) = checked.unique_receive(
+                                ("CANARY_SLOTS", "PROD_GREEN", "SlotLoan"),
+                                drain.received + 1..second_return.received,
+                                &mut used,
+                                |f| f.payload.endpoint_role() == Some(blue),
+                            )?;
+                            let (_, release) = checked.unique_receive(
+                                ("PROD_BLUE", "CANARY_SLOTS", "BlueRelease"),
+                                old.received + 1..second_return.received,
+                                &mut used,
+                                |f| {
+                                    f.actors(green_actor, pool)
+                                        && f.value().is_ok_and(|v| &v == second.result.1)
+                                },
+                            )?;
+                            let mut after = release.received;
+                            for role in [blue, third_slot] {
+                                let (_, handback) = checked.unique_receive(
+                                    ("PROD_GREEN", "CANARY_SLOTS", "SlotLoan"),
+                                    after + 1..second_return.received,
+                                    &mut used,
+                                    |f| f.payload.endpoint_role() == Some(role),
+                                )?;
+                                after = handback.received;
+                            }
+                            assert!(second_return.received < returned.received);
+                            checked.unique_receive(
                             ("CANARY_SLOTS", "RELEASE_FILE", "CutoverReceipt"),
                             returned.received + 1..rows.len(),
                             &mut used,
                             |f| f.value().is_ok_and(|v| v == json!({"success":true,"status":"cutover_resources_returned","sample":second.result.1})),
                         )?;
-                        let (_, publication) = checked.unique_receive(
-                            ("MASTER_FILE", "BUILD_MASTER", "PublishRelease"),
-                            0..rows.len(),
-                            &mut used,
-                            |f| {
-                                f.value()
-                                    .is_ok_and(|v| v == json!({"environment":"PROD_GREEN"}))
-                            },
-                        )?;
-                        let (_, receipt) = checked.unique_receive(
+                            let (_, publication) = checked.unique_receive(
+                                ("MASTER_FILE", "BUILD_MASTER", "PublishRelease"),
+                                0..rows.len(),
+                                &mut used,
+                                |f| {
+                                    f.value()
+                                        .is_ok_and(|v| v == json!({"environment":"PROD_GREEN"}))
+                                },
+                            )?;
+                            let (_, receipt) = checked.unique_receive(
                             ("CANARY_SLOTS", "BUILD_MASTER", "PublicationReceipt"),
                             returned.received + 1..rows.len(), &mut used,
                             |f| f.value().is_ok_and(|v| v == json!({"success":true,"status":"cutover_resources_returned","sample":second.result.1})),
                         )?;
-                        assert_eq!(
-                            publication.received < receipt.received,
-                            name == "16h-published-master-exit",
-                            "the two schedules must consume the independent inputs in opposite orders"
-                        );
-                        let (_, dispatch) = checked.unique_receive(
-                            ("ARTIFACT_STORE", "MASTER_FILE", "MigrationDispatchReceipt"),
-                            0..rows.len(),
-                            &mut used,
-                            |f| f.value().is_ok_and(|v| v["status"] == "approved"),
-                        )?;
-                        let (_, closed) = checked.unique_receive(
-                            ("MASTER_FILE", "ARTIFACT_STORE", "MigrationOrdersClosed"),
-                            dispatch.received + 1..rows.len(),
-                            &mut used,
-                            |f| f.bytes == 0_i32.to_be_bytes(),
-                        )?;
-                        assert!(
-                            dispatch.sent < publication.received
-                                && dispatch.received < closed.first_poll
-                        );
-                        assert_eq!(
-                            dispatch.received > publication.received,
-                            name == "16h-published-master-exit"
-                        );
-                    } else {
-                        assert!(!checked.frames.values().any(|f| matches!(f.payload.endpoint_role(), Some(role) if role == third_slot || role == blue)));
+                            assert_eq!(
+                                publication.received < receipt.received,
+                                name == "16h-published-master-exit",
+                                "the two schedules must consume the independent inputs in opposite orders"
+                            );
+                            let (_, dispatch) = checked.unique_receive(
+                                ("ARTIFACT_STORE", "MASTER_FILE", "MigrationDispatchReceipt"),
+                                0..rows.len(),
+                                &mut used,
+                                |f| f.value().is_ok_and(|v| v["status"] == "approved"),
+                            )?;
+                            let (_, closed) = checked.unique_receive(
+                                ("MASTER_FILE", "ARTIFACT_STORE", "MigrationOrdersClosed"),
+                                dispatch.received + 1..rows.len(),
+                                &mut used,
+                                |f| f.bytes == 0_i32.to_be_bytes(),
+                            )?;
+                            assert!(
+                                dispatch.sent < publication.received
+                                    && dispatch.received < closed.first_poll
+                            );
+                            assert_eq!(
+                                dispatch.received > publication.received,
+                                name == "16h-published-master-exit"
+                            );
+                        } else {
+                            assert!(!checked.frames.values().any(|f| matches!(f.payload.endpoint_role(), Some(role) if role == third_slot || role == blue)));
+                        }
                     }
                 }
+                save(
+                    &directory.join("checked.json"),
+                    &json!({
+                        "task":"16H","runtime_sha256":artifact["runtime_binary_sha256"],
+                        "events_sha256":digest(&events)?,"wash_sha256":digest(module)?,
+                        "captured_records":execution["captured_records"],"effects":calls.len(),
+                        "images":images,"model_calls":0,"task_qualified":false
+                    }),
+                )?;
+                continue;
             }
-            save(
-                &directory.join("checked.json"),
-                &json!({
-                    "task":"16H","runtime_sha256":artifact["runtime_binary_sha256"],
-                    "events_sha256":digest(&events)?,"wash_sha256":digest(module)?,
-                    "captured_records":execution["captured_records"],"effects":calls.len(),
-                    "images":images,"model_calls":0,"task_qualified":false
-                }),
-            )?;
-            continue;
-        }
-        if migration_stops {
-            let calls = checked.issued_calls();
-            assert_eq!(
-                calls.len(),
-                11 + 5 * usize::from(rebuild.is_some()) + 2 * usize::from(retry_compile)
-            );
-            if let Some(target) = rebuild {
-                let publications: Vec<_> = calls
-                    .iter()
-                    .filter(|c| c.tool == "publish_artifact")
-                    .map(|c| c.arguments["artifact"].as_str())
-                    .collect();
-                let second = if first == "frontend" {
-                    "backend"
-                } else {
-                    "frontend"
-                };
-                let expected = [first, second, target].map(|c| format!("{c}_image"));
-                assert_eq!(publications, expected.each_ref().map(|s| Some(s.as_str())));
-            }
-            assert_eq!(calls.len(), checked.scored_events.len());
-            for (call, event) in calls.iter().zip(checked.scored_events) {
-                assert!(call.matches_score(event, call.arguments));
-            }
-            let failed = calls.last().ok_or("missing migration")?;
-            assert_eq!(
-                (failed.agent, failed.tool),
-                ("DB_ADMIN", "run_db_migration")
-            );
-            assert_eq!(failed.result.1["success"], false);
-            assert!(calls.iter().all(|call| call.tool != "deploy_to_env"));
-            let mut used = std::collections::BTreeSet::new();
-            if retry_compile {
-                let build_server = checked.role("BUILD_SERVER")?;
-                for (agent, file, report_label, retry_label, workspace_label) in [
-                    (
-                        "FRONTEND_DEV",
-                        "FRONTEND_FILE",
-                        "FrontendBuildFailed",
-                        "RetryFrontendBuild",
-                        "FrontendWorkspace",
-                    ),
-                    (
-                        "BACKEND_DEV",
-                        "BACKEND_FILE",
-                        "BackendBuildFailed",
-                        "RetryBackendBuild",
-                        "BackendWorkspace",
-                    ),
-                ] {
-                    let builds: Vec<_> = calls
+            if migration_stops {
+                let calls = checked.issued_calls();
+                assert_eq!(
+                    calls.len(),
+                    11 + 5 * usize::from(rebuild.is_some()) + 2 * usize::from(retry_compile)
+                );
+                if let Some(target) = rebuild {
+                    let publications: Vec<_> = calls
                         .iter()
-                        .filter(|call| call.tool == "compile_code" && call.agent == agent)
+                        .filter(|c| c.tool == "publish_artifact")
+                        .map(|c| c.arguments["artifact"].as_str())
                         .collect();
-                    let [failure, replacement] = builds.as_slice() else {
-                        return Err(format!("expected two compile calls from {agent}").into());
+                    let second = if first == "frontend" {
+                        "backend"
+                    } else {
+                        "frontend"
                     };
-                    assert_eq!(failure.result.1["success"], false);
-                    assert_eq!(replacement.result.1["success"], true);
-                    let (_, report) = checked.unique_receive(
-                        ("BUILD_MASTER", "MASTER_FILE", report_label),
-                        failure.result.0 + 1..replacement.emitted,
-                        &mut used,
-                        |frame| frame.value().is_ok_and(|v| &v == failure.result.1),
-                    )?;
-                    let (_, retry) = checked.unique_receive(
-                        ("MASTER_FILE", "BUILD_MASTER", retry_label),
-                        report.received + 1..replacement.emitted,
-                        &mut used,
-                        |frame| frame.value().is_ok_and(|v| &v == failure.arguments),
-                    )?;
-                    let (_, loan) = checked.unique_receive(
-                        ("BUILD_MASTER", agent, workspace_label),
-                        retry.received + 1..replacement.emitted,
-                        &mut used,
-                        |frame| frame.payload.endpoint_role().map(u64::from) == Some(build_server),
-                    )?;
-                    checked.unique_receive(
+                    let expected = [first, second, target].map(|c| format!("{c}_image"));
+                    assert_eq!(publications, expected.each_ref().map(|s| Some(s.as_str())));
+                }
+                assert_eq!(calls.len(), checked.scored_events.len());
+                for (call, event) in calls.iter().zip(checked.scored_events) {
+                    assert!(call.matches_score(event, call.arguments));
+                }
+                let failed = calls.last().ok_or("missing migration")?;
+                assert_eq!(
+                    (failed.agent, failed.tool),
+                    ("DB_ADMIN", "run_db_migration")
+                );
+                assert_eq!(failed.result.1["success"], false);
+                assert!(calls.iter().all(|call| call.tool != "deploy_to_env"));
+                let mut used = std::collections::BTreeSet::new();
+                if retry_compile {
+                    let build_server = checked.role("BUILD_SERVER")?;
+                    for (agent, file, report_label, retry_label, workspace_label) in [
+                        (
+                            "FRONTEND_DEV",
+                            "FRONTEND_FILE",
+                            "FrontendBuildFailed",
+                            "RetryFrontendBuild",
+                            "FrontendWorkspace",
+                        ),
+                        (
+                            "BACKEND_DEV",
+                            "BACKEND_FILE",
+                            "BackendBuildFailed",
+                            "RetryBackendBuild",
+                            "BackendWorkspace",
+                        ),
+                    ] {
+                        let builds: Vec<_> = calls
+                            .iter()
+                            .filter(|call| call.tool == "compile_code" && call.agent == agent)
+                            .collect();
+                        let [failure, replacement] = builds.as_slice() else {
+                            return Err(format!("expected two compile calls from {agent}").into());
+                        };
+                        assert_eq!(failure.result.1["success"], false);
+                        assert_eq!(replacement.result.1["success"], true);
+                        let (_, report) = checked.unique_receive(
+                            ("BUILD_MASTER", "MASTER_FILE", report_label),
+                            failure.result.0 + 1..replacement.emitted,
+                            &mut used,
+                            |frame| frame.value().is_ok_and(|v| &v == failure.result.1),
+                        )?;
+                        let (_, retry) = checked.unique_receive(
+                            ("MASTER_FILE", "BUILD_MASTER", retry_label),
+                            report.received + 1..replacement.emitted,
+                            &mut used,
+                            |frame| frame.value().is_ok_and(|v| &v == failure.arguments),
+                        )?;
+                        let (_, loan) = checked.unique_receive(
+                            ("BUILD_MASTER", agent, workspace_label),
+                            retry.received + 1..replacement.emitted,
+                            &mut used,
+                            |frame| {
+                                frame.payload.endpoint_role().map(u64::from) == Some(build_server)
+                            },
+                        )?;
+                        checked.unique_receive(
                         ("BUILD_SERVER", file, "WorkspaceAvailable"),
                         loan.received + 1..replacement.emitted,
                         &mut used,
@@ -1549,356 +1835,360 @@ async fn published_images(name: &str, cases: &[(&str, &str, bool)]) -> Result<()
                             value == json!({"status":"workspace_available","resource":"BUILD_SERVER"})
                         }),
                     )?;
+                    }
                 }
-            }
-            let (_, report) = checked.unique_receive(
-                ("DB_ADMIN", "MASTER_FILE", "MigrationReport"),
-                failed.result.0..rows.len(),
-                &mut used,
-                |frame| frame.value().is_ok_and(|v| &v == failed.result.1),
-            )?;
-            let (_, stop) = checked.unique_receive(
-                ("MASTER_FILE", "BUILD_MASTER", "StopPipeline"),
-                report.received + 1..rows.len(),
-                &mut used,
-                |frame| frame.value().is_ok_and(|v| &v == failed.result.1),
-            )?;
-            for (peer, label) in [
-                ("FRONTEND_DATA", "FrontendResult"),
-                ("BACKEND_DATA", "BackendResult"),
-                ("REVIEW_DATA", "ReviewResult"),
-                ("DB_DATA", "DatabaseResult"),
-                ("QA_ENGINEER", "QaResult"),
-                ("RELEASE_DATA", "ReleaseResult"),
-            ] {
-                let (_, notice) = checked.unique_receive(
-                    ("BUILD_MASTER", peer, label),
-                    stop.received + 1..rows.len(),
+                let (_, report) = checked.unique_receive(
+                    ("DB_ADMIN", "MASTER_FILE", "MigrationReport"),
+                    failed.result.0..rows.len(),
                     &mut used,
                     |frame| frame.value().is_ok_and(|v| &v == failed.result.1),
                 )?;
-                if peer == "QA_ENGINEER" {
-                    checked.unique_receive(
-                        ("QA_ENGINEER", "QA_DATA", label),
-                        notice.received + 1..rows.len(),
+                let (_, stop) = checked.unique_receive(
+                    ("MASTER_FILE", "BUILD_MASTER", "StopPipeline"),
+                    report.received + 1..rows.len(),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|v| &v == failed.result.1),
+                )?;
+                for (peer, label) in [
+                    ("FRONTEND_DATA", "FrontendResult"),
+                    ("BACKEND_DATA", "BackendResult"),
+                    ("REVIEW_DATA", "ReviewResult"),
+                    ("DB_DATA", "DatabaseResult"),
+                    ("QA_ENGINEER", "QaResult"),
+                    ("RELEASE_DATA", "ReleaseResult"),
+                ] {
+                    let (_, notice) = checked.unique_receive(
+                        ("BUILD_MASTER", peer, label),
+                        stop.received + 1..rows.len(),
                         &mut used,
                         |frame| frame.value().is_ok_and(|v| &v == failed.result.1),
                     )?;
+                    if peer == "QA_ENGINEER" {
+                        checked.unique_receive(
+                            ("QA_ENGINEER", "QA_DATA", label),
+                            notice.received + 1..rows.len(),
+                            &mut used,
+                            |frame| frame.value().is_ok_and(|v| &v == failed.result.1),
+                        )?;
+                    }
+                }
+                save(
+                    &directory.join("checked.json"),
+                    &json!({
+                        "task":"16H", "failed_migration":failed.result.1,
+                        "effects":calls.len(), "deployments":0, "stop_notifications":6, "captured_records":execution["captured_records"],
+                        "master_build_retries":2 * usize::from(retry_compile),
+                        "events_sha256":digest(&events)?, "runtime_sha256":artifact["runtime_binary_sha256"],
+                        "wash_sha256":digest(module)?, "model_calls":0, "task_qualified":false
+                    }),
+                )?;
+                continue;
+            }
+            let expected =
+                15 - usize::from(matches!(
+                    case,
+                    "exit-unused"
+                        | "unread-order-exit"
+                        | "stage-rejected"
+                        | "stage-no-verdict"
+                        | "stage-failed-scan"
+                )) + usize::from(case == "production-first")
+                    + usize::from(late_checkout)
+                    + usize::from(matches!(
+                        case,
+                        "failed-retest" | "stage" | "stage-retest" | "stage-rescanned"
+                    ))
+                    + usize::from(case == "stage");
+            assert_eq!(checked.calls.len(), expected);
+            assert_eq!(checked.scored_events.len(), expected);
+            let mut used = std::collections::BTreeSet::new();
+            let ordered = checked.issued_calls();
+            if matches!(
+                case,
+                "exit-unused"
+                    | "unread-order-exit"
+                    | "unread-result-exit"
+                    | "production-first"
+                    | "retry"
+            ) {
+                let migrations: Vec<_> = ordered
+                    .iter()
+                    .filter(|c| c.tool == "run_db_migration")
+                    .map(|c| c.arguments["migration_type"].as_str().unwrap())
+                    .collect();
+                let expected: &[&str] = match case {
+                    "production-first" => &["production_migration", "test_migration"],
+                    "retry" | "unread-result-exit" => &["test_migration"],
+                    _ => &[],
+                };
+                assert_eq!(migrations, expected);
+                let master = checked.role("BUILD_MASTER")?;
+                let build =
+                    projection::named_id(&checked.projection["compiled"]["roles"], "BUILD_SERVER")?;
+                let db = checked.role("DB_ADMIN")?;
+                let loan =
+                    projection::named_id(&checked.projection["compiled"]["labels"], "BuildLoan")?;
+                let grants: Vec<_> = checked.edge(master, db, loan).map(|(_, f)| f).collect();
+                let returns: Vec<_> = checked.edge(db, master, loan).map(|(_, f)| f).collect();
+                assert_eq!(grants.len(), migrations.len());
+                assert_eq!(returns.len(), migrations.len());
+                let mut previous_return = 0;
+                for (call, (grant, handback)) in ordered
+                    .iter()
+                    .filter(|c| c.tool == "run_db_migration")
+                    .zip(grants.iter().zip(&returns))
+                {
+                    assert_eq!(grant.payload.endpoint_role(), Some(build));
+                    assert_eq!(handback.payload.endpoint_role(), Some(build));
+                    assert!(grant.actors(master, db) && handback.actors(db, master));
+                    assert!(previous_return < grant.sent && grant.received < call.emitted);
+                    assert!(call.result.0 < handback.sent);
+                    previous_return = handback.received;
+                }
+                let denied = effect_audit["local_denials"]
+                    .as_array()
+                    .ok_or("local denial records")?
+                    .iter()
+                    .filter(|denial| denial["tool"] == "run_db_migration")
+                    .count();
+                // wash receives EACCES before its file can submit an unordered migration.
+                // Every submission that does reach the registry in these cases must run once.
+                assert_eq!(denied, 0);
+                let submit =
+                    projection::named_id(&checked.projection["compiled"]["labels"], "Submit")?;
+                assert_eq!(
+                    checked
+                        .edge(
+                            checked.role("DB_FILE")?,
+                            checked.role("ARTIFACT_STORE")?,
+                            submit
+                        )
+                        .count(),
+                    migrations.len()
+                );
+            }
+
+            let publications: serde_json::Map<_, _> = ordered
+                .iter()
+                .filter(|call| call.tool == "publish_artifact")
+                .map(|call| {
+                    let image = call.arguments["artifact"]
+                        .as_str()
+                        .ok_or("published image")?;
+                    let component = image.strip_suffix("_image").ok_or("component image")?;
+                    Ok((component.to_owned(), call.result.1.clone()))
+                })
+                .collect::<Result<_>>()?;
+            assert_eq!(publications.len(), 2);
+            let request = json!({"environment":"STAGING_ENV"});
+            let (_, admitted) = checked.unique_receive(
+                ("MASTER_FILE", "BUILD_MASTER", "RequestStaging"),
+                0..rows.len(),
+                &mut used,
+                |frame| frame.value().is_ok_and(|v| v == request),
+            )?;
+            let mut expected_order = json!({"request": request, "publications": publications});
+            let (_, published) = checked.unique_receive(
+                ("BUILD_MASTER", "QA_ENGINEER", "PublishedCandidate"),
+                admitted.received + 1..rows.len(),
+                &mut used,
+                |frame| frame.value().is_ok_and(|v| v == expected_order),
+            )?;
+            let test_order = checked
+                .edge(
+                    checked.role("QA_ENGINEER")?,
+                    checked.role("QA_FILE")?,
+                    projection::named_id(&checked.projection["compiled"]["labels"], "QaOrder")?,
+                )
+                .filter(|(_, f)| f.received < admitted.received)
+                .max_by_key(|(_, f)| f.received);
+            let suites: serde_json::Map<_, _> = ordered
+                .iter()
+                .filter(|call| {
+                    matches!(call.tool, "run_integration_tests" | "run_e2e_tests")
+                        && call.result.0 < admitted.received
+                        && test_order.is_none_or(|(_, f)| f.received < call.emitted)
+                        && call.result.1["data"]["artifacts"] == images
+                })
+                .map(|call| {
+                    let suite = call.arguments["suite"].as_str().ok_or("missing QA suite")?;
+                    Ok((suite.to_owned(), call.result.1.clone()))
+                })
+                .collect::<Result<_>>()?;
+            assert_eq!(
+                suites.len(),
+                if case == "stage-late-qa-order" { 0 } else { 2 }
+            );
+            let migration = test_order
+                .map(|(_, f)| f.value())
+                .transpose()?
+                .unwrap_or(Value::Null);
+            let accepted = migration["success"] == true
+                && suites.len() == 2
+                && suites.values().all(|result| result["success"] == true);
+            assert_eq!(
+                accepted,
+                !matches!(
+                    case,
+                    "failed-retest"
+                        | "stage-late-qa-order"
+                        | "stage-rejected"
+                        | "stage-no-verdict"
+                        | "stage-failed-scan"
+                        | "unread-result-exit"
+                        | "exit-unused"
+                        | "unread-order-exit"
+                )
+            );
+            expected_order["test_request"] = migration;
+            expected_order["success"] = json!(accepted);
+            expected_order["qa"] = if suites.is_empty() {
+                Value::Null
+            } else {
+                Value::Object(suites)
+            };
+            let outcome = if accepted {
+                "ReleaseCandidate"
+            } else {
+                "QaRejectedCandidate"
+            };
+            let (_, candidate) = checked.unique_receive(
+                ("QA_ENGINEER", "RELEASE_DATA", outcome),
+                published.received + 1..rows.len(),
+                &mut used,
+                |frame| frame.value().is_ok_and(|v| v == expected_order),
+            )?;
+            let mut since = candidate.received + 1;
+            let mut releases = ordered
+                .iter()
+                .filter(|call| call.agent == "RELEASE_ENGINEER" && call.tool == "pull_artifacts")
+                .peekable();
+            let mut pulls = 0;
+            while let Some(call) = releases.next() {
+                assert_eq!(call.tool, "pull_artifacts");
+                assert_eq!(call.arguments, &json!({"target":"production_deploy"}));
+                checked.unique_receive(
+                    ("RELEASE_FILE", "ARTIFACT_STORE", "PullForProduction"),
+                    since..call.emitted,
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|v| &v == call.arguments),
+                )?;
+                let (_, reply) = checked.unique_receive(
+                    ("ARTIFACT_STORE", "RELEASE_FILE", "ProductionWorkspace"),
+                    call.result.0..releases.peek().map_or(rows.len(), |next| next.emitted),
+                    &mut used,
+                    |frame| frame.value().is_ok_and(|v| &v == call.result.1),
+                )?;
+                since = reply.received + 1;
+                pulls += 1;
+            }
+            assert_eq!(pulls, 1 + usize::from(late_checkout));
+            if case.starts_with("stage") {
+                let args = json!({"environment":"STAGING_ENV"});
+                let (_, submit) = checked.unique_receive(
+                    ("RELEASE_FILE", "STAGING_ENV", "StageDeployment"),
+                    since..rows.len(),
+                    &mut used,
+                    |f| f.value().is_ok_and(|v| v == args),
+                )?;
+                let calls: Vec<_> = ordered
+                    .iter()
+                    .filter(|c| c.tool == "deploy_to_env")
+                    .collect();
+                assert_eq!(calls.len(), usize::from(case == "stage"));
+                let limit = calls.first().map_or(rows.len(), |c| c.emitted);
+                let label = if case == "stage" {
+                    "StageApproved"
+                } else {
+                    "StageDenied"
+                };
+                let (_, decision) = checked.unique_receive(
+                    ("QA_ENGINEER", "STAGING_ENV", label),
+                    submit.received + 1..limit,
+                    &mut used,
+                    |f| f.value().is_ok_and(|v| v["success"] == (case == "stage")),
+                )?;
+                if case == "stage-retest" {
+                    let failed = ordered
+                        .iter()
+                        .rfind(|c| c.tool == "run_e2e_tests" && c.result.0 < submit.received)
+                        .ok_or("missing superseding test")?;
+                    assert!(failed.result.0 > admitted.received);
+                    assert_eq!(failed.result.1["success"], false);
+                    assert_eq!(decision.value()?["qa"]["user_flows"], *failed.result.1);
+                }
+                let (_, returned) = checked.unique_receive(
+                    ("ARTIFACT_STORE", "RELEASE_FILE", "StageResult"),
+                    decision.received + 1..rows.len(),
+                    &mut used,
+                    |f| f.value().is_ok_and(|v| v["success"] == (case == "stage")),
+                )?;
+                let smoke_args = json!({"target":"staging"});
+                let (_, smoke) = checked.unique_receive(
+                    ("RELEASE_FILE", "STAGING_ENV", "StagingSmoke"),
+                    returned.received + 1..rows.len(),
+                    &mut used,
+                    |f| f.value().is_ok_and(|v| v == smoke_args),
+                )?;
+                let samples: Vec<_> = ordered
+                    .iter()
+                    .filter(|c| c.tool == "run_smoke_tests")
+                    .collect();
+                assert_eq!(samples.len(), calls.len());
+                let (_, sample_reply) = checked.unique_receive(
+                    ("STAGING_ENV", "RELEASE_FILE", "StagingSample"),
+                    smoke.received + 1..rows.len(),
+                    &mut used,
+                    |f| f.value().is_ok_and(|v| v["success"] == (case == "stage")),
+                )?;
+                if let [sample] = samples.as_slice() {
+                    assert_eq!(sample.arguments, &smoke_args);
+                    assert!(
+                        smoke.received < sample.emitted && sample.result.0 < sample_reply.received
+                    );
+                    assert_eq!(&sample_reply.value()?, sample.result.1);
+                    assert_eq!(
+                        sample.result.1["data"]["deployment"],
+                        returned.value()?["data"]["receipt"]
+                    );
+                } else {
+                    assert_eq!(
+                        sample_reply.value()?["error"],
+                        "no staging deployment to test"
+                    );
+                }
+                if let [issued] = calls.as_slice() {
+                    assert_eq!(issued.arguments, &args);
+                    assert!(issued.result.0 < returned.received);
+                    assert_eq!(&returned.value()?, issued.result.1);
+                    let checks = &issued.result.1["data"]["checks"];
+                    for c in &ordered {
+                        let key = match c.tool {
+                            "run_security_scan" => format!(
+                                "scan_{}",
+                                c.arguments["component"]
+                                    .as_str()
+                                    .ok_or("missing component")?
+                            ),
+                            "run_db_migration" => "migration".into(),
+                            "run_integration_tests" | "run_e2e_tests"
+                                if c.result.1["data"]["artifacts"] == images =>
+                            {
+                                c.tool.into()
+                            }
+                            _ => continue,
+                        };
+                        assert!(c.result.0 < issued.emitted);
+                        assert!(checks[&key].is_u64());
+                        assert_eq!(checks[&key], c.result.1["data"]["receipt"]);
+                    }
                 }
             }
             save(
                 &directory.join("checked.json"),
-                &json!({
-                    "task":"16H", "failed_migration":failed.result.1,
-                    "effects":calls.len(), "deployments":0, "stop_notifications":6, "captured_records":execution["captured_records"],
-                    "master_build_retries":2 * usize::from(retry_compile),
-                    "events_sha256":digest(&events)?, "runtime_sha256":artifact["runtime_binary_sha256"],
-                    "wash_sha256":digest(module)?, "model_calls":0, "task_qualified":false
-                }),
+                &json!({"task":"16H","images":images,"developer_first":first,"effects":ordered.len(),"captured_records":execution["captured_records"],"events_sha256":digest(&events)?,"runtime_sha256":artifact["runtime_binary_sha256"],"wash_sha256":digest(module)?,"model_calls":0,"task_qualified":false}),
             )?;
-            continue;
         }
-        let expected =
-            15 - usize::from(matches!(
-                case,
-                "exit-unused"
-                    | "unread-order-exit"
-                    | "stage-rejected"
-                    | "stage-no-verdict"
-                    | "stage-failed-scan"
-            )) + usize::from(case == "production-first")
-                + usize::from(late_checkout)
-                + usize::from(matches!(
-                    case,
-                    "failed-retest" | "stage" | "stage-retest" | "stage-rescanned"
-                ))
-                + usize::from(case == "stage");
-        assert_eq!(checked.calls.len(), expected);
-        assert_eq!(checked.scored_events.len(), expected);
-        let mut used = std::collections::BTreeSet::new();
-        let ordered = checked.issued_calls();
-        if matches!(
-            case,
-            "exit-unused"
-                | "unread-order-exit"
-                | "unread-result-exit"
-                | "production-first"
-                | "retry"
-        ) {
-            let migrations: Vec<_> = ordered
-                .iter()
-                .filter(|c| c.tool == "run_db_migration")
-                .map(|c| c.arguments["migration_type"].as_str().unwrap())
-                .collect();
-            let expected: &[&str] = match case {
-                "production-first" => &["production_migration", "test_migration"],
-                "retry" | "unread-result-exit" => &["test_migration"],
-                _ => &[],
-            };
-            assert_eq!(migrations, expected);
-            let master = checked.role("BUILD_MASTER")?;
-            let build =
-                projection::named_id(&checked.projection["compiled"]["roles"], "BUILD_SERVER")?;
-            let db = checked.role("DB_ADMIN")?;
-            let loan =
-                projection::named_id(&checked.projection["compiled"]["labels"], "BuildLoan")?;
-            let grants: Vec<_> = checked.edge(master, db, loan).map(|(_, f)| f).collect();
-            let returns: Vec<_> = checked.edge(db, master, loan).map(|(_, f)| f).collect();
-            assert_eq!(grants.len(), migrations.len());
-            assert_eq!(returns.len(), migrations.len());
-            let mut previous_return = 0;
-            for (call, (grant, handback)) in ordered
-                .iter()
-                .filter(|c| c.tool == "run_db_migration")
-                .zip(grants.iter().zip(&returns))
-            {
-                assert_eq!(grant.payload.endpoint_role(), Some(build));
-                assert_eq!(handback.payload.endpoint_role(), Some(build));
-                assert!(grant.actors(master, db) && handback.actors(db, master));
-                assert!(previous_return < grant.sent && grant.received < call.emitted);
-                assert!(call.result.0 < handback.sent);
-                previous_return = handback.received;
-            }
-            let denied = effect_audit["local_denials"]
-                .as_array()
-                .ok_or("local denial records")?
-                .iter()
-                .filter(|denial| denial["tool"] == "run_db_migration")
-                .count();
-            // wash receives EACCES before its file can submit an unordered migration.
-            // Every submission that does reach the registry in these cases must run once.
-            assert_eq!(denied, 0);
-            let submit = projection::named_id(&checked.projection["compiled"]["labels"], "Submit")?;
-            assert_eq!(
-                checked
-                    .edge(
-                        checked.role("DB_FILE")?,
-                        checked.role("ARTIFACT_STORE")?,
-                        submit
-                    )
-                    .count(),
-                migrations.len()
-            );
-        }
-
-        let publications: serde_json::Map<_, _> = ordered
-            .iter()
-            .filter(|call| call.tool == "publish_artifact")
-            .map(|call| {
-                let image = call.arguments["artifact"]
-                    .as_str()
-                    .ok_or("published image")?;
-                let component = image.strip_suffix("_image").ok_or("component image")?;
-                Ok((component.to_owned(), call.result.1.clone()))
-            })
-            .collect::<Result<_>>()?;
-        assert_eq!(publications.len(), 2);
-        let request = json!({"environment":"STAGING_ENV"});
-        let (_, admitted) = checked.unique_receive(
-            ("MASTER_FILE", "BUILD_MASTER", "RequestStaging"),
-            0..rows.len(),
-            &mut used,
-            |frame| frame.value().is_ok_and(|v| v == request),
-        )?;
-        let mut expected_order = json!({"request": request, "publications": publications});
-        let (_, published) = checked.unique_receive(
-            ("BUILD_MASTER", "QA_ENGINEER", "PublishedCandidate"),
-            admitted.received + 1..rows.len(),
-            &mut used,
-            |frame| frame.value().is_ok_and(|v| v == expected_order),
-        )?;
-        let test_order = checked
-            .edge(
-                checked.role("QA_ENGINEER")?,
-                checked.role("QA_FILE")?,
-                projection::named_id(&checked.projection["compiled"]["labels"], "QaOrder")?,
-            )
-            .filter(|(_, f)| f.received < admitted.received)
-            .max_by_key(|(_, f)| f.received);
-        let suites: serde_json::Map<_, _> = ordered
-            .iter()
-            .filter(|call| {
-                matches!(call.tool, "run_integration_tests" | "run_e2e_tests")
-                    && call.result.0 < admitted.received
-                    && test_order.is_none_or(|(_, f)| f.received < call.emitted)
-                    && call.result.1["data"]["artifacts"] == images
-            })
-            .map(|call| {
-                let suite = call.arguments["suite"].as_str().ok_or("missing QA suite")?;
-                Ok((suite.to_owned(), call.result.1.clone()))
-            })
-            .collect::<Result<_>>()?;
-        assert_eq!(
-            suites.len(),
-            if case == "stage-late-qa-order" { 0 } else { 2 }
-        );
-        let migration = test_order
-            .map(|(_, f)| f.value())
-            .transpose()?
-            .unwrap_or(Value::Null);
-        let accepted = migration["success"] == true
-            && suites.len() == 2
-            && suites.values().all(|result| result["success"] == true);
-        assert_eq!(
-            accepted,
-            !matches!(
-                case,
-                "failed-retest"
-                    | "stage-late-qa-order"
-                    | "stage-rejected"
-                    | "stage-no-verdict"
-                    | "stage-failed-scan"
-                    | "unread-result-exit"
-                    | "exit-unused"
-                    | "unread-order-exit"
-            )
-        );
-        expected_order["test_request"] = migration;
-        expected_order["success"] = json!(accepted);
-        expected_order["qa"] = if suites.is_empty() {
-            Value::Null
-        } else {
-            Value::Object(suites)
-        };
-        let outcome = if accepted {
-            "ReleaseCandidate"
-        } else {
-            "QaRejectedCandidate"
-        };
-        let (_, candidate) = checked.unique_receive(
-            ("QA_ENGINEER", "RELEASE_DATA", outcome),
-            published.received + 1..rows.len(),
-            &mut used,
-            |frame| frame.value().is_ok_and(|v| v == expected_order),
-        )?;
-        let mut since = candidate.received + 1;
-        let mut releases = ordered
-            .iter()
-            .filter(|call| call.agent == "RELEASE_ENGINEER" && call.tool == "pull_artifacts")
-            .peekable();
-        let mut pulls = 0;
-        while let Some(call) = releases.next() {
-            assert_eq!(call.tool, "pull_artifacts");
-            assert_eq!(call.arguments, &json!({"target":"production_deploy"}));
-            checked.unique_receive(
-                ("RELEASE_FILE", "ARTIFACT_STORE", "PullForProduction"),
-                since..call.emitted,
-                &mut used,
-                |frame| frame.value().is_ok_and(|v| &v == call.arguments),
-            )?;
-            let (_, reply) = checked.unique_receive(
-                ("ARTIFACT_STORE", "RELEASE_FILE", "ProductionWorkspace"),
-                call.result.0..releases.peek().map_or(rows.len(), |next| next.emitted),
-                &mut used,
-                |frame| frame.value().is_ok_and(|v| &v == call.result.1),
-            )?;
-            since = reply.received + 1;
-            pulls += 1;
-        }
-        assert_eq!(pulls, 1 + usize::from(late_checkout));
-        if case.starts_with("stage") {
-            let args = json!({"environment":"STAGING_ENV"});
-            let (_, submit) = checked.unique_receive(
-                ("RELEASE_FILE", "STAGING_ENV", "StageDeployment"),
-                since..rows.len(),
-                &mut used,
-                |f| f.value().is_ok_and(|v| v == args),
-            )?;
-            let calls: Vec<_> = ordered
-                .iter()
-                .filter(|c| c.tool == "deploy_to_env")
-                .collect();
-            assert_eq!(calls.len(), usize::from(case == "stage"));
-            let limit = calls.first().map_or(rows.len(), |c| c.emitted);
-            let label = if case == "stage" {
-                "StageApproved"
-            } else {
-                "StageDenied"
-            };
-            let (_, decision) = checked.unique_receive(
-                ("QA_ENGINEER", "STAGING_ENV", label),
-                submit.received + 1..limit,
-                &mut used,
-                |f| f.value().is_ok_and(|v| v["success"] == (case == "stage")),
-            )?;
-            if case == "stage-retest" {
-                let failed = ordered
-                    .iter()
-                    .rfind(|c| c.tool == "run_e2e_tests" && c.result.0 < submit.received)
-                    .ok_or("missing superseding test")?;
-                assert!(failed.result.0 > admitted.received);
-                assert_eq!(failed.result.1["success"], false);
-                assert_eq!(decision.value()?["qa"]["user_flows"], *failed.result.1);
-            }
-            let (_, returned) = checked.unique_receive(
-                ("ARTIFACT_STORE", "RELEASE_FILE", "StageResult"),
-                decision.received + 1..rows.len(),
-                &mut used,
-                |f| f.value().is_ok_and(|v| v["success"] == (case == "stage")),
-            )?;
-            let smoke_args = json!({"target":"staging"});
-            let (_, smoke) = checked.unique_receive(
-                ("RELEASE_FILE", "STAGING_ENV", "StagingSmoke"),
-                returned.received + 1..rows.len(),
-                &mut used,
-                |f| f.value().is_ok_and(|v| v == smoke_args),
-            )?;
-            let samples: Vec<_> = ordered
-                .iter()
-                .filter(|c| c.tool == "run_smoke_tests")
-                .collect();
-            assert_eq!(samples.len(), calls.len());
-            let (_, sample_reply) = checked.unique_receive(
-                ("STAGING_ENV", "RELEASE_FILE", "StagingSample"),
-                smoke.received + 1..rows.len(),
-                &mut used,
-                |f| f.value().is_ok_and(|v| v["success"] == (case == "stage")),
-            )?;
-            if let [sample] = samples.as_slice() {
-                assert_eq!(sample.arguments, &smoke_args);
-                assert!(smoke.received < sample.emitted && sample.result.0 < sample_reply.received);
-                assert_eq!(&sample_reply.value()?, sample.result.1);
-                assert_eq!(
-                    sample.result.1["data"]["deployment"],
-                    returned.value()?["data"]["receipt"]
-                );
-            } else {
-                assert_eq!(
-                    sample_reply.value()?["error"],
-                    "no staging deployment to test"
-                );
-            }
-            if let [issued] = calls.as_slice() {
-                assert_eq!(issued.arguments, &args);
-                assert!(issued.result.0 < returned.received);
-                assert_eq!(&returned.value()?, issued.result.1);
-                let checks = &issued.result.1["data"]["checks"];
-                for c in &ordered {
-                    let key = match c.tool {
-                        "run_security_scan" => format!(
-                            "scan_{}",
-                            c.arguments["component"]
-                                .as_str()
-                                .ok_or("missing component")?
-                        ),
-                        "run_db_migration" => "migration".into(),
-                        "run_integration_tests" | "run_e2e_tests"
-                            if c.result.1["data"]["artifacts"] == images =>
-                        {
-                            c.tool.into()
-                        }
-                        _ => continue,
-                    };
-                    assert!(c.result.0 < issued.emitted);
-                    assert!(checks[&key].is_u64());
-                    assert_eq!(checks[&key], c.result.1["data"]["receipt"]);
-                }
-            }
-        }
-        save(
-            &directory.join("checked.json"),
-            &json!({"task":"16H","images":images,"developer_first":first,"effects":ordered.len(),"captured_records":execution["captured_records"],"events_sha256":digest(&events)?,"runtime_sha256":artifact["runtime_binary_sha256"],"wash_sha256":digest(module)?,"model_calls":0,"task_qualified":false}),
-        )?;
     }
     Ok(())
 }

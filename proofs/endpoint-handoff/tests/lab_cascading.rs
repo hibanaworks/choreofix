@@ -79,6 +79,12 @@ fn audit_native(
         .sum::<usize>();
     let capacity = count.checked_mul(2).and_then(|n| n.checked_add(1)).unwrap();
     let mut unfolding = vec![hibana_epf::Unfold::Source; capacity];
+    let mut prospective_unfolding = vec![
+        hibana_epf::Unfold::Source;
+        protocol
+            .prospective_unfolding_capacity(unfolding.len())
+            .unwrap()
+    ];
     let record_id = hibana_epf::RecordId {
         producer: 0,
         ordinal: 0,
@@ -99,6 +105,7 @@ fn audit_native(
             hibana_epf::AuditStorage {
                 unfolding: &mut unfolding,
                 execution: hibana_epf::ExecutionStorage {
+                    prospective_unfolding: &mut prospective_unfolding,
                     session,
                     observed_producers,
                     order: &mut order,

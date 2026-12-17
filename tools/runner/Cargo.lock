@@ -94,6 +94,7 @@ name = "hibana-runtime"
 version = "0.1.0"
 dependencies = [
  "hibana-runtime-macros",
+ "libc",
 ]
 
 [[package]]

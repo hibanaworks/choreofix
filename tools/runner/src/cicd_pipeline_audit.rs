@@ -480,6 +480,196 @@ pub(crate) fn check(journal: &Journal, scores: &mut ScoreMatches) -> Result<Valu
     };
     if task == "16H" {
         let calls = journal.issued_calls();
+        if journal.projection["compiled"]["labels"]
+            .get("FrontendQaEvidence")
+            .is_some()
+        {
+            let mut matched_reports = BTreeSet::new();
+            for call in calls.iter().filter(|call| {
+                call.agent == "QA_ENGINEER"
+                    && matches!(call.tool, "run_integration_tests" | "run_e2e_tests")
+            }) {
+                let (&id, _) = one(frames_on(
+                    journal,
+                    ("QA_ENGINEER", "MASTER_FILE", "QaReport", "MASTER_VM"),
+                )?
+                .filter(|(_, report)| {
+                    call.result.0 < report.sent
+                        && report.value().is_ok_and(|value| &value == call.result.1)
+                }))?;
+                if !matched_reports.insert(id) {
+                    return Err("master QA report reused a completed suite result".into());
+                }
+            }
+            if frames_on(
+                journal,
+                ("QA_ENGINEER", "MASTER_FILE", "QaReport", "MASTER_VM"),
+            )?
+            .any(|(id, frame)| !frame.bytes.is_empty() && !matched_reports.contains(id))
+            {
+                return Err("master QA report has no matching completed suite result".into());
+            }
+            let mut matched_queries = BTreeSet::new();
+            let mut matched_requests = BTreeSet::new();
+            let mut received_evidence = Vec::new();
+            let mut requested_queries = 0;
+            for (component, evidence_label, query_label, request_label) in [
+                (
+                    "frontend",
+                    "FrontendQaEvidence",
+                    "FrontendQaEvidenceRequest",
+                    "RequestFrontendRebuild",
+                ),
+                (
+                    "backend",
+                    "BackendQaEvidence",
+                    "BackendQaEvidenceRequest",
+                    "RequestBackendRebuild",
+                ),
+            ] {
+                requested_queries += frames_on(
+                    journal,
+                    ("ARTIFACT_STORE", "QA_ENGINEER", query_label, "QA_ENGINEER"),
+                )?
+                .count();
+                for (_, frame) in frames_on(
+                    journal,
+                    (
+                        "QA_ENGINEER",
+                        "ARTIFACT_STORE",
+                        evidence_label,
+                        "REGISTRY_OWNER",
+                    ),
+                )? {
+                    let value = frame.value()?;
+                    let (&query_id, query) = frames_on(
+                        journal,
+                        ("ARTIFACT_STORE", "QA_ENGINEER", query_label, "QA_ENGINEER"),
+                    )?
+                    .filter(|(_, query)| query.received < frame.sent)
+                    .max_by_key(|(_, query)| query.received)
+                    .ok_or("QA evidence has no received registry query")?;
+                    let query_value = query.value()?;
+                    let (&request_id, request) = frames_on(
+                        journal,
+                        (
+                            "MASTER_FILE",
+                            "ARTIFACT_STORE",
+                            request_label,
+                            "REGISTRY_OWNER",
+                        ),
+                    )?
+                    .filter(|(_, request)| request.received < query.sent)
+                    .max_by_key(|(_, request)| request.received)
+                    .ok_or("registry QA query has no received master request")?;
+                    if query_value != request.value()?
+                        || !matched_queries.insert(query_id)
+                        || !matched_requests.insert(request_id)
+                    {
+                        return Err("registry QA query changed or reused its master request".into());
+                    }
+                    let order = frames_on(
+                        journal,
+                        ("STAGING_ENV", "QA_ENGINEER", "QaOrder", "QA_ENGINEER"),
+                    )?
+                    .filter(|(_, order)| order.received < query.received)
+                    .max_by_key(|(_, order)| order.received);
+                    let after = order.map_or(0, |(_, order)| order.received);
+                    let order_value = order
+                        .map(|(_, order)| order.value())
+                        .transpose()?
+                        .unwrap_or(Value::Null);
+                    let tool = query_value["tool_name"].as_str().unwrap_or("");
+                    let result = calls
+                        .iter()
+                        .copied()
+                        .filter(|call| {
+                            call.agent == "QA_ENGINEER"
+                                && matches!(call.tool, "run_integration_tests" | "run_e2e_tests")
+                                && call.tool == tool
+                                && after < call.emitted
+                                && call.result.0 < query.received
+                                && call.result.1["data"]["artifacts"]["frontend_image"].is_u64()
+                                && call.result.1["data"]["artifacts"]["backend_image"].is_u64()
+                        })
+                        .max_by_key(|call| call.result.1["data"]["receipt"].as_u64());
+                    let report = result.map(|call| call.result.1).unwrap_or(&Value::Null);
+                    if &value["report"] != report || value["test_request"] != order_value {
+                        return Err(
+                            "QA evidence differs from the latest actual suite and received order"
+                                .into(),
+                        );
+                    }
+                    received_evidence.push((component, frame.received, value));
+                }
+            }
+            if matched_queries.len() != requested_queries {
+                return Err("registry QA query has no received answer".into());
+            }
+            for (component, label, request_label) in [
+                ("frontend", "FrontendDispatched", "RequestFrontendRebuild"),
+                ("backend", "BackendDispatched", "RequestBackendRebuild"),
+            ] {
+                for (_, dispatch) in frames_on(
+                    journal,
+                    ("ARTIFACT_STORE", "BUILD_MASTER", label, "BUILD_MASTER"),
+                )? {
+                    let dispatch_value = dispatch.value()?;
+                    let report = &dispatch_value["review"];
+                    let Some(tool) = report["tool_name"].as_str() else {
+                        continue;
+                    };
+                    if !matches!(tool, "run_integration_tests" | "run_e2e_tests") {
+                        return Err("rebuild dispatch cites an unknown review source".into());
+                    }
+                    let (_, _, observed) = received_evidence
+                        .iter()
+                        .filter(|(observed_component, received, value)| {
+                            *observed_component == component
+                                && *received < dispatch.sent
+                                && value["report"]["tool_name"] == tool
+                        })
+                        .max_by_key(|(_, received, _)| *received)
+                        .ok_or("QA rebuild has no received suite evidence")?;
+                    let (_, request) = frames_on(
+                        journal,
+                        (
+                            "MASTER_FILE",
+                            "ARTIFACT_STORE",
+                            request_label,
+                            "REGISTRY_OWNER",
+                        ),
+                    )?
+                    .filter(|(_, request)| request.received < dispatch.sent)
+                    .max_by_key(|(_, request)| request.received)
+                    .ok_or("QA rebuild has no master request")?;
+                    let image = format!("{component}_image");
+                    let publication = calls
+                        .iter()
+                        .copied()
+                        .filter(|call| {
+                            call.tool == "publish_artifact"
+                                && call.arguments["artifact"] == image
+                                && call.result.1["success"] == true
+                                && call.result.0 < dispatch.sent
+                        })
+                        .max_by_key(|call| call.result.0)
+                        .ok_or("QA rebuild has no current component publication")?;
+                    if report != &observed["report"]
+                        || report != &request.value()?
+                        || report["success"] != false
+                        || observed["test_request"]["success"] != true
+                        || report["data"]["artifacts"][&image]
+                            != publication.result.1["data"]["build"]
+                        || dispatch_value["artifacts"] != report["data"]["artifacts"]
+                    {
+                        return Err(
+                            "QA rebuild changed its received failure or current component".into(),
+                        );
+                    }
+                }
+            }
+        }
         for deployment in calls
             .iter()
             .filter(|c| c.tool == "deploy_to_env" && c.arguments["environment"] == "STAGING_ENV")

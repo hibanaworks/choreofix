@@ -679,6 +679,12 @@ busy.send::<Closed>(&()).await?;
         let count = records.iter().map(Vec::len).sum::<usize>();
         let capacity = 2 * count + 1;
         let mut unfolding = vec![Unfold::Source; capacity];
+        let mut prospective_unfolding = vec![
+            Unfold::Source;
+            protocol
+                .prospective_unfolding_capacity(unfolding.len())
+                .unwrap()
+        ];
         let mut order = vec![
             RecordId {
                 producer: 0,
@@ -704,6 +710,7 @@ busy.send::<Closed>(&()).await?;
                 AuditStorage {
                     unfolding: &mut unfolding,
                     execution: ExecutionStorage {
+                        prospective_unfolding: &mut prospective_unfolding,
                         session,
                         observed_producers: &observed_order,
                         order: &mut order,

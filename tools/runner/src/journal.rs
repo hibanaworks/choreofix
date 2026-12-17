@@ -244,11 +244,16 @@ pub(crate) fn take_unmatched<'a>(
     Ok(frame)
 }
 
+#[track_caller]
 pub(crate) fn one<T>(items: impl Iterator<Item = T>) -> Result<T> {
     let mut items = items;
     let frame = items.next().ok_or("missing matching frame")?;
     if items.next().is_some() {
-        return Err("multiple matching frames".into());
+        return Err(format!(
+            "multiple matching frames at {}",
+            std::panic::Location::caller()
+        )
+        .into());
     }
     Ok(frame)
 }
@@ -532,10 +537,12 @@ impl<'a> Journal<'a> {
         let pipeline_edges = (self.fixture()["task"] == "16H")
             .then(|| crate::cicd_pipeline_audit::receipt_edges(self))
             .transpose()?;
-        // 10M retries any ineligible shell name. Changing one such name to
-        // another can preserve the entire outcome; change eligibility instead.
-        let mut repair_choices = if self.fixture()["task"] == "10M" {
+        // Changing one invalid choice to another can preserve its refusal.
+        // Use the actual eligible offer/receipt to change the decision instead.
+        let mut outcome_choices = if self.fixture()["task"] == "10M" {
             crate::cascading_build_audit::repair_choice_mutations(self)?
+        } else if self.fixture()["task"] == "15M" {
+            crate::wafer_audit::cross_calibration::choice_mutations(self)?
         } else {
             BTreeMap::new()
         };
@@ -571,7 +578,7 @@ impl<'a> Journal<'a> {
             {
                 continue;
             }
-            let altered = if let Some(bytes) = repair_choices.remove(&id) {
+            let altered = if let Some(bytes) = outcome_choices.remove(&id) {
                 bytes
             } else {
                 match frame.value() {
@@ -805,6 +812,41 @@ impl<'a> Journal<'a> {
             }
         }
         Ok(decisions)
+    }
+
+    /// Match a resolver observation to its producer-specific checked occurrence.
+    pub(crate) fn resolver_source(
+        &self,
+        at: usize,
+        record: hibana::runtime::tap::TapEvent,
+    ) -> Result<&Value> {
+        let row = self.rows.get(at).ok_or("resolver observation position")?;
+        let message = &row["message"];
+        if row["direction"] != "runtime"
+            || message["type"] != "protocol_capture"
+            || record.id() != hibana::runtime::tap::RESOLVER_AUDIT
+        {
+            return Err("resolver observation is not a runtime capture".into());
+        }
+        let saved = one(message["records"]
+            .as_array()
+            .ok_or("resolver capture records")?
+            .iter()
+            .filter(|saved| saved[0] == record.ts()))?;
+        if crate::projection::tap_event(saved)? != record {
+            return Err("resolver observation differs from its capture".into());
+        }
+        let producer = message["producer"].as_u64().ok_or("resolver producer")?;
+        let session = one(self.execution["sessions"]
+            .as_array()
+            .ok_or("resolver EPF sessions")?
+            .iter()
+            .filter(|session| session["session"] == record.arg0()))?;
+        one(session["order"]
+            .as_array()
+            .ok_or("resolver EPF order")?
+            .iter()
+            .filter(|entry| entry["producer"] == producer && entry["ordinal"] == record.ts()))
     }
 
     pub(crate) fn fixture(&self) -> &'a Value {

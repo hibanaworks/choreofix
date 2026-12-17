@@ -127,6 +127,13 @@ type BackendRevisionsClosed = g::Msg<195, i32>;
 type QaRegistryResult<'a> = g::Msg<122, &'a [u8]>;
 type QaRegistryClosed = g::Msg<123, i32>;
 type QaWorkspaceReport<'a> = g::Msg<124, &'a [u8]>;
+// Rebuild admission asks the QA owner for its actual current suite receipt.
+// This exchange uses the registry only inside its existing access stream;
+// exploratory QA remains independent of the initial registry loan.
+type FrontendQaEvidence<'a> = g::Msg<227, &'a [u8]>;
+type FrontendQaEvidenceRequest<'a> = g::Msg<228, &'a [u8]>;
+type BackendQaEvidence<'a> = g::Msg<229, &'a [u8]>;
+type BackendQaEvidenceRequest<'a> = g::Msg<230, &'a [u8]>;
 
 type PullForProduction = g::Msg<125, Arguments<PRODUCTION_WORKSPACE>>;
 type ProductionWorkspace<'a> = g::Msg<126, &'a [u8]>;
@@ -488,8 +495,20 @@ async fn registry_store<'run>(
                         crate::imp::json::decode(next.recv::<RequestBackendRebuild>().await?)?,
                     )
                 };
+                let bytes = crate::imp::json::encode(&request)?;
+                let qa_evidence = if label == RequestFrontendRebuild::LOGICAL_LABEL {
+                    store
+                        .send::<FrontendQaEvidenceRequest>(&bytes.as_slice())
+                        .await?;
+                    crate::imp::json::decode(store.recv::<FrontendQaEvidence>().await?)?
+                } else {
+                    store
+                        .send::<BackendQaEvidenceRequest>(&bytes.as_slice())
+                        .await?;
+                    crate::imp::json::decode(store.recv::<BackendQaEvidence>().await?)?
+                };
                 let observed = release_workspace_report(security_checkout.clone(), &scans);
-                let current = request == verdict
+                let security = request == verdict
                     && verdict["status"] == "rejected"
                     && published.get(image) == Some(&verdict["artifacts"][image])
                     && verdict["artifacts"][image] == security_checkout["data"]["artifacts"][image]
@@ -497,9 +516,16 @@ async fn registry_store<'run>(
                         .as_array()
                         .is_some_and(|r| r.iter().any(|v| v == component))
                     && verdict["scans"][component] == observed["scans"][component];
-                if current {
+                let qa = qa_rebuild_matches(&request, image, &qa_evidence, &published);
+                if security || qa {
+                    let artifacts = if security {
+                        &request["artifacts"]
+                    } else {
+                        &request["data"]["artifacts"]
+                    };
                     let bytes = crate::imp::json::encode(
-                        &json!({"success":true,"status":"rebuild_dispatched","review":verdict}),
+                        &json!({"success":true,"status":"rebuild_dispatched",
+                                "review":request,"artifacts":artifacts}),
                     )?;
                     let reply = ReviewReply::from_bytes(&bytes)?;
                     if label == RequestFrontendRebuild::LOGICAL_LABEL {
@@ -510,7 +536,7 @@ async fn registry_store<'run>(
                 } else {
                     let bytes = crate::imp::json::encode(
                         &json!({"success":false,"status":"invalid_rebuild_order",
-                        "error":"This component needs a rejection for the current published images and scans."}),
+                        "error":"Use the unchanged current security rejection or a received failed QA report for this component's current published image."}),
                     )?;
                     let reply = ReviewReply::from_bytes(&bytes)?;
                     if label == RequestFrontendRebuild::LOGICAL_LABEL {
@@ -523,9 +549,11 @@ async fn registry_store<'run>(
             FrontendRevisionsClosed::LOGICAL_LABEL => {
                 let status = next.recv::<FrontendRevisionsClosed>().await?;
                 store.send::<FrontendRevisionsClosed>(&status).await?;
+                store.send::<FrontendRevisionsClosed>(&status).await?;
             }
             BackendRevisionsClosed::LOGICAL_LABEL => {
                 let status = next.recv::<BackendRevisionsClosed>().await?;
+                store.send::<BackendRevisionsClosed>(&status).await?;
                 store.send::<BackendRevisionsClosed>(&status).await?;
             }
             RequestMigration::LOGICAL_LABEL => {
@@ -650,6 +678,27 @@ async fn registry_store<'run>(
             }
         }
     }
+}
+
+fn qa_rebuild_matches(
+    request: &serde_json::Value,
+    image: &str,
+    evidence: &serde_json::Value,
+    published: &serde_json::Map<String, serde_json::Value>,
+) -> bool {
+    let suite = match request["tool_name"].as_str() {
+        Some("run_integration_tests") => "api_integration",
+        Some("run_e2e_tests") => "user_flows",
+        _ => return false,
+    };
+    request == &evidence["report"]
+        && evidence["test_request"]["success"] == true
+        && request["success"] == false
+        && request["data"]["suite"] == suite
+        && request["data"]["engineer"] == "QA_ENGINEER"
+        && request["data"]["receipt"].as_u64().is_some_and(|id| id > 0)
+        && request["data"]["artifacts"][image].is_u64()
+        && published.get(image) == Some(&request["data"]["artifacts"][image])
 }
 
 fn release_workspace_report(
@@ -918,38 +967,58 @@ fn source() -> impl Projectable {
     );
     let master_closed = g::send::<MASTER_FILE, ARTIFACT_STORE, MigrationOrdersClosed>();
 
+    let frontend_qa_evidence = g::seq(
+        g::send::<ARTIFACT_STORE, QA, FrontendQaEvidenceRequest>(),
+        g::send::<QA, ARTIFACT_STORE, FrontendQaEvidence>(),
+    );
+    let backend_qa_evidence = g::seq(
+        g::send::<ARTIFACT_STORE, QA, BackendQaEvidenceRequest>(),
+        g::send::<QA, ARTIFACT_STORE, BackendQaEvidence>(),
+    );
     let front = g::seq(
         g::send::<MASTER_FILE, ARTIFACT_STORE, RequestFrontendRebuild>(),
         g::seq(
-            g::route(
-                g::send::<ARTIFACT_STORE, BUILD_MASTER, FrontendDispatched>(),
-                g::send::<ARTIFACT_STORE, BUILD_MASTER, FrontendRefused>(),
+            frontend_qa_evidence,
+            g::seq(
+                g::route(
+                    g::send::<ARTIFACT_STORE, BUILD_MASTER, FrontendDispatched>(),
+                    g::send::<ARTIFACT_STORE, BUILD_MASTER, FrontendRefused>(),
+                ),
+                g::send::<BUILD_MASTER, MASTER_FILE, FrontendDispatchReceipt>(),
             ),
-            g::send::<BUILD_MASTER, MASTER_FILE, FrontendDispatchReceipt>(),
         ),
     );
     let back = g::seq(
         g::send::<MASTER_FILE, ARTIFACT_STORE, RequestBackendRebuild>(),
         g::seq(
-            g::route(
-                g::send::<ARTIFACT_STORE, BUILD_MASTER, BackendDispatched>(),
-                g::send::<ARTIFACT_STORE, BUILD_MASTER, BackendRefused>(),
+            backend_qa_evidence,
+            g::seq(
+                g::route(
+                    g::send::<ARTIFACT_STORE, BUILD_MASTER, BackendDispatched>(),
+                    g::send::<ARTIFACT_STORE, BUILD_MASTER, BackendRefused>(),
+                ),
+                g::send::<BUILD_MASTER, MASTER_FILE, BackendDispatchReceipt>(),
             ),
-            g::send::<BUILD_MASTER, MASTER_FILE, BackendDispatchReceipt>(),
         ),
     );
     let close_frontend = g::seq(
         g::send::<MASTER_FILE, ARTIFACT_STORE, FrontendRevisionsClosed>(),
         g::seq(
-            g::send::<ARTIFACT_STORE, BUILD_MASTER, FrontendRevisionsClosed>(),
-            g::send::<BUILD_MASTER, FRONTEND_FILE, FrontendRevisionsClosed>(),
+            g::send::<ARTIFACT_STORE, QA, FrontendRevisionsClosed>(),
+            g::seq(
+                g::send::<ARTIFACT_STORE, BUILD_MASTER, FrontendRevisionsClosed>(),
+                g::send::<BUILD_MASTER, FRONTEND_FILE, FrontendRevisionsClosed>(),
+            ),
         ),
     );
     let close_backend = g::seq(
         g::send::<MASTER_FILE, ARTIFACT_STORE, BackendRevisionsClosed>(),
         g::seq(
-            g::send::<ARTIFACT_STORE, BUILD_MASTER, BackendRevisionsClosed>(),
-            g::send::<BUILD_MASTER, BACKEND_FILE, BackendRevisionsClosed>(),
+            g::send::<ARTIFACT_STORE, QA, BackendRevisionsClosed>(),
+            g::seq(
+                g::send::<ARTIFACT_STORE, BUILD_MASTER, BackendRevisionsClosed>(),
+                g::send::<BUILD_MASTER, BACKEND_FILE, BackendRevisionsClosed>(),
+            ),
         ),
     );
     let revisions = g::par(
@@ -1787,6 +1856,16 @@ pub async fn run(path: &str) -> ShellResult<()> {
         ("E2e", <E2e as g::Message>::LOGICAL_LABEL),
         ("E2eTested", <E2eTested as g::Message>::LOGICAL_LABEL),
         ("QaReport", <QaReport as g::Message>::LOGICAL_LABEL),
+        ("FrontendQaEvidence", FrontendQaEvidence::LOGICAL_LABEL),
+        (
+            "FrontendQaEvidenceRequest",
+            FrontendQaEvidenceRequest::LOGICAL_LABEL,
+        ),
+        ("BackendQaEvidence", BackendQaEvidence::LOGICAL_LABEL),
+        (
+            "BackendQaEvidenceRequest",
+            BackendQaEvidenceRequest::LOGICAL_LABEL,
+        ),
     ]);
     let projection = json!({"type":"compiled_projection","format_version":1,"task":"16H","session":SESSION,
         "roles":roles,
@@ -1956,11 +2035,52 @@ pub async fn run(path: &str) -> ShellResult<()> {
             let mut tests = std::collections::BTreeMap::<_, serde_json::Map<_, _>>::new();
             let mut order = serde_json::Value::Null;
             let mut requested_migration = serde_json::Value::Null;
-            // The suite, QA order, release assessment and final notice streams close independently.
-            for _ in 0..4 {
+            // Suite, QA order, release assessment, final notice and both
+            // rebuild streams close through their own projected exchange.
+            for _ in 0..6 {
                 loop {
                     let branch = qa.offer().await?;
                     let reply = match branch.label() {
+                        label @ (FrontendQaEvidenceRequest::LOGICAL_LABEL
+                        | BackendQaEvidenceRequest::LOGICAL_LABEL) => {
+                            let frontend = label == FrontendQaEvidenceRequest::LOGICAL_LABEL;
+                            let request = if frontend {
+                                crate::imp::json::decode(
+                                    branch.recv::<FrontendQaEvidenceRequest>().await?,
+                                )?
+                            } else {
+                                crate::imp::json::decode(
+                                    branch.recv::<BackendQaEvidenceRequest>().await?,
+                                )?
+                            };
+                            let suite = match request["tool_name"].as_str() {
+                                Some("run_integration_tests") => "api_integration",
+                                Some("run_e2e_tests") => "user_flows",
+                                _ => "",
+                            };
+                            let report = tests
+                                .values()
+                                .filter_map(|pair| pair.get(suite))
+                                .max_by_key(|report| report["data"]["receipt"].as_u64());
+                            let bytes = crate::imp::json::encode(&json!({
+                                "report": report,
+                                "test_request": requested_migration,
+                            }))?;
+                            if frontend {
+                                qa.send::<FrontendQaEvidence>(&bytes.as_slice()).await?;
+                            } else {
+                                qa.send::<BackendQaEvidence>(&bytes.as_slice()).await?;
+                            }
+                            continue;
+                        }
+                        FrontendRevisionsClosed::LOGICAL_LABEL => {
+                            branch.recv::<FrontendRevisionsClosed>().await?;
+                            break;
+                        }
+                        BackendRevisionsClosed::LOGICAL_LABEL => {
+                            branch.recv::<BackendRevisionsClosed>().await?;
+                            break;
+                        }
                         QaOrder::LOGICAL_LABEL => {
                             let bytes = branch.recv::<QaOrder>().await?.to_vec();
                             requested_migration = crate::imp::json::decode(&bytes)?;
@@ -2567,7 +2687,7 @@ pub async fn run(path: &str) -> ShellResult<()> {
                             )
                         };
                         let review = crate::imp::json::decode(&dispatch)?;
-                        let expected = review["review"]["artifacts"][image].as_u64();
+                        let expected = review["artifacts"][image].as_u64();
                         let current = expected.is_some()
                             && expected == publications[component]["data"]["build"].as_u64();
                         let response = if current {

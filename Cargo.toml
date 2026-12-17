@@ -31,3 +31,8 @@ name = "wafer-contamination-wasi"
 path = "src/bin/wafer-contamination-wasi.rs"
 # The shared instrument and medium tests run under wafer-wasi.
 test = false
+
+# Retain source locations without emitting the full variable/type debug graph
+# for the large native choreography targets. Runtime checks stay unchanged.
+[profile.dev.package.choreofix]
+debug = "line-tables-only"

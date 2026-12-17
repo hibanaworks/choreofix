@@ -68,6 +68,92 @@ fn checkout_uses_the_scan_of_each_retrieved_build_including_a_rejection() {
     );
 }
 
+#[test]
+fn qa_rebuild_uses_the_received_failure_and_preserves_the_unreplaced_component() {
+    let report = json!({"success":false,"tool_name":"run_integration_tests",
+        "data":{"suite":"api_integration","engineer":"QA_ENGINEER","receipt":17,
+                "artifacts":{"frontend_image":2,"backend_image":5},"status":"tests_failed"}});
+    let mut evidence = json!({"report":report,"test_request":{
+        "success":true,"tool_name":"run_db_migration",
+        "data":{"receipt":14,"migration_type":"test_migration"}}});
+    let mut published = json!({"frontend_image":2,"backend_image":5})
+        .as_object()
+        .unwrap()
+        .clone();
+    for image in ["frontend_image", "backend_image"] {
+        assert!(qa_rebuild_matches(&report, image, &evidence, &published));
+    }
+    // Rebuilding both components may retain the first component's new image
+    // while the second is replaced from the same actual failed QA receipt.
+    published.insert("frontend_image".into(), json!(21));
+    assert!(!qa_rebuild_matches(
+        &report,
+        "frontend_image",
+        &evidence,
+        &published
+    ));
+    assert!(qa_rebuild_matches(
+        &report,
+        "backend_image",
+        &evidence,
+        &published
+    ));
+    for (pointer, value) in [
+        ("/data/receipt", json!(18)),
+        ("/data/artifacts/backend_image", json!(6)),
+        ("/data/engineer", json!("RELEASE_ENGINEER")),
+        ("/data/suite", json!("user_flows")),
+        ("/tool_name", json!("run_e2e_tests")),
+        ("/success", json!(true)),
+    ] {
+        let mut changed = report.clone();
+        *changed.pointer_mut(pointer).unwrap() = value;
+        assert!(!qa_rebuild_matches(
+            &changed,
+            "backend_image",
+            &evidence,
+            &published
+        ));
+    }
+    evidence["test_request"] = serde_json::Value::Null;
+    assert!(!qa_rebuild_matches(
+        &report,
+        "backend_image",
+        &evidence,
+        &published
+    ));
+    // A passing current retest supersedes the old failure of that same suite.
+    evidence["test_request"] = json!({"success":true});
+    evidence["report"]["success"] = json!(true);
+    evidence["report"]["data"]["receipt"] = json!(22);
+    assert!(!qa_rebuild_matches(
+        &report,
+        "backend_image",
+        &evidence,
+        &published
+    ));
+
+    // The end-to-end result uses its own actual suite receipt. A successful
+    // integration retest does not erase a still-current failed end-to-end run.
+    let mut e2e = report.clone();
+    e2e["tool_name"] = json!("run_e2e_tests");
+    e2e["data"]["suite"] = json!("user_flows");
+    e2e["data"]["receipt"] = json!(23);
+    evidence = json!({"report":e2e,"test_request":{"success":true}});
+    assert!(qa_rebuild_matches(
+        &e2e,
+        "backend_image",
+        &evidence,
+        &published
+    ));
+    assert!(!qa_rebuild_matches(
+        &e2e,
+        "frontend_image",
+        &evidence,
+        &published
+    ));
+}
+
 // Stop the other developer immediately after accepting its compile request.
 // The first image must be inspectable with the same registry right while
 // the second developer still owns the build server and has sent no reply.

@@ -9,7 +9,7 @@ license = "MIT OR Apache-2.0"
 [dependencies]
 hibana-runtime = { path = "../../../hibana-runtime", version = "=0.1.0", features = ["host"] }
 hibana = { path = "../../../hibana", version = "=0.10.0", default-features = false }
-hibana-epf = { path = "../../../hibana-epf" }
+hibana-epf = { path = "../../../hibana-epf", features = ["std"] }
 hibana-wasip1-runtime = { path = "../../../hibana-wasip1-runtime" }
 choreofix-inputs = { path = "../inputs" }
 pyo3 = { version = "=0.30.1", default-features = false }
@@ -32,3 +32,10 @@ overflow-checks = true
 opt-level = 3
 debug-assertions = true
 overflow-checks = true
+
+# Keep source locations in the large oracle test binary without emitting all
+# variable/type debug metadata. Test code and production profiles stay intact.
+[profile.test.package.choreofix-experiments]
+debug = "line-tables-only"
+# Keep this large test crate in smaller code-generation partitions.
+codegen-units = 256

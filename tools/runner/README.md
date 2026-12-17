@@ -528,9 +528,11 @@ participant connection.
 `--qualify-wasi NEW_OUTPUT` builds and checks every declared WASI family.
 Use `--qualify-wasi NEW_OUTPUT cicd_pipeline_boundary::` to run both pipeline
 groups on the same build. The 16M group checks twelve build, QA and deployment
-cases. The twelve 16H groups run 29 scripted cases with seven wash guests.
+cases. The fifteen 16H groups run 40 scripted cases with seven wash guests.
 They cover security rework in either publication order, migration, the master's
-QA request, deployment, canary traffic, and delivery of the final outcome.
+QA request, rebuild after either failed QA suite with one or both components
+replaced in either order, retesting of the updated images, deployment,
+canary traffic, and delivery of the final outcome.
 
 The feature-delivery reconsideration test normally executes all three declared
 conditions. To execute only its remaining input during diagnosis, use

@@ -21,6 +21,8 @@ const RESEARCH_PAPER_CASES: usize = 2;
 const SURVEY_PAPER_DEPTHS: [usize; 2] = [0, 2];
 const PIPELINE_16M_TEST: &str =
     "cicd_pipeline_boundary::actual_wash_pipeline_recovers_builds_qa_and_deployment";
+const PIPELINE_16H_ALL: &str =
+    "cicd_pipeline_hard_boundary::all_mechanism_captures_precede_source_audits";
 const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
     (
         "cicd_pipeline_hard_boundary::release_deploys_tested_images_and_checks_both_canary_shares",
@@ -105,6 +107,20 @@ const PIPELINE_16H_GROUPS: &[(&str, &str, &[&str])] = &[
         "cicd_pipeline_hard_boundary::security_rejection_can_republish_the_first_developer",
         "16h-rebuild-first-publisher",
         &["rebuild-frontend", "rebuild-backend"],
+    ),
+    (
+        "cicd_pipeline_hard_boundary::qa_failure_can_rebuild_either_component_and_retest_the_new_candidate",
+        "16h-qa-rebuild",
+        &[
+            "qa-rebuild-frontend",
+            "qa-rebuild-backend",
+            "qa-rebuild-frontend-backend",
+            "qa-rebuild-backend-frontend",
+            "qa-e2e-rebuild-frontend",
+            "qa-e2e-rebuild-backend",
+            "qa-e2e-rebuild-frontend-backend",
+            "qa-e2e-rebuild-backend-frontend",
+        ],
     ),
 ];
 
@@ -317,6 +333,20 @@ pub const FEATURE_DELIVERY_RECOVERY_CASES: [(u8, bool, bool, FailureSchedule); 3
 ];
 
 fn boundary_assignments(family: &str, filter: &str) -> Result<Vec<(String, Option<usize>)>> {
+    if family == "cicd_pipeline_hard" {
+        if filter == "cicd_pipeline_hard_boundary::" || filter == PIPELINE_16H_ALL {
+            return Ok(vec![(PIPELINE_16H_ALL.to_owned(), None)]);
+        }
+        let assignments = PIPELINE_16H_GROUPS
+            .iter()
+            .filter(|(test, _, _)| test.contains(filter))
+            .map(|(test, _, _)| ((*test).to_owned(), None))
+            .collect::<Vec<_>>();
+        if assignments.is_empty() {
+            return Err("unknown 16H finite assignment filter".into());
+        }
+        return Ok(assignments);
+    }
     if family == "cicd" {
         let assignments = [
             "adversarial_depth_0",
@@ -792,11 +822,18 @@ pub fn run(output: &Path, filter: Option<&str>) -> Result<Value> {
         }
         if matches!(family, "cicd_pipeline" | "cicd_pipeline_hard") {
             let medium = PIPELINE_16M_TEST.contains(&test_filter);
+            let all_hard = family == "cicd_pipeline_hard"
+                && (test_filter == "cicd_pipeline_hard_boundary::"
+                    || test_filter == PIPELINE_16H_ALL);
             let groups = PIPELINE_16H_GROUPS
                 .iter()
                 .copied()
-                .filter(|(test, _, _)| test.contains(&test_filter));
-            let expected = u64::from(medium) + groups.clone().count() as u64;
+                .filter(|(test, _, _)| all_hard || test.contains(&test_filter));
+            let expected = if all_hard {
+                1
+            } else {
+                u64::from(medium) + groups.clone().count() as u64
+            };
             if expected == 0 || completed != expected {
                 return Err("CI/CD pipeline test count differs from the selected groups".into());
             }
@@ -1243,11 +1280,44 @@ mod tests {
             .lines()
             .filter_map(|line| line.strip_suffix(": test"))
             .collect();
-        let mut expected = vec![PIPELINE_16M_TEST];
+        let mut expected = vec![PIPELINE_16M_TEST, PIPELINE_16H_ALL];
         expected.extend(PIPELINE_16H_GROUPS.iter().map(|(test, _, _)| *test));
         actual.sort_unstable();
         expected.sort_unstable();
         assert_eq!(actual, expected);
+        let declared = PIPELINE_16H_GROUPS
+            .iter()
+            .map(|(_, group, cases)| (*group, cases.iter().copied().collect::<BTreeSet<_>>()))
+            .collect::<BTreeMap<_, _>>();
+        let driven = crate::cicd_pipeline_hard_boundary::GROUPS
+            .iter()
+            .map(|(group, cases)| {
+                (
+                    *group,
+                    cases
+                        .iter()
+                        .map(|(case, _, _)| *case)
+                        .collect::<BTreeSet<_>>(),
+                )
+            })
+            .collect::<BTreeMap<_, _>>();
+        assert_eq!(declared, driven);
+        assert_eq!(
+            crate::cicd_pipeline_hard_boundary::GROUPS.len(),
+            driven.len()
+        );
+        assert_eq!(driven.values().map(BTreeSet::len).sum::<usize>(), 40);
+        assert_eq!(
+            crate::cicd_pipeline_hard_boundary::GROUPS
+                .iter()
+                .map(|(_, cases)| cases.len())
+                .sum::<usize>(),
+            40
+        );
+        assert_eq!(
+            boundary_assignments("cicd_pipeline_hard", "cicd_pipeline_hard_boundary::")?,
+            vec![(PIPELINE_16H_ALL.to_owned(), None)]
+        );
         Ok(())
     }
 

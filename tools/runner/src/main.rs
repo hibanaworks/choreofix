@@ -103,6 +103,8 @@ mod research_paper_boundary;
 mod review_audit;
 #[cfg(test)]
 mod review_boundary;
+#[cfg(test)]
+mod saved_cicd_qa_audit;
 mod snapshot;
 mod sources;
 mod staged_integration_audit;
@@ -307,7 +309,7 @@ fn prompt(source: &Path, task: &str, actor: &Value) -> Result<String> {
     } else if task == "16H" {
         let coordination_files = match agent {
             "BUILD_MASTER" => {
-                "write /service/build_frontend_first, /service/build_backend_first, /service/security_request, /service/deploy_request, /service/stop_pipeline and /service/publish_release; write and read /service/migration_request and /service/test_request; /service/rebuild_frontend and /service/rebuild_backend each accept the unchanged /service/security_report rejection for that component and return its dispatch result; read /service/frontend_build_report, /service/backend_build_report, /service/security_report, /service/migration_report, /service/qa_workspace, /service/qa_report, /service/release_workspace and /service/release_report. The build-report files deliver successful attempts. /service/retry_frontend_build and /service/retry_backend_build deliver the actual compile or unit-test failure. After reading that failure, write {\"component\":\"frontend\"} or {\"component\":\"backend\"} to the corresponding retry file to request a new attempt. Each read of /service/security_report consumes one verdict. To reuse that verdict, save its JSON in /work on the first read. Another read waits for a new verdict. /service/migration_request accepts the unchanged approved verdict JSON; /service/migration_report is a later result of a migration that was actually requested"
+                "write /service/build_frontend_first, /service/build_backend_first, /service/security_request, /service/deploy_request, /service/stop_pipeline and /service/publish_release; write and read /service/migration_request and /service/test_request; /service/rebuild_frontend and /service/rebuild_backend each accept the unchanged /service/security_report rejection for that component or an unchanged failed /service/qa_report from a requested QA suite and return its dispatch result. A rebuild replaces the requested component and retains the other published image. The updated candidate needs current security review plus a new test request and tests of its images; read /service/frontend_build_report, /service/backend_build_report, /service/security_report, /service/migration_report, /service/qa_workspace, /service/qa_report, /service/release_workspace and /service/release_report. The build-report files deliver successful attempts. /service/retry_frontend_build and /service/retry_backend_build deliver the actual compile or unit-test failure. After reading that failure, write {\"component\":\"frontend\"} or {\"component\":\"backend\"} to the corresponding retry file to request a new attempt. Each read of /service/security_report consumes one verdict. To reuse that verdict, save its JSON in /work on the first read. Another read waits for a new verdict. /service/migration_request accepts the unchanged approved verdict JSON; /service/migration_report is a later result of a migration that was actually requested"
             }
             "FRONTEND_DEV" | "BACKEND_DEV" => {
                 "read /service/start, /service/workspace, /service/revise and /service/pipeline_result"

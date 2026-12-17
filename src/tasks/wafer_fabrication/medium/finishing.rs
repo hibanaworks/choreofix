@@ -82,6 +82,12 @@ fn check_capture(
     let protocol = Protocol::new(snapshot, &mut source_workspace).unwrap();
     let mut workspace = vec![0; protocol.audit_workspace_len(captures, capacity).unwrap()];
     let mut unfolding = vec![Unfold::Source; capacity];
+    let mut prospective_unfolding = vec![
+        Unfold::Source;
+        protocol
+            .prospective_unfolding_capacity(unfolding.len())
+            .unwrap()
+    ];
     let id = RecordId {
         producer: 0,
         ordinal: 0,
@@ -101,6 +107,7 @@ fn check_capture(
             AuditStorage {
                 unfolding: &mut unfolding,
                 execution: ExecutionStorage {
+                    prospective_unfolding: &mut prospective_unfolding,
                     session: session.raw(),
                     observed_producers,
                     order: &mut order,

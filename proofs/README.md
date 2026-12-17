@@ -3,6 +3,57 @@
 The `endpoint-handoff/` Cargo package contains executable Rust tests and
 fixtures. The Lean theorems are in the `.lean` files in this directory.
 
+## Closing an etcher with an unread measurement notice
+
+[EtchNoticeExit.lean](EtchNoticeExit.lean) checks the application source change
+from `seq(R, seq(N, par(M, C)))` to `seq(R, par(seq(N, M), C))`, where R is
+ReleaseEtch, N is EtchNotice, M is measurement and reader closure, and C is
+the existing producer-closure block. It uses the existing Hibana Source and
+EPFOriginalOrderIndex sourceWalk, and explicitly connects the result to
+Source.before. For arbitrary blocks it preserves event count and every source
+precedence except N-to-C; every old legal order remains legal. This is an
+intentional relaxation, not an equivalence of the two globals.
+
+EtchNoticeClosed is producer EOF, not acknowledgement that the reader consumed
+Notice. The actual MET7 localside still sends Notice before it receives
+EtchReleaseClosed and sends NoticeClosed. The reader still drains Notice before
+NoticeClosed, and the final parallel join and Endpoint return barriers remain.
+The source proof does not extract these Rust localsides or establish arbitrary
+runtime execution. The original actual-Wasm unread-notice, early-measurement,
+measurement-before-exit and full-capture/effect checks remain required.
+
+The proof imports EPFOriginalOrderIndex from the sibling hibana-epf/proofs
+directory and that module's Hibana EndpointOwnership dependency. Its fresh Lean
+4.30.0 compilation and original all-declaration compiled-axiom audit passed
+before the application edit; receipts are in evidence/etch-notice-proof09.
+The audit found no added axioms and verified all 95 imported objects unchanged.
+
+## Final status after a public reader returns its Endpoint
+
+[ResultClosure.lean](ResultClosure.lean) checks the receipt predicate for both
+existing closure placements: a retained reader receives the producer's final
+status before returning, or the metadata owner receives it on the same returned
+Endpoint. For arbitrary read histories satisfying its source-lifetime premise,
+the actual recipient bindings preserve completion of all accepted reads before
+return and final status. It also proves that a universal EOF-before-return filter
+rejects every metadata-owner continuation, and that a wrong recipient is rejected.
+
+Source-lifetime correspondence is an explicit premise, checked separately
+against the source and receipts. This is not a Rust extraction or a theorem that
+EPF acceptance alone orders arbitrary batched journal rows. EPF checks the actual
+source/transfer history; the existing requested-publication checker binds read
+requests and replies. Reader closure and producer status remain distinct. The
+actual FIFO bytes, unmatched reads, true empty EOF, status propagation and full
+frame accounting remain checked by the production auditor. No second ownership
+history or application progress state is introduced.
+
+In the current source Dose retains its reader through final status. Profile,
+Exposure and Pattern return their Endpoints before the metadata owner receives it.
+Those placements predate EtchNoticeExit. Fresh Lean4.30 compilation and the
+original all-declaration compiled-axiom audit passed before the production
+predicate edit; see evidence/result-closure-proof02. Run
+`lean +leanprover/lean4:v4.30.0 proofs/ResultClosure.lean` to check it independently.
+
 ## Completing the first fabrication pass in 15M and 15H
 
 [FabricationProgress.lean](FabricationProgress.lean) models the five, three

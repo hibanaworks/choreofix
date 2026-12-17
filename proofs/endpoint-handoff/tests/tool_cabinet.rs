@@ -227,6 +227,12 @@ fn audit_execution<const N: usize>(
     let count = captured.iter().map(Vec::len).sum::<usize>();
     let capacity = count.checked_mul(2).and_then(|n| n.checked_add(1)).unwrap();
     let mut unfolding = vec![Unfold::Source; capacity];
+    let mut prospective_unfolding = vec![
+        Unfold::Source;
+        protocol
+            .prospective_unfolding_capacity(unfolding.len())
+            .unwrap()
+    ];
     let mut order = vec![
         RecordId {
             producer: 0,
@@ -252,6 +258,7 @@ fn audit_execution<const N: usize>(
             AuditStorage {
                 unfolding: &mut unfolding,
                 execution: ExecutionStorage {
+                    prospective_unfolding: &mut prospective_unfolding,
                     session: session.raw(),
                     observed_producers,
                     order: &mut order,

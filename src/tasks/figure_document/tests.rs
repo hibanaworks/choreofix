@@ -410,6 +410,12 @@ pub(super) fn audit_fixture(
     let protocol = Protocol::new(snapshot, &mut source_work).unwrap();
     let count = records.len();
     let mut unfolding = vec![Unfold::Source; count * 2 + 1];
+    let mut prospective_unfolding = vec![
+        Unfold::Source;
+        protocol
+            .prospective_unfolding_capacity(unfolding.len())
+            .unwrap()
+    ];
     let record_id = RecordId {
         producer: 0,
         ordinal: 0,
@@ -436,6 +442,7 @@ pub(super) fn audit_fixture(
             AuditStorage {
                 unfolding: &mut unfolding,
                 execution: ExecutionStorage {
+                    prospective_unfolding: &mut prospective_unfolding,
                     session: session.raw(),
                     observed_producers: &producer_order,
                     order: &mut order,

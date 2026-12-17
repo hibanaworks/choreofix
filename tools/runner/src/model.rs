@@ -11,8 +11,9 @@ use hibana_runtime::{
 use serde_json::{Value, json};
 use std::{
     fs, io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::OnceLock,
     time::{Duration, Instant},
 };
 
@@ -22,7 +23,38 @@ mod tests;
 
 pub const MODEL: &str = "gpt-6-luna";
 pub const EFFORT: &str = "xhigh";
-pub const CLI: &str = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex";
+// Freeze one canonical executable for hashing and every model connection.
+// Its location does not change authentication, model or reasoning effort.
+static CLI: OnceLock<std::result::Result<PathBuf, String>> = OnceLock::new();
+
+fn client() -> Result<&'static Path> {
+    use std::os::unix::fs::PermissionsExt;
+    let result = CLI.get_or_init(|| {
+        let candidates = match std::env::var_os("CHOREOFIX_CODEX") {
+            Some(path) => vec![PathBuf::from(path)],
+            None => std::env::var_os("PATH")
+                .into_iter()
+                .flat_map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
+                .map(|directory| directory.join("codex"))
+                .chain(std::iter::once(PathBuf::from(
+                    "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
+                )))
+                .collect(),
+        };
+        for path in candidates {
+            if path.metadata().is_ok_and(|metadata| {
+                metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
+            }) {
+                return path.canonicalize().map_err(|error| error.to_string());
+            }
+        }
+        Err("Codex executable not found; install Codex on PATH or set CHOREOFIX_CODEX to its executable path".into())
+    });
+    result
+        .as_ref()
+        .map(PathBuf::as_path)
+        .map_err(|error| error.clone().into())
+}
 
 pub(crate) fn same_tool_call(request: &Value, completed: &Value) -> bool {
     let item = &completed["item"];
@@ -99,7 +131,8 @@ pub(crate) fn check_model_item(message: &Value) -> Result<()> {
 }
 
 pub fn identity() -> Result<Value> {
-    let version = std::process::Command::new(CLI).arg("--version").output()?;
+    let cli = client()?;
+    let version = std::process::Command::new(cli).arg("--version").output()?;
     if !version.status.success() {
         return Err("model client version query failed".into());
     }
@@ -110,7 +143,7 @@ pub fn identity() -> Result<Value> {
     Ok(json!({
         "model":MODEL,"effort":EFFORT,
         "client_version":version,
-        "client_sha256":digest(std::path::Path::new(CLI))?,
+        "client_path":cli,"client_sha256":digest(cli)?,
     }))
 }
 
@@ -189,7 +222,7 @@ pub async fn run(
         });
     }
     let mut child = Process::spawn(
-        Command::new(CLI)
+        Command::new(client()?)
             .args([
                 "-c",
                 "forced_login_method=\"chatgpt\"",

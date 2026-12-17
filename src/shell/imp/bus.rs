@@ -503,6 +503,32 @@ impl<'bus> Simulator<'bus> {
         let args = received_arguments::<P>(received)?;
         self.0.queue_rpc(agent, tool, args)
     }
+
+    /// Enqueue an effect only after every required resource receive has been
+    /// consumed and its arguments agree. The returned reply owns the real
+    /// outstanding I/O; dropping it does not undo the accepted request.
+    pub fn submit_resources<const N: usize, P: SimulatorOperation<N>>(
+        &self,
+        receipts: [ResourceReceipt<'_, P>; N],
+    ) -> ShellResult<Reply<'bus>> {
+        let (first, others) = receipts
+            .split_first()
+            .ok_or_else(|| ShellError::message("effect has no resource receipt"))?;
+        let decode = |bytes: &[u8]| {
+            serde_json::from_slice::<Value>(bytes).map_err(|e| ShellError::message(e.to_string()))
+        };
+        let arguments = decode(first.as_bytes())?;
+        for receipt in others {
+            if receipt.as_bytes() != first.as_bytes() && decode(receipt.as_bytes())? != arguments {
+                return Err(ShellError::message(
+                    "resource requests have different arguments",
+                ));
+            }
+        }
+        let (agent, tool) = P::RPC;
+        self.0
+            .queue_rpc(agent, tool, rpc_arguments::<N, P>(arguments)?)
+    }
 }
 
 fn received_arguments<P: SimulatorOperation>(
@@ -557,25 +583,7 @@ impl<const N: usize> ResourceEffects<N> for Simulator<'_> {
         &self,
         receipts: [ResourceReceipt<'_, P>; N],
     ) -> ShellResult<Value> {
-        let (first, others) = receipts
-            .split_first()
-            .ok_or_else(|| ShellError::message("effect has no resource receipt"))?;
-        let decode = |bytes: &[u8]| {
-            serde_json::from_slice::<Value>(bytes).map_err(|e| ShellError::message(e.to_string()))
-        };
-        let arguments = decode(first.as_bytes())?;
-        for receipt in others {
-            if receipt.as_bytes() != first.as_bytes() && decode(receipt.as_bytes())? != arguments {
-                return Err(ShellError::message(
-                    "resource requests have different arguments",
-                ));
-            }
-        }
-        let (agent, tool) = P::RPC;
-        self.0
-            .rpc(agent, tool, rpc_arguments::<N, P>(arguments)?)
-            .await
-            .map_err(ShellError::message)
+        Ok(self.submit_resources(receipts)?.await)
     }
 }
 

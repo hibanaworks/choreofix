@@ -1,12 +1,1194 @@
 # ChoreoFix 研究開発計画
 
-更新: 2026-12-06。受領した「ChoreoFix 研究開発計画」計画版1.0を反映した。
+更新: 2026-12-15 JST（EPFのLean証明・元全std unit201件成功後、アプリ照合を更新。通常監査09で見つかったEndpoint結果の名前表登録漏れを修正し、新しい実captureを検査する）。受領した「ChoreoFix 研究開発計画」計画版1.0を反映した。
 入力文書のSHA-256は[実験契約](benchmark/experiment-contract.json)に記録する。
 研究の中心は、**実資源の唯一の操作権、残存手順、実際の共有効果を結ぶ保証**である。
 
-現時点では46/48課題・37系統がそれぞれの記録に対応する版で認定済み。残りは15Mと16H。正式比較は0件。
+## 現在の状態: 未読通知を残した終了の修正と最終条件検査
 
-15Mの露光先行で、線量担当がSTAGEをRIEへ渡した直後に次の貸出を無条件で待っていた。実行中の呼出しを特定し、globalが提示した貸出を受け取るように修正した。Hibana `df3faa0d5` 上の実Wasmで露光先行とエッチング先行が業務完了・採点違反0件となり、成膜辞退も想定どおり終了した。二枚目を開始する条件では、最初の校正とSTAGE返却は成功し、二回目の露光要求を実効果の前に拒否した。選択済みglobalに再露光の継続を組み込む作業が残る。[実行と監査の記録](analysis/15m-cross-calibration.json)
+source09の元全std unit200件は成功したが、通常監査07は元300秒でtimeout124だった。
+observer17/18により、実record1857のProfile135(first1858)がExposure待ちの間に、
+長い別通信のbatchが後のPattern549(first2253)とLoan45 event551まで取り込み、
+Profileの所有権を先に貸し出す誤った候補を作る原因を確定した。分岐、logical endpoint、
+実localsideはcaptureと一致している。元refinementの資源競合検査を弱める修正はしない。
+
+frontier-horizon-proof02のfresh元module-serialと全宣言compiled-axiom監査を成功させ、
+追加公理0・imports18個不変・全3101source09入力不変を確認してから実装した。
+EPFObservedFrontierは元全append条件、batch内blocked集合不変、有限fold全体の追越し禁止、
+Nodup/pending/binding/conflict、leaderによるpending減少、元完全checkerへのhandoffを証明する。
+Rustはbatchごとに前提またはbinding未成立のpending操作の最小finite-firstを求め、
+追加memberだけをその上限までに制限する。leaderは元のまま進め、degree/ownersの更新、
+全後段検査、記憶容量、元deadlineは変えない。旧出力・探索網羅性・Rust抽出の証明とはしない。
+元全std unit201件（追加した最小候補生成回帰を含む）はfailed/ignored/filtered各0で成功した。
+同一完全captureの通常監査08は264秒でEPFを通過し、後続の効果照合で失敗した。
+これはEvidence::audit_withの実行順から確認した通過であり、独立した監査合格reportではない。
+実EtchResident50の移動はEtchResidentTransfer201だが、監査はPattern46用MountedWafer96を
+要求していた。現在のglobal・localside・実frameを突き合わせて、このlabelとProfileの要求経路を直す。
+元32ケースのoracleも、実Alignment貸出、Growth/Alignmentのprivate/public経路、
+実Finishing file貸出、RIE44/Power45/Pattern46の全寿命、未読FIFOの正しい終了を照合する。
+未読は読出要求/public返信が0であること、private実結果と本物の両EOFを検査する。
+遅い読出は測定後の実request/private/public/terminal一致を検査する。ケース、入力、
+deadline、効果・所有権・結果の一致、完全capture、元後段検査を省略しない。
+source11の元runner test no-runは1分36秒で成功した。通常監査09は221秒でEPFを通過し、
+EndpointPassedの未登録で効果照合が停止した。sourceと元完全captureの前後hashは一致した。
+実global・localsideにはEndpointPassed87/EndpointFailed88があり、実compiled rowsにも
+46→40のtyped結果がある。medium.rsの出力名表だけが両者を登録していなかった。
+source12では両typed labelを名前表へ追加する。旧captureの内容・判定は書き換えず、
+元etch-notice-unreadケースを新しい実runtimeで生成し、その元oracleと通常監査を検査する。
+Hibana・proof・global構成・localsideはsource10から不変。新しい全15Mは、新しい実captureの
+閉じた検査結果を確認してから開始する。
+全15M/16H、ordinary/library、qualityは未完了。
+model_calls=0、task_qualified=false、scored_benchmark=falseを保持する。
+
+### source09以前の修正と検査記録
+
+source08の元全std unit198件は成功したが、通常監査06は元300秒でtimeout124だった。
+observer12では所有権検査を通過するようになり、observer14の8標本すべてで
+record1813/query1933のEdge1913→1933が残った。元literalは758→756であり、
+実projectionの全cut body8210=[38,135)、8236=[135,171)からfirst758が外れる。
+現在のinvocation失敗を不変と仮定せず、元originの範囲guardで必ず失敗すると確認した。
+
+target-edge-proof03のfresh元module-serial・全宣言compiled-axiom監査を成功させ、
+追加公理0・imports不変・全3101source08入力不変を確認してから実装する。
+EPFConstructedOriginLookupで任意のinvocation再探索とcontextの下でも範囲guardが
+dischargeを否定し、全cut・完全pair走査・必須targetから他端点の不在を導く。
+EPFOwnershipRejectionPrefixで実selectedRowsとactor presenceの一致、元layoutからの
+有限範囲、既存domain propagationへの保存を接続した。全体Rust抽出とは主張しない。
+Rustはqueryごとに既存domain bit8を初期化し、元expanded orderの両方向を検査する。
+Dormantを除外せず、元full reselect・cut・所有権・履歴検査・deadlineを保持する。
+元全std unit、全4候補の元checkerとの比較、救済可能cut、poisoned scratch、実query、
+Dormantの回帰を検査し、同じ完全captureの元300秒production監査へ進む。
+全15M/16H、ordinary/library、qualityは未完了。model_calls=0を保持する。
+
+### source08以前の修正と検査記録
+
+source07の元全std unit197件は成功したが、通常監査05は元300秒でtimeout124だった。
+observer10/11ではrecord1813/query1933/actor9のBinding5467等へ停滞が移った。
+role38はliteral67を要求される一方、実所有者は37であった。closed mask1が現在の
+left armを強制するspan[5441,5476]をoptional coverageから外すと、event5474の返却が
+mandatoryとなり、所有者37を導けた。診断は全capture・元300秒のまま、監査合格ではない。
+
+owner-domain-refinement-proof04をfresh compile・元全宣言compiled-axiom監査へ通し、
+追加公理0・imports15個不変、全3101 canonical入力不変を確認してから実装する。
+alternativeが実際に訪れるcallbackだけのdomain admission、forced-current spanのpresence、
+既存fallible foldによる不一致排除、各childのviabilityから更新後admissionへの接続、
+元fixed/query/commit必要条件を明示したround帰納法、全Choice bitsの厳密減少を証明した。
+初回だけ両armを開き、以降は旧maskとのintersectionだけで絞る。owner flag再計算や
+非Choice bookkeepingを継続条件に含めず、scratchは各roundで再初期化する。
+全体Rust抽出証明とは主張しない。動的Binding・Dormant・全後段検査・元deadlineを維持する。
+元全std unitと全64domain設定×全prior/alternativeの保存、nestedの非到達mask、
+実CheckedOrder queryのpoisoned scratchを検査し、同一完全captureの通常監査へ進む。
+全15M/16H、ordinary/library、qualityは未完了。model_calls=0を保持する。
+
+### source07以前の修正と検査記録
+
+source06の元全std unit195件は成功したが、通常監査04は元300秒でtimeout124だった。
+observer08ではEmptyVisit593による807callbackが12へ減り、そのqueryを約0.5秒で
+抜けた。次のrecord1835/query1225では所有権候補の組合せが残った。observer09の
+8標本すべてで、固定weaveのevent5425によりrole70の所有者は11へ戻っていたが、
+後続候補がliteral67を要求していた。両診断は元300秒でtimeout124であり、監査合格ではない。
+
+同じEPFOwnershipRejectionPrefix.leanに、全alternativeに対するKnown/Unknownの
+fallible ownership fold近似、全retained spanからのpresence保存、literal pairとの
+接続、不可能leafを元necessary predicateへ追加しても成功候補を失わない定理を追加した。
+owner-domain-proof02のfresh compile・全宣言compiled-axiom監査を成功させ、追加公理0、
+imports15個不変を確認してからRustへ反映した。proof01の型class・構文失敗も保持する。
+未選択のoptional loanを無視せず、固定literal loan後はKnownへ戻す。Dormantを不可能
+leafにせず、動的Bindingは保守的に扱う。既存scratchを再利用し、全後段検査を維持する。
+元std unitと全8選択×各priorの修復保存、動的Binding、Dormant、poisoned scratchを
+検査した後、同じ完全captureの元300秒production監査へ進む。
+全15M/16H、ordinary/library、qualityは未完了。model_calls=0を保持する。
+
+### source06以前の修正と検査記録
+
+source05の元全std unit193件は成功したが、通常監査03は元300秒でtimeout124だった。
+observer06は所有権の失敗候補で811callbackから14callbackへの枝刈りを確認した。
+observer07はその後の停滞をEmptyVisit{event:593}の反復と特定した。完了したDFSで
+806–820callbackを消費した後に空の追加bodyを拒否し、無関係なsuffix候補を再試行していた。
+診断両方は元300秒でtimeout124、元sourceへ正確に復帰済みであり、通常監査合格ではない。
+
+同じEPFOwnershipRejectionPrefix.leanに、追加childの全proof-leaf domainの欠如保存を
+接続した。fresh compileと全宣言compiled-axiom監査成功、追加公理0、imports15個不変を
+確認してから反映した。domainのexpanded位置は挿入により非連続でもよく、代表error行だけを
+使わない。全domainの祖先callbackから保持prefixを算出し、元EmptyVisit条件と後段の検査を
+維持する。DFS完了後のraw arraysだけを用い、不完全なSourcePathを構成しない。
+元std unit、非連続domain内の後方修復候補を残す回帰、同一captureの通常監査へ進む。
+全15M/16H、ordinary/library、qualityは未完了。model_calls=0を保持する。
+
+source04の元std unit189件は全件合格したが、native03完全captureの通常監査02は
+元300秒でtimeout124、最大225001472bytesだった。別の診断でrecord1857における
+event135の候補列挙が、811以上の分岐を構成してBinding{original581,relocated1454}で
+即棄却され続けると特定した。診断03–05は8標本で意図的に終了88し、監査合格ではない。
+最後の資源転送は固定Bindingかつroute依存なしであり、失敗行の祖先と合わせた保持prefixは
+この標本では14callbackになる。実際の通常実行の短縮はまだ合格記録で確認していない。
+
+`EPFOwnershipRejectionPrefix.lean`をfresh compileと元全宣言compiled-axiom監査に
+通し、追加公理0、実imports15個不変を確認してからRustへ反映した。具体的な所有権foldの
+成功から最後の期待receiverを導き、既存Padded/selectedRowsの祖先選択保存、固定Binding、
+callback順序と個数、同じ探索word prefix、棄却block除去を接続する。Rust抽出ではない。
+証明の対象は実Binding不一致と、必要な行が未選択またはliteral Bindingである場合だけ。
+未選択の介在loanも保持し、動的Binding、他のerror、証明条件不成立では元の全探索を続ける。
+生き残る全候補の所有権・edge・cut・catalogue・readiness・履歴検査は維持する。
+元全std unitと新しい修復候補保存・動的Binding除外・実callback列対応の回帰を実行し、
+同じ完全captureの元300秒監査へ進む。全15M/16H、ordinary/library、qualityは未完了。
+
+監査修正後の`etch-notice-native03`も元実Wasmは正常終了したが、実行セッションが
+消失し、元test全体の終了記録は未取得のままである。完全captureと実行物を保存した。
+このcaptureへの元production `--audit 15M`を`etch-notice-recovered-audit01`で
+実行したところ、元300秒でtimeout124となった。最大225079296bytesであり、
+memory guardの停止ではない。失敗、未完試行、過去の成功を混同しない。
+
+`EPFObservedCutCache.lean`のfresh compileと元全宣言compiled-axiom監査を
+成功させてからEPFを変更した。追加公理0、実import18個不変。必要な現core15moduleも
+元serial builderで再構築済み。旧v5 cacheは現sourceと不一致のため使用していない。
+変更は、元body全literalのjoinで残っていた再帰root queryを証明済みscope queryへ
+置き換え、observed proposalの両pair走査で既存の正確なcut maskを再利用するもの。
+maskはまだ使われていないsaved-node scratchへ置き、成功時には全tripleを上書きする。
+失敗時の未使用scratch byteは同一とは主張しない。word幅を超すcutは全元判定へ戻る。
+選択literal、全探索、checked加減算、安定tie順序、Binding、元full checkerは維持する。
+実captureでの境界bit・幅超過・正確なnode復元の回帰を追加し、元全unitと監査を再実行する。
+現時点ではこのnative修正の検査と元15M/16H・ordinary/library・qualityは未完である。
+
+`evidence/etch-notice-native02`の元`etch-notice-unread`実Wasmは、元120秒以内で
+正常終了し、backend errorsとscore violationsは0だった。build3段階も成功。
+しかし元test全体は291.83秒、exit101でresult closure監査に失敗した。
+現在のsourceは10/70を実metadata owner11へ返し、同じEndpointの残るproducer EOFを
+11が受領する。これはcheckpoint124以来の設計で、今回のEtchNotice変更ではない。
+auditorだけに旧「元readerがEOF受領後に返却」の一律条件が残っていた。
+
+`proofs/ResultClosure.lean`の5定理をfresh Leanと元の全宣言compiled-axiom監査で確認し、
+追加公理0の成功後にproduction receipt predicateを更新した。source lifetimeの対応を
+明示的な前提として、全accepted readの完了と実受領先への結付けを示す。Rust抽出や
+任意のbatched journalの時間順序証明ではない。producer status/reader closure/実返却の
+frame選択、schema、実byte、未対応readと全frame照合は維持し、旧一律順序を正しい
+EOF受領actorに対応させる。Patternの65も実view43から11への返却と、11での最終status
+受領に結び直した。現sourceに存在しないRIE→POWER FileExitの要求を撤去し、現実の
+PatternMaterialClosedによる同じ実input status伝播は元のmaterial chainで引き続き検査する。
+元actual-Wasm条件、全37/40条件、ordinary/library、qualityは未完。
+
+元15M全条件を実行した`evidence/final15m-final03`では、buildとresolver2件、
+最初の7条件の実Wasm実行は成功したが、8番目`etch-notice-unread`が元120秒で
+timeoutした。通知の受信がETCHER終了のsource predecessorになり、その終了応答を
+待ってからMEASURERを終了して通知を回収する元条件と循環していた。
+coreの順序判定は現sourceに一致していた。失敗captureとsource、実行物を保存した。
+
+`proofs/EtchNoticeExit.lean`で、`seq(R, seq(N, par(M, C)))`から
+`seq(R, par(seq(N, M), C))`への変更が、NからCへの順序だけを外し、他の全順序、
+event数、旧sourceが許す実行順序を保つことを既存Source.beforeに接続して証明した。
+新moduleのLeanコンパイルと元の全宣言・compiled axiom監査が成功してからglobalを変更した。
+追加公理0、95imports不変。CのEtchNoticeClosedはproducer EOFであり、通知受領のackではない。
+実localsideのNotice送信→EOF送信、readerのNotice→EOF受信、全体joinとEndpoint返却cutは保持する。
+これはRust全実行の抽出証明ではない。元の早期測定拒否、終了前測定、未読回収と完全captureを
+同じsourceで再実行する。15M全条件・16H・ordinary/library・qualityはまだ完了していない。
+
+`evidence/original-scope-normal04`で元の全4109記録・808 wire framesに対する
+通常版の`--audit-protocol`が約249秒、元300秒制限内で成功した。
+`status=passed_protocol_audit`、dynamic protocol=`passed`、exit0。
+全3095入力、元source、capture、control、実runnerの事後照合はすべて成功した。
+使用runner SHA256は`57b0c3025b2f1bdd6a7f6a12d2166c1521c7802797e0478bbd2ff5a16df3fdc5`。
+これはプロトコル監査の成功であり、application_effects_certified=falseは元の意味のまま。
+この保存captureを15M全条件・効果・scoreの成功に読み替えない。
+
+EPFOriginalOrderIndexによる不変の元順序索引と追加consumer2箇所、
+EPFAcceptedPrefixFilterによる固定prefixの純粋な条件の前倒し、
+EPFOriginalScopeOrderによる検査済みscope群からの原ソース順序判定を採用した。
+各変更はLeanの新module・元の全宣言／compiled axiom監査を実装前に通した。
+scope版は追加公理0、95imports不変。原Sourceから分離区間を構成し、
+通常の再帰判定との全問い合わせ同値、範囲外動作、consumer結果保存を示す。
+checked marker群とRust実装の対応は別途レビューし、Rust全実行の抽出証明とは扱わない。
+元std有効unit gateは新しいraw-order全組合せ回帰を含め188件合格、失敗・ignore・filter0。
+
+これまで未採用だった52行のdirect-preview候補は、この完全capture成功を受けて採用し、
+既に検査済みのPreviewRefinementCandidateを通常proof gateへ登録した。
+候補の完全な独立validatorと失敗時restore／元searchは維持する。
+計測用コードはすべて削除し、元source全hashへの正確な復帰を確認してから修正した。
+過去normal01/02/03とobserverのtimeout124は元source・元入力に結び付けて保存している。
+
+次はこのsourceを固定し、元15M37条件・resolver predicate2件・receipt mutation4群、
+元16H40条件・15groups・全full HEPC・saved verifyを元の入口と制限で実行する。
+続いて元ordinary/libraryおよびChoreoFix qualityの全必要stageを実行する。
+個々の過去開発attemptを別の完了条件として全て再実行しない。
+元の未完了gateは省略しない。最終実AI利用は利用者の担当であり、
+model_calls=0、task_qualified=false、scored_benchmark=falseを保持する。
+最終の全source／実行物／同一runの結果をZIPにまとめ、保存する。
+
+以下は過去の検査履歴であり、各節の未採用・未完了記述は当時の状態を示す。
+現在の採用状態と次の作業はこの節を優先する。
+
+## 2026-12-14: 同じ訪問を探す履歴の再走査を削減（過去の検査）
+
+引継ぎとmask-firstを含むsourceで元183単体・実Endpoint1件・strict Clippyは成功した。
+元4109記録の通常監査は引き続き元300秒でtimeout124だった。実行物・完全入力・sourceの
+事後照合はすべて成功し、global OOMは22から変わっていない。通常実行は診断出力を持たず、
+到達段階や全件合格は推測しない。別の上限付き観測で残る段階を確認する。
+
+EPFVisitEarlierReuseの6定理を実装前にLeanで検査した。新moduleのコンパイルと元の
+全宣言・公理監査は成功し、追加compiled axiomは0、8事後照合も成功した。全raw-prefixを
+対象にする元のearlier判定、各行のskip・拒否、成功数・最初のエラー・受領検査の全呼出し列を
+保つ。各queryは空の保持領域から始め、元の受領検査に実際に成功した完全Invocationだけを
+同じ呼び出し内で保持する。元source・path・scope・owner・context・historyは固定する。
+
+Rustでは元のmembership・context・invocation・point_actorの判定をすべて先に行う。
+完全キーが一致する場合だけ、元のearlierがtrueとなることを再利用する。未保持キーでは元の
+履歴走査をそのまま実行し、受領検査・BoundCut・増分・エラー位置・workspace算定を保つ。
+Optionは関数内だけに存在し、heap・公開API・実行時の進行権限を追加しない。
+現在の具体的な呼出し元が不変slice由来の反復子を再生することは別途ソース監査した。
+任意のClone/Iteratorやstateful callbackの純粋性、任意Rust全実行の抽出証明は主張しない。
+
+同じ元projectionの両route armで、成功後の不正point拒否、別callでの受領不足、訪問なしの
+短い履歴を回帰で確認する。このsourceのnative検査・元4109完全監査を続ける。
+元15M37条件・16H40条件・full HEPC・通常library/app検査は未完了である。
+52行のdirect-preview候補は完全監査まで未採用、実AIの最終利用は利用者の担当とし、
+model_calls=0、task_qualified=false、scored_benchmark=falseを保持する。
+
+## 2026-12-14: 成功した同一入力の引継ぎと不要な順序判定の削減（先行する変更）
+
+元4109記録の通常監査は元300秒でtimeout124だった。別の上限付き診断では、
+最初の完全check_executionが189.726秒に入り282.515秒に実際のOk(())を返した。
+直後に同一入力のAudit::checkへ入り、その結果が戻る前に元300秒へ達した。
+外側の再構築後検査には未到達であり、これは完全監査の合格ではない。
+
+EPFCheckedInterpretationHandoffで、実際の検査成功からだけ検査済み値を構成し、
+同一のpath・完全capture・session・order・occurrence・acceptanceを保持するモデルを
+Leanで検査した。公開witnessへの投影、有限探索の全エラー・restore・backtrackと
+検査後scratchの保存を証明した。直後の再検査との同値はscratchの十分性と結果の
+初期値非依存という明示的前提を持つ。具体的なwoven実装は別途ソース監査した。
+任意Rust全実行の抽出証明や任意のstateful callbackの純粋性とは扱わない。
+
+nativeではprivate・non-Copy・non-Cloneの値を実際のOk分岐だけで構成する。
+公開interpretの結果型、初回の完全検査、全失敗時の巻き戻しと容量検査を維持する。
+interpret_weaveはその値だけを消費してAuditを返し、別の入力との組合せを許さない。
+公開checkerと、再構築した最終組合せに対する独立検査は引き続き実行する。
+
+SourceCutMaskCacheには既存13定理を保って1定理を追加した。完全なcut maskが
+source-order vetoの解除を既に確定する場合、同じBoolean判定の順序を入れ替え、
+純粋なsource.beforeの再計算を省く。全literalの範囲検査、uncached経路、逆向きの
+実座標、unknown-origin・selected-conflictの拒否条件は維持する。
+両moduleのLeanコンパイルと元の全宣言・公理監査は成功し、追加compiled axiomは0。
+
+このsourceの元EPF全単体試験・実Endpoint・strict Clippyと、元4109記録の通常監査を
+続ける。元15M37条件・16H40条件、full HEPC、通常library/app検査は未完了である。
+52行のdirect-preview候補は完全監査の成功まで未採用とする。実AIの最終利用は
+利用者が実施し、model_calls=0、task_qualified=false、scored_benchmark=falseを保つ。
+
+## 2026-12-14: 元ソースの到達性検査の成功を再利用（先行する変更）
+
+EPFOriginalCatalogueMemoの18定理を実装前にLeanで検査し、新moduleと元の全宣言監査は
+成功した。追加compiled axiomは0で、10事後照合も成功した。元のsource recordsとindexの
+両sliceが同一で、scopeとownerが完全一致する成功だけをprivateな2件の領域に保持する。
+失敗・未保持キー・異なるsourceでは元の完全な判定を実行する。具体的な元predicateとの
+対応を独立にレビューしたが、任意Rust全実行の抽出証明とは扱わない。
+
+check_word、interpret、独立したcheck_executionはそれぞれ空のmemoから開始する。
+動的な履歴、所有、受領、head departure、current cutの判定は引き続きその場で検査し、
+先行するchecked_laterも同じno_future_restorationの1呼び出し内に限る。no_std/no_alloc、
+公開APIと元のworkspace算定を保つ。元17件の証明監査を同じ順序で残し、新証明を18件目に
+追加した。実投影を通すsource不一致・owner不一致・分岐再選択・履歴巻戻しの回帰を含む。
+
+変更前の元4109記録の通常実行と別の診断実行は、いずれも元300秒でtimeout124だった。
+この変更の実測結果はトップレベル状態と実receiptで更新する。元15M37条件・16H40条件と
+full HEPC・通常library/app検査の完了は未達である。52行のdirect-preview候補は元の完全
+監査に成功するまで未採用とし、model_calls=0、task_qualified=false、scored_benchmark=false
+を保持する。
+
+## 2026-12-14: 後続領域の検査結果を同じ呼び出し内で再利用（先行する変更）
+
+採用済みのcross-path head対応で、元の実captureのordinal3969は診断実行で
+current-selection-readyまで進んだ。ただし元300秒の完全監査はtimeout124であり、
+15M37条件・16H40条件とfull HEPC・通常library/app検査の完了は未達である。
+
+同じno_future_restoration内で、同一の後続領域の完全な検査が繰り返されていた。
+EPFLaterCertificateReuseの14定理で、固定source・path・owner・parent・history・
+membershipのもと、成功した元領域だけを再利用し、範囲外では元の完全探索へ戻す
+変更が全raw rowのBoolean判定と両入口分岐を保つことを検査した。
+Leanの新moduleと全宣言監査は成功し、追加compiled axiomは0、10事後照合も成功した。
+具体的な呼出し元の不変prefixとの対応は別途レビューし、任意のstateful callbackや
+Rust全実行の抽出証明とは扱わない。
+
+この証明の成功後、呼び出し内だけのOption<Range>をEPFへ反映した。
+元のskip・actor拒否・receiver判定を先に行い、成功した元領域を広げずに保持する。
+失敗や別の履歴へ結果を持ち越さない。元の全head・全receipt・current cut・
+closed(..., false, ...)条件とno_std/no_allocを維持する。
+現sourceの回帰、元4109記録の完全監査、元77条件と残る通常検査を続ける。
+52行のdirect-preview候補は完全監査の成功まで未採用のままである。
+実AIは利用者の最終工程とし、model_calls=0、task_qualified=false、
+scored_benchmark=falseを保持する。
+
+## 208からの最終検査候補
+
+通常のcompleted Endpoint Dropがterminal continuationを可能にする場合を、元の
+custody判定へ接続した。解除を待つFutureがすでにPendingでも、該当actorとgenerationを
+既存lease recordで特定し、access lease解放後に通知する。未変更Pendingの自己wakeや、
+無関係なsessionへの通常通知は追加しない。nested callbackでの有限な重複wakeを含む
+実装を、無条件に通知が一度だけとなる設計とは記述しない。
+
+その先で発生していたMETROLOGY7のborrow終了faultを実captureと公開Endpointで再現した。
+元の開始権限ETCH_INBOX18はsource1044で返却済みで、nullable body8233のsource154は
+一度も実行されていなかった。破棄時の完了検査へ、quietなminimum-zero ancestorに限り、
+元の全headの永久離脱と既存terminal cut全体の成功を要求する判定を加えた。
+pending reset、unpublished acceptance、staged input、元のrooted source catalogueを保持する。
+done bit・visit credit・アプリ進行表は加えず、並列区間探索は従来の判定を維持する。
+ChoreoFixの425 source filesは回収時とbyte一致で、localsideの回避策は採用していない。
+
+これらの実公開API回帰は7成功。quiet borrowの修正前失敗から成功への変化に加え、
+head保持・開始済み未完了・minimum-positive rollの拒否と、通常Drop・保持custody・
+同じ待機中送信への実wakeを確認した。経路queryは既存immutable indexを使い、
+slot extentがmarker数以下のときだけ重複Routeを省く。疎な番号は元の走査を保ち、
+既存getter・選択条件・constructor受理範囲を変えない。元の完全compact constructorを
+通した6回帰も成功した。これはアプリ所要時間の改善率の測定ではない。
+
+実装前に個別検査した追加証明はRetiredViewCustody15、DeferredDisposalWake44、
+RouteSlotSupport20、NullableViewCompletion21の100件。共通の251moduleと全2944定理の
+static監査が成功し、既存2844定理の型をbyte単位で保った。追加・禁止公理は0、
+実tupleは2944/1699/904/331/10。元OwnedRetirementのstrict構造判定と、新しいquiet
+certificateによる分岐は別々に明示し、未実行行にdone証拠があるとは扱わない。
+元のsource/history・transport・永久離脱の対応前提を維持し、任意Rust全実行の証明へ
+拡張しない。current public mainは回収した基点df3faa0dと同一であることも確認した。
+
+次に、このsourceの元15M37条件、同core16H40条件とfull HEPC、残る通常library/app gateを
+完了する。各case期限・memory cap・実Endpoint・EOF/資源返却・同一実行のEPF/effect/
+common simulator/mutation監査を維持する。検査中はこのsourceを固定し、実際の新しい
+合否は同梱のトップレベル状態とreceiptで更新する。7+6回帰やstatic証明成功を、
+未実行の元77条件の合格へ加算しない。実AIは利用者の最終工程であり、
+model_calls=0、task_qualified=false、scored_benchmark=falseを保持する。
+
+## checkpoint202の検査開始時点（履歴）
+
+この節は元15M/16H検査を開始するsourceの状態を固定する。以後の実行結果は同梱ZIPの
+トップレベルREADMEと実receiptで更新し、検査中のsourceとGit差分は変更しない。
+
+ChoreoFixの完成を最優先し、古いhibana-quic互換性を完了条件にしない。Hibanaの
+no_std・no_heap、所有権、再入、並行viewの保証と実行時コストを保つ。
+元15M attempt13はrunner・application・test buildと2predicateに成功したが、最初の
+alignment-before-pattern条件が元120秒で未完となった。13件の返却通信1037〜1049は
+すべて送受信し、1050の終了通知は約84.43秒の送信から約114.37秒の受信まで進んだ。
+続く1051も送受信したが、1052は送信までで、対応する受信と全体終了は未達である。
+元37条件、同core16H40条件、残る通常gateは未合格のまま保持する。
+
+同じ実行物の別診断profile197では、1050待機区間の観測27.223秒に対してuser CPUは27.10秒、
+1052送信後の観測19.606秒に対してuser CPUは19.60秒進んだ。観測はすべて1threadの実行可能状態で、
+scope getter・marker位置計算・kind復号へのleaf samplingが多かった。この診断自身も元120秒で未完である。
+attempt13本番の時刻と混ぜず、callchainなしのsampleを特定callerの全費用とは扱わない。
+
+先に採用したbounds-first判定とsource_roll_at_with_emptyのgetter削減を保持し、
+nullable_terminal_hard_edgeの候補列挙を全marker列からbeforeの既存Roll祖先列へ変更した。
+元のsource_precedes、indexed boundsとkind確認、包含条件、full-keyの最初の一致による
+source_roll_allows_empty、invariant faultを維持する。新しいheap、状態表、cache、進行権限、
+アプリ専用例外、poll/wakeは追加しない。全marker数に対する候補列挙を祖先深さに応じたものへ
+削減したが、各full-key検索は残るためquery全体が無条件に線形・定数時間になるとは主張しない。
+実アプリの所要時間と完走は、変更後の元ケースを実行して確認する。
+
+受理されたcompact imageの元constructorについて、混在するRoll/binary stack、同じu16親配列と
+保存head、65535 sentinel、13bit ordinalとkind合成、実ancestor iterator、extent/kind guardまでを
+Leanで接続した。constructorが元から受け入れる疎な識別子・重複marker・特殊な境界値を除外しない。
+既存の全走査と祖先列挙でhard-edge判定全体が等しいことを先に検査し、独立レビュー後にRustを採用した。
+NullableHardEdgeAncestors 101件、ConstructiveScopeCodec 13件、NullableHardEdgeWords 35件の計149件は
+元strict規則で成功し、追加公理・禁止依存は0である。共通の元serial247moduleと全2844型のstatic監査も
+成功し、既存2695型をbyte単位で保持した。実tupleは2844/1655/860/319/10、元6変異対照もすべて成功した。
+この局所source/model対応を、任意Rust全実行の証明や終了・所要時間の保証へ拡張して数えない。
+
+安全なRustのraw-byte constructor回帰5件を追加した。疎なslotと同一区間、Roll/binary混在、
+None sentinelを含む重複境界、extent 0、元の不正入力拒否を、実compact constructorとqueryで確認する。
+既存の全入力・全テスト・元ignored集合を保持する。追加5件は元Miri selectorの対象ではなくnativeの確認である。
+最初の全native実行は1113成功・1失敗・既存ignored12・filtered0、119.08秒だった。
+失敗したイベント0の回帰は、検査対象のraw constructorへ届く前に、テスト準備がイベントを1つ以上
+要求する上位scan_constを呼んでいた。空imageの回帰を削除せず、その準備だけを既存raw-imageテストと
+同じProgramImageFactsと空atom列へ修正した。元from_bytes・compact・全assertion・全5テスト名を保つ。
+公開振付の非空条件は変更せず、内部raw imageの境界をそのコンストラクタで直接検査する。
+本体とLean証明をこのfixture不良の回避のために変更しない。失敗はnative198/all01の実記録に残す。
+修正後のnative202は、独立no-runビルドが3分07秒、元unfiltered testが117.16秒で成功した。
+実結果は1114成功・失敗0・既存ignored12・filtered0で、旧1121件の名前と結果をすべて保持し、
+追加5件も実sourceから列挙した同じ名前ですべて成功した。元983入力、driver、sourceの事後照合も
+すべて成功した。ビルドとテストは各々元300秒・元memory capで検査し、両者を合算した
+cold buildの300秒合格とは数えない。このnative時間をアプリの速度改善率へ換算しない。
+
+checkpoint202は現在の6repo全source・証明・テスト・Git基点とpatch・必要な固定upstream入力を
+一度の展開で復元できる構成にする。旧失敗の実行物・記録の保存先と、実際の検査receiptを併記する。
+次は最終sourceを固定して元15M attempt14を実行し、37条件と元監査・mutation、同core16H40条件、
+残る通常library/app gateを完了する。各case期限、memory cap、実Endpoint、EOF/資源返却、
+同一実行のEPF・effect・common simulator・mutation監査を維持する。
+実AIは利用者の最終工程（integration/final15m/USER_COMPLETION_SCOPE.md）。
+model_calls=0、task_qualified=false、scored_benchmark=falseを維持し、未実行の結果を加算しない。
+
+
+## checkpoint196の履歴
+
+ChoreoFixの完成を最優先し、古いhibana-quic互換性を完了条件にしない。Hibanaの
+no_std・no_heap、所有権、再入、並行viewの保証と実行時コストを保つ。
+元15M attempt12はrunner・application・test buildと2predicateに成功したが、最初の
+alignment-before-pattern条件が元120秒で未完となった。13件の返却通信1037〜1049は
+すべて送受信し、1050の終了通知を約90.40秒で送信したが、対応する受信と全体終了は未達である。
+attempt11の同送信は約115.58秒、source1004受信から441受信までの区間は41.98秒から13.80秒に
+短縮した。ただし同じ進行地点での観測比較であり、独立した性能測定や新しい通信完了ではない。
+元37条件、同core16H40条件、残る通常gateは未合格のまま保持する。
+
+同一attempt12実行物の診断profile195では、1050送信後の観測区間33.627秒に対し
+user CPUが33.48秒、system CPUが0.04秒進み、169観測すべてで1threadが実行可能状態だった。
+この診断自身も元120秒で未完であり、元attempt12の時刻とは混ぜない。leaf samplingで
+scope復号・kind判定・marker列の位置計算が目立った。callchainを採取していないので、
+各sampleを特定callerの全費用や無限loopの証明とは扱わない。
+
+採用済みのbounds-first変更は保持した。14件のLean定理で、元の区間条件に該当しない行の
+full-key source_roll_allows_empty検索を省いても結果が一致することを確認している。
+最初の一致、重複scope、特殊な境界値、constructorの受理範囲、marker順序は変更しない。
+current markerのminimum bitで元のfirst-match検索を置き換える旧候補は採用していない。
+
+今回の追加変更はactors.rsのsource_roll_at_with_empty一関数である。owned headerの基点を
+一度だけ求め、同じchecked columnを構築する。範囲外を元どおり拒否した後、tagとraw kindで
+対象外の行を除外する。対象のRoll enterでは元のdecode_raw、full scope key、indexed bounds、
+minimum bit、missing indexのinvariant faultを保持する。全raw scopeを検査する元constructorは
+不変で、その受理済みimageを証明の前提へ結び付けた。None sentinelやduplicate markerを
+除外する新しい受理条件は加えない。状態表、キャッシュ、heap、アプリ専用権限、poll/wakeも追加しない。
+
+Hibana.SourceRollGetterPrefilterの22定理をLeanで先に検査し、実装対応の独立レビューを通してから
+Rustを採用した。check01は不要なClassical.choice依存で元strict監査に拒否された履歴を保存した。
+4分岐の証明本体だけを直したcheck02は同じ22命題の型を保ち、追加公理0・Choice依存0で成功した。
+元serial244moduleと共通static監査も成功し、既存2673定理のcompiled型を全byte保持して
+新22件だけを加えた。実出力は2695定理、tuple2695/1562/812/311/10、追加・禁止公理0。
+元comparatorの6変異対照も成功し、snapshotと期待tuple以外の監査規則を変更していない。
+この局所query同値と仕事量削減を、任意Rust実行全体の対応証明や実行時間保証とは扱わない。
+
+native983入力は今回のactors.rs一箇所以外を保持した。同一条件の独立no-runビルドは3分25秒で
+成功した。続く元unfiltered testは1109成功・失敗0・既存ignored12・filtered0、107.51秒で完走し、
+sourceとdriverの事後照合もすべて成功した。ビルドとテストは各々元300秒で検査し、両者を合算した
+cold buildの300秒合格とは数えない。この検査時間をアプリの速度改善率へ換算しない。
+
+通常検査用の本物のtracefix・tracefix-paper固定版も保存元から復元し、995ファイル全体と
+canonicalが要求する309ファイル・元pinを照合した。元のignored入力だけを追加し、ChoreoFixの
+source population・mode・HEAD・dirty patchは保持した。元inputs検査自体は後続の通常gateで行う。
+
+checkpoint196は現在の6repo全source・証明・テスト・Git基点と新しいpatch・補足upstream sourceを
+一度の展開で復元できる構成にする。古い失敗の実行物・記録は保存済み195等の正確な参照を残す。
+次はこのsourceを固定して元15M attempt13を実行し、37条件と元監査・mutation、同core16H40条件、
+残る通常library/app gateを完了する。各case期限、memory cap、実Endpoint、EOF/資源返却、
+同一実行のEPF・effect・common simulator・mutation監査を維持する。
+実AIは利用者の最終工程（integration/final15m/USER_COMPLETION_SCOPE.md）。
+model_calls=0、task_qualified=false、scored_benchmark=falseを維持し、未実行の結果を加算しない。
+
+## checkpoint191の履歴
+
+ChoreoFixの完成を優先し、古いhibana-quicとの互換性は今回の完了条件にしない。
+Hibanaの共通処理については、no_std・no_heap・所有権・再入・並行viewの保証と実行時コストを維持する。
+完全版189と差分190に復旧可能な実物・失敗記録を保存した。190までで元15M attempt09は
+最初のalignment-before-pattern条件が元120秒で未完となり、元37条件と同core16H40条件は未合格である。
+
+診断190/run02ではhead_valuesの合流完了、普通送信候補のadmission成功を確認した直後に、
+同じ候補のpreview確定側がOtherViewPendingで拒否された。候補探索と実typed sendは
+完了した反復分岐のcommitted履歴を参照する一方、普通preview確定側だけlive previewのみを
+参照していた。27件のLean定理を元strict axiom規則で検査し追加公理0を確認してから、
+prepare_ordinary_sendのPreview問合せを既存の候補探索と同じ参照方法へ統一した。
+元のmetadata・source・entry・custody検査、最終event_enabled呼出し、実際のtyped send検査は保持する。
+新しい状態、割り当て、アプリ専用例外、余分なpoll/wakeは追加しない。欠落したlive answerの
+場合だけ既存の直接インデックス参照を行い、完了bodyの追加走査は生じない構造である。
+
+実Endpointを使う固定回帰では、修正前に左右各1 visitの最終OfferFutureがPendingとなった。
+同じテストを修正後に実行し、左右両方と交互3 visit・preview取消を含む3件が成功した。
+同じRust/TOML/lock入力の元unfiltered library testも1109成功・失敗0・既存ignored12・filtered0で完走した。
+common proof統合も原serial242moduleと全2659定理のstrict検査に成功し、既存2632件の型を
+byte単位で保持して新27件だけを追加した。追加公理0、元監査規則と既存定理の公理分布を保持した。
+元15M37・16H40・残る通常library/app gateは後続の実結果で更新する。局所query同値の27定理を任意Rust実行や
+分散実行全体の終了保証とは扱わない。以前の成功を変更後sourceの合格として数えない。
+
+実AI利用は利用者の最終工程（integration/final15m/USER_COMPLETION_SCOPE.md）。model_calls=0、
+task_qualified=false、scored_benchmark=falseを維持する。元のcase集合、各case期限、memory cap、
+EPF・effect・common simulator・mutation監査の判定条件を変更せず、同じ最終sourceへ結び付ける。
+
+## checkpoint183の履歴
+
+base130と157・159〜182の計26アーカイブを照合して、53,627ファイルの内容・サイズ・modeを
+復旧した。6リポジトリのGit基点・dirty patchも復元済み。過去のビルド成果を今回の合格に流用しない。
+ReceiptConstructionの40 Lean moduleをソースから独立再構築し、private/unusedを含むcompiled宣言の
+追加公理0を再確認した。この有限source closureの結果は、任意Rust実行の全対応証明ではない。
+
+元15M attempt07の120秒タイムアウトを同じ実行物で再現し、CPU samplingでmarker列の反復参照を
+確認した。Leanで結果等値を先に確認して、Hibana本体へ次の3点を統合した。
+
+- nullable preflightで、対象より前にあり結果へ影響しないdeparture prefixの探索を省く。
+- terminal cutで、不完全かつnonquietのbodyを先に判定し、同じ拒否結果になるorigin探索を省く。
+- 構築時に検査済みのimmutable marker列について、count/offsetを1回求め、必要なraw scope/tagだけ読む。
+
+拒否条件・所有権・first matching enter・minimum bit・invariant failureは維持する。新たな状態表や
+アプリ専用の進行権限は追加しない。元all-lib初回はcold compile194秒を含み300秒期限で未完だった。
+同一source・同一commandのrun02は1,102成功・0失敗・既存ignored12・filtered0、114.60秒で完走した。
+3証明をHibanaの通常packageへ登録し、全182moduleを新規ビルドした。元のstatic auditorで
+1,909定理を検査し、既存1,873件の型を完全保持したまま36件だけ増えたことを確認してsnapshotを採用した。
+markerの最初のnullable enterより後にある不正scopeも構築時に拒否する回帰1件を追加した。
+この追加回帰を含む通常Rust全gateと全Lean implementation gateは後続の最終検査で実行する。
+アプリの性能改善量と完走は未判定。次に最終sourceを固定して、元15M37条件・同core16H40条件・該当する通常library
+全gateを実行する。元のcase集合、各case120秒、memory cap、監査・採点器の条件を変更しない。
+
+実AI利用は利用者の最終工程（integration/final15m/USER_COMPLETION_SCOPE.md）。model_calls=0、
+task_qualified=false、scored_benchmark=falseを維持する。新しい成功記録だけを最終sourceへ結び付ける。
+
+## checkpoint161の履歴
+
+元4ケースのstrict-provenance Miriが既存WakeLatchで成功。host epoll未対応と古いdescriptorの
+事前失敗は保持した。元15M attempt03はbuild/2predicate成功後、actual242のdata未到着guardで失敗。
+既存ResolvedSendInterest証明と実装対応を確認後、dataがNoneの4か所だけ空のtyped send interestへ修正。
+Hibana本体・global・実Reply・guardは不変。元37条件のattempt04が次の実行検査。
+元15M37/同core16H40/該当する通常library全gateは未完。model_calls=0、task_qualified=false、
+scored_benchmark=false。詳細evidence/PROGRESS161.md。継続差分161は130＋157＋159＋160に続く。
+
+## checkpoint160の履歴
+
+Lean先行のcompact previewで元2-word制約を維持し、RouteBranchを24Bから16Bへ小型化。
+元1106nativeは1094成功・失敗0・既存ignored12。送信前拒否の新回帰と元サイズgateも成功。
+元の型付きpreview4ケースも成功し、schema全32-bit・alias・parallel loan・誤schema拒否・local動作を保持。
+profiling診断のstd依存もLean先行で修正し、元no_std/Pico/2profiling構成の4項目が成功。
+構築証明40moduleをソースから再構築し、全import closureのcompiled宣言を追加公理0で再監査した。
+元15M37/同core16H40/該当する通常library全gateは未完。model_calls=0、task_qualified=false、
+scored_benchmark=false。詳細evidence/PROGRESS160.md。継続差分160は130＋157＋159の後に適用する。
+
+## checkpoint159の履歴
+
+選択後の未完了先行条件を持つWire送信の拒否をLean追加公理0で確認し、9行を採用。
+元のsuccessful admission/metadataとowned/BranchSend/fragment外/callback/fault境界を保持する。
+新回帰はadmission/通常pollの両方で未送信拒否、その後同じendpointのGrowth→Rate完了に成功。
+全1106nativeは1093成功・1失敗・既存ignored12・filtered0。唯一の失敗は元RouteBranch2-word
+サイズ上限（実24B、host上限16B）。型付きpreviewの表現を32-bitの制約も含めて見直し中。
+元37/同core16H40/最終library全gateは未完。model_calls=0、task_qualified=false、
+scored_benchmark=false。詳細evidence/PROGRESS159.md。継続差分159は130＋157の後に適用する。
+
+## progress158の履歴
+
+元final15Mで実本体/guest/runner/tests buildと2predicateは成功。attempt01は
+実Sourceにないresolver1526の登録で失敗。全73program/17siteを照合し、その登録4行
+のみを除去した。Source/callback/data/Hibanaは不変。attempt02も本体buildと2predicate
+は成功し、最初の条件の早期Rate62要求で実resolver55Right/66Left後にOutOfOrder。
+選択後の未完了Growth先行条件に対する拒否をLean先行で修正中。元37条件は未合格。
+両失敗の全記録と実binary、修正before/after/patch、portable40source Lean replayをZIP化。
+元37/同core16H40/最終library全gateは未完。model_calls=0、task_qualified=false、
+scored_benchmark=false。詳細evidence/PROGRESS158.md。
+
+## checkpoint157の履歴
+
+構築に直接必要なReceiptConstructionをLean追加公理0で確認後、15か所/20対照で
+判定全体が一致した2file候補を接続。元全体Source診断がNoneとなり残12不足が解消。
+role67のplan/emission/resident/source_orderも全成功。実行時passive helperは不変。
+全205fileをcanonicalへ統合し、hash/mode/5Git基点/index/計画書保持を実確認した。
+元37実Wasm/同core16H40/最終library全gateは未完。model_calls=0、task_qualified=false、
+scored_benchmark=falseを維持する。詳細evidence/PROGRESS157.md。
+
+## checkpoint156の履歴
+
+元Source判定→実通知経路の構造certificate02、反復識別子の一意性、現在行の
+protected03とchoice02がLean追加公理0。Spec05/overlap/indexの完全native比較も成功。
+保留反復のAfter/Alongside再開に対するprefix保存は接続中で、実行時許可は未変更。
+構築側のみ隔離候補で元診断へ接続する。元37実Wasm/同core16H40/最終全gateは未完。
+model_calls=0、task_qualified=false、scored_benchmark=false。詳細evidence/PROGRESS156.md。
+
+## checkpoint155の履歴
+
+Source ASTとLowered/Compiled immutable表の共通判定が15不均等presenceの全結果で一致。
+元12不足はspec04を満たし、18対照も成功。元診断・1089入力は不変、受理条件は未変更。
+実通知/返答鎖、source-point、正確な受信target、selected配置、共通Rollなしの順序対応を
+Lean追加公理0で確認。実Rustが行わない展開後ownership比較を前提に残さないため、
+固定元row bindingと実event eligibilityの対応を接続中。spec05は全124出力の保護された
+先行受信を有限sourceで確認した準備条件で、cursor/reset/retained全経路の証明は継続。
+203file統合/元37実Wasm/同core16H40/最終library全gateは未完。
+model_calls=0、task_qualified=false、scored_benchmark=false。詳細evidence/PROGRESS155.md。
+
+## checkpoint154の履歴
+
+残12箇所を同じ十分条件spec02で扱えることを、原診断不変のnative観測で確認し、
+4正常/12不正のSource対照にも成功した。実Source/任意有限Derivesの双方向must保存と、
+各observer送信前の実Occurrence通知鎖構成がLean追加公理0で成功。本体条件は未変更。
+返答鎖/正規化binding/受理と完了/source座標/cursor-resetをつなぐ証明が残る。
+同一actor public sendの受理→公開は共通借用内だが、公開前deferred Dropには
+active arm先行受信と現在のdone/選択の保持を別に確認する。反復受信bitの再利用は増やさない。
+元final15M driver復旧build成功。203file統合/元37実Wasm/同core16H40/最終library全gateは
+未完。model_calls=0、task_qualified=false、scored_benchmark=false。詳細evidence/PROGRESS154.md。
+
+## checkpoint153の履歴
+
+公開版は元all-lib300秒条件で1,093成功・0失敗・既存12ignored。3本の各100全記録が
+元EPF/HEPC再検査に成功し、review済み18fileを隔離coreに採用した。
+Film2label分離はLean先行・実1,097event/1,607marker/1,097actor前後比較に成功。
+元119Parの衝突は2→0、通常constも元上限/16区画で45.68秒成功した。
+元診断は次のMissingBranchKnowledge49/scope19で未合格。全282Routeを照合し、
+同じpresence条件の未解決12か所（49の10、28の2）とuninformed sender0を特定。
+実Source/Derivesの正規化証明とactual Endpoint待受の対応を進めている。
+203file canonical統合は全identity確認済みの候補で、適用前。元37実Wasm/同core16H40/
+最終library全gateは未完。model_calls=0、task_qualified=false、scored_benchmark=false。
+詳細evidence/PROGRESS153.md。完成版ではない。
+
+## checkpoint152の履歴
+
+Lean先行のorigin-failed153再利用で4,693経路/146継承照会の完全比較が成功し、元上限の
+通常constコンパイルが61秒で通った。元診断実行はParallelSelectorで拒否されたため、
+1,097event/119並列scopeを実判定と照合。Film7→32とEtch7→45が151/181を共有する
+2衝突を特定し、Filmだけ202/203に分ける実Source/任意Derives対応をLean公理追加0で証明。
+このアプリ側修正とrunner/oracleの3binding更新を接続し、元正常診断へつなぐ。
+公開API119call移行は現153上でcompile成功。主要公開/拒否/継続ケースは成功したが、
+全1,105testはfocused60秒で中断されたため未完。元all-lib300秒での再実行と完全public捕捉
+の同一EPF検査を準備済み。runtime整形/strict clippy成功。元37実Wasm/同core16H40/最終
+各gateと共有source統合は未完。実AIは利用者の最終工程。model_calls=0、task_qualified=false、
+scored_benchmark=false。詳細evidence/PROGRESS152.md。完成版ではない。
+
+## checkpoint151の履歴
+
+全体candidate07は手動pinゼロで型検査成功。4つのnamed futureはLean/native/Miriを
+通ったruntime保存処理を使う。実source定義は現在の1097event/73keyのconst検査と
+byte完全一致（古いcanonicalからのwhole-source統合はまだ採用前）。
+UsedKey1748/1749のsource-cut blockerは、Lean先行2file候補で新Trialを状態/TAP変更前に
+拒否し、その後24/24完走。1750/min1保持。3最終100record捕捉の元EPF/HEPC再検査も成功。
+constのsequential graph走査は全4693path/1020graph状態一致だが通常REENTRY_7でなお上限。
+次のorigin-failed153親子再利用はLean証明済み、Rust未実装。公開min0のrebaseと
+candidate07/typed-preview/runtime/coreの統合差分を準備し、通常構築と元37実Wasm、
+同core16H40、最終gateへつなぐ。model_calls=0、task_qualified=false、scored_benchmark=false。
+詳細evidence/PROGRESS151.md。完成版ではない。
+
+## checkpoint150の履歴
+
+要約の遅延構築をLean先行証明後に実装、4693pathのResult/Scope/owner/全memo一致。
+840空Roll-bandで準備を省略できたが、元通常constはまだREENTRY_7で上限に達する。
+次は元sequential sourceのorigins再帰を同じ順序のevent foldへ変える証明と検証を準備する。
+実native cut/fresh Child/After/selected word/direct順序のLean接続は成功した。
+generic source転送射影と最小Rust入口predicateは接続中、新sender条件は未採用。
+全体15M candidate04の型検査が成功し、67の6通りstartup mergeと途中継続持出しを除去。
+生成済みcandidate05は残manual Box4箇所、未型検査。runtime安全性reviewのrelease修正、
+Miri、全体実行は未完。元37実Wasm/同core16H40/公開min0/最終gateを残す。
+実AIは利用者の最後の工程。model_calls=0、task_qualified=false、scored_benchmark=false。
+詳細evidence/PROGRESS150.md。完成版とは呼ばない。
+
+## checkpoint149の履歴
+
+完全keyのBody使用要約をLean先行・独立review後に1file実装。元4693pathと41460照会、
+全Body46848query、衝突/未初期化/区間違いが一致。元25controlsも同producerで全成功。
+通常constはまだREENTRY_7で元上限に達する。次は840/976の空Roll-bandで行う準備計算を
+最初の対象keyまで遅延する（未実装、元順序/早期停止を先に証明する）。
+BTrialEnclosure/UniformChildOwnerとnativeDAG座標/実focusのLeanも成功。
+実LayoutCut/minRollEndからのUniform抽出と最終入口adapterは未完、新sender条件なし。
+future slot候補はnative9+macro3成功、Miri未実行、wholeconsumer/canonical未採用。
+公開min0・元37実Wasm・同core16H40・最終gate未完、model_calls=0、task_qualified=false。
+詳細evidence/PROGRESS149.md。完成版とは呼ばない。
+
+## checkpoint148の履歴
+
+同じBodyに限定したno-restoreと正確なnext-head検索をLean先行証明後に再利用。
+元4693pathのResult/Scope/owner/全memoが一致、next-headの元13124読取が247へ減少。
+通常constは元条件でなおREENTRY_7に達するため、次は通常経路のorigins/guard計算を調べる。
+source cutと実返却履歴・B貸出数の証明は進んだが、実LayoutCut/selected sourceと
+fresh-B/Childだけの再開を結ぶ入口adapterは未完。新sender条件は未採用。
+型付き分岐APIは先行Leanと実転送路4検査に成功。実67の全体consumerと
+runtime retained slot実装は作業中。公開min0・元37実Wasm・同core16H40・最終gateは未完。
+model_calls=0、task_qualified=false、scored_benchmark=false。詳細evidence/PROGRESS148.md。
+
+## checkpoint147の履歴
+
+同じBodyのcoordinatorを再利用する最小2file変更をLean追加公理0の証明後に接続。
+全4693pathのResult/Scope・三つのmemo・owner表・選択復元が一致、2747入力不変。
+164query中161hit/3missで、各hitを旧queryと全head表で照合。元上限の通常constは101。
+spanだけの同一16定数展開により最初の到達がなおREENTRY_7と確認し、元macroに復元した。
+次は同じBody/元departureで不変なno-restoreの980回反復をLean先行で省く。
+
+実selected sourceのpair保存とbootstrap全transfer catalogue、compact/paddedのownerと順序、
+実Dの3semantic edgeがLean追加公理0で成功。actual B returnの隣接・最後のB reset以来のdone bitから
+source-cut certificateを作る接続は未完で、新sender admissionはない。
+consumerのretained inline slotモデルもLean追加公理0だがruntime実装は未変更。
+同ラベルのLoanを完全なpayload型で観測する小APIを証明先行で準備し、実67の独立進行を整理する。
+全37実Wasm・同core16H40・公開min0・最終gate未完、model_calls=0、task_qualified=falseを保持。
+詳細evidence/PROGRESS147.md。完成版とは呼ばない。
+
+## checkpoint146復旧後の履歴
+
+checkpoint130の13,740ファイルと142累積差分6,456ファイルをサイズ・SHA256・modeで照合し、
+合成後20,155ファイルと6リポジトリのGit履歴・dirty patchを復旧した。
+Rust1.100.1、Lean4.30.0、元Cargo依存、WASI/thumbv6mと検証用nightlyを復元。
+app/runnerの元locked offline metadataが成功。復旧はアプリケーション検証の代替ではない。
+
+controlled catalogueの親Contextからの再利用をLean公理追加0で先行証明し、隔離本体へ接続。
+元1097events/73keys/16bands・4693pathと、nullable1611地点のResult/Scope/三つのmemoが一致。
+実際の再利用116地点を含む。元25controlsも同producerで成功、1653入力不変。
+通常constは元-F上限でまだexit101。その後nullable祖先境界の同値な事前計算をLean先行で証明し、
+3fileの最小変更を隔離本体へ接続し、全root1204506pair・61実Body42886pair・元4693pathのnative比較が成功。
+外側祖先の遮蔽もLean先行証明後に接続し、全173777queryの完全なResult/Scope/除外端が一致、
+selection読取734226→369152。両変更後の通常constは元-F上限で101を保持し、さらに再計算を削る。
+
+1748/1749の実Loan13 receiptは既存のfresh view generationとdescriptorを結ぶLeanが成功。
+元source区間のcut探索も証明したが、任意のretained/weave実行からの対応はまだ未解決。
+新しいsender admissionは未採用。既存min1 queued Tickと1750正例を保持して橋を閉じる。
+metadata候補は実1748/1749/1750/min1の4検査成功。世代3/effect5と世代5/effect15を実受領で確認。
+元のimmutable deltaとdescriptor列の対応、任意の有限展開接頭辞で未返却貸出しが元ownerへ
+戻れないことをLean追加公理0で証明した。実source展開から各前提を導く対応を接続中。
+実D内4transfer順序、一般の補助貸出し入口障害、実elaborate/solve/BindingからsourceOwnerBeforeへの
+対応、ProtectedReceipt、全Unfold形式の領域対応もLean追加公理0で成功。selected変換全体での
+同じvisit pair保存とactual entryへの接続を残す。公開min0 gateとcanonical15Mは未変更。
+詳細evidence/PROGRESS146.md。
+
+全体候補のI/O応答storage整理はintegration/whole15m/body-storage145/candidate01/after.rsで型検査成功。
+元global1956行不変。残るprotocol futureの手動pinと6順列のstartup mergeは未完成のconsumer構造。
+直接のscope子と既存Endpoint操作へ整理し、必要ならruntimeをLean先行で改善する。
+public project移行を最新の回帰へrebaseし、同じ最終sourceで元32＋5の37 actual-Wasm条件、
+production EPF/effect/common-score、4 captureのreceipt変異、必要な本体gateを実施する。
+既存のRust final15mドライバーを使い、別のcheckerやシミュレータを作らない。
+実AIは利用者が最後に行う受領済み範囲を維持し、model_calls=0、task_qualified=false。
+復旧記録はevidence/environment/recovery143/。完成版とは呼ばない。
+
+## checkpoint142準備時の履歴
+
+UsedSteps同一のfresh Trialなし1750が実24SEND/24RECV空queueで元終端まで完走。
+元1748/1749/min1 Tick＋25controlsを含む29focused全成功、1646入力不変、49prefix/188files。
+1750最終100actualは元automatic source発見＋HEPC fullcheckも成功（最終history1件）。
+新woven receipt橋Leanは公理0/116imports不変。ただしcurrentLoan同定/実word例外adapter未完。
+weave後全used入口ownerは元checkerから導けず、強いsender条件未採用。split候補23拒否。
+総合費用観測は2744入力/4693path/全16bandの元結果と一致し、重いcatalogue反復を特定。
+次のparent→child pure-query再利用はLean先行計画のみ。通常constは元上限で未解決。
+15M body40箇所をoff-tree整理して型検査成功、global不変、残50warningはprefix/harness宣言。
+public gate閉鎖、canonical15M不変、全37実Wasm/同core16H40/残gate未完、model_calls=0。
+詳細evidence/PROGRESS142.md。実AIは利用者が最後に行う受領済み範囲を維持する。
+
+## checkpoint141準備時の履歴
+
+実28focused/1643固定入力が成功。1749の実Return16 SEND後、同じ受信2件とDReplyはPending。
+元min1 queued Tickは完走。6点必要関係の条件付き閉路Leanは公理0/79imports不変だが、
+最初のTrial SENDのsource-plan/projection対応は未解決でruntime本体新修正なし。
+元production runner consumer5/5、元EPF9Lean全module/83native importsが固定版で成功。
+receiver実探索を測定し小guardをLean先行採用、原query/Result/Scope/3memoは完全一致。
+通常constは元上限でなお101。総合費用観測は次の未実装計画。
+public projection15files/110calls移行はoff-tree準備のみ、shared公開gateは閉じたまま。
+canonical15M不変、全37実Wasm/同core16H40/通常残gate未完、model_calls=0。
+詳細evidence/PROGRESS141.md。実AIは利用者が最後に行う受領済み範囲を維持する。
+
+## checkpoint140準備時の履歴
+
+EPF元native全6 Rustコマンドが成功。257tests/2doctests、strictClippy/format/host＋thumb no_std、
+旧13＋resolver8 prefixと14変異拒否を固定1855入力で確認。元9Lean/dynamic5/Miriは別で未完。
+BeforeAncestorをLean追加公理0後に接続、全1206706 pairと164fallback/元memo/tupleが一致。
+通常const診断は元上限でまだ停止。次は受信者探索の実2呼出しを測る準備まで。
+1749実返却probeは01 import不足修正済み、02は実測前に中断。Rust driverへ移行して再開する。
+1748の現Trial送信後はsource未資格、元min1 queued Tick契約は保持。
+旧retained proofのimport walkerをRustへ直し44modulesのbyte順一致、proof source不変。
+15M全体のglobal prefix一致を確認したが、全37実Wasm/同core16H40/最終gateは未完。
+public min0閉鎖、canonical15M不変、model_calls=0。詳細evidence/PROGRESS140.md。
+
+## checkpoint139準備時の履歴
+
+元予算/APIのautomatic監査は代表9条件すべて証拠自動発見・保存再読込成功。
+EPF元native全targetsは257成功/0失敗/ignore0、旧13＋resolver8と14変異拒否も成功。
+strictClippyは機械的修正後にtest専用helper2件が残る。doc/no_stdは未実行のまま。
+NonrepeatingIndexをLean追加公理0後に隔離compilerへ接続し、元query/164fallback等は完全一致。
+通常const診断は元上限で未完。before祖先walkの同値な早期終了は未compile草稿のみ。
+used-key1748現送信後は未資格。自動探索timeout/有限候補拒否を区別し、原sender契約を調査中。
+16H full HEPC helperはbuild/5tests/元40case抽出成功だが実40再実行とは別。
+全15M37・同じ最終coreの16H40・最終gate未完、public min0閉鎖、canonical15M不変、model_calls=0。
+実AIは利用者が最後に行う受領済み範囲を維持。詳細evidence/PROGRESS139.md。
+
+## checkpoint138準備時の履歴
+
+復旧後のruntime12は全lib1080成功・失敗0・既存ignore12、424独立checkpointを保存。
+EPF normal hookは元full checkerとHEPC保存・再読込で107実prefix成功、旧早期送信6拒否を保持。
+同じcheckerで元1714のzero/active/second全53prefix、元1730の15prefix×2候補も全83成功。
+診断witness/観測期待だけを修正し、元source・capture・受信義務は維持。初回失敗も保存。
+used-key1748とautomatic discoveryは別途資格確認中。完成したアプリ実行へは数えない。
+KeyPartition/TransferBucketsをLean追加公理0の後に隔離compilerへ接続しnative完全一致。
+通常const診断は元上限停止のまま。public min0閉鎖、canonical15M不変、全37Wasm未実行。
+同じ最終coreの16H40・適用する原library gateも未完。model_calls=0。
+実AIは利用者が最後に行う受領済み指定を維持し、ZIP更新作業を継続する。
+詳細evidence/PROGRESS138.mdとintegration/final15m/USER_COMPLETION_SCOPE.md。
+
+## checkpoint130準備時の履歴
+
+role67の通常IMAGE/source-orderはLean同値証明後のmarker再走査除去で成功（1321localrows）。
+67 work4/return9とMET7の9片maskもcompiled sourceで照合済み、実par/全体実行は未完。
+もう一方の通常g::diagnoseはsink-cacheのLean先行最適化後も元consteval上限に当たり未判定。
+runtime06はconstructor7/既存nullable20/typed6/gate1成功、新later2は実Loan15でPending。
+その閉鎖順循環の狭いHeadWithdrawal01証明は追加axioms0で成功、Rust保存済み・未compile。
+EPF新自動探索は実resolver8prefix＋4負例が同じchecker/保存/再読込で全成功。
+旧13prefix/positive/no_stdは最新版で未再検査。全37Wasm/新core16H40/最終gate未完。
+nightly/Miri/rust-srcの追加復旧ZIPも検証して保存。public min0閉鎖、canonical15M不変、model_calls=0。
+詳細evidence/PROGRESS130.md。復旧版と完成版は区別する。
+
+## checkpoint129準備時の履歴
+
+全体source128は元actor/reentry/因果/scope検査が全成功、1097events/2721rows。
+既存68の3Loanは67→11→28→11、その後既存29を返却。
+closure128全body型検査成功、460362bytes/2799入力不変、14/65早期cut保持。
+通常g::diagnoseとactor67画像は元consteval上限停止、同値な演算削減を調査中。
+runtime04/05は19/20 nullable、負例実値Unavailableと狭いassertを切分け。
+新入力全libは未実行。3新Leanモデルは公理0、strongleaf最終接続/採用は未完。
+resolver00–03監査成功、04–07探索未判定、04は元sourceのC2候補で同fullchecker成功。
+全37Wasm/新core16H40/最終gate未完、public min0閉鎖、canonical不変、model_calls=0。
+詳細evidence/PROGRESS129.md。
+
+## checkpoint128準備時の履歴
+
+全経路証明ControlledAlternatives03はLean公理0で成功し、その後の隔離Rustで
+正例4・負例2のconstructor検査が全期待成功。全sourceのcommon/DEP両53拒否も解消。
+次のordinary report23返却を調査中で、Loan29だけを前倒しした新候補は29知識不足で
+元検査が拒否しています。全source/全体実行はまだ成功していません。
+最新完了の全libは前版runtime03の1052成功・0失敗・既存ignore12。新全経路版の
+実Endpoint・resolver・全libは次のruntime04で再検査し、旧結果を流用しません。
+
+LaterPermanence02 Lean公理0で、未来の各実Location・同じfull-keyの原source転送から
+headの永久不在を導出。D自身を含む全path catalogueと同一head keyの子visit被覆を追加。
+実pruning/occurrence対応とRust強条件は未完、later候補はoff-treeのままです。
+EPF109/13prefix/runner5は前版資格を維持、resolver実captureはこれから。
+全37Wasm・新core16H40・最終gate未完、public min0閉鎖、canonical15M不変、
+model_calls=0、task_qualified=false。詳細evidence/PROGRESS128.md。
+
+## checkpoint127準備時の履歴
+
+TerminalTarget02 Lean公理0後の2loop修正で、controlled-runtime03 constructor5/nullable15/
+typed6/gate1、同binary全lib1052成功・0失敗・既存ignore12。1601入力不変、最大2113941504bytes。
+early14 zero/activeGは194/P EOF前の実受領→同public Future→全10Loan成功、未了14使用は同Future拒否。
+全source commonB53の拒否は解消、DEP53の分岐別review sink/3経路14退役の元拒否が残る。
+全normalized future-path catalogueはLean公理0、全経路certificateとRust対応は未完。
+shared EPF host/storage/runnerは109lib/実13prefix＋10負例/旧v2/no_std/runner5成功、52成果物同一。
+nullable resolver実captureは草稿。later-D閉鎖refinementは限定モデル01のfuture custody/child橋を
+review中で、off-tree Rustは未検査・本体未install。全37Wasm/新core16H40/最終gate未完。
+public min0閉鎖、canonical15M不変、model_calls=0。詳細evidence/PROGRESS127.md。
+
+## checkpoint126準備時の履歴
+
+resolved typed interestの実194誤previewをLean先行で修正し、actual incomingを含む外部2検査成功。
+controlled-runtime02はconstructor5/nullable13成功2失敗/typed6/gate1、全libは未実行。
+旧1041全成功は旧版に固定。新zero/positive controlled receiptは成功、余分なDone再pollと
+実14返却後producer192 Pendingを分離して継続調査。zeroで14実受領/P239成功までを記録した。
+全body closure126は型検査成功、2903入力不変、458621bytes、13.69秒/696672256bytes。
+実14の既存EOF前返却、受領先15で同じ14のEOF受信、元102のreview前送信を合成。
+全source受理・native/Wasm完走の結果ではない。53/14経路/後続DEPの8復帰条件が残る。
+EPF codec02は実13prefix自動監査・保存復号再check・10変異拒否・全lib104成功。
+共有host/runnerは未compile、storage同値Lean全module公理0/Rust未実装で保存。
+全37Wasm、最終gate、新coreで16H40を継続。public min0閉鎖、canonical15M不変。
+model_calls=0、task_qualified=false、詳細evidence/PROGRESS126.md。
+
+## checkpoint125準備時の履歴
+
+Custody02 Lean全module公理0の後に第三者退役後のterminal Pendingを隔離Rustで修正。
+runtime04実Endpoint11/公開gate1/同じ全lib1041成功・0失敗・既存ignore12、1596入力不変。
+有限typed送信interestもLean先行で実装し、実Endpoint2と元size gateを含め同じ全検査成功。
+全体closure125は型検査成功、2894入力不変、14.50秒、最大699195392bytes、draft警告90。
+14/65独立早期返却・元Future継続、67 par4と9実head返却、G内194/A内102、CVD v2を統合。
+sourceはまだ未受理。元再入場53観測ordinary=true/nullable_origins=falseを保持し、
+元terminal受信のsource由来証明を設計中。native/Wasm完走や全投影を主張しない。
+EPF自動00–07成功、08timeout；同じ元08の正規2visit展開ではgeneric/full checker成功。
+choice保持Lean公理0、Rust storage/codec/自動全13は未完。全37Wasm、最終全gate、
+新coreで16H40を継続。public min0閉鎖、canonical medium不変、model_calls=0。
+詳細evidence/PROGRESS125.md。
+
+## checkpoint124準備時の履歴
+
+新closure body全体は型検査成功、2880入力不変、15.55秒、最大724344832bytes。
+実14/65を独立返却し元6/8・45/50 Futureを継続、実67 par4後に既存8Loanのpar8、
+10/70の元EOFは実受領先11で受ける。実行/投影成功ではない。
+source123は元所有権診断6で拒否、狭いphase6修正版は通常const評価制限停止、同じnative
+reentry checkerはSome((38,0,53))を報告。原因修正を継続しvalidator/lintは維持する。
+Lean Closure01先行後のterminal runtime03は10/11成功、子が第三者退役後の最終返却に
+保守的なPendingが残り、元counterexampleとbinary traceを保持してLean先行修正中。
+実2visit13capture、EPF複数cut/codec全module公理0、公開multi2＋geometry/capture11成功を保存。
+追加DEPmin0閉鎖mapping、
+公開EPF codec/search、最終37Wasm、同じ新coreで16H40、通常最終gateは未完。
+public min0 gate閉鎖、canonical15M不変、model_calls=0。詳細evidence/PROGRESS124.md。
+
+## checkpoint123準備時の履歴
+
+隔離core全lib1033成功/0失敗/ignore12、1594入力不変。既存size gateとincoming8・nullable4・
+実captureを含む。全source121/direct6/53/CV/MET/共有67/45/50親bodyの型検査02が成功、
+2857入力不変、9.33秒、最大657997824bytes。constructor・全role image・実行の成功ではない。
+EPF first3とactual7prefixの元interpreter/full execution検査成功、955入力不変。
+terminal source検索Lean全module公理0、Rust対応・公開EPF複数cut/searchは継続中。
+source121の190前にB頭が実退役していない閉鎖gapを、既存実Loanのguest EOF内への移動と
+受取元での同じEndpointの残るEOF受信で修正する案を精査する。成功版と修正版を混同しない。
+全37Wasmと最終通常gate未実行、public min0 gate維持、model_calls=0。
+
+## checkpoint122準備時の履歴
+
+通常transfer offer5、型付き送信interest2、owner catalogue6、nullable runtime4、公開gate拒否1が
+runtime03で成功。全libは1023成功・size gate1失敗・12ignore。size上限を維持したZST修正は
+先行Lean全module公理0とcargo check成功までで、native再検査はこれから。
+incoming interest、全bodyのterminal cut、fresh-first ordinal0の各Lean監査も公理0。
+EPF private capture/cut adapter4件成功、935入力不変。actual capture conformanceとfresh search未完。
+CVD32 literal direct serviceを生成。STEP6/DOSE53/MET7と全body/source統合は継続中。
+canonical medium不変、public min0 gate閉鎖、全37Wasmと通常最終gateは未実行。model_calls=0。
+詳細と限界は workspace evidence/PROGRESS122.md に記録。16H原本ZIPのSHA/CRCを再確認した。
+
+## checkpoint120準備時の履歴
+
+shared67全body候補typecheck04成功、2776記録入力不変、9.85秒、最大674000896bytes。
+実P終了後も45サービス継続、実50 Future/値は保持、最後の実44返却で終了する構造を
+Rust借用型で確認した。global置換と実行認定は未完、canonical mediumはMET147のまま。
+DATA78実EOF6順の公開192分離literalを生成、DEP14/CVD193独立終了draftも保存した。
+
+Weave01 Lean全監査公理0、EPF Dormant02の6テスト成功。元issuer/visit/routeを保持し、
+未実行bodyやzero-only Moreを実完了へ変換しない。Rust partial weaveは未完。
+owner02は実行session消失・終了code不明の中断。入力不変を記録し成功に数えない。
+isolated cursor候補フックは未compile、kernel cut実装との結合前。publicmin0gate維持。
+全37Wasm/EPF/効果/score/受領証変異と通常全gateを継続。model_calls=0。
+
+## checkpoint119時点の履歴
+
+第三依存修正を先行Lean→隔離11cursor tests→全34投影→native15の順で確認しcanonical採用。
+canonical1002lib成功、失敗0、ignore12、登録3Lean全宣言公理監査0、1584入力不変を記録した。
+native15正常例はP0で実14を独立返却し全23返却完了。別終端例は旧AがOutOfOrderで
+Endpoint_SEND0／実transport受理0。正常完走と終端拒否の結果を混同しない。
+
+隔離min0metadata1003libとEPF snapshot10条件は旧2-rule時点の入力に固定。
+zero/visit/binding/graft/依存分類/要求開始からLoan実返却までの区間Leanを確認済み。
+public min0 hard gateは閉じたまま。owner-chain、purecursor、EPF dormant最新Rustは
+未compile、kernelcut対応と部分初回weaveは未完。canonicalへ機能採用していない。
+
+全15M body/globalと37実Wasm/EPF/効果/score/受領証変異、通常全gateを継続する。
+16H固定40条件版のhash/証拠は保持。model_calls=0、task_qualified=falseを維持。
+
+## checkpoint118時点の履歴
+
+16Hの固定40条件、canonical第二依存修正の1000lib成功とnative10の2順序は同じ版で保持。
+追加のzero-P sourceはactor37の必須row2→row31依存欠落で実行前に拒否された。
+Unconditional保存入力とRouteArm結合の限定区間修正をLeanで先行確認し、隔離coreの
+11cursorテストで576cutとsiblingを確認した。canonical採用／all34／native再実行は未完。
+
+0回反復の有限展開・source invocation対応・owner起点の因果経路・一時貸出／永久退役・
+静的メタデータ符号化の前提Leanを確認し、全宣言公理監査0を記録した。
+実カーネルの受理観測への対応と遅い初回graftは草稿のままである。
+隔離コピーintegration/nullable_repeat/workではminimum／marker／local row／EPF snapshot
+decoderのみを先行実装し、Rust検査前。nullable public projectionの明示的な拒否を維持し、
+runtime admissionやアプリへの採用はしていない。元の1回以上rollとcanonicalは不変。
+
+全体body/source合成、45/67/50の直結した実Endpoint lifetime、37実Wasmと全監査、通常gateを
+続ける。復旧用118には前提証明、未検査ソース、全失敗記録を区別して含める。model_calls=0。
+
+## checkpoint117準備時の履歴
+
+2026-12-09 JST。最新復旧ZIP116は5504ファイル、108937019bytes、SHA256
+95fb3b41a991ad5beffdab310befcb3d934c4146ab727a38e5e0842ab1c54c42。
+第二依存修正のcanonical unit1000成功/0失敗/12ignoreと、両Lean moduleの全宣言公理
+監査0を新たに確認した（evidence/core19-second02）。新テストのpacked区間への過剰な
+仮定を直した前後を区別し、最初の失敗も保存した。本体依存Rustは不変。
+
+Stage native08/09で、実45返却直後かつProfile完了前の元P/Readyが古いE校正で
+進める2つの反例を順に保存した。実242と実校正の厳格な照合をP/Readyに適用した
+native10は2順序とも23実返却まで成功。元Futureの拒否0framesと、実Profile後の
+fresh再要求の成功を別々に記録した。source/physical所有権の排他はこの純データ条件と別。
+
+全body候補integration/whole15mは、MET147、21/68移動、実Profile経路、D43実65返却、
+厳格P/Ready条件を統合し、型検査01を通した。canonical source77/body MET147は不変。
+候補のglobal/body完全合成と実45/67/50の共有scopeは未完で、実行可能版ではない。
+
+0回反復の先行Leanモデルは、既存の正のsource layoutと意味上の空展開を分離し、
+元のresource/issuance/originと実受理記録を保つ方針。初回expansion証明は確認済み、
+後続draft/entry/一時貸出の対応は検討中で、RustやAPIの拡張はまだ採用していない。
+50は実Rate/Stressと結果をP中も進め、元の45→44返却を45再受領後に行う案へ戻す。
+早い67→44返却は補助probeの成功として保持し、必須の業務条件に追加しない。
+最終37Wasm/EPF/effects/score/mutationと通常全gateを完了するまで作業を続ける。
+
+## checkpoint116時点の履歴
+
+2026-12-09 JST。115の全5199ファイルと6実Git履歴を実展開で照合した。
+空indexのhelper誤判定を直し、修正版と再照合記録を116へ含める。
+第二の必須依存欠落は、隣接区間かつ同じmarkerまたは両guardがUnconditionalの場合の
+区間合併をLeanで先に証明し、全宣言公理監査0の後に隔離coreと実Endpointで確認した。
+同じ差分をcanonical coreへ採用した。runtime・元の順序/所有権検査・公開APIは不変。
+現在のdependency.rs SHA256は9c1cc16bb15619e34ebacd03e11dd71b333daba9afdbf343b44db7130d72c179。
+
+Stageのowned45候補はnative06のProfile2条件とnative07のP/A2条件およびstale-E拒否を
+各23実返却まで通した。実45受領前の元Profile/Stage要求はPending/0framesを維持する。
+独立50返却は縮約native02の2経路で各12実返却成功。ただしこの50結果は第一修正の版。
+第一修正のunit999成功/12ignoreと既存15M simulator順列5040件終了0も保持する。
+各結果を新coreや全体の検証へ付け替えない。
+
+全体source77/body MET147はまだ置き換えていない。共通45仕事、public65の独立lifetime、
+50実返却、初回E/P省略、各guest EOFの合成を閉じる。既存1回以上rollから0回終了を
+どう表すかを、実所有権/entry admission/元のGRate→A前提も含めて調査中。
+新API、dummy仕事、未来のEOF予測、hostの進行flagは採用していない。
+現在の第二依存修正に対する通常全gateと、同じ最終source/binaryでの37実Wasm、
+全EPF/effects/既存score/受領証変異はこの後。実AI呼出しは引き続き0。
+
+## checkpoint115時点の履歴
+
+2026-12-09 JST。復旧ZIP114と、Rust/Lean復旧ツール2分割ZIPは確保済み。
+D43の独立photo/public lifetime sourceは、旧coreのactor49 source-order検査で
+必須bootstrap row0が落ちる反例を生じた。検査は正しいため変更せず、同一markerかつ
+隣接する保存入力・結合区間を合併する条件をLeanで先に証明した。
+全宣言の既存公理監査もHIBANA_COMPILED_AXIOMS=0で通した後、隔離coreで同じ
+sourceの順序検査を通し、13実Endpoint条件と全23handbackを確認した。
+同じ小差分をwork/hibanaへ取り込み、proofs/supplemental/join-prefixと通常proof gateへ
+再検査入口を登録した。runtime・SOURCE_ORDER_VALID・所有権検査は変更していない。
+app lifetime分離とcore依存修正は別の変更である。古い9 Pendingと投影拒否も保持する。
+
+Stageは、P中の実ETCH_POWER45を既存SENSOR37上のMONITOR21へ移し、実46返却後に
+45を返す候補で通常constructorが通過した。Profileの実引数と実permitを保つ。
+Etch/Referenceの45共通構成、67の実par carrier、P省略/初回E省略/EOFと全体bodyを
+閉じるまで全体採用しない。native02はactor40のsource-order検査でbuild時に拒否され、
+実行cutは未実施。元の検査を用いてその原因を局所化する。canonical mediumはMET147のみ。
+修正coreの既存依存12テストと正式入口のLean全宣言監査はPASSした。
+通常全gateと37実Wasm条件の最終検査を続ける。実AI呼出しは引き続き0。
+下の114以前の状態は履歴であり、この現在地を上書きしない。
+
+## checkpoint114時点の履歴
+
+2026-12-09 JST。95と103〜112の復旧ZIPを統合し、checkpoint112の全70,634ファイルを
+SHA256・サイズ・モードで照合した。欠落0。core18 / EPF100と実Git基点を復元した。
+利用者の指定どおり、実AI確認は利用者が最後に行う。model_calls=0 / task_qualified=false。
+
+16Hの独立固定版release122は、今回3,174配布ファイル・2,756ソースと全40条件の
+保存記録を独立照合した。core15 / EPF99の実行として保持し、core18へ付け替えない。
+363,908観測、751効果、280 guest終了、score違反0。業務完了12と意図した部分/拒否28を
+区別する。この照合は新しいEPF実行や新coreの認定ではない。
+
+15Mはbody85/source77を復元し、MET7の終了処理147を全体bodyへ組み込んだ。
+5個のEOF存在フラグを削除し、実投影の5本の終了分岐をEndpoint::parで直接駆動する。
+縮約した実Endpointで全120 EOF順序×作業0回/2回=240条件が成功した。早期Loan81は
+OutOfOrder、追加フレーム0。元の独立253/246と実Loan81の位置は保持している。
+この部分試験を実Wasm・効果・EPF認定へ拡張しない。全体bodyの型検査03は成功した。
+全体投影constructorの診断01はRustのlong_running_const_eval lintで停止し、
+診断02は長い静的評価を明示的に中断した。同じproduction reentry checkerのnative
+profileも120秒で打ち切り、投影の可否は未判定。いずれも源検査を緩めていない。
+
+38個の実bootstrap loanと40個の最終transfer、仕事中の38→37/46→33返却を照合した。
+新しい欠落返却は見つかっていない。elastic候補でP/Aの2条件とGRate/Profileの重なりは
+実Endpointで成功した。E2中の古いA拒否とfresh Aの完了も通るが、46保持中にProfile用8の
+貸出が許される反例が残り、まだ全体採用しない。元P省略時のDEP Exit停止も保存した。
+public Pattern65の独立したlifetimeは通常diagnose=Noneだが、project::<49>の
+source-order不変条件がrejectし、nativeは未実行。D43候補も未採用である。
+元のPending Futureを保持したcutで確かめ、必要なら一般的なLean証明を先に通してから
+Hibanaを変更する。今回のMET修正ではcore本体を変更していない。
+
+次は上記の投影/並行/退役を閉じ、同一最終source・実行物で元32条件＋5 reworkの
+37実Wasm条件、完全capture/EPF/効果/共通score/受領証変異を実行する。
+core18の未完の通常全gateは別途記録し、過去core16等の成功を移し替えない。
+復旧checkpoint113は65,783,993bytes、SHA256
+`8a1897d753eae2ec15cebec653f881bfbacb7a175da71ea1be01300e682b8050`で保存済み。
+これは開発途中の保存点であり、15M完成版でも全履歴同梱版でもない。
+次の114は各新検査とsource-onlyの復旧fixture入力を含めて作成する。
+詳細と失敗/中断の境界はworkspaceのevidence/PROGRESS114.mdへ記録した。
+
+以下はcheckpoint112回収以前の固定された履歴であり、上の現在地を上書きしない。
+
+### checkpoint106付近の復旧履歴
+
+2026-12-08 JST。利用者の指定により、実AI確認は利用者が最後に実施する。
+こちらは15M/16H実装、モデル不使用の全所定検査、必要なHibana検証とZIP更新を
+続行する。App Serverやログインを待たない。model_calls=0 / task_qualified=false。
+
+**16Hの全40条件は独立固定版release122で再実行・監査まで通過した。**
+core15/EPF99と5実Gitリポジトリの2,756ファイルを固定し、通常qualifierで15群40条件、
+751実効果、363,908観測、40 protocol complete/exit0、simulator違反0、QA受領証変異
+24/24拒否。業務完了12条件と意図した部分/拒否28条件を区別する。sourceは前後不変。
+これを15Mや全31系統、実モデル、未完の本体全gateへ付け替えない。
+単体ZIPは `../../deliverables/choreofix-16H-40patterns-20261208.zip`。
+全CRC/全payload SHAと、別ディレクトリでの5実Git復元・元差分を照合した。
+16Hの固定版は15Mの今後の変更で暗黙に差し替えない。
+
+core16は1,538入力を保持。先行Leanと対応検査を通したcore13の受動的継続、
+core14のFixedActorPrefixes、core15のOriginBounds最適化を採用済みである。
+本体全gateの再整理により、FixedActorPrefixes23命題の正式一覧への登録漏れを発見。
+core-gates126候補では、旧1,850型の全byteを保持して1,873型と4公理区分を登録し、
+179model、全静的型/公理、public surface、35 examplesと検査tool対照がPASS。
+この5検査tool/登録ファイルだけの変更をcore16として採用した。本体RustとLeanモデルは
+core15から不変。残る通常Rust/standalone/finite-oracle/consumer gateは別途記録する。
+その後、元runnerの85 standalone modules、公理監査と22自己検査対照は全PASS。
+実Rust exporter以降の残stageと本体全gateは未完。107のraw02/physical03/partial02
+証明も公理0でPASSだが、最終pending-loan対応と本体Rust修正はまだ未採用である。
+
+EPF99は31先行Lean命題、207通常試験、1,170有限比較、Clippy、doctest、no_std、
+Miriと18実Pattern captureの通常/独立検査を通して採用済み。新しい実行にはその
+実行自身の完全capture/producer checkpointを使う。古い成功を借りない。
+
+**15Mの全体実装・37条件の最終Wasm検査は未完。** 114の単一inspection-loopと
+実raw83/typed87/88、balanced8、1531/1532実データ条件の部分nativeは保持する。
+全serviceを67へまとめた124は通常constructorを通ったが、Aの6/8保持中に古いDose
+retryを受理する実反例があり不採用。53を実49へ戻した126は正しいforeign境界を
+復元する一方、通常constructorがresource6の再入知識でrejectするため、107の一般
+Lean/source対応を先に完成させる。検査を緩めたりpermission flagで代替しない。
+
+外側128は、各選択pathにwork rollが一つだけあるfirst-action treeと実51の52→67
+移譲で、EOF-firstを含む通常constructorがPASS。129は同じprefixに22bootstrap資源の
+23実返却transferを加えて通常constructorがPASS。native03全12条件は6成功/6停止。
+初期の実Stage8をenterして保持する1行だけをfixtureへ加えたnative04は、同じsourceで
+全12条件・各23実返却をPASSした。元96 Pending Futureと残参加者の実workも保持する。
+通常EPFの最初の完全captureは45秒timeoutで判定なし、監査済みとは呼ばない。
+public reader/metadata/全体合成の認定も別である。
+直接data131 phase02の4localsideは5型variant×7cut×実status3種の105条件をPASS。
+その4つとStepper125を直接組み込んだbody80-data133は13 EOF Optionを除去した。
+globalは旧source75のままで、旧107 helper等も含むため全体採用しない。
+単一Stage rollとG→Rate/Aを結ぶ132は通常build後reentry-resource knowledgeでreject。
+accepted114 Stage、G/Rate/A、共有chamber、実EOFと全affine返却を結合してから、
+同じ最終版で元32条件＋実simulator由来5rework条件、全EPF/効果/共通score/変異を実行する。
+
+復旧用checkpoint106まで保存・SHA/CRC確認済み。復旧chainは95+103+104+105+106。
+96はUNKNOWNのまま再送しない。checkpointや部分constructorを完成版と呼ばない。
+詳しい残件は[利用者の完了条件](../../USER_COMPLETION_SCOPE.md)、
+[復旧記録](../../recovery-restart/STATUS.md)、[並行動作](../REMAINING_INTERLEAVINGS100.md)と
+各新番号の固定evidenceを参照する。以下の記録は各時点の履歴である。
+
+### checkpoint79時点の履歴
+
+2026-12-08 JST / checkpoint79後の隔離作業版。復元canonicalはregistered1768-v3の
+1,473 pathsと一致したまま保存している。必要なcoowned-head/wait改善に加え、
+Filmのonce-Fを含むsourceでG2受信だけでfresh Rate/A前のMが進む不具合を修正した。
+元のcompact guardではPrefixClosed前提が成立せず、先行する新Rateの未完了を落とす。
+修正前に一般8定理と実descriptorのkernel-only小対応証明を確認した後、既存pending bit
+とimmutable source predecessorを使う検査をRustへ追加した。新状態や公開APIはない。
+同じ181-record projectionの初回Mと反復Mは、元Futureを維持したまま正しく待ち、
+実Stage返却receiveで起きて進む。常設actual Endpoint回帰2件もPASS。
+修復後の通常178 Lean modules・1,850登録定理・35匿名例と公理監査はPASS。
+修復後の閉じたsource対応8命題は、既存2.75GB以内の逐次監査への分割作業中。
+coowned修正時のsend-route15件・実source/image対応・strict-provenance Miri9件は
+追加scan前の結果であり、最終全core gateや本番Wasm認定へ付け替えない。
+E/Pの実未使用・失敗・成功/検査/未読結果・EOF・資源返却9条件はPASS。
+共有Stage候補05はRate結果待機中のEを通した一方、実内側E完了後のA保持中にも
+次Eが進み不合格。実6/8 Endpointの貸出で受信権限を退役させるsourceを診断中。
+旧P permitの4境界や待機Future/0-frame条件は維持する。
+Filmは単一G/Rate/A source、once-F、実Growth材料の別入力、独立した旧Read199を
+組み合わせる候補が投影診断を通過した。実cut試験と終了処理は未完。
+E/P/Dose/Profileの効果・公開・EOF監査候補は公式stable1.100.1で型検査PASS。
+新ExposurePublication242とDATA80公開/EOF監査は追加後の型検査・実記録検査前。
+G/A/Filmの最終source、全direct localside組込み、同じ固定版の32/40実Wasm/完全EPF/
+効果/共通score、全core/consumer gates、指定実モデル認定が未完。
+16Hの復旧40条件は751効果/363,908観測の履歴であり、新coreへ認定を付け替えない。
+公式App Serverは管理homeの読み取り専用エラーで初期化前に停止し、model_calls=0。
+詳細は[組込み計画](../INTEGRATION_PLAN.md)と[監査候補](../AUDIT_PROGRESS.md)を参照。
+
+以下は復旧前または各記載日時の固定ソースに対応する履歴であり、上の候補への認定ではない。
+
+2026-12-07 22:18 JST。checkpoint65後。core1768-v2は全64native targets、元Clippy・doctests12・docs・no_std・Miri102・CI tools250を完了し、WASIも同coreで元全7gate完了。元単一wrapperの資源失敗は保存し、同domainの段階別実行と区別する。matrix非primary operation-keyモデルは全4shapeの111216 direct/111216 parkedと55608追加branchで不一致0、隔離正式名の影響23Lean module＋通常1768inventory＋35examplesがPASS。canonical model/driver採用後に元全matrixを再開する。15MはE/P共通入力globalの4permitcut、旧P結果/実wafer保持中E2/Dose、freshE校正まで同P Future待機がPASS。Film64のAFailed→早期Mという未解決negative、A retry/実Exit、全三装置/localside/auditor統合を次に修正する。QUICは実sender39貸出/唯一bindingをLean先行で隔離検証し、残るclosing37 sourceを診断中。15M32/16H40の最終source再実行と指定model経路はまだ未認定。指定model calls0を維持し、開発作業を参加者試行と数えない。[現在の詳細](../RUN_STATUS.md)
+
+以下は各日時に固定した途中経過である。
+
+2026-12-07 20時台JST。同actor Grown停止はcoreがdense slotとlogical laneを取り違えたwake欠落。Lean12→独立review→Rust2file修正後、元sparse04通知4/4と元51全4caseの無手動repoll実行がPASS。通常登録1768 claimsと旧1756 statement byte全保持、公開回帰・全fmtもPASS。新source freezeはregistered1768-v2/1473paths。旧core上のWASI全stageは完了したが、新版全Rust/consumerはこれから別に検査する。15M54単一choice・55head回転はいずれも旧Readingが次fullRateを止めるため不採用。E/P61/62診断と63実MET custody候補を保全。QUIC Lean先行Done必須候補はACK180を解決するがretained181で未完。checkpoint60と全旧ZIPの保存を保持し、完成とは主張しない。
+
+2026-12-07 19時台JST追記。48/49成功だけではpublication47は採用できない。同じglobalの未読4loads回帰50が停止し、51で実DATA78が4結果を受領、実ReadGrown要求を受領、最初の返信sendを完了しても同actor67のDEP14の元recvがPendingと確認した。同actor/別actorと次offer有無の最小対照を準備し、global/coreの原因は未断定。WASI9actualWasm成功に加え元fmt/poll/shell/docsおよびLLVM工具補完後の同一source Pico2はPASS、元Miri/packageは段階ごとの終了記録で判定する。QUICではcleanupより先にUnexpectedLabel180が発生し、実DeliveriesDoneの欠落を伴うsourceを縮約、小Leanを先に検査する。canonical QUIC/coreは未変更。保存版に失敗と未実行も含める。
+
+2026-12-07 checkpoint59後。15MのA publication47は48の「failed13/success14の両private送信後にactual DATA79開始」のcutで13→14を保持し、49ではGdone前の実Rate/A/Stage返却/A公開を確認した。native/RPC0の範囲であり、全Film/任意反復/E/P合成と本番統合が次。WASI requested-readはproduction bytes不変のままactual Wasm9件がfocused07で全PASS、元runtime gateの全stageを実行中。core全Lean/全Rustは既存固定入力で成功、matrixはcontracts0〜7のみPASSで8のself receive試験前提を修正準備中（core本体不変、全query列/alias範囲を保持）。QUIC隔離2borrow候補はlib469/前段31 PASS、connected4PASS/28FAIL/1IGNORE。次の実失敗はpath Joined後のStopPublication send Unavailable。旧E rollの退役が未証明の45拒否を不要な制限とは扱わない。checkpoint59は27,178,254 bytes/SHA903c7517cc5854dd915a378bb8ce934a38eca6b1693d53aa66dce790942dffaf、全source/probes/反例を保存済み。完成未認定/model_calls0/公開CIなし。[現在の作業記録](../RUN_STATUS.md)
+
+以下のcheckpoint58以前の段落は、それぞれ記載日時の履歴である。
+
+2026-12-07 17:50 JST / checkpoint58。公式1756全Rust gateは全targets/doc/no_std/Miri102を含めexit0、1471 inputs不変、最大1,394,405,376B。matrix contracts0〜4 PASSで残り継続。WASI requested-read35Lean定理と独立対応レビューを先行させsealed tuple form採用、旧single-Msg bodybyte保持。actualWasm新9testsはfixture decode修正後の試験待ち/進行中、全runtime gate未認定。15M actual DATA reader-close native02は未読4load/G5同一Pending recv/公開0read終了/acceptedRead残存後の実reply→close→EOF→返却の全3cut PASS、physical RPC0、全Film/Rate-retry/任意反復/actualWasm統合は未完。42/43は44のP power-received/permit-sent/元pending-recvの3反例により不採用、45でP actual-input prefixと旧P tailの並行境界を因数分解する。QUIC P9全lib469と前段integration31はPASSだがconnected_application29FAIL、実UnexpectedLabel102を固定して調査中。model_calls0/公開CIなし/15M16H完成未認定。
+
+2026-12-07 17:20 JST / checkpoint57。actual-read 23は通常/再入診断None、G1未読保持のまま4loadsの実Rate/Stage/A、後続4実FdReadによる順序bytes、G5の同一Pending recv→実private input→Ready、全読出し後の実EOF/DEP/DATA返却がnative PASS。physical RPC0。未要求内容を残すguest終了契約、Lean先行のWASI requested-read拡張とactual Wasm/auditor統合が残る。39はPhead-before-E2で古いP permitへ到達した40反例により不採用。実custody42の通常/再入診断と同cut43はPASS、残りpermit境界と旧wafer overlapは未実行。公式runtime-work11cases/8metricsは2回同一実行と全上限PASS。matrixはcontracts-0/1の2件のみPASS。全Rust再試行はClippy/all-target/doctest/docs/no_std後にMiri依存生成のENOSPCで101、入力1471は不変。保存済み古い4ZIPの現Library metadata/hash/CRCを検証してローカル複製だけを退役し、原本と復元manifestを保持。全1756 Lean成功は有効だが全Rust成功とは扱わない。QUIC元P5は実9port key不足と診断、固定source rosterで確認するP9 fixture候補は隔離copyのみ、未実行。モデル呼出し0、15M/16H完成を主張しない。
+
+**15Mの再作業条件を補正した。** `benchmark/tests/test_wafer_cross_calibration.py` の既存15Mテストは、Growth継続中・未解放・Stress中の再Growthを拒否し、元Growthの物理完了と実Rate/Alignmentによる解放後のreplacement Growthを許す。rootが途中レビューで追加した永久one-shot Growth制限は撤回した。新loadには新receiptと新Rate/Alignment、依存report/validationの更新が必要であり、実guest Exitや古いpublicationの再実行とは区別する。simulatorと元テストは変更していない。全32条件を保持し、合法reloadと早期reload拒否も完成版の実Endpoint/Wasmで確認する。
+
+46/48課題・37系統はそれぞれの過去の記録に対応する版で認定済み。残りは15Mと16H、正式比較は0件である。元ZIP、追加保存、6リポジトリの正規Git履歴、Rust/Cargo 1.100.1とLean 4.30.0を回収し、2026-12-07に同じ作業を再開した。[再開状況](../RUN_STATUS.md)
+
+Hibanaの現在の正本は172 modules/static1756（BOTH1048/PROP521/FREE187）。binary/route索引35、ScopeIteration68、receive query35、Unselected ActorMap19に続き、InactiveResolverArm45を先行Lean compile/公理監査と独立Rust対応レビュー後に採用した。実借用範囲内の宣言済み非選択枝のみrecoverable Unavailableへ変更し、成功index、schema不一致、明示的resolver reject、owned sendなどの厳密な境界を保持する。追加4 public回帰と同4 strict-provenance Miri、全core unit968/0fail/12既存ignore、strict Clippy、既存public4target計50件、172 modules/静的監査、旧1711命題byte保持がPASS。最新1756自身の引数なし全生成Lean gateが2026-12-07 16:25:32 JSTにexit0で完了した。1471入力の前後SHA一致、最大2,508,566,528 bytes、qualified491のnative41/外部前提を含む元の証明境界を保持する。CI tools250 PASS/0fail/既存ignore3、補助Z3の21 UNSAT/5 SATも成功。完全source/証拠はhibana-series-full-lean-1756-20261207.zipへ保存済み（SHA fc0d9358d8a1d011fa023ee798b74079f0eed94b1db9d668d1795a47568d3e06）。生成catalog45のpopulation3は4variants/64runs/896callsのLean比較、全9,216 public queryのEPF cut eligibility（未解決0）、4admission controlsがPASS。任意履歴の完全性やapplication effectsまで認定したとは扱わない。完全matrixはordinary78/extended91の準備確認までで各assignment未実行、全Rust gate/公開CI/application最終認定とは区別する。full18の通常const問題は未解決なので追加micro最適化を止め、アプリsourceを優先する。
+
+checkpoint53（SHA256 f58813a5826ccef37cdbd093291effadb84a342835922988022526609d0c95e2、77,765,886 bytes）を保存済み。有限source32の5実Endpoint履歴で、private Gdone前のFilm開始、Film測定待機中の次Growth、G2送信後の旧A排除と同じFilm Futureの新A待機がPASS。6件の実loan、RPC0の有限2loadであり、実Rate/Stage/AFailed再試行/任意反復への合成を継続する。このMET receive待機はphysical Thickness開始済みとは異なり、G2後の未開始Dimensionで旧Aを使わせない境界は未証明である。原sim/testsを保持して新direct behavioral testsを追加準備し、実Dimension headで分ける有限候補も保存した。35実Endpointと実Rate/A・cycle候補はguard待ち、37は新Eprefix後のP admissionを実request/permitまで追う6cutを準備済み。15M/16H完成はまだ主張しない。
+
+最新checkpoint55（80,914,857 bytes、SHA256 287c7040105f2a51059fa6a6dadccd775c82d1c3479b29256419a48dc33272e4）を保存した。1756の引数なし全LeanはPartialChoiceGenerated30まで通過したが全体未完。Film fd契約の独立レビューから、既に開いたFilm streamのreloadに不要なF2/Notice2を要求しない有限候補を追加準備し、古い測定の物理開始と単なるrecv Pendingを分ける。Growth実Replyの直接scope moveと両DATA78送信を1つのlocalsideに展開した候補はparser確認までで、型/native/物理実行は未完。65/44だけの実custody変更38と、元testのE2/Doseと旧P chamber/Profile境界を保存した。完全protocol fuzzは公式ordinary78 assignmentの実行driverを準備し、contract39のdirty checkout回避だけを明示的な固定EPF例外にした。独立reviewに対応してdriver/env/guardの固定、明示stable、sample出力のattempt保持も加え、準備検査をqueueした。全u8の既存3testsと公式historical consumerの実行手順も準備済み未実行。これらを成功へ読み替えない。Git基点7repoの別ZIPとsource不変の復元試験も保存済みである。
+
+16Hは直前の固定coreで40実Wasm条件と全監査を再完了した。751効果、363908 EPF観測、QA受領証変異24/24拒否、違反0、40 protocol complete/exit0、業務完了12・意図した部分/拒否28、source前後不変である。完全capture・source・binaryは別ZIPへ保存済み。この結果を後のcore変更へ付け替えず、最終版で40条件を再実行する。[結果](output/verification/15m16h-20261207/16h-forty-3/result.json)
+
+15Mはbody6と監査12が正本で、実A結果resolverの小23とE childを保持する小25系の全体合成を進める。35は37でE2後の校正前にP実request/permitが通る3反例が出たため不採用。65-only実Loanの38と同sourceの39は6実Endpoint cuts PASSで、元P FutureのPending/0と校正後の2正例の実2receiptを確認した。44/50/43は移さない。Film N-roll23は旧MET recv Pendingによる新A停止/stale Dimension受理で不採用。actual Dimension/Growth headを分けたopen-stream有限候補は元Future保持の4cuts PASS、実simulator追加2testsもPASS。実13-step Rate/Stage/AはMONITOR40→67実Loanで通常/再入診断None。DATA78同一selector版は拒否され、実private bytesのGrowthCompletion194へ分けた後継は通常/再入診断None、native0/6/8 PASS。実bodyのphysical I/O、任意反復、全E/A/P合成、元guest readerの未読結果/EOF/実返却と監査対応は未完。元全32条件と原本simulator testsを変えず、二度目Exposure、A-before-E、G/Rate/A重複、未読結果、旧Patternとの重複、合法reloadを維持する。RPC0の縮小fixtureをfull app認定へ読み替えない。
+
+実GPT-6 Luna/xhigh試行はmodel_calls=0。既存ChatGPT認証の公式Codex app-serverが読み取り専用homeのinstallation_idを書込みopenするため起動できない。対応版の公式sourceとschemaを確認し、SQLite/logのtask-local配置だけでは解消しなかった。認証・home・権限・モデルを変更せず、環境条件を未完のまま明示する。次の順序は、15M完全sourceと必要な本体修正の先行証明、実Endpoint境界、最終固定版の32/40実Wasm・監査・必要な全core gates、対応する実モデル実行条件の解消である。
+
+## 復旧前の保存版に対応する検証履歴
+
+最新の15Mは、実際のdose/profile/exposure受領証とSTAGEの返却を接続し、dose-before-rateの実Wasmで8効果・EPF 2,852観測・効果監査を通過した。終了時に完了済み並列groupを優先するHibanaの不具合をLean15定理の検査後に修正し、通常ソースから新規ビルドした全工程cross-referenceが28効果（4注入失敗から復帰）・共通score complete=true・違反0、11,929観測のEPF・効果監査、最後の3 FILE並列返却まで成功した。三装置の全体調停と、成膜速度確認前の早期終了、再作業を含む全機構条件は残る。実Endpointの別試作は単独・全6先着順・3人目追加を各2巡通したが、残る校正とoptionalな3人目の全順序の独立性が未完のため本番へ未適用である。[最新状況](../RUN_STATUS.md)・[保存済み実Wasm](output/verification/15m16h-20261206/15m/)
+
+最新の16Hは、現行Hibana・EPF・runtimeを固定して新規ビルドし、全40機構条件の実Wasm実行と完全監査を通過した。751実効果・363,908 EPF観測・QA受領証の24変異拒否、違反0、source_unchanged=true、exit0を確認。40条件ともprotocol completeで、業務完了12件と意図した部分実行／拒否28件を区別している。実行＋監査577.27秒、最大735,715,328 bytes。runtime SHA256は8bbc12be7581c6da7bc7f8ed4e12bb548384f30dbc1ce3611d484a3944fd0d0e。EPFは各Lean証明後に候補生成を修正し、193試験・doc試験2件・strict clippyを通過。Hibana本体も全library試験945件成功・失敗0件・既存ignore12件となった。gpt-6-luna/xhighの実モデル試行はApp Server初期化／公式proxyアクセスの環境エラーで未実行であり、認定数は増やしていない。[40条件の実行・監査・hash](output/verification/15m16h-20261206/16h/fresh-forty-14/verified-forty.json)
+
+15Mの新しい統合候補は、実LITHO/DEP FILE・CVD_STAGE・DOSE_MONITOR・STEPPERをCVD_OPERATORへ委譲し、PHOTO_FINISH_FILEを別のFAB_FILESに置く全globalで射影検査に成功した。固定版4は通常の`project::<40>`でowned imageの6,177 rowsを生成し、先のcompact offset容量超過を解消した。Close通知順の統一と成功Doseの公開読出しの独立化を含む固定版6も射影検査に成功。版6と実bodyを統合した型検査は11.83秒・最大521,719,808 bytes、前後source一致で成功した。実受信した引数／Exit statusだけをresolver1501へ渡す。次は同じsourceの通常buildと実Wasm・EPF・効果監査であり、この候補の機構認定や三装置全体の完成はまだ主張しない。[統合sourceと記録](output/verification/15m16h-20261206/15m/litho-dep-owner-split-body/)
+
+チェックポイント21ではこの統合候補の通常wafer/wash buildが成功し、source-before/after一致、runtime SHA256 `9eb5509b96af582d3c9cbe6c47ba2a7499eebb75e2164eea64e940933244efd3` を固定した。新規実Wasmは18実効果の後、公開validation後の参照ウェハー装着でtimeoutしたため未認定である。縮小nativeはFilm終了を含む32正常条件を通過したが、公開結果未読・Pattern未完了での独立進行に反例がある。CPS候補も実入力前のtail pollがセッションを終了させるため不採用とした。別actorへの実資源Loanを閉じた最小区間では、公開結果未読での再利用と4境界の不正先行拒否を2周確認した。三資源への全体化と終了までの統合が残る。[ビルドと実run](output/verification/15m16h-20261206/15m/litho-dep-owner-build/)
+
+チェックポイント23では、旧Exitの過剰な並列競合を除くHibana修正を8 Lean定理・integration18件・本体945件・strict Clippyの後に採用した。公式定理inventoryは1423件へ更新し、標準144-module model gateは成功したが、引数なし全proof gateは既定メモリ上限で中断した。15M build7の監査marker解釈を修正し、全11,946観測・28効果のoffline監査が成功した。ただし全receipt変異検査で、実効果を発生させず拒否された要求の照合不足を発見して補強中である。公開Dose/Profile未読での実入力/private joinとPattern後Film完了、実資源の長い閉循環とself再装着はnativeで通過。Patternより先のFilm、全終了位置、本番統合、更新coreでの新規認定は残る。新Hibanaソース・証明ZIPと途中証拠を作成している。[最新の範囲と固定証拠](../RUN_STATUS.md)
+
+以下はそれぞれの記録に対応する版での過去の検証履歴であり、最新sourceの認定へ読み替えない。
+
+チェックポイント22ではSTEP独立所有と実入力join後のClose通知に改めた通常build7が、実Wasmの全工程を完走した。28効果・4注入失敗から復帰、protocol complete、score complete=true・違反0、runtime exit0、source前後一致である。ただし監査がmultiple matching framesで停止したため未認定で、全captureを固定して解析している。EPFの読取り専用route_visit APIは8 Lean定理の先行検査後に追加し、canonicalの194試験・doc2・strict Clippy・no_std buildを通過。三装置の閉循環2周とself-cycle2周は実Endpointで通ったが、全自由順序・全終了位置・公開read独立性の統合と実モデル認定は残る。[作業記録と証拠](../RUN_STATUS.md)
 
 15HをHibana `36d012367` と共通環境v43で認定した。同じバイナリが実Wasmの6条件と、6人ずつの実AIによる障害深さ0・1を完走した。実AIの2試行で、EPFの36,819観測、69件の効果、各試行での製造担当3人への最終判定を照合した。共通採点は両方とも完了、違反0件。障害ありの試行では、失敗した汚染検査、位置合わせ、膜厚確認、最終CD測定を再要求して成功した。[認定試行とハッシュ](analysis/15h-wafer-evidence.json:1887)
 
